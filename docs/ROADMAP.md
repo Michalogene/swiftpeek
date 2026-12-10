@@ -1,0 +1,158 @@
+# SwiftPeek — Roadmap
+
+Each stage is done in **its own Claude Code conversation**. A stage ends with green tests, a
+handoff note in `docs/handoff/STAGE-NN.md`, an updated status table below, a commit, and the
+prompt that starts the next stage (protocol in `CLAUDE.md`).
+
+## Status
+
+| # | Stage | Milestone | Status |
+|---|---|---|---|
+| 0 | Architecture & roadmap | — | ✅ done |
+| 1 | Foundations & technical spikes | v0.1 | ⬜ next |
+| 2 | Swift front-end: syntax, AST, index | v0.1 | ⬜ |
+| 3 | Interpreter core | v0.1 | ⬜ |
+| 4 | Runtime core, layout, text, render (headless) | v0.1 | ⬜ |
+| 5 | Containers, lists, symbols & visual fidelity | v0.1 | ⬜ |
+| 6 | Interactivity, state & navigation | v0.1 | ⬜ |
+| 7 | Engine, MCP server & graceful degradation | v0.1 | ⬜ |
+| 8 | Windows app: floating iPhone, hot reload, IPC | v0.1 | ⬜ |
+| 9 | Hardening & v0.1.0 release | v0.1 | ⬜ |
+| 10 | HIG checks & richer diagnostics | v0.2 | ⬜ |
+| 11 | Differential conformance vs real SwiftUI | v0.2 | ⬜ |
+| 12 | API coverage II | v0.2 | ⬜ |
+| 13 | iOS 26 chrome, devices, Dynamic Type, localization | v0.3 | ⬜ |
+| 14 | Real projects at scale | v0.3 | ⬜ |
+| 15 | Ecosystem & community | v0.3 | ⬜ |
+
+## v0.1 acceptance criteria (the target of stages 1–9)
+
+1. **Two-screen app** (`fixtures/acceptance/01_two_screen_app`): `NavigationStack`, `TextField`,
+   a `Button` that changes `@State`, a `List`, a `NavigationLink` to a detail screen with its own
+   interactive state. Through MCP, Claude Code takes screenshots (light + dark), types text, taps
+   buttons, navigates forth and back, and verifies the results.
+2. **Unsupported APIs** (`fixtures/acceptance/02_unsupported_apis`): `import UIKit`,
+   `import MapKit`, a `Map()` view and a missing image asset. The screen renders, stays
+   interactive, never crashes, and MCP reports structured warnings.
+
+Both scenarios run as automated end-to-end tests (headless) **and** are checked live with
+Claude Code against the real window at Stage 9.
+
+---
+
+## Stage 1 — Foundations & technical spikes
+**Goal**: a professional repository skeleton and evidence-based choices for the risky libraries.
+- `git init`; licenses (MIT, Apache-2.0), README skeleton, CONTRIBUTING, CODE_OF_CONDUCT,
+  SECURITY, THIRD_PARTY_NOTICES, `.gitignore`, `.editorconfig`, `rust-toolchain.toml`.
+- Cargo workspace with all crates of ARCHITECTURE §5 as compiling skeletons; workspace lints;
+  release profile; `xtask` skeleton.
+- GitHub Actions workflows (Windows + Linux): fmt, clippy, tests, cargo-deny, size report.
+  *Creating the GitHub repository and pushing requires the user's explicit OK.*
+- Write the two acceptance fixtures and ~20 realistic corpus screens (`fixtures/corpus/`) with
+  an `EXPECTED.md` describing what each should look like and do.
+- Spikes, each concluded by an ADR (`docs/adr/0002…`): tree-sitter-swift parse quality on the
+  fixtures; `parley` vs `cosmic-text` with Inter; `tiny-skia` vs `vello_cpu` on a full 3× frame;
+  release binary size baseline with these dependencies.
+- `swiftpeek --version` and `swiftpeek parse <file>` (CST summary + syntax errors).
+**Done when**: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` pass locally; ADRs
+0002–0005 written; size baseline recorded.
+
+## Stage 2 — Swift front-end: syntax, AST, index
+**Goal**: any `.swift` file — even half-typed — becomes a typed AST with precise diagnostics.
+- Lowering CST → AST for declarations, statements, expressions, attributes, property wrappers,
+  macros (`#Preview`), trailing closures, result-builder bodies, string interpolation.
+- Error nodes and syntax diagnostics with spans; incremental reparse.
+- Project index: root detection, multi-file declarations, previews (several named `#Preview`,
+  `PreviewProvider`, `@main App`), imports + module stub registry skeleton.
+- Snapshot tests on every fixture; first fuzz target (`parse+lower`).
+**Done when**: 100 % of fixtures lower without panic; snapshots reviewed; fuzz runs 10 min clean.
+
+## Stage 3 — Interpreter core
+**Goal**: evaluate the Swift subset UI code uses, totally and deterministically.
+- Value model, environments, structs/classes/enums/protocol extensions, closures, control flow,
+  pattern matching, optionals, string interpolation, collections API, ranges.
+- API registry mechanism (`crates/api`) with contextual implicit members and label-based
+  overload selection; Foundation shims (deterministic `Date`, `UUID`, formatting basics).
+- Faults → `Opaque` + diagnostics; fuel and recursion limits.
+**Done when**: interpreter test suite (hundreds of cases) green; fuzz target `eval` clean;
+no panic on the corpus.
+
+## Stage 4 — Runtime core, layout, text, render (headless)
+**Goal**: `swiftpeek render` produces a correct PNG for simple screens.
+- View graph & identity, `@ViewBuilder` (if/else, switch, `ForEach`), environment basics,
+  modifier pipeline from the registry.
+- Layout: `Text`, `Image` (assets), `VStack/HStack/ZStack`, `Spacer`, `Divider`, `padding`,
+  `frame`, `fixedSize`, `background/overlay`, shapes, `Color`, gradients, safe areas.
+- Text with bundled Inter (Dynamic Type table), display list, CPU raster, PNG, device profiles
+  (iPhone 16 Pro, iPhone SE 3rd gen), light/dark system colors.
+- `render` CLI with `--tree` JSON; golden image + layout snapshot tests.
+**Done when**: goldens for ~20 layout fixtures pass on Windows and Linux; render < 50 ms.
+
+## Stage 5 — Containers, lists, symbols & visual fidelity
+**Goal**: typical screens look like iOS.
+- `ScrollView`, `List` (inset-grouped, plain), `Section` headers/footers, `Form`, `LazyVStack`,
+  `Label`, `LabeledContent`, controls' static look (`Button` styles, `Toggle`, `Slider`,
+  `Picker` menu/segmented, `ProgressView`, `TextField`/`SecureField`, `Stepper`).
+- SF Symbol mapping (~400 names) with Phosphor/Lucide, compiled at build time; coverage report.
+- Continuous corners, shadows, materials (approximation), `ios18` chrome theme.
+**Done when**: corpus screens render with < 5 % placeholders; goldens reviewed visually.
+
+## Stage 6 — Interactivity, state & navigation
+**Goal**: screens behave like on a device.
+- Observation & invalidation (`@State`, `@Binding`, `@Observable`, `@Bindable`,
+  `ObservableObject` family, `@Environment`, `@FocusState`, `@AppStorage`).
+- Hit-testing and events: tap, scroll (momentum on virtual clock), text editing model.
+- `NavigationStack` (links, `navigationDestination`, path), `navigationTitle` + large title,
+  `toolbar`, `TabView`, `sheet`, `alert`, `confirmationDialog`, `searchable`.
+- Virtual clock, basic transitions (push, sheet), `withAnimation`; settle semantics.
+**Done when**: acceptance scenario 1 passes as a headless Rust integration test.
+
+## Stage 7 — Engine, MCP server & graceful degradation
+**Goal**: an agent can drive SwiftPeek reliably.
+- Engine actor, sessions, `generation`, settle; `protocol` crate.
+- MCP stdio server: initialize/negotiation, all tools of ARCHITECTURE §4.10, targets/locators,
+  UI diffs, inline screenshots; `swiftpeek mcp --headless`.
+- Degradation: module stubs (`Map`, `UIImage`, `@Model`…), unknown views/modifiers, missing assets,
+  runtime faults, last-good-render; `docs/diagnostics.md`.
+**Done when**: both acceptance scenarios pass as scripted MCP e2e tests; MCP Inspector checked.
+
+## Stage 8 — Windows app: floating iPhone, hot reload, IPC
+**Goal**: the human experience.
+- Win32 layered always-on-top window, device frame, DPI, hover toolbar, input & IME, clipboard.
+- File watcher + hot reload with state preservation; last-good-render banner.
+- Single instance + named-pipe IPC; `swiftpeek mcp` bridge auto-launching the app.
+- `swiftpeek setup claude|cursor|codex`, `swiftpeek doctor`.
+**Done when**: manual checklist passes; startup < 300 ms; idle CPU 0 %; e2e via bridge green.
+
+## Stage 9 — Hardening & v0.1.0 release
+**Goal**: something thousands of developers can trust.
+- Live acceptance session with Claude Code on both scenarios; fixes.
+- Fuzz campaign, corpus extension, perf and size budgets as CI gates.
+- README (GIF, 60-second quickstart), docs, issue templates; release pipeline (zip, winget,
+  Scoop, signing); tag `v0.1.0` *(publishing requires the user's explicit OK)*.
+**Done when**: all budgets met, release artifacts built, acceptance criteria demonstrated.
+
+## Stage 10 — HIG checks & richer diagnostics (v0.2)
+Touch targets, safe area / Dynamic Island overlap, offscreen content, contrast on rendered
+pixels, truncated text, overlaps; overlays in the window; `get_diagnostics` categories.
+
+## Stage 11 — Differential conformance vs real SwiftUI (v0.2)
+macOS CI job: iOS Simulator harness dumps frames for the layout fixtures; comparison report;
+fix the drifts found.
+
+## Stage 12 — API coverage II (v0.2)
+`Grid`, lazy grids, `GeometryReader`, `ViewThatFits`, custom `Layout`, gestures
+(`onTapGesture`, `DragGesture`, long press), transitions & animations, `matchedGeometryEffect`
+(basic), `AsyncImage` (offline placeholder), basic Swift Charts, `.task`/async patterns.
+
+## Stage 13 — iOS 26 chrome, devices, Dynamic Type, localization (v0.3)
+Liquid Glass theme approximation, more devices (17 Pro, Pro Max, 16e…), landscape, Dynamic Type
+sizes, RTL & locales, accessibility inspector view.
+
+## Stage 14 — Real projects at scale (v0.3)
+SwiftPM / Xcode target discovery, asset catalogs (color sets, SVG/PDF), custom fonts, several
+sessions/windows, performance on large projects.
+
+## Stage 15 — Ecosystem & community (v0.3)
+Docs site, agent skill/plugin packaging, VS Code extension, contribution guides for symbols and
+devices, issue triage automation.

@@ -1,0 +1,353 @@
+# SwiftPeek — Architecture
+
+> Status: **proposed** (Stage 0). Decisions marked *(spike)* are confirmed or revised in Stage 1
+> and recorded as ADRs in `docs/adr/`.
+
+SwiftPeek is a native Windows preview engine for SwiftUI/iOS screens: a floating, always-on-top
+iPhone window with hot reload, plus a built-in MCP server so AI agents (Claude Code, Cursor,
+Codex) can see, inspect and drive the UI. No Mac, no WSL2, no cloud, no Swift toolchain.
+
+---
+
+## 1. Non-negotiables and budgets
+
+| Property | Budget (v0.1) | How it is enforced |
+|---|---|---|
+| Distribution | One portable `swiftpeek.exe`, no installer, no runtime deps (static CRT) | release CI |
+| Binary size | ≤ 15 MB | CI size report, fails above budget |
+| Cold start → first pixel | < 300 ms (hard limit 1 s) | CI benchmark |
+| Save → updated pixels | < 50 ms p95 for a 300-line screen | criterion bench |
+| Idle CPU | 0 % (event-driven, no render loop) | manual + ETW check before release |
+| RAM, typical screen | < 50 MB working set | CI measurement |
+| Crashes on real SwiftUI code | **0** — the pipeline is total | fuzzing + corpus, panic = bug |
+| Determinism | Same inputs ⇒ identical PNG bytes and UI-tree JSON | golden tests on Windows + Linux |
+
+---
+
+## 2. Key decision: interpret, don't compile (ADR-0001)
+
+| Option | Verdict |
+|---|---|
+| Swift toolchain for Windows + a SwiftUI re-implementation (OpenSwiftUI/Tokamak style) | ❌ multi-GB toolchain + Visual Studio, seconds-long builds, and one unsupported API = compile error = no preview at all. Breaks zero-friction and graceful degradation. |
+| Remote Mac / cloud simulator | ❌ excluded by the vision (cost, latency, privacy). |
+| Transpile to HTML and render in WebView2 | ❌ heavy runtime (100 MB+ RAM), CSS layout ≠ SwiftUI layout; still needs a Swift front-end. |
+| **Native engine in Rust**: error-tolerant Swift parser → interpreter for the Swift subset UI code uses → re-implementation of SwiftUI runtime semantics and layout protocol → deterministic CPU rasterizer | ✅ chosen |
+
+Why it works: SwiftUI screens written by humans or agents use a small, regular slice of Swift
+(structs, properties, closures, result builders, a few stdlib collections, Foundation formatting).
+Anything outside that slice becomes an **`Opaque` value** that renders as a clean placeholder
+and emits a diagnostic — instead of failing the whole preview like a compiler would.
+
+Why Rust: single static binary without GC/runtime; memory safety and exhaustive `match` help
+the "never crash" rule; the ecosystem has exactly what we need (tree-sitter, parley/swash,
+tiny-skia/vello_cpu, windows-sys); the engine is platform-independent, so it is tested on Linux
+CI and can be compared against real SwiftUI on macOS CI.
+
+---
+
+## 3. Process model
+
+```
+ Claude Code / Cursor / Codex
+          │ stdio · JSON-RPC (MCP)
+          ▼
+ swiftpeek.exe mcp            named pipe (per-user ACL)      swiftpeek.exe  (app instance)
+ thin bridge, no GUI,   ─────────────────────────────────►   ├─ UI thread: Win32 floating iPhone window
+ stdout = protocol only                                       ├─ Engine actor: sessions, interpreter,
+          │                                                   │   layout, raster (single command queue)
+          └─ --headless: engine in-process, no window         └─ Watcher thread: file changes → commands
+```
+
+One binary, several roles:
+
+| Command | Role |
+|---|---|
+| `swiftpeek [file.swift]` | Open (or focus) the floating window, optionally on a file. Single instance per user. |
+| `swiftpeek mcp` | MCP stdio bridge. Connects to the running app, auto-launches it if needed. |
+| `swiftpeek mcp --headless` | Same tools, engine in-process, no window (CI, remote agents). |
+| `swiftpeek render <file> [--preview N] [--device D] [--appearance dark] -o out.png [--tree out.json]` | One-shot render, used by CI and golden tests. |
+| `swiftpeek setup <claude\|cursor\|codex>` | Idempotent MCP configuration for each agent (shows the diff, never overwrites silently). |
+| `swiftpeek doctor` | Environment and configuration checks. |
+
+Why a bridge instead of a window inside the MCP process: the window survives agent restarts;
+several agents and the human share one preview; stdout can never be polluted by GUI code; a
+stuck GUI cannot block the protocol.
+
+**Determinism and "no screenshot before the frame is ready"**: the engine is an actor. Every
+command (window input, file watcher, MCP) goes through one queue and returns only after
+*settle*: parse → evaluate → layout → paint complete, and the **virtual clock** advanced past
+pending animations. Each settled state carries a monotonically increasing `generation` number
+returned to every client. A screenshot is always of a settled generation.
+
+---
+
+## 4. Pipeline
+
+```
+.swift files
+  → syntax      tree-sitter-swift (incremental, error-tolerant) → own typed AST with spans
+  → index       declarations across the project, previews, imports, module stubs
+  → interpreter Swift subset, dynamic values + contextual typing via the API registry, fuel limits
+  → runtime     SwiftUI semantics: identity, state, observation, environment, navigation
+  → layout      SwiftUI propose/respond protocol
+  → display list + semantic tree (inspection, hit-testing, accessibility)
+  → raster      CPU, deterministic → window / PNG
+  → lint        HIG checks on semantic tree + display list → diagnostics
+```
+
+### 4.1 Syntax (`crates/syntax`)
+- Vendored, pinned **tree-sitter-swift** grammar (MIT) through the `tree-sitter` crate: error
+  recovery and incremental reparsing for free. *(spike: parse rate on the fixture corpus; a
+  hand-written recursive-descent parser stays the fallback, hidden behind the crate API.)*
+- Lowering into our own AST (Rust enums, every node has a `Span`). `ERROR`/`MISSING` nodes become
+  `Expr::Error` / `Stmt::Error` / `Decl::Error`: a half-typed file still yields its healthy parts.
+- **Last-good-render policy**: if a syntax error breaks the active preview, the window keeps the
+  last good frame with a non-modal banner; MCP responses carry `stale: true` + diagnostics.
+
+### 4.2 Index (`crates/index`)
+- Project root: nearest `Package.swift`, `*.xcodeproj` or `.git`, else the file's directory. All
+  `.swift` files under it are indexed lazily (cached by mtime + content hash, parsed in parallel).
+- Discovers `#Preview { }`, `#Preview("Name", traits: …) { }` (several per file), legacy
+  `PreviewProvider`, and `@main struct …: App`. Without previews, a target view can be named.
+- Imports: `SwiftUI`, `Foundation`, `Observation`, `Combine` (subset) are supported. `UIKit`,
+  `MapKit`, `SwiftData`, `Charts`, `PhotosUI`, `AVKit`, … produce an `import.unsupported`
+  warning, and a **module stub registry** maps their well-known symbols (`Map`, `Marker`,
+  `UIImage`, `@Model`, `@Query`, `Chart`, `PhotosPicker`, …) to stubs with meaningful
+  placeholders instead of "unknown identifier".
+
+### 4.3 Interpreter (`crates/interp`)
+- Tree-walking interpreter over a resolved AST (locals resolved to slots). Value model:
+  `Int | Double | Bool | String | Array | Dictionary | Set | Optional | Range | Struct |
+  Class(shared ref) | Enum | Closure | KeyPath | View | Opaque{reason, span}`.
+- Swift semantics UI code relies on: value vs reference semantics (copy-on-write), `inout`,
+  closures and captures, computed properties and observers, `static`, protocol extensions with
+  default implementations, enums with associated values, `switch` pattern matching, optionals
+  (`?.`, `if let`, `guard let`, `??`), string interpolation, ranges, the usual collection API
+  (`map`, `filter`, `reduce`, `sorted`, `first(where:)`, `enumerated`, `indices`, `contains`…),
+  synthesized `Identifiable`/`Hashable`/`Equatable`, `async`/`await` and `.task` driven by the
+  virtual clock (`Task.sleep` advances virtual time).
+- **Contextual typing without a full type checker**: the SwiftUI/Foundation surface is described
+  in a declarative **API registry** (`crates/api`): for each initializer and modifier, argument
+  labels, parameter kinds (`Color`, `Font`, `Alignment`, `Edge.Set`, `ShapeStyle`, …) and defaults.
+  Implicit member expressions (`.blue`, `.headline`, `.leading`) resolve against the expected kind
+  at the call site; overloads are picked by labels + arity + trailing closures. The registry also
+  generates `docs/compatibility.md` and the MCP `capabilities` answer.
+- **Totality**: every operation yields `Result<Value, Fault>`. Faults (unknown symbol, type
+  mismatch, index out of range, force-unwrap of `nil`, `fatalError`) become `Opaque` values or a
+  placeholder for the *smallest enclosing view*, plus a diagnostic. Execution **fuel** per body
+  evaluation and a recursion limit turn infinite loops into placeholders, not hangs. `catch_unwind`
+  at the actor boundary is the last line of defence; any panic is a bug and, in debug builds, the
+  input is saved as a regression fixture.
+- **Determinism**: `Date()` is a fixed preview date, `UUID()` a seeded sequence, `.random` a seeded
+  PRNG, locale `en_US` and time zone UTC by default (all configurable through `set_environment`).
+
+### 4.4 SwiftUI runtime (`crates/runtime`)
+- Views are cheap descriptions; the runtime keeps a persistent **view graph** keyed by structural
+  identity (builder position path + type + explicit `.id` / `ForEach` ids). It owns `@State`,
+  `@StateObject`, focus, scroll offsets and text-editing state. State survives hot reload when
+  identity and type still match (`reset_state` clears it).
+- **Observation**: reads of `@State`, `@Observable` properties and `@Published` values during
+  `body` are recorded; writes invalidate dependents; only dirty subtrees re-evaluate.
+  Supported: `@State`, `@Binding` (`$x`, `Binding(get:set:)`, `.constant`), `@Observable` +
+  `@Bindable` + `@Environment(Model.self)`, `ObservableObject`/`@Published`/`@StateObject`/
+  `@ObservedObject`/`@EnvironmentObject`, `@Environment(\.colorScheme | \.dismiss | …)`,
+  `@AppStorage` (in-memory per session), `@FocusState`.
+- **Modifiers are data** in the registry with a role: layout (`padding`, `frame`, `offset`,
+  `fixedSize`, `layoutPriority`…), drawing (`foregroundStyle`, `background`, `overlay`,
+  `clipShape`, `shadow`, `opacity`…), environment (`font`, `tint`, `disabled`…), semantics
+  (`accessibility*`, `navigationTitle`, `toolbar`…), preferences. Unknown modifier ⇒ passthrough
+  + warning; the view still renders.
+- **Navigation & presentation** are explicit state machines: `NavigationStack` (path,
+  `navigationDestination(for:)`, value and destination links, back button with previous title),
+  `TabView` (classic and iOS 18 `Tab`), `sheet`/`fullScreenCover`/`alert`/`confirmationDialog`
+  (`popover` adapts to a sheet on iPhone), `toolbar` placements, `searchable`.
+- **System chrome as a theme**: navigation bar, large titles, tab bar, inset-grouped lists and
+  control styles live in a theme module — `ios18` first, `ios26` (Liquid Glass) later — so the
+  visual generation can evolve without touching layout or semantics.
+
+### 4.5 Layout (`crates/layout`)
+- Faithful re-implementation of SwiftUI's two-phase protocol: a parent proposes a
+  `ProposedViewSize` (each axis `nil | finite | ∞`), the child answers a size, the parent places.
+- Same algorithms as SwiftUI: stacks distribute space by flexibility (least flexible first,
+  `layoutPriority` groups), platform default spacing, `Spacer(minLength:)`, `frame` (fixed and
+  flexible, alignment), `fixedSize`, alignment guides, `ZStack`, `overlay`/`background` sized by
+  their base, scroll views proposing `nil` on the scroll axis, safe-area propagation and
+  `ignoresSafeArea`, keyboard avoidance. Later: `GeometryReader`, `ViewThatFits`, `Grid`,
+  lazy grids, custom `Layout`.
+- Pixel rounding at `1/scale` like SwiftUI. Property tests guard invariants (no NaN, no negative
+  sizes); differential tests against real SwiftUI guard fidelity (§6).
+
+### 4.6 Text & fonts (`crates/text`)
+- Shaping, bidi and line breaking with `parley` + `swash` *(spike vs `cosmic-text`)*.
+- Bundled OFL fonts, subset (Latin, Latin-Ext, Greek, Cyrillic), compressed, decoded lazily:
+  **Inter 4** (variable `wght` + `opsz`, closest free match for SF Pro Text/Display),
+  **Source Serif 4** (`.serif`), **JetBrains Mono** (`.monospaced`), **Nunito** (`.rounded`).
+- Emoji and CJK through system font fallback (Segoe UI Emoji, …), disabled in deterministic CI mode.
+- iOS Dynamic Type table (size, weight, leading, tracking per text style and size category) as data.
+- SF Pro is **never** bundled (Apple license). Users who own it may opt in with `--font-dir`.
+
+### 4.7 SF Symbols equivalents (`crates/symbols`)
+- Apple's SF Symbols cannot be redistributed. We ship a **mapping table** from SF Symbol names
+  (`heart.fill`, `chevron.right`, `person.crop.circle`, …) to glyphs from permissive icon sets:
+  **Phosphor** (MIT — regular/bold/fill weights map well to `.fill` and `fontWeight`) and
+  **Lucide** (ISC) as a complement. Glyphs are compiled to path data at build time.
+- Target: the ~400 most used names in v0.1, 1,000+ later, coverage report generated in CI.
+  Unmapped name ⇒ neutral glyph + `symbol.unmapped` diagnostic.
+- Honors font size/weight, `imageScale`, `foregroundStyle`, approximations of
+  `symbolRenderingMode`.
+
+### 4.8 Rendering (`crates/render`)
+- Display list: rects, continuous-corner rounded rects ("squircles"), paths, text runs, images,
+  gradients, shadows, blur/materials, clips, opacity groups.
+- **CPU rasterizer** — `tiny-skia` or `vello_cpu` *(spike: benchmark on a full 3× frame)*:
+  deterministic across machines (no GPU driver variance), small, fast enough (target < 10 ms per
+  full frame); frames are rendered only when something changed.
+- Screenshots are rendered offscreen at the device's native scale (@3x/@2x), independent of the
+  monitor DPI, with or without device frame; PNG via the `png` crate.
+
+### 4.9 Windows shell (`crates/shell-win`) — the only crate allowed `unsafe`
+- Raw Win32 through `windows-sys` (no GUI framework): per-monitor-v2 DPI awareness, layered
+  window (`UpdateLayeredWindow`, per-pixel alpha) → a floating device silhouette with rounded
+  corners and soft shadow, always-on-top toggle, drag by the bezel, zoom steps.
+- A slim toolbar appears on hover: preview picker, device, light/dark, reset state, pin, copy
+  screenshot.
+- Input mapping: click = tap, drag = scroll/pan with momentum, wheel = scroll, keyboard → focused
+  `TextField` (WM_CHAR + IME composition, selection, clipboard), `Esc` = back/dismiss.
+- File watching via `ReadDirectoryChangesW` (`notify` crate), ~25 ms debounce, atomic-save
+  patterns of common editors handled.
+- Idle = blocked in `GetMessage`; timers exist only while an animation or a caret blink is active.
+- Single instance: named mutex + named pipe `\\.\pipe\swiftpeek-<user SID>` restricted to the
+  current user.
+
+### 4.10 MCP server (`crates/mcp`)
+- MCP over stdio, protocol revision negotiated at `initialize` (latest stable at implementation
+  time, backward compatible with `2025-06-18`). Implemented as a small synchronous JSON-RPC layer
+  over `serde_json` (no async runtime); validated with the official MCP Inspector and our own
+  conformance tests. *(Re-evaluate the official `rmcp` SDK in Stage 7.)*
+- Tools — deliberately few, each returning `structuredContent` + a short text summary; actions
+  settle before returning:
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `open_preview` | `path`, `preview?`, `view?` | previews in file, active preview, diagnostics summary, `generation` |
+| `screenshot` | `appearance?: current\|light\|dark\|both`, `frame?`, `scale?` | PNG image(s) |
+| `get_ui_tree` | `root?`, `depth?`, `include?: [state, frames, hidden]` | semantic tree: refs, role, label, text, value, frame (pt), traits, enabled; navigation stack; presentations |
+| `tap` | `target` | UI diff, diagnostics delta, `generation` |
+| `type_text` | `target?`, `text`, `replace?`, `submit?` | idem |
+| `scroll` | `target?`, `direction` + `amount` or `to` | idem |
+| `navigate_back` | — | pops the stack or dismisses the top presentation |
+| `set_environment` | `device?`, `appearance?`, `dynamic_type?`, `locale?` | idem |
+| `get_diagnostics` | `severity?`, `category?` | structured diagnostics |
+| `reset_state` | — | clears state & navigation |
+| `capabilities` | — | devices, supported APIs, symbol coverage, version |
+
+- **Targets** work like Playwright locators: `"e12"` (ref from the last tree),
+  `{ "id": "loginButton" }` (`accessibilityIdentifier`), `{ "text": "Sign in" }`,
+  `{ "role": "button", "name": "Save" }`, `{ "point": { "x": 120, "y": 300 } }`. Ambiguity is a
+  structured error listing the candidates — never a silent guess.
+- Every action response contains the new `generation`, a compact UI diff (screen title, pushed /
+  presented screens, changed values) and new diagnostics. `screenshot: true` on any action inlines
+  the resulting PNG to save a round trip. Element refs are stable while identity is stable.
+
+### 4.11 Diagnostics
+```json
+{ "code": "import.unsupported", "severity": "warning", "category": "semantic",
+  "message": "Module 'MapKit' is not supported; Map renders as a placeholder.",
+  "file": "Sources/App/StoreView.swift",
+  "range": { "start": { "line": 3, "column": 1 }, "end": { "line": 3, "column": 14 } },
+  "element": "e14", "hint": "Keep the import; SwiftPeek previews the rest of the screen." }
+```
+Categories: `syntax`, `semantic`, `runtime`, `layout`, `asset`, `hig`. Codes are stable and
+documented in `docs/diagnostics.md`.
+
+### 4.12 HIG checks (`crates/lint`, v0.2)
+`hig.touch-target` (interactive hit area < 44×44 pt), `hig.safe-area` (content under the Dynamic
+Island / home indicator), `hig.offscreen` (content clipped by the screen), `hig.contrast` (WCAG
+ratio measured on the rendered pixels behind the text), `hig.text-truncated`, `hig.overlap`.
+
+---
+
+## 5. Workspace layout
+
+```
+swiftpeek/
+├─ Cargo.toml              workspace, shared lints, profiles (release: lto, codegen-units=1, panic=unwind)
+├─ crates/
+│  ├─ syntax/    tree-sitter wrapper, AST, lowering, syntax diagnostics
+│  ├─ index/     project index, previews, imports, module stubs
+│  ├─ api/       declarative SwiftUI/Foundation API registry + generated compatibility docs
+│  ├─ interp/    Swift-subset interpreter, values, stdlib & Foundation shims
+│  ├─ runtime/   view graph, identity, state/observation, environment, navigation, events
+│  ├─ layout/    layout protocol and containers
+│  ├─ text/      fonts, shaping, Dynamic Type
+│  ├─ symbols/   SF Symbol name → free glyph mapping (build-time compiled)
+│  ├─ render/    display list, rasterizer, PNG
+│  ├─ devices/   device profiles (data files: size, scale, safe areas, corner radius, island)
+│  ├─ lint/      HIG checks
+│  ├─ engine/    sessions, actor, virtual clock, settle, determinism
+│  ├─ protocol/  shared command/response types (serde) for MCP and IPC
+│  ├─ mcp/       MCP stdio server
+│  ├─ shell-win/ Win32 window, input, IPC server, watcher (Windows-only, may use unsafe)
+│  └─ swiftpeek/ the binary (CLI dispatch)
+├─ assets/       fonts/ and symbols/ sources + their licenses
+├─ fixtures/     acceptance/, corpus/ (real & AI-generated screens), layout/
+├─ tests/        end-to-end MCP sessions
+├─ fuzz/         cargo-fuzz targets
+├─ xtask/        codegen, golden "bless", size/coverage reports
+└─ docs/         ARCHITECTURE, ROADMAP, adr/, handoff/, diagnostics, compatibility
+```
+
+Rules: `#![forbid(unsafe_code)]` in every crate except `shell-win`; every crate except
+`shell-win` and the binary builds and tests on Linux and macOS.
+
+---
+
+## 6. Quality strategy
+
+1. **Unit tests** in every crate.
+2. **Snapshot tests** (`insta`): AST, UI tree, layout frames as JSON.
+3. **Golden images**: fixtures rendered headless; tolerant comparison; `cargo xtask bless`
+   updates them; diff images uploaded as CI artifacts.
+4. **End-to-end MCP tests**: spawn `swiftpeek mcp --headless`, play scripted JSON-RPC sessions.
+   The v0.1 acceptance scenarios are encoded as such tests.
+5. **Robustness**: `cargo-fuzz` targets (parse, lower, evaluate, full pipeline) with the invariant
+   "no panic, bounded time and memory"; crashing inputs become fixtures. `proptest` for layout.
+6. **Corpus conformance**: 100+ realistic screens (hand-written and AI-generated). CI tracks
+   crashes (must be 0), placeholders and diagnostics; publishes `docs/compatibility.md`.
+7. **Differential conformance vs real SwiftUI** (v0.2): a macOS GitHub runner renders the same
+   fixtures in the iOS Simulator through a tiny harness that dumps view frames; our frames must
+   match within ±0.5 pt (text-dependent sizes with a font tolerance).
+8. **Performance gates**: criterion benches + CI budgets for size, startup, reload, RAM.
+9. **Hygiene**: rustfmt, clippy `-D warnings`, `cargo-deny` (licenses: MIT, Apache-2.0, BSD,
+   ISC, Zlib, Unicode; OFL for fonts only; advisories), pinned toolchain, Conventional Commits.
+
+---
+
+## 7. Distribution & onboarding
+
+- GitHub Releases (x86_64 and aarch64 `.zip` with one `.exe`), winget, Scoop, `cargo install`.
+  Static CRT. Code signing through SignPath Foundation (free for OSS) to avoid SmartScreen.
+- `swiftpeek setup claude` → `claude mcp add swiftpeek -- <exe> mcp`; `setup cursor` →
+  `.cursor/mcp.json`; `setup codex` → `[mcp_servers.swiftpeek]` in `~/.codex/config.toml`.
+- A short `AGENTS.md`-style guide teaching agents the efficient loop:
+  `open_preview → screenshot(both) → get_ui_tree → act → get_diagnostics`.
+
+## 8. Legal
+
+- Code: `MIT OR Apache-2.0`. Fonts: SIL OFL 1.1 (licenses shipped, Reserved Font Name clauses
+  respected). Icons: MIT / ISC, credited in `THIRD_PARTY_NOTICES.md`.
+- No Apple assets of any kind (fonts, symbols, device bezel images, wallpapers). Device frames are
+  drawn by SwiftPeek from public dimensions.
+- Not affiliated with Apple. "Swift", "SwiftUI" and "iPhone" are Apple trademarks used
+  nominatively; check the "SwiftPeek" name for trademark issues before 1.0.
+
+## 9. Main risks
+
+| Risk | Mitigation |
+|---|---|
+| Swift's semantic surface is huge | Scope to what UI code uses; corpus-driven priorities; `Opaque` degrades gracefully |
+| Layout drifts from real SwiftUI | Differential tests on macOS CI; layout rules written from observed behavior |
+| Grammar gaps (new macros, typed throws, `~Copyable`…) | Vendored grammar we can patch and upstream; parser isolated behind one crate |
+| Visual identity without SF fonts/symbols | Inter with optical sizes + Dynamic Type tables; curated symbol mapping; opt-in local SF fonts |
+| Liquid Glass (iOS 26) is costly on CPU | Theme abstraction; cached blurred layers; ship `ios18` look first |
+| Scope creep | Strict stage Definition of Done; the compatibility matrix makes gaps explicit |
