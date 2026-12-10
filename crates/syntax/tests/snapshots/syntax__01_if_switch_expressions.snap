@@ -1,0 +1,10 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 118  lines: 5
+nodes: 65 (39 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  let label
+     2  let color
+diagnostics: none

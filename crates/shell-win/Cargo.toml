@@ -1,0 +1,35 @@
+[package]
+name = "swiftpeek-shell-win"
+description = "SwiftPeek: Win32 floating window, input, IPC server and file watcher (the only crate allowed `unsafe`)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.101.0", features = ["Win32_Foundation", "Win32_UI_HiDpi"] }
+
+# This crate may use `unsafe` (Win32 FFI), so it does not inherit `unsafe_code = "forbid"`;
+# every other lint matches the workspace table.
+[lints.rust]
+unsafe_code = "allow"
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+unused_qualifications = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+undocumented_unsafe_blocks = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+indexing_slicing = "warn"
+todo = "warn"
+unimplemented = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+print_stderr = "warn"

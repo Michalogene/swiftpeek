@@ -1,0 +1,137 @@
+//! Developer tasks: `cargo xtask <task>`.
+//!
+//! - `parse-report [dir]` — parse every `.swift` file under `dir` (default `fixtures/`) and print
+//!   a Markdown table: lines, `ERROR` / `MISSING` nodes, clean-byte ratio, median parse time.
+//! - `size-report <exe> [--budget-mb N]` — print the size of a binary and fail above the budget
+//!   (default 15 MB, ARCHITECTURE §1).
+
+#![forbid(unsafe_code)]
+#![allow(clippy::print_stdout, clippy::print_stderr)]
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::Instant;
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    match args.as_slice() {
+        ["parse-report"] => parse_report(&workspace_root().join("fixtures")),
+        ["parse-report", dir] => parse_report(Path::new(dir)),
+        ["size-report", exe] => size_report(Path::new(exe), 15.0),
+        ["size-report", exe, "--budget-mb", mb] => match mb.parse::<f64>() {
+            Ok(mb) => size_report(Path::new(exe), mb),
+            Err(_) => usage(),
+        },
+        _ => usage(),
+    }
+}
+
+fn usage() -> ExitCode {
+    eprintln!("usage: cargo xtask parse-report [dir] | size-report <exe> [--budget-mb N]");
+    ExitCode::from(2)
+}
+
+fn workspace_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
+}
+
+fn swift_files(dir: &Path, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<_> = entries.filter_map(Result::ok).map(|e| e.path()).collect();
+    entries.sort();
+    for path in entries {
+        if path.is_dir() {
+            swift_files(&path, out);
+        } else if path.extension().is_some_and(|e| e == "swift") {
+            out.push(path);
+        }
+    }
+}
+
+fn parse_report(dir: &Path) -> ExitCode {
+    let mut files = Vec::new();
+    swift_files(dir, &mut files);
+    if files.is_empty() {
+        eprintln!("no .swift files under {}", dir.display());
+        return ExitCode::from(2);
+    }
+    const RUNS: usize = 21;
+    println!("| file | lines | ERROR | MISSING | clean bytes | parse (median of {RUNS}) |");
+    println!("|---|---:|---:|---:|---:|---:|");
+    let (mut clean_files, mut total_lines, mut total_bytes, mut total_error_bytes) = (0, 0, 0, 0);
+    let mut total_ms = 0.0;
+    for path in &files {
+        let Ok(source) = std::fs::read_to_string(path) else {
+            eprintln!("cannot read {}", path.display());
+            continue;
+        };
+        let summary = swiftpeek_syntax::parse(&source);
+        let mut times: Vec<f64> = (0..RUNS)
+            .map(|_| {
+                let t = Instant::now();
+                let tree = swiftpeek_syntax::parse_tree(&source);
+                let ms = t.elapsed().as_secs_f64() * 1000.0;
+                drop(tree);
+                ms
+            })
+            .collect();
+        times.sort_by(f64::total_cmp);
+        let median = times.get(RUNS / 2).copied().unwrap_or(0.0);
+        total_ms += median;
+        let rel = path
+            .strip_prefix(dir)
+            .unwrap_or(path)
+            .display()
+            .to_string()
+            .replace('\\', "/");
+        println!(
+            "| {rel} | {} | {} | {} | {:.1} % | {median:.2} ms |",
+            summary.lines,
+            summary.error_nodes,
+            summary.missing_nodes,
+            summary.clean_ratio() * 100.0
+        );
+        if summary.is_clean() {
+            clean_files += 1;
+        }
+        total_lines += summary.lines;
+        total_bytes += summary.bytes;
+        total_error_bytes += summary.error_bytes;
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let clean_bytes = 100.0 * (1.0 - total_error_bytes as f64 / total_bytes.max(1) as f64);
+    println!();
+    println!(
+        "**Total**: {} files, {total_lines} lines; {clean_files}/{} files parse with no \
+         ERROR/MISSING node; {clean_bytes:.2} % of bytes outside ERROR nodes; \
+         {total_ms:.2} ms total parse time.",
+        files.len(),
+        files.len()
+    );
+    ExitCode::SUCCESS
+}
+
+fn size_report(exe: &Path, budget_mb: f64) -> ExitCode {
+    let Ok(meta) = std::fs::metadata(exe) else {
+        eprintln!("cannot stat {}", exe.display());
+        return ExitCode::from(2);
+    };
+    #[allow(clippy::cast_precision_loss)]
+    let mb = meta.len() as f64 / (1024.0 * 1024.0);
+    println!(
+        "{}: {} bytes ({mb:.2} MiB), budget {budget_mb:.2} MiB",
+        exe.display(),
+        meta.len()
+    );
+    if mb > budget_mb {
+        eprintln!("size budget exceeded");
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    }
+}

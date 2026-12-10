@@ -1,0 +1,15 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 2814  lines: 100
+nodes: 1016 (656 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  struct Recipe
+    10  enum Route
+    15  struct RecipesView
+    56  struct RecipeDetail
+    75  struct EditRecipeSheet
+    98  #Preview
+diagnostics: none

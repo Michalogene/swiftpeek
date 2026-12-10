@@ -9,8 +9,8 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | # | Stage | Milestone | Status |
 |---|---|---|---|
 | 0 | Architecture & roadmap | — | ✅ done |
-| 1 | Foundations & technical spikes | v0.1 | ⬜ next |
-| 2 | Swift front-end: syntax, AST, index | v0.1 | ⬜ |
+| 1 | Foundations & technical spikes | v0.1 | ✅ done |
+| 2 | Swift front-end: syntax, AST, index | v0.1 | ⬜ next |
 | 3 | Interpreter core | v0.1 | ⬜ |
 | 4 | Runtime core, layout, text, render (headless) | v0.1 | ⬜ |
 | 5 | Containers, lists, symbols & visual fidelity | v0.1 | ⬜ |
@@ -83,8 +83,10 @@ no panic on the corpus.
   modifier pipeline from the registry.
 - Layout: `Text`, `Image` (assets), `VStack/HStack/ZStack`, `Spacer`, `Divider`, `padding`,
   `frame`, `fixedSize`, `background/overlay`, shapes, `Color`, gradients, safe areas.
-- Text with bundled Inter (Dynamic Type table), display list, CPU raster, PNG, device profiles
-  (iPhone 16 Pro, iPhone SE 3rd gen), light/dark system colors.
+- Text with bundled Inter (Dynamic Type table) through `parley`, display list, CPU raster with
+  `vello_cpu` at the scalar SIMD level, PNG, device profiles (iPhone 16 Pro, iPhone SE 3rd gen —
+  data already in `crates/devices`), light/dark system colors. Vendoring Inter 4 (variable)
+  requires downloading it: ask the user first.
 - `render` CLI with `--tree` JSON; golden image + layout snapshot tests.
 **Done when**: goldens for ~20 layout fixtures pass on Windows and Linux; render < 50 ms.
 

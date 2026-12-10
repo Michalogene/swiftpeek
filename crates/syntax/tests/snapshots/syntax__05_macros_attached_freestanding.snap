@@ -1,0 +1,12 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 175  lines: 4
+nodes: 81 (50 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  class Model
+     2  let url
+     3  diagnostic
+     4  #Preview Dark
+diagnostics: none

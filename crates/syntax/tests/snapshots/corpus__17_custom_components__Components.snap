@@ -1,0 +1,17 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 3040  lines: 106
+nodes: 1060 (714 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  struct CardModifier
+    14  extension View
+    20  struct PillButtonStyle
+    34  extension ButtonStyle
+    38  struct SectionCard
+    54  struct StatBadge
+    72  struct ComponentsGallery
+   104  #Preview
+diagnostics: none

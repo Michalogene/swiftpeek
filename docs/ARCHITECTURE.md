@@ -1,7 +1,8 @@
 # SwiftPeek — Architecture
 
-> Status: **proposed** (Stage 0). Decisions marked *(spike)* are confirmed or revised in Stage 1
-> and recorded as ADRs in `docs/adr/`.
+> Status: **accepted** (Stage 0, spikes settled in Stage 1). The Stage 1 decisions are recorded
+> in ADR-0002 (tree-sitter-swift), ADR-0003 (parley), ADR-0004 (vello_cpu, scalar SIMD level)
+> and ADR-0005 (size baseline: `swiftpeek.exe` 4.37 MiB, chosen stack 7.58 MiB).
 
 SwiftPeek is a native Windows preview engine for SwiftUI/iOS screens: a floating, always-on-top
 iPhone window with hot reload, plus a built-in MCP server so AI agents (Claude Code, Cursor,
@@ -96,9 +97,10 @@ returned to every client. A screenshot is always of a settled generation.
 ```
 
 ### 4.1 Syntax (`crates/syntax`)
-- Vendored, pinned **tree-sitter-swift** grammar (MIT) through the `tree-sitter` crate: error
-  recovery and incremental reparsing for free. *(spike: parse rate on the fixture corpus; a
-  hand-written recursive-descent parser stays the fallback, hidden behind the crate API.)*
+- Pinned **tree-sitter-swift** grammar (MIT) through the `tree-sitter` crate: error recovery and
+  incremental reparsing for free. ADR-0002: 100 % of the valid fixtures and of 22 recent-syntax
+  snippets parse without `ERROR`/`MISSING` nodes, ≈ 1 ms per screen; no fallback parser needed.
+  The grammar is vendored into the repository only if it ever needs a patch.
 - Lowering into our own AST (Rust enums, every node has a `Span`). `ERROR`/`MISSING` nodes become
   `Expr::Error` / `Stmt::Error` / `Decl::Error`: a half-typed file still yields its healthy parts.
 - **Last-good-render policy**: if a syntax error breaks the active preview, the window keeps the
@@ -178,7 +180,9 @@ returned to every client. A screenshot is always of a settled generation.
   sizes); differential tests against real SwiftUI guard fidelity (§6).
 
 ### 4.6 Text & fonts (`crates/text`)
-- Shaping, bidi and line breaking with `parley` + `swash` *(spike vs `cosmic-text`)*.
+- Shaping, bidi and line breaking with `parley` (HarfRust shaping, no system font backends;
+  ADR-0003: ~1.6× faster than `cosmic-text` on a screen of text and the only one exposing
+  variation axes such as Inter's `opsz` per span).
 - Bundled OFL fonts, subset (Latin, Latin-Ext, Greek, Cyrillic), compressed, decoded lazily:
   **Inter 4** (variable `wght` + `opsz`, closest free match for SF Pro Text/Display),
   **Source Serif 4** (`.serif`), **JetBrains Mono** (`.monospaced`), **Nunito** (`.rounded`).
@@ -199,9 +203,10 @@ returned to every client. A screenshot is always of a settled generation.
 ### 4.8 Rendering (`crates/render`)
 - Display list: rects, continuous-corner rounded rects ("squircles"), paths, text runs, images,
   gradients, shadows, blur/materials, clips, opacity groups.
-- **CPU rasterizer** — `tiny-skia` or `vello_cpu` *(spike: benchmark on a full 3× frame)*:
-  deterministic across machines (no GPU driver variance), small, fast enough (target < 10 ms per
-  full frame); frames are rendered only when something changed.
+- **CPU rasterizer** — `vello_cpu` with the SIMD level pinned to the scalar `Level::fallback()`
+  (ADR-0004: 7.9 ms median for a full 1206 × 2622 frame vs 25 ms for `tiny-skia`; the detected
+  AVX2 level differs from SSE2/scalar by one pixel, so the level is pinned for byte-identical
+  output across machines); frames are rendered only when something changed.
 - Screenshots are rendered offscreen at the device's native scale (@3x/@2x), independent of the
   monitor DPI, with or without device frame; PNG via the `png` crate.
 

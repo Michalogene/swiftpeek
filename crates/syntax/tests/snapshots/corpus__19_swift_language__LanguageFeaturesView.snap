@@ -1,0 +1,16 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 3903  lines: 114
+nodes: 1367 (852 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  protocol Describable
+     7  extension Describable
+    11  enum Shipment
+    46  struct Order
+    55  struct Plain
+    57  struct LanguageFeaturesView
+   112  #Preview All orders
+diagnostics: none

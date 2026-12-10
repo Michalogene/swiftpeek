@@ -1,0 +1,13 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 2856  lines: 84
+nodes: 1090 (723 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  struct Event
+    24  struct AgendaView
+    57  struct EventRow
+    82  #Preview
+diagnostics: none

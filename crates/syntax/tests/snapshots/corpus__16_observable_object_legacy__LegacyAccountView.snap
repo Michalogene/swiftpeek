@@ -1,0 +1,14 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 2122  lines: 70
+nodes: 626 (418 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     2  import Combine
+     4  class AccountViewModel
+    20  class SessionStore
+    24  struct LegacyAccountView
+    59  struct LegacyAccountView_Previews
+diagnostics: none

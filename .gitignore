@@ -1,0 +1,13 @@
+/target/
+/spikes/target/
+/fuzz/target/
+/fuzz/corpus/
+/fuzz/artifacts/
+**/*.rs.bk
+*.pending-snap
+*.snap.new
+/out/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

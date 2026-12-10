@@ -1,0 +1,12 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 2478  lines: 74
+nodes: 788 (527 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  struct OnboardingPage
+    11  struct OnboardingView
+    72  #Preview
+diagnostics: none

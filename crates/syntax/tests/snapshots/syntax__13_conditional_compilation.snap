@@ -1,0 +1,15 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 104  lines: 7
+nodes: 44 (25 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  directive
+     2  let env
+     3  directive
+     4  let env
+     5  directive
+     6  let env
+     7  directive
+diagnostics: none

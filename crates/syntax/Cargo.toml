@@ -1,0 +1,19 @@
+[package]
+name = "swiftpeek-syntax"
+description = "SwiftPeek: error-tolerant Swift parsing (tree-sitter-swift), CST summary and syntax diagnostics."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+tree-sitter.workspace = true
+tree-sitter-swift.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+
+[lints]
+workspace = true

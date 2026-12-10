@@ -1,0 +1,10 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 142  lines: 4
+nodes: 61 (37 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  enum ArrayBuilder
+     4  func numbers
+diagnostics: none

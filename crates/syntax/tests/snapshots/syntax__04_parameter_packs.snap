@@ -1,0 +1,9 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 169  lines: 4
+nodes: 88 (51 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  func all
+diagnostics: none

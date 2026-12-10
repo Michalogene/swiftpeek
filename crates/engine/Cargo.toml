@@ -1,0 +1,12 @@
+[package]
+name = "swiftpeek-engine"
+description = "SwiftPeek: engine actor: sessions, virtual clock, settle semantics and generations."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

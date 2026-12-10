@@ -1,0 +1,74 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+# Spikes live in their own workspace so their alternative dependencies (parley *and*
+# cosmic-text, tiny-skia *and* vello_cpu) never enter the product build.
+exclude = ["spikes"]
+default-members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT OR Apache-2.0"
+authors = ["SwiftPeek contributors"]
+publish = false
+
+[workspace.dependencies]
+# Internal crates.
+swiftpeek-syntax = { path = "crates/syntax" }
+swiftpeek-index = { path = "crates/index" }
+swiftpeek-api = { path = "crates/api" }
+swiftpeek-interp = { path = "crates/interp" }
+swiftpeek-runtime = { path = "crates/runtime" }
+swiftpeek-layout = { path = "crates/layout" }
+swiftpeek-text = { path = "crates/text" }
+swiftpeek-symbols = { path = "crates/symbols" }
+swiftpeek-render = { path = "crates/render" }
+swiftpeek-devices = { path = "crates/devices" }
+swiftpeek-lint = { path = "crates/lint" }
+swiftpeek-engine = { path = "crates/engine" }
+swiftpeek-protocol = { path = "crates/protocol" }
+swiftpeek-mcp = { path = "crates/mcp" }
+swiftpeek-shell-win = { path = "crates/shell-win" }
+
+# Third-party crates. Versions are pinned exactly (`=`) after checking the latest releases
+# (Stage 1, 2026-12-10); bumps are deliberate and go through review. See ADR-0002..0005.
+tree-sitter = "=0.27.2"
+tree-sitter-swift = "=0.7.4"
+insta = "=1.49.0"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+unused_qualifications = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+# The pipeline must be total: no panicking shortcuts in engine code.
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+indexing_slicing = "warn"
+todo = "warn"
+unimplemented = "warn"
+dbg_macro = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+
+[profile.dev]
+# Keep debug builds reasonably fast for tests while staying light on disk.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = 3
+panic = "unwind"
+strip = "symbols"
+debug = false

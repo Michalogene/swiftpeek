@@ -1,0 +1,16 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 3865  lines: 135
+nodes: 1272 (850 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     2  import Observation
+     4  struct Todo
+    10  class TodoStore
+    38  struct TodoListView
+    85  struct TodoRow
+   104  struct AddTodoSheet
+   133  #Preview
+diagnostics: none

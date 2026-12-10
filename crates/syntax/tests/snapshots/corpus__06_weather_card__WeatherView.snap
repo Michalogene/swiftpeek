@@ -1,0 +1,12 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 3078  lines: 83
+nodes: 1039 (686 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  struct HourlyForecast
+    10  struct WeatherView
+    81  #Preview
+diagnostics: none

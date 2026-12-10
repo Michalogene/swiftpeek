@@ -1,0 +1,9 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 120  lines: 5
+nodes: 48 (28 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  struct FileHandle
+diagnostics: none

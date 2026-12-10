@@ -1,0 +1,12 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 3234  lines: 96
+nodes: 910 (605 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  struct Stat
+     9  struct ProfileView
+    94  #Preview
+diagnostics: none

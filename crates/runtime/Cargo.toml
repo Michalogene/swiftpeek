@@ -1,0 +1,12 @@
+[package]
+name = "swiftpeek-runtime"
+description = "SwiftPeek: swiftUI runtime semantics: view graph and identity, state and observation, environment, navigation, events."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

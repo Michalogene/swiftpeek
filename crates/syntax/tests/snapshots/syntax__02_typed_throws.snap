@@ -1,0 +1,10 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 89  lines: 2
+nodes: 36 (22 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  enum ParseError
+     2  func load
+diagnostics: none

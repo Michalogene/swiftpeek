@@ -1,0 +1,12 @@
+[package]
+name = "swiftpeek-symbols"
+description = "SwiftPeek: sF Symbol name to free (Phosphor / Lucide) glyph mapping, compiled at build time."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

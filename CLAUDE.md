@@ -25,7 +25,20 @@ Read `docs/ARCHITECTURE.md` for the design and `docs/ROADMAP.md` for the stages.
 7. An architectural change = a new or updated ADR in `docs/adr/` (`NNNN-title.md`).
 
 ## Commands
-_To be filled in Stage 1 (build, test, bless goldens, fuzz, size report)._
+Cap parallelism on the maintainer's machine: prefix cargo with `CARGO_BUILD_JOBS=4`.
+```text
+cargo build                                         # debug build of the product workspace
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace                              # unit + insta snapshots + CLI e2e
+INSTA_UPDATE=always cargo test -p swiftpeek-syntax  # re-bless snapshots, then review the git diff
+cargo run -p swiftpeek -- parse <file.swift>        # CST summary (--sexp for the raw tree)
+cargo xtask parse-report [dir]                      # parse quality table over fixtures/
+cargo build --release -p swiftpeek                  # release (LTO); only when measuring
+cargo xtask size-report target/release/swiftpeek.exe --budget-mb 15
+```
+Spikes (`spikes/`, separate workspace, not in CI): see `spikes/README.md`.
+Golden bless and fuzz commands arrive with Stages 2 and 4.
 
 ## Stage protocol
 

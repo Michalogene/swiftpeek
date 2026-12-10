@@ -1,0 +1,33 @@
+[package]
+name = "swiftpeek"
+description = "Native Windows preview engine for SwiftUI, with a built-in MCP server for AI agents."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "swiftpeek"
+path = "src/main.rs"
+
+[dependencies]
+swiftpeek-syntax.workspace = true
+swiftpeek-index.workspace = true
+swiftpeek-api.workspace = true
+swiftpeek-interp.workspace = true
+swiftpeek-runtime.workspace = true
+swiftpeek-layout.workspace = true
+swiftpeek-text.workspace = true
+swiftpeek-symbols.workspace = true
+swiftpeek-render.workspace = true
+swiftpeek-devices.workspace = true
+swiftpeek-lint.workspace = true
+swiftpeek-engine.workspace = true
+swiftpeek-protocol.workspace = true
+swiftpeek-mcp.workspace = true
+swiftpeek-shell-win.workspace = true
+
+[lints]
+workspace = true

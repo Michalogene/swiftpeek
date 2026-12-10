@@ -1,0 +1,12 @@
+[package]
+name = "swiftpeek-text"
+description = "SwiftPeek: fonts, shaping, line breaking and the iOS Dynamic Type table."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

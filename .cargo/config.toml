@@ -1,0 +1,7 @@
+[alias]
+xtask = "run --quiet --package xtask --"
+
+# One portable executable without runtime dependencies (ARCHITECTURE §1): link the C runtime
+# statically on Windows MSVC targets.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

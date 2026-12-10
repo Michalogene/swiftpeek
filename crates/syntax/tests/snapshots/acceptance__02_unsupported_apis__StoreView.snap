@@ -1,0 +1,14 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 2149  lines: 70
+nodes: 634 (429 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     2  import UIKit
+     3  import MapKit
+     5  struct Store
+    11  struct StoreView
+    68  #Preview
+diagnostics: none

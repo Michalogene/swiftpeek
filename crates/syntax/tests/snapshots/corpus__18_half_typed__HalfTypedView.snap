@@ -1,0 +1,15 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 947  lines: 41
+nodes: 290 (187 named)
+errors: 1  missing: 2  error bytes: 2 (99.8 % clean)
+top-level:
+     1  import SwiftUI
+     5  struct HalfTypedView
+    33  struct StillHealthyView
+    39  #Preview
+diagnostics:
+  18:25-18:25  syntax.missing  Missing `!`.
+  22:46-22:46  syntax.missing  Missing `)`.
+  27:33-27:35  syntax.unexpected  Unexpected `(.`.
