@@ -1,0 +1,14 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(struct Box <T: Hashable> @1:1
+  (: Hashable)
+  (where T : Sendable)
+  (var @2:5 value : T)
+  (func map @3:5 <U>
+    (params (_ f : (T) throws -> U))
+    rethrows
+    ->
+    U
+    (where U : Hashable)
+    (body (try (call f value)))))

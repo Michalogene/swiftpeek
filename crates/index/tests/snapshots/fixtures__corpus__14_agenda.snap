@@ -1,0 +1,15 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+AgendaView.swift
+  import SwiftUI (Supported) @1:1
+  struct Event @3:1
+  enum Event.Category @11:5
+  struct AgendaView : View @24:1
+  struct EventRow : View @57:1
+  preview 0 "Preview" from #Preview @82:1
+
+diagnostics: 0

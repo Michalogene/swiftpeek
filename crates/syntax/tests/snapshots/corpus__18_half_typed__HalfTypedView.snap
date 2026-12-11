@@ -10,6 +10,6 @@ top-level:
     33  struct StillHealthyView
     39  #Preview
 diagnostics:
-  18:25-18:25  syntax.missing  Missing `!`.
-  22:46-22:46  syntax.missing  Missing `)`.
-  27:33-27:35  syntax.unexpected  Unexpected `(.`.
+  18:25-18:25  syntax.missing  Expected an expression after `+=`.
+  22:46-22:46  syntax.missing  Expected `)`.
+  27:33-27:35  syntax.unexpected  Expected a member name after `.`.

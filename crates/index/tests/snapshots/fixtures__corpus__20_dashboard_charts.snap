@@ -1,0 +1,17 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+DashboardView.swift
+  import SwiftUI (Supported) @1:1
+  import Charts (Unsupported) @2:1
+  struct DailySales @4:1
+  struct DashboardView : View @10:1
+  preview 0 "Preview" from #Preview @69:1
+  stub Charts.BarMark (Type) @47:25
+  stub Charts.Chart (View) @46:21
+
+diagnostics: 1
+  DashboardView.swift:2:1-2:14  warning import.unsupported [semantic]  Module 'Charts' is not supported; Swift Charts arrive in a later version. (hint: Keep the import; SwiftPeek previews the rest of the screen.)

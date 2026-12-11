@@ -1,0 +1,5 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(enum ParseError @1:1 (: Error) (case @1:26 (bad)))
+(func load @2:1 (params) throws(ParseError) -> Int (body (throw .bad)))

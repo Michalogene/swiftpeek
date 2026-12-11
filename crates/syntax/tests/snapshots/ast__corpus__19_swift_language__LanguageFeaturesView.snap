@@ -1,0 +1,123 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(protocol Describable @3:1 (var @4:5 summary : String (get <requirement>)))
+(extension Describable @7:1 (var @8:5 summary : String (get "No description")))
+(enum Shipment @11:1
+  (: Describable Equatable)
+  (case @12:5 (pending))
+  (case @13:5 (shipped (carrier: String tracking: String)))
+  (case @14:5 (delivered (daysAgo: Int)))
+  (case @15:5 (returned (reason: String?)))
+  (var @17:5 summary : String
+    (get
+      (switch @18:9 self
+        (case (.pending) (do (return "Waiting to ship")))
+        (case
+          (let (.shipped carrier tracking))
+          (where (> (. tracking count) 6))
+          (do (return (str "Shipped with " (\ carrier) " (" (\ (call (. tracking prefix) 6)) "…)"))))
+        (case (.shipped (let carrier) _) (do (return (str "Shipped with " (\ carrier)))))
+        (case (.delivered (let days)) (where (== days 0)) (do (return "Delivered today")))
+        (case
+          (.delivered (let days))
+          (do (return (str "Delivered " (\ days) " day" (\ (?: (== days 1) "" "s")) " ago"))))
+        (case (.returned (let (? reason))) (do (return (str "Returned: " (\ reason)))))
+        (case (.returned (~= nil)) (do (return "Returned"))))))
+  (var @36:5 symbol : String
+    (get
+      (switch @37:9 self
+        (case (.pending) (do "clock"))
+        (case (.shipped) (do "shippingbox"))
+        (case (.delivered) (do "checkmark.seal"))
+        (case (.returned) (do "arrow.uturn.backward"))))))
+(struct Order @46:1
+  (: Identifiable)
+  (let @47:5 id : Int)
+  (var @48:5 items : [String: Int])
+  (var @49:5 shipment : Shipment)
+  (var @50:5 note : String? = nil)
+  (var @52:5 itemCount : Int (get (call (. (. items values) reduce) 0 +))))
+(struct Plain @55:1 (: Describable))
+(struct LanguageFeaturesView @57:1
+  (: View)
+  (var @58:5 @State private orders : [Order] =
+    (array
+      (call Order (id: 101) (items: (dict ("Socks" 2) ("Hat" 1))) (shipment: .pending))
+      (call Order
+        (id: 102)
+        (items: (dict ("Jacket" 1)))
+        (shipment: (call .shipped (carrier: "UPS") (tracking: "1Z999AA10123456784")))
+        (note: "Leave at door"))
+      (call Order (id: 103) (items: (dict ("Gloves" 2))) (shipment: (call .delivered (daysAgo: 0))))
+      (call Order
+        (id: 104)
+        (items: (dict ("Scarf" 1) ("Boots" 1) ("Socks" 3)))
+        (shipment: (call .delivered (daysAgo: 3))))
+      (call Order (id: 105) (items: (dict)) (shipment: (call .returned (reason: "Wrong size"))))
+      (call Order (id: 106) (items: (dict ("Belt" 1))) (shipment: (call .returned (reason: nil))))))
+  (var @66:5 @State private showDeliveredOnly = false)
+  (var @68:5 private visibleOrders : [Order]
+    (get
+      (call
+        (.
+          (call
+            (. orders filter)
+            (trailing
+              (closure
+                (params (order))
+                (guard @71:17 (cond showDeliveredOnly) (else (return true)))
+                (if @72:17 (cond (case (.delivered) = (. order shipment))) (then (return true)))
+                (return false))))
+          sorted)
+        (trailing (closure (> (. $0 id) (. $1 id)))))))
+  (var @78:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call List
+                  (trailing
+                    (closure
+                      (call Toggle "Delivered only" (isOn: (call (. $showDeliveredOnly animation))))
+                      (call ForEach visibleOrders
+                        (trailing
+                          (closure
+                            (params (order))
+                            (call VStack
+                              (alignment: .leading)
+                              (spacing: 4)
+                              (trailing
+                                (closure
+                                  (call HStack
+                                    (trailing
+                                      (closure
+                                        (call
+                                          (. (call Label (str "#" (\ (. order id))) (systemImage: (. (. order shipment) symbol))) font)
+                                          .headline)
+                                        (call Spacer)
+                                        (call
+                                          (.
+                                            (call Text (str (\ (. order itemCount)) " item" (\ (?: (== (. order itemCount) 1) "" "s"))))
+                                            foregroundStyle)
+                                          .secondary))))
+                                  (call (. (call Text (. (. order shipment) summary)) font) .subheadline)
+                                  (if @93:25
+                                    (cond (let? note = (. order note)) (prefix! (. note isEmpty)))
+                                    (then (call (. (call (. (call Text (str "“" (\ note) "”")) font) .caption) italic))))
+                                  (call
+                                    (.
+                                      (call
+                                        (. (call Text (call (. (call (. (. (. order items) keys) sorted)) joined) (separator: ", "))) font)
+                                        .caption)
+                                      foregroundStyle)
+                                    .tertiary)))))))
+                      (call Section (trailing (closure (call Text (. (call Plain) summary))))))))
+                navigationTitle)
+              (str "Orders (" (\ (. visibleOrders count)) ")"))))))))
+(#Preview "All orders"
+  (traits: .sizeThatFitsLayout)
+  (trailing (closure (call LanguageFeaturesView))))

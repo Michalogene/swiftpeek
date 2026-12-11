@@ -1,0 +1,109 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct HourlyForecast @3:1
+  (: Identifiable)
+  (let @4:5 id : Int)
+  (let @5:5 hour : String)
+  (let @6:5 symbol : String)
+  (let @7:5 temperature : Int))
+(struct WeatherView @10:1
+  (: View)
+  (let @11:5 city = "Lisbon")
+  (let @12:5 temperature = 21)
+  (let @13:5 condition = "Mostly Sunny")
+  (let @14:5 high = 24)
+  (let @15:5 low = 15)
+  (let @17:5 hourly : [HourlyForecast] =
+    (array
+      (call HourlyForecast (id: 0) (hour: "Now") (symbol: "sun.max.fill") (temperature: 21))
+      (call HourlyForecast (id: 1) (hour: "14") (symbol: "sun.max.fill") (temperature: 22))
+      (call HourlyForecast (id: 2) (hour: "15") (symbol: "cloud.sun.fill") (temperature: 23))
+      (call HourlyForecast (id: 3) (hour: "16") (symbol: "cloud.sun.fill") (temperature: 23))
+      (call HourlyForecast (id: 4) (hour: "17") (symbol: "cloud.fill") (temperature: 22))
+      (call HourlyForecast (id: 5) (hour: "18") (symbol: "cloud.drizzle.fill") (temperature: 20))
+      (call HourlyForecast (id: 6) (hour: "19") (symbol: "cloud.rain.fill") (temperature: 18))))
+  (var @27:5 body : some View
+    (get
+      (call ZStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call LinearGradient
+                  (colors:
+                    (array
+                      (call Color (red: 0.24) (green: 0.51) (blue: 0.86))
+                      (call Color (red: 0.49) (green: 0.75) (blue: 0.96))))
+                  (startPoint: .top)
+                  (endPoint: .bottom))
+                ignoresSafeArea))
+            (call
+              (.
+                (call
+                  (.
+                    (call VStack
+                      (spacing: 4)
+                      (trailing
+                        (closure
+                          (call (. (call Text city) font) .largeTitle)
+                          (call (. (call Text (str (\ temperature) "°")) font) (call .system (size: 96) (weight: .thin)))
+                          (call (. (call Text condition) font) (call (. .title3 weight) .medium))
+                          (call (. (call Text (str "H:" (\ high) "°  L:" (\ low) "°")) font) .headline)
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call VStack
+                                        (alignment: .leading)
+                                        (spacing: 8)
+                                        (trailing
+                                          (closure
+                                            (call
+                                              (.
+                                                (call
+                                                  (. (call Label "HOURLY FORECAST" (systemImage: "clock")) font)
+                                                  (call (. .caption weight) .semibold))
+                                                opacity)
+                                              0.7)
+                                            (call (. (call Divider) overlay) (call (. .white opacity) 0.4))
+                                            (call ScrollView .horizontal
+                                              (showsIndicators: false)
+                                              (trailing
+                                                (closure
+                                                  (call HStack
+                                                    (spacing: 22)
+                                                    (trailing
+                                                      (closure
+                                                        (call ForEach hourly
+                                                          (trailing
+                                                            (closure
+                                                              (params (item))
+                                                              (call VStack
+                                                                (spacing: 10)
+                                                                (trailing
+                                                                  (closure
+                                                                    (call (. (call Text (. item hour)) font) (call (. .subheadline weight) .medium))
+                                                                    (call
+                                                                      (.
+                                                                        (call
+                                                                          (. (call (. (call Image (systemName: (. item symbol))) symbolRenderingMode) .multicolor) font)
+                                                                          .title2)
+                                                                        frame)
+                                                                      (height: 28))
+                                                                    (call (. (call Text (str (\ (. item temperature)) "°")) font) (call (. .title3 weight) .medium)))))))))))))))))
+                                      padding))
+                                  background)
+                                .ultraThinMaterial
+                                (in: (call RoundedRectangle (cornerRadius: 16))))
+                              padding)
+                            .top
+                            32)
+                          (call Spacer))))
+                    foregroundStyle)
+                  .white)
+                padding))))))))
+(#Preview (trailing (closure (call WeatherView))))

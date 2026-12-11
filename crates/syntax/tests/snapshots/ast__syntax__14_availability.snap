@@ -1,0 +1,6 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(if @1:1 (cond (#available "iOS 17" "*")) (then (call print "17")))
+(if @2:1 (cond (#unavailable "iOS 18")) (then (call print "old")))
+(struct New @3:1 (@available (unsupported attribute_argument) (unsupported attribute_argument)))

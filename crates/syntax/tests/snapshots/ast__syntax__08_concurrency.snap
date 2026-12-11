@@ -1,0 +1,23 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(class VM @1:1 @MainActor final
+  (var @2:5 nonisolated(unsafe) cache : [Int] = (array))
+  (func load @3:5
+    (params)
+    async
+    throws
+    ->
+    [Int]
+    (body
+      (let @4:9 a = (call fetch 1))
+      (let @5:9 b = (call fetch 2))
+      (return (try (await (array a b))))))
+  (func fetch @8:5
+    (params (_ i : Int))
+    async
+    throws
+    ->
+    Int
+    (body (try (await (call (. Task sleep) (for: (call .seconds 1))))) (return i))))
+(func send @10:1 (params (_ x sending : NonSendable)) (body))

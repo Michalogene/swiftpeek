@@ -1,0 +1,162 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(import Observation @2:1)
+(struct Todo @4:1
+  (: Identifiable)
+  (let @5:5 id : Int)
+  (var @6:5 title : String)
+  (var @7:5 isDone = false))
+(class TodoStore @10:1 @Observable final
+  (var @12:5 todos : [Todo] =
+    (array
+      (call Todo (id: 1) (title: "Write release notes"))
+      (call Todo (id: 2) (title: "Review pull request") (isDone: true))
+      (call Todo (id: 3) (title: "Plan sprint"))))
+  (var @17:5 private nextID = 4)
+  (var @19:5 remaining : Int
+    (get (. (call (. todos filter) (trailing (closure (prefix! (. $0 isDone))))) count)))
+  (func add @23:5
+    (params (_ title : String))
+    (body (call (. todos append) (call Todo (id: nextID) (title: title))) (+= nextID 1)))
+  (func toggle @28:5
+    (params (_ todo : Todo))
+    (body
+      (guard @29:9
+        (cond (let? index = (call (. todos firstIndex) (where: (closure (== (. $0 id) (. todo id)))))))
+        (else (return)))
+      (call (. (. (subscript todos index) isDone) toggle))))
+  (func delete @33:5
+    (params (at offsets : IndexSet))
+    (body (call (. todos remove) (atOffsets: offsets)))))
+(struct TodoListView @38:1
+  (: View)
+  (var @39:5 @State private store = (call TodoStore))
+  (var @40:5 @State private isAdding = false)
+  (var @42:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call List
+                              (trailing
+                                (closure
+                                  (call
+                                    (.
+                                      (call ForEach
+                                        (. store todos)
+                                        (trailing
+                                          (closure
+                                            (params (todo))
+                                            (call
+                                              (. (call TodoRow (todo: todo) (trailing (closure (call (. store toggle) todo)))) swipeActions)
+                                              (trailing
+                                                (closure
+                                                  (call Button "Delete"
+                                                    (role: .destructive)
+                                                    (trailing
+                                                      (closure
+                                                        (if @51:29
+                                                          (cond
+                                                            (let? index = (call (. (. store todos) firstIndex) (where: (closure (== (. $0 id) (. todo id)))))))
+                                                          (then (call (. store delete) (at: (call IndexSet (integer: index)))))))))))))))
+                                      onDelete)
+                                    (perform: (. store delete))))))
+                            listStyle)
+                          .plain)
+                        navigationTitle)
+                      "Todos")
+                    toolbar)
+                  (trailing
+                    (closure
+                      (call ToolbarItem (placement: .topBarLeading) (trailing (closure (call EditButton))))
+                      (call ToolbarItem
+                        (placement: .topBarTrailing)
+                        (trailing
+                          (closure (call Button "Add" (systemImage: "plus") (trailing (closure (= isAdding true)))))))
+                      (call ToolbarItem
+                        (placement: .bottomBar)
+                        (trailing
+                          (closure
+                            (call
+                              (. (call (. (call Text (str (\ (. store remaining)) " remaining")) font) .footnote) foregroundStyle)
+                              .secondary)))))))
+                sheet)
+              (isPresented: $isAdding)
+              (trailing
+                (closure (call AddTodoSheet (trailing (closure (params (title)) (call (. store add) title)))))))))))))
+(struct TodoRow @85:1
+  (: View)
+  (let @86:5 todo : Todo)
+  (let @87:5 onToggle : () -> Void)
+  (var @89:5 body : some View
+    (get
+      (call
+        (.
+          (call Button
+            (action: onToggle)
+            (trailing
+              (closure
+                (call HStack
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call
+                            (. (call Image (systemName: (?: (. todo isDone) "checkmark.circle.fill" "circle"))) foregroundStyle)
+                            (?: (. todo isDone) (. Color green) (. Color secondary)))
+                          imageScale)
+                        .large)
+                      (call
+                        (. (call (. (call Text (. todo title)) strikethrough) (. todo isDone)) foregroundStyle)
+                        (?: (. todo isDone) .secondary .primary))))))))
+          buttonStyle)
+        .plain))))
+(struct AddTodoSheet @104:1
+  (: View)
+  (var @105:5 (@Environment \.dismiss) private dismiss)
+  (var @106:5 @State private title = "")
+  (let @107:5 onAdd : (String) -> Void)
+  (var @109:5 body : some View
+    (get
+      (call
+        (.
+          (call NavigationStack
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call Form (trailing (closure (call TextField "What needs doing?" (text: $title)))))
+                            navigationTitle)
+                          "New Todo")
+                        navigationBarTitleDisplayMode)
+                      .inline)
+                    toolbar)
+                  (trailing
+                    (closure
+                      (call ToolbarItem
+                        (placement: .cancellationAction)
+                        (trailing (closure (call Button "Cancel" (trailing (closure (call dismiss)))))))
+                      (call ToolbarItem
+                        (placement: .confirmationAction)
+                        (trailing
+                          (closure
+                            (call
+                              (. (call Button "Add" (trailing (closure (call onAdd title) (call dismiss)))) disabled)
+                              (. title isEmpty)))))))))))
+          presentationDetents)
+        (array .medium)))))
+(#Preview (trailing (closure (call TodoListView))))

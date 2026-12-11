@@ -1,0 +1,128 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct OnboardingPage @3:1
+  (: Identifiable)
+  (let @4:5 id : Int)
+  (let @5:5 symbol : String)
+  (let @6:5 title : String)
+  (let @7:5 detail : String)
+  (let @8:5 tint : Color))
+(struct OnboardingView @11:1
+  (: View)
+  (let @12:5 private pages =
+    (array
+      (call OnboardingPage
+        (id: 0)
+        (symbol: "sparkles")
+        (title: "Welcome")
+        (detail: "Track habits without the guilt.")
+        (tint: .purple))
+      (call OnboardingPage
+        (id: 1)
+        (symbol: "bell.badge")
+        (title: "Gentle Reminders")
+        (detail: "Nudges at the times that suit you.")
+        (tint: .orange))
+      (call OnboardingPage
+        (id: 2)
+        (symbol: "chart.line.uptrend.xyaxis")
+        (title: "See Progress")
+        (detail: "Weekly summaries show how far you've come.")
+        (tint: .green))))
+  (var @18:5 @State private current = 0)
+  (var @19:5 onFinish : () -> Void = (closure))
+  (var @21:5 body : some View
+    (get
+      (call VStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call HStack
+                  (trailing
+                    (closure
+                      (call Spacer)
+                      (call
+                        (. (call Button "Skip" (action: onFinish)) opacity)
+                        (?: (== current (- (. pages count) 1)) 0 1)))))
+                padding)
+              .horizontal)
+            (call
+              (.
+                (call
+                  (.
+                    (call TabView
+                      (selection: $current)
+                      (trailing
+                        (closure
+                          (call ForEach pages
+                            (trailing
+                              (closure
+                                (params (page))
+                                (call
+                                  (.
+                                    (call VStack
+                                      (spacing: 20)
+                                      (trailing
+                                        (closure
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call (. (call Image (systemName: (. page symbol))) font) (call .system (size: 80)))
+                                                  foregroundStyle)
+                                                (. page tint))
+                                              frame)
+                                            (height: 120))
+                                          (call (. (call Text (. page title)) font) (call (. .title bold)))
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call (. (call (. (call Text (. page detail)) font) .body) multilineTextAlignment) .center)
+                                                  foregroundStyle)
+                                                .secondary)
+                                              padding)
+                                            .horizontal
+                                            40))))
+                                    tag)
+                                  (. page id))))))))
+                    tabViewStyle)
+                  .page)
+                indexViewStyle)
+              (call .page (backgroundDisplayMode: .always)))
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call Button
+                          (trailing
+                            (closure
+                              (if @52:17
+                                (cond (< current (- (. pages count) 1)))
+                                (then (call withAnimation (trailing (closure (+= current 1)))))
+                                (else (call onFinish)))))
+                          (trailing label:
+                            (closure
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call
+                                        (. (call Text (?: (< current (- (. pages count) 1)) "Continue" "Get Started")) font)
+                                        .headline)
+                                      frame)
+                                    (maxWidth: .infinity))
+                                  padding)
+                                .vertical
+                                6))))
+                        buttonStyle)
+                      .borderedProminent)
+                    controlSize)
+                  .large)
+                padding))))))))
+(#Preview (trailing (closure (call OnboardingView))))

@@ -1,0 +1,15 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(struct V @1:1
+  (: View)
+  (var @2:5 @State private items : [String] = (array))
+  (var @3:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (. (call List items (id: \.self) (trailing (closure (call Text $0)))) task)
+            (trailing (closure (= items (await (call load))))))
+          refreshable)
+        (trailing (closure (await (call reload))))))))

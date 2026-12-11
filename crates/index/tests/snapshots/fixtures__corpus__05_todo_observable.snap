@@ -1,0 +1,17 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+TodoListView.swift
+  import SwiftUI (Supported) @1:1
+  import Observation (Supported) @2:1
+  struct Todo @4:1
+  class TodoStore @10:1
+  struct TodoListView : View @38:1
+  struct TodoRow : View @85:1
+  struct AddTodoSheet : View @104:1
+  preview 0 "Preview" from #Preview @133:1
+
+diagnostics: 0

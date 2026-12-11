@@ -1,0 +1,13 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+MainTabView.swift
+  import SwiftUI (Supported) @1:1
+  struct MainTabView : View @3:1
+  enum MainTabView.TabID @4:5
+  preview 0 "Preview" from #Preview @54:1
+
+diagnostics: 0

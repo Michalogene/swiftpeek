@@ -1,0 +1,14 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+CartView.swift
+  import SwiftUI (Supported) @1:1
+  struct CartLine @3:1
+  enum ShippingOption @10:1
+  struct CartView : View @31:1
+  preview 0 "Preview" from #Preview @112:1
+
+diagnostics: 0

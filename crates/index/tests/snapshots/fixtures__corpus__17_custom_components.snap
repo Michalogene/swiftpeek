@@ -1,0 +1,18 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+Components.swift
+  import SwiftUI (Supported) @1:1
+  struct CardModifier @3:1
+  struct PillButtonStyle @20:1
+  struct SectionCard : View @38:1
+  struct StatBadge : View @54:1
+  struct ComponentsGallery : View @72:1
+  extension View @14:1
+  extension ButtonStyle @34:1
+  preview 0 "Preview" from #Preview @104:1
+
+diagnostics: 0

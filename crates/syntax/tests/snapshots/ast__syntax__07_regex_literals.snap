@@ -1,0 +1,6 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(let @1:1 r = (regex "/(\\d+)-(\\w+)/"))
+(let @2:1 r2 = (regex "#/a/b/#"))
+(if @3:1 (cond (let? m = (call (. "12-ab" firstMatch) (of: r)))) (then (call print (. m 1))))

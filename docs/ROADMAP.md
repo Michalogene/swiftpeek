@@ -10,8 +10,8 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 |---|---|---|---|
 | 0 | Architecture & roadmap | — | ✅ done |
 | 1 | Foundations & technical spikes | v0.1 | ✅ done |
-| 2 | Swift front-end: syntax, AST, index | v0.1 | ⬜ next |
-| 3 | Interpreter core | v0.1 | ⬜ |
+| 2 | Swift front-end: syntax, AST, index | v0.1 | ✅ done |
+| 3 | Interpreter core | v0.1 | ⬜ next |
 | 4 | Runtime core, layout, text, render (headless) | v0.1 | ⬜ |
 | 5 | Containers, lists, symbols & visual fidelity | v0.1 | ⬜ |
 | 6 | Interactivity, state & navigation | v0.1 | ⬜ |
@@ -61,10 +61,12 @@ Claude Code against the real window at Stage 9.
 **Goal**: any `.swift` file — even half-typed — becomes a typed AST with precise diagnostics.
 - Lowering CST → AST for declarations, statements, expressions, attributes, property wrappers,
   macros (`#Preview`), trailing closures, result-builder bodies, string interpolation.
-- Error nodes and syntax diagnostics with spans; incremental reparse.
+- Error nodes and syntax diagnostics with spans; document edits (full reparse: tree-sitter's
+  incremental reparse is history-dependent with this grammar, ADR-0006).
 - Project index: root detection, multi-file declarations, previews (several named `#Preview`,
   `PreviewProvider`, `@main App`), imports + module stub registry skeleton.
-- Snapshot tests on every fixture; first fuzz target (`parse+lower`).
+- Snapshot tests on every fixture; first fuzz target (`parse+lower`): `fuzz/` (cargo-fuzz,
+  nightly) and `cargo xtask fuzz` (stable, used for the gate).
 **Done when**: 100 % of fixtures lower without panic; snapshots reviewed; fuzz runs 10 min clean.
 
 ## Stage 3 — Interpreter core

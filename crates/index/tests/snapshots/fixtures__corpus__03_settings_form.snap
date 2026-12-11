@@ -1,0 +1,13 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+SettingsView.swift
+  import SwiftUI (Supported) @1:1
+  struct SettingsView : View @3:1
+  enum SettingsView.Appearance @4:5
+  preview 0 "Preview" from #Preview @78:1
+
+diagnostics: 0

@@ -1,0 +1,5 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(#Preview
+  (trailing (closure (var @2:5 @Previewable @State on = true) (call Toggle "On" (isOn: $on)))))

@@ -1,0 +1,16 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+HalfTypedView.swift
+  import SwiftUI (Supported) @1:1
+  struct HalfTypedView : View @5:1
+  struct StillHealthyView : View @33:1
+  preview 0 "Preview" from #Preview @39:1
+
+diagnostics: 3
+  HalfTypedView.swift:18:25-18:25  error syntax.missing [syntax]  Expected an expression after `+=`.
+  HalfTypedView.swift:22:46-22:46  error syntax.missing [syntax]  Expected `)`.
+  HalfTypedView.swift:27:33-27:35  error syntax.unexpected [syntax]  Expected a member name after `.`.

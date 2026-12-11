@@ -1,0 +1,13 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(func all @1:1 <each T: Equatable>
+  (params (_ a : repeat each T) (_ b : repeat each T))
+  ->
+  Bool
+  (body
+    (for @2:5
+      (tuple x y)
+      (in (repeat (tuple (each a) (each b))))
+      (do (if @2:45 (cond (!= x y)) (then (return false)))))
+    (return true)))

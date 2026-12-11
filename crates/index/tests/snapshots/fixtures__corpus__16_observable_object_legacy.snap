@@ -1,0 +1,18 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+LegacyAccountView.swift
+  import SwiftUI (Supported) @1:1
+  import Combine (Partial) @2:1
+  class AccountViewModel @4:1
+  class SessionStore @20:1
+  struct LegacyAccountView : View @24:1
+  struct LegacyAccountView_Previews @59:1
+  preview 0 "LegacyAccountView 1" from LegacyAccountView_Previews[0] @62:13
+  preview 1 "Dark" from LegacyAccountView_Previews[1] @64:13
+
+diagnostics: 1
+  LegacyAccountView.swift:2:1-2:15  info import.partial [semantic]  Module 'Combine' is partially supported: ObservableObject and @Published are supported; publishers are inert. (hint: Unsupported symbols render as placeholders.)

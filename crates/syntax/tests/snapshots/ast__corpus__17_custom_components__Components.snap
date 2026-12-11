@@ -1,0 +1,144 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct CardModifier @3:1
+  (: ViewModifier)
+  (var @4:5 cornerRadius : CGFloat = 16)
+  (func body @6:5
+    (params (content : Content))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call
+            (. (call (. content padding)) background)
+            .background
+            (in: (call RoundedRectangle (cornerRadius: cornerRadius) (style: .continuous))))
+          shadow)
+        (color: (call (. .black opacity) 0.08))
+        (radius: 8)
+        (y: 4)))))
+(extension View @14:1
+  (func card @15:5
+    (params (cornerRadius : CGFloat = 16))
+    ->
+    some View
+    (body (call modifier (call CardModifier (cornerRadius: cornerRadius))))))
+(struct PillButtonStyle @20:1
+  (: ButtonStyle)
+  (var @21:5 color : Color = .accentColor)
+  (func makeBody @23:5
+    (params (configuration : Configuration))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call
+                        (. (call (. (. configuration label) font) (call (. .subheadline weight) .semibold)) padding)
+                        .horizontal
+                        16)
+                      padding)
+                    .vertical
+                    8)
+                  background)
+                (call (. color opacity) (?: (. configuration isPressed) 0.7 1))
+                (in: (call Capsule)))
+              foregroundStyle)
+            .white)
+          scaleEffect)
+        (?: (. configuration isPressed) 0.96 1)))))
+(extension ButtonStyle @34:1
+  (where Self == PillButtonStyle)
+  (var @35:5 static pill : PillButtonStyle (get (call PillButtonStyle))))
+(struct SectionCard <Content: View> @38:1
+  (: View)
+  (let @39:5 title : String)
+  (let @40:5 systemImage : String)
+  (var @41:5 @ViewBuilder content : Content)
+  (var @43:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call VStack
+                (alignment: .leading)
+                (spacing: 12)
+                (trailing (closure (call (. (call Label title (systemImage: systemImage)) font) .headline) content)))
+              frame)
+            (maxWidth: .infinity)
+            (alignment: .leading))
+          card)))))
+(struct StatBadge @54:1
+  (: View)
+  (let @55:5 value : Int)
+  (let @56:5 label : String)
+  (var @57:5 tint : Color = .blue)
+  (var @59:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (trailing
+              (closure
+                (call
+                  (. (call (. (call Text value (format: .number)) font) (call (. .title bold))) foregroundStyle)
+                  tint)
+                (call (. (call (. (call Text label) font) .caption) foregroundStyle) .secondary))))
+          frame)
+        (maxWidth: .infinity)))))
+(struct ComponentsGallery @72:1
+  (: View)
+  (var @73:5 @State private taps = 0)
+  (var @75:5 body : some View
+    (get
+      (call
+        (.
+          (call ScrollView
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call VStack
+                      (spacing: 16)
+                      (trailing
+                        (closure
+                          (call SectionCard
+                            (title: "This week")
+                            (systemImage: "calendar")
+                            (trailing
+                              (closure
+                                (call HStack
+                                  (trailing
+                                    (closure
+                                      (call StatBadge (value: 12_480) (label: "Steps"))
+                                      (call StatBadge (value: 7) (label: "Workouts") (tint: .orange))
+                                      (call StatBadge (value: 42) (label: "Minutes") (tint: .green))))))))
+                          (call SectionCard
+                            (title: "Actions")
+                            (systemImage: "hand.tap")
+                            (trailing
+                              (closure
+                                (call HStack
+                                  (trailing
+                                    (closure
+                                      (call
+                                        (. (call Button (str "Tapped " (\ taps) "×") (trailing (closure (+= taps 1)))) buttonStyle)
+                                        .pill)
+                                      (call
+                                        (. (call Button "Reset" (trailing (closure (= taps 0)))) buttonStyle)
+                                        (call PillButtonStyle (color: .red)))))))))
+                          (call (. (call Text "Plain text in a card") card) (cornerRadius: 8)))))
+                    padding)))))
+          background)
+        (call Color .systemGroupedBackground)))))
+(#Preview (trailing (closure (call ComponentsGallery))))

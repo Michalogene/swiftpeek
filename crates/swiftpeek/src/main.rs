@@ -16,10 +16,14 @@ SwiftPeek — native Windows preview engine for SwiftUI
 Usage:
   swiftpeek --version [--verbose]   Print the version
   swiftpeek parse <file.swift>      Print a CST summary and the syntax errors
+  swiftpeek parse --ast <file>      Print the typed AST and all syntax diagnostics
   swiftpeek parse --sexp <file>     Print the raw tree-sitter CST as an S-expression
+  swiftpeek parse --cst <file>      Print the full CST (anonymous tokens and fields included)
+  swiftpeek index <path>            Index the project of <path>: files, declarations,
+                                    previews, imports, stubs and diagnostics
   swiftpeek --help                  Print this help
 
-Exit codes: 0 = success, 1 = syntax errors found, 2 = usage or I/O error.";
+Exit codes: 0 = success, 1 = errors found (syntax errors), 2 = usage or I/O error.";
 
 /// Engine crates linked into this binary, reported by `--version --verbose`.
 const COMPONENTS: &[&str] = &[
@@ -42,6 +46,22 @@ const COMPONENTS: &[&str] = &[
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // The front-end recurses up to `MAX_DEPTH` levels: run on a thread with a large stack
+    // instead of the 1 MiB main thread of Windows (ADR-0006).
+    let worker = std::thread::Builder::new()
+        .name("swiftpeek-cli".to_owned())
+        .stack_size(swiftpeek_syntax::FRONTEND_STACK_SIZE)
+        .spawn(move || run(&args));
+    match worker.map(std::thread::JoinHandle::join) {
+        Ok(Ok(code)) => code,
+        _ => {
+            eprintln!("error: internal failure (this is a bug, please report it)");
+            ExitCode::from(3)
+        }
+    }
+}
+
+fn run(args: &[String]) -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
         ["--version" | "-V"] => {
@@ -63,7 +83,10 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         ["parse", file] => parse_command(Path::new(file), false),
+        ["index", path] => index_command(Path::new(path)),
         ["parse", "--sexp", file] => parse_command(Path::new(file), true),
+        ["parse", "--cst", file] => cst_command(Path::new(file)),
+        ["parse", "--ast", file] => ast_command(Path::new(file)),
         _ => {
             eprintln!(
                 "error: unrecognized arguments: {}\n\n{USAGE}",
@@ -76,6 +99,78 @@ fn main() -> ExitCode {
 
 fn version_line() -> String {
     format!("swiftpeek {}", env!("CARGO_PKG_VERSION"))
+}
+
+fn read_source(path: &Path) -> Result<String, ExitCode> {
+    match std::fs::read(path) {
+        Ok(bytes) => {
+            let source = String::from_utf8_lossy(&bytes).into_owned();
+            if std::str::from_utf8(&bytes).is_err() {
+                eprintln!(
+                    "warning: {} is not valid UTF-8; invalid bytes were replaced",
+                    path.display()
+                );
+            }
+            Ok(source)
+        }
+        Err(err) => {
+            eprintln!("error: cannot read {}: {err}", path.display());
+            Err(ExitCode::from(2))
+        }
+    }
+}
+
+fn index_command(path: &Path) -> ExitCode {
+    if !path.exists() {
+        eprintln!("error: {} does not exist", path.display());
+        return ExitCode::from(2);
+    }
+    let index = swiftpeek_index::ProjectIndex::open(path);
+    println!("root: {}", index.root().display());
+    print!("{}", index.report());
+    let has_errors = index
+        .diagnostics()
+        .iter()
+        .any(|d| d.severity == swiftpeek_index::Severity::Error);
+    if has_errors {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+fn ast_command(path: &Path) -> ExitCode {
+    let source = match read_source(path) {
+        Ok(s) => s,
+        Err(code) => return code,
+    };
+    let parsed = swiftpeek_syntax::parse_file(&source);
+    println!("file: {}", path.display());
+    for d in &parsed.diagnostics {
+        println!("// {d}");
+    }
+    print!("{}", parsed.dump_ast());
+    if parsed.has_errors() {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+fn cst_command(path: &Path) -> ExitCode {
+    match std::fs::read(path) {
+        Ok(bytes) => {
+            print!(
+                "{}",
+                swiftpeek_syntax::cst_dump(&String::from_utf8_lossy(&bytes))
+            );
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("error: cannot read {}: {err}", path.display());
+            ExitCode::from(2)
+        }
+    }
 }
 
 fn parse_command(path: &Path, sexp: bool) -> ExitCode {

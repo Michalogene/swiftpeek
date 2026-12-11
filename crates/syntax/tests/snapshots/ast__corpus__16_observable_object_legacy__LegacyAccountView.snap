@@ -1,0 +1,73 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(import Combine @2:1)
+(class AccountViewModel @4:1 final
+  (: ObservableObject)
+  (var @5:5 @Published displayName = "Morgan")
+  (var @6:5 @Published email = "morgan@example.com")
+  (var @7:5 @Published marketingOptIn = false)
+  (var @8:5 @Published private(set) saveCount = 0)
+  (var @10:5 isValid : Bool
+    (get (&& (prefix! (. displayName isEmpty)) (call (. email contains) "@"))))
+  (func save @14:5 (params) (body (guard @15:9 (cond isValid) (else (return))) (+= saveCount 1))))
+(class SessionStore @20:1 final (: ObservableObject) (var @21:5 @Published isSignedIn = true))
+(struct LegacyAccountView @24:1
+  (: View)
+  (var @25:5 @StateObject private model = (call AccountViewModel))
+  (var @26:5 @EnvironmentObject session : SessionStore)
+  (var @28:5 body : some View
+    (get
+      (call
+        (.
+          (call NavigationView
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call Form
+                      (trailing
+                        (closure
+                          (call Section
+                            (header: (call Text "Profile"))
+                            (trailing
+                              (closure
+                                (call TextField "Display name" (text: (. $model displayName)))
+                                (call TextField "Email" (text: (. $model email))))))
+                          (call Section
+                            (footer: (call Text (str "Saved " (\ (. model saveCount)) " time(s).")))
+                            (trailing
+                              (closure
+                                (call Toggle
+                                  (isOn: (. $model marketingOptIn))
+                                  (trailing (closure (call Text "Product news by email")))))))
+                          (call Section
+                            (trailing
+                              (closure
+                                (call (. (call Button "Save" (action: (. model save))) disabled) (prefix! (. model isValid)))
+                                (call
+                                  (. (call Button "Sign Out" (trailing (closure (= (. session isSignedIn) false)))) foregroundColor)
+                                  .red))))
+                          (if @48:17
+                            (cond (prefix! (. session isSignedIn)))
+                            (then (call (. (call Text "Signed out") foregroundColor) .secondary))))))
+                    navigationBarTitle)
+                  "Account"))))
+          navigationViewStyle)
+        (call StackNavigationViewStyle)))))
+(struct LegacyAccountView_Previews @59:1
+  (: PreviewProvider)
+  (var @60:5 static previews : some View
+    (get
+      (call Group
+        (trailing
+          (closure
+            (call (. (call LegacyAccountView) environmentObject) (call SessionStore))
+            (call
+              (.
+                (call
+                  (. (call (. (call LegacyAccountView) environmentObject) (call SessionStore)) preferredColorScheme)
+                  .dark)
+                previewDisplayName)
+              "Dark")))))))

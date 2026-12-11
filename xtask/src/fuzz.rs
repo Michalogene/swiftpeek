@@ -1,0 +1,492 @@
+//! `cargo xtask fuzz`: a dependency-free mutation fuzzer for the Swift front-end on stable Rust.
+//!
+//! It complements the coverage-guided `cargo fuzz run parse_lower` target in `fuzz/` (nightly):
+//! seeds are every `.swift` file under `fixtures/`, mutations are byte edits, Swift tokens from
+//! a dictionary, splices between files and deep nesting. Each input goes through
+//! `swiftpeek_syntax::check::check_source` (parse + lower + span invariants + printing) and,
+//! for one input in four, `check_incremental`. A panic, an invariant violation or an input
+//! that takes more than 10 s is saved under `target/fuzz-artifacts/` and fails the run.
+//!
+//! The PRNG is seeded (`--seed`), so a run is reproducible for a given number of iterations.
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// Options of a fuzz run.
+#[derive(Debug, Clone)]
+pub(crate) struct FuzzOptions {
+    pub(crate) seconds: u64,
+    pub(crate) seed: u64,
+    pub(crate) jobs: usize,
+}
+
+const DICTIONARY: &[&str] = &[
+    "{",
+    "}",
+    "(",
+    ")",
+    "[",
+    "]",
+    "<",
+    ">",
+    "\"",
+    "\"\"\"",
+    "#\"",
+    "\"#",
+    "\\(",
+    "\\",
+    ".",
+    ",",
+    ":",
+    ";",
+    "->",
+    "=",
+    "==",
+    "+=",
+    "?",
+    "!",
+    "@",
+    "#",
+    "`",
+    "_",
+    "$0",
+    "$x",
+    "\\.",
+    "..<",
+    "...",
+    "&&",
+    "||",
+    "??",
+    "&",
+    "/a+/",
+    "#/x/#",
+    "\n",
+    " ",
+    "\t",
+    "//",
+    "/*",
+    "*/",
+    "\r\n",
+    "#if DEBUG",
+    "#if os(iOS)",
+    "#elseif",
+    "#else",
+    "#endif",
+    "#Preview",
+    "#Preview(\"N\")",
+    "#warning(\"w\")",
+    "#selector(f)",
+    "@State",
+    "@Previewable",
+    "@main",
+    "@available(iOS 17, *)",
+    "@ViewBuilder",
+    "@escaping",
+    "var",
+    "let",
+    "func",
+    "struct",
+    "class",
+    "enum",
+    "case",
+    "switch",
+    "default:",
+    "if",
+    "if let x",
+    "guard",
+    "else",
+    "for",
+    "in",
+    "while",
+    "repeat",
+    "do",
+    "catch",
+    "try",
+    "try?",
+    "await",
+    "return",
+    "throw",
+    "defer",
+    "init",
+    "init?",
+    "deinit",
+    "subscript",
+    "extension",
+    "protocol",
+    "typealias",
+    "associatedtype",
+    "where",
+    "some",
+    "any",
+    "inout",
+    "async",
+    "throws",
+    "throws(E)",
+    "rethrows",
+    "consuming",
+    "each",
+    "repeat each",
+    "willSet",
+    "didSet",
+    "get",
+    "set",
+    "operator",
+    "infix",
+    "prefix",
+    "precedencegroup",
+    "macro",
+    "actor",
+    "static",
+    "private",
+    "public",
+    "mutating",
+    "override",
+    "is",
+    "as?",
+    "as!",
+    "nil",
+    "true",
+    "self",
+    "Self",
+    "super",
+    "Text(\"a\")",
+    ".padding()",
+    ".foregroundStyle(.red)",
+    "VStack {",
+    "x",
+    "0",
+    "1.5",
+    "0x1F",
+    "\u{e9}",
+    "\u{1F600}",
+    "\u{200B}",
+];
+
+/// xorshift64*: tiny, seeded, good enough for mutation choices.
+struct Rng(u64);
+
+impl Rng {
+    fn new(seed: u64) -> Self {
+        Self(seed.max(1))
+    }
+    fn next(&mut self) -> u64 {
+        let mut x = self.0;
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.0 = x;
+        x.wrapping_mul(0x2545_f491_4f6c_dd1d)
+    }
+    fn below(&mut self, n: usize) -> usize {
+        if n == 0 {
+            0
+        } else {
+            usize::try_from(self.next() % (n as u64)).unwrap_or(0)
+        }
+    }
+}
+
+fn seeds(root: &Path) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut entries: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+        entries.sort();
+        for path in entries {
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|e| e == "swift")
+                && let Ok(bytes) = std::fs::read(&path)
+            {
+                out.push(bytes);
+            }
+        }
+    }
+    out.push(Vec::new());
+    out
+}
+
+fn mutate(rng: &mut Rng, seeds: &[Vec<u8>], input: &mut Vec<u8>) {
+    let rounds = 1 + rng.below(8);
+    for _ in 0..rounds {
+        let len = input.len();
+        match rng.below(9) {
+            // Flip a byte.
+            0 if len > 0 => {
+                let i = rng.below(len);
+                if let Some(b) = input.get_mut(i) {
+                    *b ^= 1 << rng.below(8);
+                }
+            }
+            // Delete a range.
+            1 if len > 0 => {
+                let start = rng.below(len);
+                let end = (start + 1 + rng.below(64)).min(len);
+                input.drain(start..end);
+            }
+            // Duplicate a range.
+            2 if len > 0 => {
+                let start = rng.below(len);
+                let end = (start + 1 + rng.below(128)).min(len);
+                let chunk: Vec<u8> = input
+                    .get(start..end)
+                    .map(<[u8]>::to_vec)
+                    .unwrap_or_default();
+                let at = rng.below(len + 1);
+                input.splice(at..at, chunk);
+            }
+            // Splice a range of another seed.
+            3 => {
+                let other = seeds
+                    .get(rng.below(seeds.len()))
+                    .map_or(&[][..], Vec::as_slice);
+                if !other.is_empty() {
+                    let start = rng.below(other.len());
+                    let end = (start + 1 + rng.below(256)).min(other.len());
+                    let at = rng.below(len + 1);
+                    input.splice(at..at, other.get(start..end).unwrap_or(&[]).iter().copied());
+                }
+            }
+            // Truncate.
+            4 if len > 0 => input.truncate(rng.below(len)),
+            // Deep nesting.
+            5 => {
+                let (open, close) = [
+                    ("(", ")"),
+                    ("[", "]"),
+                    ("{", "}"),
+                    ("if a {", "}"),
+                    ("f(", ")"),
+                ]
+                .get(rng.below(5))
+                .copied()
+                .unwrap_or(("(", ")"));
+                let depth = 1 + rng.below(400);
+                let at = rng.below(len + 1);
+                let mut chunk = open.repeat(depth).into_bytes();
+                if rng.below(2) == 0 {
+                    chunk.extend(close.repeat(depth).into_bytes());
+                }
+                input.splice(at..at, chunk);
+            }
+            // Insert / replace with dictionary tokens.
+            _ => {
+                let token = DICTIONARY
+                    .get(rng.below(DICTIONARY.len()))
+                    .copied()
+                    .unwrap_or(" ");
+                let at = rng.below(len + 1);
+                if rng.below(3) == 0 && at < len {
+                    let end = (at + 1 + rng.below(8)).min(len);
+                    input.splice(at..end, token.bytes());
+                } else {
+                    input.splice(at..at, token.bytes());
+                }
+            }
+        }
+    }
+    input.truncate(256 * 1024);
+}
+
+fn run_one(source: &str, incremental: Option<(usize, usize)>) -> Result<(), String> {
+    let outcome = catch_unwind(AssertUnwindSafe(|| {
+        swiftpeek_syntax::check::check_source(source)?;
+        if let Some((cut, len)) = incremental {
+            swiftpeek_syntax::check::check_incremental(source, cut, len)?;
+        }
+        Ok::<(), String>(())
+    }));
+    match outcome {
+        Ok(result) => result,
+        Err(payload) => {
+            let message = payload
+                .downcast_ref::<&str>()
+                .map(|s| (*s).to_owned())
+                .or_else(|| payload.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "non-string panic payload".to_owned());
+            Err(format!("panic: {message}"))
+        }
+    }
+}
+
+fn save(dir: &Path, kind: &str, source: &str, why: &str) -> PathBuf {
+    let _ = std::fs::create_dir_all(dir);
+    let hash = fnv1a(source.as_bytes());
+    let path = dir.join(format!("{kind}-{hash:016x}.swift"));
+    let _ = std::fs::write(&path, source);
+    let _ = std::fs::write(path.with_extension("txt"), why);
+    path
+}
+
+/// FNV-1a (artifact names only).
+fn fnv1a(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h: u64, &b| {
+        (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// Shared state between the workers and the watchdog.
+struct Shared {
+    stop: AtomicBool,
+    failed: AtomicBool,
+    iterations: AtomicU64,
+    /// Per worker: the input being checked and when it started.
+    current: Vec<Mutex<(String, Instant)>>,
+}
+
+/// Runs the fuzzer; returns the number of failures (0 = clean).
+pub(crate) fn fuzz(root: &Path, options: &FuzzOptions) -> usize {
+    let seeds = Arc::new(seeds(&root.join("fixtures")));
+    let artifacts = root.join("target").join("fuzz-artifacts");
+    let jobs = options.jobs.max(1);
+    let shared = Arc::new(Shared {
+        stop: AtomicBool::new(false),
+        failed: AtomicBool::new(false),
+        iterations: AtomicU64::new(0),
+        current: (0..jobs)
+            .map(|_| Mutex::new((String::new(), Instant::now())))
+            .collect(),
+    });
+    let failures = Arc::new(Mutex::new(Vec::<PathBuf>::new()));
+    // Panics are reported as failures; keep the default hook from flooding the terminal.
+    std::panic::set_hook(Box::new(|_| {}));
+
+    eprintln!(
+        "fuzzing for {} s with {jobs} worker(s), seed {}, {} seed inputs",
+        options.seconds,
+        options.seed,
+        seeds.len()
+    );
+    let start = Instant::now();
+    let deadline = start + Duration::from_secs(options.seconds);
+    let mut handles = Vec::new();
+    for worker in 0..jobs {
+        let seeds = Arc::clone(&seeds);
+        let shared = Arc::clone(&shared);
+        let failures = Arc::clone(&failures);
+        let artifacts = artifacts.clone();
+        let seed = options
+            .seed
+            .wrapping_add(worker as u64 * 0x9e37_79b9_7f4a_7c15);
+        let handle = std::thread::Builder::new()
+            .name(format!("fuzz-{worker}"))
+            .stack_size(swiftpeek_syntax::FRONTEND_STACK_SIZE)
+            .spawn(move || {
+                let mut rng = Rng::new(seed);
+                while !shared.stop.load(Ordering::Relaxed) {
+                    let base = seeds
+                        .get(rng.below(seeds.len()))
+                        .cloned()
+                        .unwrap_or_default();
+                    let mut bytes = base;
+                    mutate(&mut rng, &seeds, &mut bytes);
+                    let source = String::from_utf8_lossy(&bytes).into_owned();
+                    let incremental =
+                        (rng.below(4) == 0).then(|| (rng.below(source.len() + 1), rng.below(64)));
+                    if let Some(slot) = shared.current.get(worker)
+                        && let Ok(mut slot) = slot.lock()
+                    {
+                        *slot = (source.clone(), Instant::now());
+                    }
+                    if let Err(why) = run_one(&source, incremental) {
+                        let path = save(&artifacts, "failure", &source, &why);
+                        eprintln!(
+                            "FAILURE ({}): {}",
+                            path.display(),
+                            why.lines().next().unwrap_or("")
+                        );
+                        shared.failed.store(true, Ordering::Relaxed);
+                        if let Ok(mut f) = failures.lock() {
+                            f.push(path);
+                        }
+                    }
+                    shared.iterations.fetch_add(1, Ordering::Relaxed);
+                }
+            });
+        if let Ok(h) = handle {
+            handles.push(h);
+        }
+    }
+
+    // Watchdog and progress.
+    let mut last_report = Instant::now();
+    let mut hung = 0;
+    while Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(250));
+        for slot in &shared.current {
+            if let Ok(slot) = slot.lock()
+                && slot.1.elapsed() > Duration::from_secs(10)
+                && !slot.0.is_empty()
+            {
+                let path = save(&artifacts, "timeout", &slot.0, "input took more than 10 s");
+                eprintln!("TIMEOUT: {}", path.display());
+                hung += 1;
+            }
+        }
+        if hung > 0 {
+            break;
+        }
+        if last_report.elapsed() >= Duration::from_secs(30) {
+            last_report = Instant::now();
+            let n = shared.iterations.load(Ordering::Relaxed);
+            let secs = start.elapsed().as_secs_f64();
+            eprintln!("  {:>4.0} s  {n} inputs  ({:.0}/s)", secs, n as f64 / secs);
+        }
+    }
+    shared.stop.store(true, Ordering::Relaxed);
+    if hung > 0 {
+        // A hung worker cannot be joined; report and leave.
+        return hung;
+    }
+    for h in handles {
+        let _ = h.join();
+    }
+    let _ = std::panic::take_hook();
+    let n = shared.iterations.load(Ordering::Relaxed);
+    let count = failures.lock().map_or(1, |f| f.len());
+    eprintln!(
+        "done: {n} inputs in {:.0} s, {count} failure(s){}",
+        start.elapsed().as_secs_f64(),
+        if count > 0 {
+            format!(", artifacts in {}", artifacts.display())
+        } else {
+            String::new()
+        }
+    );
+    count
+}
+
+/// Re-checks saved inputs (`cargo xtask fuzz --replay <file>…`).
+pub(crate) fn replay(files: &[&str]) -> usize {
+    let mut failures = 0;
+    for file in files {
+        let Ok(bytes) = std::fs::read(file) else {
+            eprintln!("cannot read {file}");
+            failures += 1;
+            continue;
+        };
+        let source = String::from_utf8_lossy(&bytes).into_owned();
+        let result = std::thread::Builder::new()
+            .stack_size(swiftpeek_syntax::FRONTEND_STACK_SIZE)
+            .spawn(move || run_one(&source, None))
+            .map(|h| h.join());
+        match result {
+            Ok(Ok(Ok(()))) => eprintln!("{file}: ok"),
+            Ok(Ok(Err(why))) => {
+                eprintln!("{file}: {why}");
+                failures += 1;
+            }
+            _ => {
+                eprintln!("{file}: worker failure");
+                failures += 1;
+            }
+        }
+    }
+    failures
+}

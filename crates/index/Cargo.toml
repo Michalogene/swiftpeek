@@ -10,3 +10,9 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+swiftpeek-syntax.workspace = true
+
+[dev-dependencies]
+insta.workspace = true

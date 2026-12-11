@@ -1,0 +1,12 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+DocumentView.swift
+  import SwiftUI (Supported) @1:1
+  struct DocumentView : View @3:1
+  preview 0 "Preview" from #Preview @79:1
+
+diagnostics: 0

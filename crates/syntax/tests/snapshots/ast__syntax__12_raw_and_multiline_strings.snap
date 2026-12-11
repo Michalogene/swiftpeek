@@ -1,0 +1,5 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(let @1:1 raw = (str raw#1 "He said \"hi\" \\(not interpolated) " (\ (+ 1 1))))
+(let @2:1 multi = (str """ "Line one\nLine \"two\" " (\ 42)))

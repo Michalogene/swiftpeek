@@ -1,0 +1,8 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(struct FileHandle @1:1
+  (: ~Copyable)
+  (let @2:5 fd : Int32)
+  (func close @3:5 consuming (params) (body))
+  (func read @4:5 borrowing (params) -> Int (body 0)))

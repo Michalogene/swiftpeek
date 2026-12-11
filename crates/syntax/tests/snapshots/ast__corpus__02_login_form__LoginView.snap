@@ -1,0 +1,142 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct LoginView @3:1
+  (: View)
+  (enum Field @4:5 (: Hashable) (case @5:9 (email)) (case @6:9 (password)))
+  (var @9:5 @State private email = "")
+  (var @10:5 @State private password = "")
+  (var @11:5 @State private rememberMe = true)
+  (var @12:5 @State private isSubmitting = false)
+  (var @13:5 @State private errorMessage : String?)
+  (var @14:5 @FocusState private focusedField : Field?)
+  (var @16:5 private canSubmit : Bool
+    (get (&& (call (. email contains) "@") (>= (. password count) (&& 8 (prefix! isSubmitting))))))
+  (var @20:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (spacing: 20)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call (. (call Image (systemName: "lock.shield.fill")) font) (call .system (size: 56)))
+                        foregroundStyle)
+                      .tint)
+                    padding)
+                  .top
+                  40)
+                (call (. (call Text "Welcome back") font) (call (. .largeTitle weight) .bold))
+                (call (. (call Text "Sign in to continue") foregroundStyle) .secondary)
+                (call VStack
+                  (spacing: 12)
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call
+                                                    (. (call (. (call TextField "Email" (text: $email)) textContentType) .emailAddress) keyboardType)
+                                                    .emailAddress)
+                                                  textInputAutocapitalization)
+                                                .never)
+                                              autocorrectionDisabled))
+                                          focused)
+                                        $focusedField
+                                        (equals: .email))
+                                      submitLabel)
+                                    .next)
+                                  onSubmit)
+                                (trailing (closure (= focusedField .password))))
+                              padding)
+                            12)
+                          background)
+                        .quaternary
+                        (in: (call RoundedRectangle (cornerRadius: 10))))
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call
+                                        (. (call (. (call SecureField "Password" (text: $password)) textContentType) .password) focused)
+                                        $focusedField
+                                        (equals: .password))
+                                      submitLabel)
+                                    .go)
+                                  onSubmit)
+                                submit)
+                              padding)
+                            12)
+                          background)
+                        .quaternary
+                        (in: (call RoundedRectangle (cornerRadius: 10)))))))
+                (call Toggle "Remember me" (isOn: $rememberMe))
+                (if @55:13
+                  (cond (let? errorMessage))
+                  (then
+                    (call
+                      (. (call (. (call (. (call Text errorMessage) font) .footnote) foregroundStyle) .red) frame)
+                      (maxWidth: .infinity)
+                      (alignment: .leading))))
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call Button
+                              (action: submit)
+                              (trailing
+                                (closure
+                                  (call
+                                    (.
+                                      (call Group
+                                        (trailing
+                                          (closure
+                                            (if @64:21
+                                              (cond isSubmitting)
+                                              (then (call ProgressView))
+                                              (else (call (. (call Text "Sign In") fontWeight) .semibold))))))
+                                      frame)
+                                    (maxWidth: .infinity)
+                                    (minHeight: 28)))))
+                            buttonStyle)
+                          .borderedProminent)
+                        controlSize)
+                      .large)
+                    disabled)
+                  (prefix! canSubmit))
+                (call (. (call Button "Forgot password?" (trailing (closure))) font) .footnote)
+                (call Spacer))))
+          padding)
+        .horizontal
+        24)))
+  (func submit @85:5 private
+    (params)
+    (body
+      (guard @86:9
+        (cond canSubmit)
+        (else (= errorMessage "Enter a valid email and at least 8 characters.") (return)))
+      (= errorMessage nil)
+      (= isSubmitting true))))
+(#Preview (trailing (closure (call LoginView))))

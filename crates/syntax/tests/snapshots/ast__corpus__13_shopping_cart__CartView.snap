@@ -1,0 +1,116 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct CartLine @3:1
+  (: Identifiable)
+  (let @4:5 id : Int)
+  (let @5:5 name : String)
+  (let @6:5 unitPrice : Double)
+  (var @7:5 quantity : Int))
+(enum ShippingOption @10:1
+  (: String CaseIterable Identifiable)
+  (case @11:5 (standard))
+  (case @12:5 (express))
+  (var @14:5 id : String (get rawValue))
+  (var @16:5 title : String
+    (get
+      (switch @17:9 self
+        (case (.standard) (do "Standard (3–5 days)"))
+        (case (.express) (do "Express (next day)")))))
+  (var @23:5 cost : Double
+    (get (switch @24:9 self (case (.standard) (do 0)) (case (.express) (do 9.99))))))
+(struct CartView @31:1
+  (: View)
+  (var @32:5 @State private lines =
+    (array
+      (call CartLine (id: 1) (name: "Ceramic Mug") (unitPrice: 14.0) (quantity: 2))
+      (call CartLine (id: 2) (name: "Pour-Over Kettle") (unitPrice: 59.0) (quantity: 1))
+      (call CartLine (id: 3) (name: "Coffee Beans 250 g") (unitPrice: 12.5) (quantity: 3))))
+  (var @37:5 @State private shipping : ShippingOption = .standard)
+  (var @38:5 @State private promoCode = "")
+  (var @40:5 private subtotal : Double
+    (get
+      (call
+        (. lines reduce)
+        0
+        (trailing (closure (call (+ $0 (* (. $1 unitPrice) Double)) (. $1 quantity)))))))
+  (var @44:5 private discount : Double
+    (get (?: (== (call (. promoCode uppercased)) "WELCOME10") (* subtotal 0.1) 0)))
+  (var @48:5 private total : Double (get (+ (- subtotal discount) (. shipping cost))))
+  (var @52:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call List
+                  (trailing
+                    (closure
+                      (call Section
+                        (trailing
+                          (closure
+                            (call ForEach $lines
+                              (trailing
+                                (closure
+                                  (params ($line))
+                                  (call HStack
+                                    (trailing
+                                      (closure
+                                        (call VStack
+                                          (alignment: .leading)
+                                          (trailing
+                                            (closure
+                                              (call Text (. line name))
+                                              (call
+                                                (.
+                                                  (call (. (call Text (. line unitPrice) (format: (call .currency (code: "EUR")))) font) .caption)
+                                                  foregroundStyle)
+                                                .secondary))))
+                                        (call Spacer)
+                                        (call
+                                          (. (call Stepper (str (\ (. line quantity))) (value: (. $line quantity)) (in: (... 0 9))) fixedSize)))))))))))
+                      (call Section "Shipping"
+                        (trailing
+                          (closure
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call Picker "Shipping"
+                                      (selection: $shipping)
+                                      (trailing
+                                        (closure
+                                          (call ForEach
+                                            (. ShippingOption allCases)
+                                            (trailing (closure (params (option)) (call (. (call Text (. option title)) tag) option)))))))
+                                    pickerStyle)
+                                  .inline)
+                                labelsHidden)))))
+                      (call Section
+                        (trailing
+                          (closure
+                            (call (. (call TextField "Promo code" (text: $promoCode)) textInputAutocapitalization) .characters))))
+                      (call Section
+                        (trailing
+                          (closure
+                            (call row "Subtotal" subtotal)
+                            (if @88:21
+                              (cond (> discount 0))
+                              (then (call (. (call row "Discount" (prefix- discount)) foregroundStyle) .green)))
+                            (call row "Shipping" (. shipping cost))
+                            (call (. (call row "Total" total) font) .headline))))
+                      (call
+                        (. (call (. (call Button "Checkout" (trailing (closure))) frame) (maxWidth: .infinity)) disabled)
+                        (== total 0)))))
+                navigationTitle)
+              "Cart"))))))
+  (func row @105:5 private
+    (params (_ label : String) (_ amount : Double))
+    ->
+    some View
+    (body
+      (call LabeledContent label
+        (trailing (closure (call Text amount (format: (call .currency (code: "EUR"))))))))))
+(#Preview (trailing (closure (call CartView))))

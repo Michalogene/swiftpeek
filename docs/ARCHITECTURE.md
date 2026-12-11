@@ -97,18 +97,22 @@ returned to every client. A screenshot is always of a settled generation.
 ```
 
 ### 4.1 Syntax (`crates/syntax`)
-- Pinned **tree-sitter-swift** grammar (MIT) through the `tree-sitter` crate: error recovery and
-  incremental reparsing for free. ADR-0002: 100 % of the valid fixtures and of 22 recent-syntax
+- Pinned **tree-sitter-swift** grammar (MIT) through the `tree-sitter` crate: error recovery for
+  free. Edits reparse the whole file (< 1 ms per screen): tree-sitter's incremental reparse can
+  give a history-dependent tree with this grammar, which would break determinism (ADR-0006). ADR-0002: 100 % of the valid fixtures and of 22 recent-syntax
   snippets parse without `ERROR`/`MISSING` nodes, ≈ 1 ms per screen; no fallback parser needed.
   The grammar is vendored into the repository only if it ever needs a patch.
 - Lowering into our own AST (Rust enums, every node has a `Span`). `ERROR`/`MISSING` nodes become
   `Expr::Error` / `Stmt::Error` / `Decl::Error`: a half-typed file still yields its healthy parts.
+  Nesting is capped at `MAX_DEPTH` (192) levels with a `syntax.too-deep` diagnostic; front-end
+  threads run with a 16 MiB stack (ADR-0006).
 - **Last-good-render policy**: if a syntax error breaks the active preview, the window keeps the
   last good frame with a non-modal banner; MCP responses carry `stale: true` + diagnostics.
 
 ### 4.2 Index (`crates/index`)
 - Project root: nearest `Package.swift`, `*.xcodeproj` or `.git`, else the file's directory. All
-  `.swift` files under it are indexed lazily (cached by mtime + content hash, parsed in parallel).
+  `.swift` files under it are indexed (cached by mtime + content hash, parsed in parallel; hidden
+  and build directories skipped). Unsaved buffers override the disk (`ProjectIndex::set_file`).
 - Discovers `#Preview { }`, `#Preview("Name", traits: …) { }` (several per file), legacy
   `PreviewProvider`, and `@main struct …: App`. Without previews, a target view can be named.
 - Imports: `SwiftUI`, `Foundation`, `Observation`, `Combine` (subset) are supported. `UIKit`,

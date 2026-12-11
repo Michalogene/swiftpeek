@@ -32,13 +32,17 @@ cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace                              # unit + insta snapshots + CLI e2e
 INSTA_UPDATE=always cargo test -p swiftpeek-syntax  # re-bless snapshots, then review the git diff
-cargo run -p swiftpeek -- parse <file.swift>        # CST summary (--sexp for the raw tree)
+cargo run -p swiftpeek -- parse <file.swift>        # CST summary (--sexp raw tree, --cst full CST)
+cargo run -p swiftpeek -- parse --ast <file.swift>  # typed AST + diagnostics
+cargo run -p swiftpeek -- index <path>              # project index: previews, imports, stubs
 cargo xtask parse-report [dir]                      # parse quality table over fixtures/
 cargo build --release -p swiftpeek                  # release (LTO); only when measuring
 cargo xtask size-report target/release/swiftpeek.exe --budget-mb 15
 ```
 Spikes (`spikes/`, separate workspace, not in CI): see `spikes/README.md`.
-Golden bless and fuzz commands arrive with Stages 2 and 4.
+Fuzzing (Stage 2): `cargo build --release -p xtask` then `target/release/xtask fuzz --seconds 600
+--jobs 2` (stable); coverage-guided `cargo +nightly fuzz run parse_lower` in `fuzz/` (see
+`fuzz/README.md`). Golden bless commands arrive with Stage 4.
 
 ## Stage protocol
 

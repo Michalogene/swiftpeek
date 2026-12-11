@@ -1,0 +1,7 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(let @1:1 names = (call (. people map) \.name))
+(let @2:1 sorted = (call (. people sorted) (trailing (closure (< (. $0 age) (. $1 age))))))
+(let @3:1 adult = (call (. people filter) (trailing (closure (params (p)) (>= (. p age) 18)))))
+(let @4:1 b = (call (. people contains) (where: \.isAdmin)))

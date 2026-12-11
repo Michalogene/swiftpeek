@@ -1,0 +1,13 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+CountryListView.swift
+  import SwiftUI (Supported) @1:1
+  struct Country @3:1
+  struct CountryListView : View @18:1
+  preview 0 "Preview" from #Preview @70:1
+
+diagnostics: 0

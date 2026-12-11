@@ -1,0 +1,8 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(actor Counter @1:1
+  (var @2:5 private value = 0)
+  (func increment @3:5 (params) -> Int (body (+= value 1) (return value)))
+  (var @4:5 nonisolated description : String (get "Counter")))
+(global_actor_test: (do @6:20 (body)))

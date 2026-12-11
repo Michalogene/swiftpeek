@@ -84,3 +84,83 @@ fn unknown_arguments_are_a_usage_error() {
     let out = swiftpeek().arg("--frobnicate").output().unwrap();
     assert_eq!(out.status.code(), Some(2));
 }
+
+#[test]
+fn parse_ast_prints_the_typed_ast() {
+    let path = fixture("corpus/18_half_typed/HalfTypedView.swift");
+    let out = swiftpeek()
+        .args(["parse", "--ast"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(1), "{stdout}");
+    assert!(
+        stdout.contains("(struct StillHealthyView @33:1"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("Expected an expression after `+=`."),
+        "{stdout}"
+    );
+}
+
+#[test]
+fn parse_cst_and_sexp_dump_the_tree() {
+    let path = fixture("corpus/01_counter/CounterView.swift");
+    for flag in ["--cst", "--sexp"] {
+        let out = swiftpeek()
+            .args(["parse", flag])
+            .arg(&path)
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        assert!(out.status.success(), "{flag}: {stdout}");
+        assert!(stdout.contains("class_declaration"), "{flag}: {stdout}");
+    }
+}
+
+#[test]
+fn deeply_nested_input_does_not_crash_the_cli() {
+    let dir = std::env::temp_dir().join(format!("swiftpeek-deep-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("Deep.swift");
+    let src = format!("let x = {}1{}\n", "(".repeat(20_000), ")".repeat(20_000));
+    std::fs::write(&path, src).unwrap();
+    let out = swiftpeek()
+        .args(["parse", "--ast"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(1), "{stdout}");
+    assert!(stdout.contains("syntax.too-deep"), "{stdout}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn index_reports_previews_and_unsupported_imports() {
+    let path = fixture("acceptance/02_unsupported_apis/StoreView.swift");
+    let out = swiftpeek().arg("index").arg(&path).output().unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    // The fixture lives in this repository, so the root is the repository itself.
+    assert!(
+        out.status.success() || out.status.code() == Some(1),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("acceptance/02_unsupported_apis/StoreView.swift"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("import.unsupported"), "{stdout}");
+    assert!(stdout.contains("stub MapKit.Map (View)"), "{stdout}");
+}
+
+#[test]
+fn index_of_a_missing_path_is_a_usage_error() {
+    let out = swiftpeek()
+        .args(["index", "does/not/exist"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+}

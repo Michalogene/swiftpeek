@@ -1,0 +1,50 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct CounterView @3:1
+  (: View)
+  (var @4:5 @State private count = 0)
+  (var @6:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (spacing: 24)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (. (call Text (str (\ count))) font)
+                      (call .system (size: 72) (weight: .bold) (design: .rounded)))
+                    monospacedDigit))
+                (call HStack
+                  (spacing: 16)
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call Button
+                                (trailing (closure (-= count 1)))
+                                (trailing label:
+                                  (closure (call (. (call Image (systemName: "minus")) frame) (width: 44) (height: 44)))))
+                              buttonStyle)
+                            .bordered)
+                          disabled)
+                        (== count 0))
+                      (call
+                        (.
+                          (call Button
+                            (trailing (closure (+= count 1)))
+                            (trailing label:
+                              (closure (call (. (call Image (systemName: "plus")) frame) (width: 44) (height: 44)))))
+                          buttonStyle)
+                        .borderedProminent))))
+                (call
+                  (. (call Button "Reset" (role: .destructive) (trailing (closure (= count 0)))) opacity)
+                  (?: (== count 0) 0 1)))))
+          padding)))))
+(#Preview (trailing (closure (call CounterView))))

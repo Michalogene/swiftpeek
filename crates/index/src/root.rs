@@ -1,0 +1,117 @@
+//! Project root detection and Swift file discovery.
+
+use std::path::{Path, PathBuf};
+
+/// Markers that make a directory a project root, checked from the file upwards.
+fn is_root(dir: &Path) -> bool {
+    if dir.join("Package.swift").is_file() || dir.join(".git").exists() {
+        return true;
+    }
+    std::fs::read_dir(dir).is_ok_and(|entries| {
+        entries.flatten().any(|e| {
+            e.path()
+                .extension()
+                .is_some_and(|ext| ext == "xcodeproj" || ext == "xcworkspace")
+        })
+    })
+}
+
+/// The project root of `path` (a file or a directory): the nearest ancestor containing
+/// `Package.swift`, a `*.xcodeproj` / `*.xcworkspace` or `.git`; otherwise the directory of
+/// `path` itself (ARCHITECTURE §4.2).
+#[must_use]
+pub fn find_project_root(path: &Path) -> PathBuf {
+    let start = if path.is_dir() {
+        path.to_path_buf()
+    } else {
+        path.parent()
+            .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
+    };
+    let start = if start.as_os_str().is_empty() {
+        PathBuf::from(".")
+    } else {
+        start
+    };
+    start
+        .ancestors()
+        .find(|dir| is_root(dir))
+        .map_or(start.clone(), Path::to_path_buf)
+}
+
+/// Directory names never scanned for sources.
+fn skipped_dir(name: &str) -> bool {
+    name.starts_with('.')
+        || matches!(
+            name,
+            "DerivedData" | "Pods" | "Carthage" | "node_modules" | "build" | "Build"
+        )
+}
+
+/// Upper bound on the number of files one scan indexes (protects against scanning a home
+/// directory by mistake).
+pub const MAX_FILES: usize = 10_000;
+
+/// All `.swift` files under `root`, as sorted paths relative to `root` with `/` separators.
+/// Hidden and build directories are skipped; symlinked directories are not followed.
+#[must_use]
+pub fn swift_files(root: &Path) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            let path = entry.path();
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if file_type.is_dir() {
+                if !skipped_dir(&name) {
+                    stack.push(path);
+                }
+            } else if file_type.is_file()
+                && name.ends_with(".swift")
+                && let Ok(rel) = path.strip_prefix(root)
+            {
+                out.push(relative_key(rel));
+            }
+        }
+        if out.len() >= MAX_FILES {
+            break;
+        }
+    }
+    out.sort();
+    out.truncate(MAX_FILES);
+    out
+}
+
+/// A relative path as an index key: components joined with `/`.
+#[must_use]
+pub fn relative_key(rel: &Path) -> String {
+    rel.components()
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
+/// Names of the local SwiftPM modules (`Sources/<Name>/` next to `Package.swift`).
+#[must_use]
+pub fn local_modules(root: &Path) -> Vec<String> {
+    if !root.join("Package.swift").is_file() {
+        return Vec::new();
+    }
+    let mut names: Vec<String> = std::fs::read_dir(root.join("Sources"))
+        .map(|entries| {
+            entries
+                .flatten()
+                .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}

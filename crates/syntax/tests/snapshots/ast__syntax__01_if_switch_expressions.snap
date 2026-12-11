@@ -1,0 +1,5 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(let @1:1 label = (if @1:13 (cond (> score 90)) (then "A") (else "B")))
+(let @2:1 color : Color = (switch @2:20 level (case (.low) (do .green)) (case (.high) (do .red))))

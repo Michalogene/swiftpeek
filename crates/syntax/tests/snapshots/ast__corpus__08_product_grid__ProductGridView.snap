@@ -1,0 +1,125 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct Product @3:1
+  (: Identifiable)
+  (let @4:5 id : Int)
+  (let @5:5 name : String)
+  (let @6:5 price : Decimal)
+  (let @7:5 color : Color)
+  (let @8:5 symbol : String))
+(struct ProductGridView @11:1
+  (: View)
+  (let @12:5 private products : [Product] =
+    (array
+      (call Product
+        (id: 1)
+        (name: "Trail Runner")
+        (price: 129)
+        (color: .orange)
+        (symbol: "shoeprints.fill"))
+      (call Product (id: 2) (name: "Day Pack") (price: 89.5) (color: .teal) (symbol: "backpack.fill"))
+      (call Product
+        (id: 3)
+        (name: "Water Bottle")
+        (price: 24)
+        (color: .blue)
+        (symbol: "waterbottle.fill"))
+      (call Product
+        (id: 4)
+        (name: "Rain Shell")
+        (price: 199)
+        (color: .indigo)
+        (symbol: "cloud.rain.fill"))
+      (call Product
+        (id: 5)
+        (name: "Headlamp")
+        (price: 45)
+        (color: .yellow)
+        (symbol: "flashlight.on.fill"))
+      (call Product (id: 6) (name: "Trek Poles") (price: 79) (color: .green) (symbol: "figure.hiking"))))
+  (let @21:5 private columns = (array (call GridItem (call .adaptive (minimum: 150)) (spacing: 16))))
+  (var @22:5 @State private favorites : Set<Int> = (array 2))
+  (var @24:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call ScrollView
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call LazyVGrid
+                            (columns: columns)
+                            (spacing: 16)
+                            (trailing
+                              (closure
+                                (call ForEach products
+                                  (trailing
+                                    (closure
+                                      (params (product))
+                                      (call VStack
+                                        (alignment: .leading)
+                                        (spacing: 8)
+                                        (trailing
+                                          (closure
+                                            (call
+                                              (.
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call
+                                                          (. (call RoundedRectangle (cornerRadius: 16) (style: .continuous)) fill)
+                                                          (. (. product color) gradient))
+                                                        aspectRatio)
+                                                      1
+                                                      (contentMode: .fit))
+                                                    overlay)
+                                                  (trailing
+                                                    (closure
+                                                      (call
+                                                        (.
+                                                          (call (. (call Image (systemName: (. product symbol))) font) (call .system (size: 44)))
+                                                          foregroundStyle)
+                                                        .white))))
+                                                overlay)
+                                              (alignment: .topTrailing)
+                                              (trailing
+                                                (closure
+                                                  (call Button
+                                                    (trailing (closure (call toggleFavorite (. product id))))
+                                                    (trailing label:
+                                                      (closure
+                                                        (call
+                                                          (.
+                                                            (call
+                                                              (.
+                                                                (call Image (systemName: (?: (call (. favorites contains) (. product id)) "heart.fill" "heart")))
+                                                                foregroundStyle)
+                                                              .white)
+                                                            padding)
+                                                          8)))))))
+                                            (call
+                                              (. (call (. (call Text (. product name)) font) (call (. .subheadline weight) .semibold)) lineLimit)
+                                              1)
+                                            (call
+                                              (.
+                                                (call (. (call Text (. product price) (format: (call .currency (code: "USD")))) font) .subheadline)
+                                                foregroundStyle)
+                                              .secondary))))))))))
+                          padding)))))
+                navigationTitle)
+              "Gear"))))))
+  (func toggleFavorite @62:5 private
+    (params (_ id : Int))
+    (body
+      (if @63:9
+        (cond (call (. favorites contains) id))
+        (then (call (. favorites remove) id))
+        (else (call (. favorites insert) id))))))
+(#Preview (trailing (closure (call ProductGridView))))

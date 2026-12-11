@@ -1,0 +1,91 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct Country @3:1
+  (: Identifiable Hashable)
+  (var @4:5 id : String (get code))
+  (let @5:5 code : String)
+  (let @6:5 name : String)
+  (let @7:5 capital : String)
+  (let @8:5 population : Double)
+  (var @10:5 flag : String
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (. (. code unicodeScalars) compactMap)
+                (trailing (closure (call UnicodeScalar (+ 127_397 (. $0 value))))))
+              map)
+            (trailing (closure (call String $0))))
+          joined)))))
+(struct CountryListView @18:1
+  (: View)
+  (var @19:5 @State private query = "")
+  (let @21:5 private countries =
+    (array
+      (call Country (code: "BR") (name: "Brazil") (capital: "Brasília") (population: 216.4))
+      (call Country (code: "CA") (name: "Canada") (capital: "Ottawa") (population: 40.1))
+      (call Country (code: "FR") (name: "France") (capital: "Paris") (population: 68.2))
+      (call Country (code: "IN") (name: "India") (capital: "New Delhi") (population: 1_438.1))
+      (call Country (code: "JP") (name: "Japan") (capital: "Tokyo") (population: 124.5))
+      (call Country (code: "KE") (name: "Kenya") (capital: "Nairobi") (population: 55.1))
+      (call Country (code: "NZ") (name: "New Zealand") (capital: "Wellington") (population: 5.2))
+      (call Country (code: "PT") (name: "Portugal") (capital: "Lisbon") (population: 10.6))))
+  (var @32:5 private results : [Country]
+    (get
+      (guard @33:9 (cond (prefix! (. query isEmpty))) (else (return countries)))
+      (return
+        (call
+          (. countries filter)
+          (trailing
+            (closure
+              (||
+                (call (. (. $0 name) localizedCaseInsensitiveContains) query)
+                (call (. (. $0 capital) localizedCaseInsensitiveContains) query))))))))
+  (var @40:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call List results
+                          (trailing
+                            (closure
+                              (params (country))
+                              (call HStack
+                                (spacing: 12)
+                                (trailing
+                                  (closure
+                                    (call (. (call Text (. country flag)) font) .largeTitle)
+                                    (call VStack
+                                      (alignment: .leading)
+                                      (trailing
+                                        (closure
+                                          (call (. (call Text (. country name)) font) .headline)
+                                          (call (. (call (. (call Text (. country capital)) font) .subheadline) foregroundStyle) .secondary))))
+                                    (call Spacer)
+                                    (call
+                                      (.
+                                        (call
+                                          (. (call Text (str (\ (. country population) (specifier: "%.1f")) " M")) font)
+                                          (call (. .callout monospacedDigit)))
+                                        foregroundStyle)
+                                      .secondary)))))))
+                        overlay)
+                      (trailing
+                        (closure
+                          (if @60:17 (cond (. results isEmpty)) (then (call (. ContentUnavailableView search) (text: query)))))))
+                    searchable)
+                  (text: $query)
+                  (prompt: "Country or capital"))
+                navigationTitle)
+              "Countries")))))))
+(#Preview (trailing (closure (call CountryListView))))

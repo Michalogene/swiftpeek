@@ -4,6 +4,8 @@
 //!   a Markdown table: lines, `ERROR` / `MISSING` nodes, clean-byte ratio, median parse time.
 //! - `size-report <exe> [--budget-mb N]` — print the size of a binary and fail above the budget
 //!   (default 15 MB, ARCHITECTURE §1).
+//! - `fuzz [--seconds N] [--seed S] [--jobs J]` — stable mutation fuzzer for parse + lower
+//!   (see `fuzz.rs`); `fuzz --replay <file>…` re-checks saved inputs.
 
 #![forbid(unsafe_code)]
 #![allow(clippy::print_stdout, clippy::print_stderr)]
@@ -11,6 +13,8 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
+
+mod fuzz;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -23,12 +27,47 @@ fn main() -> ExitCode {
             Ok(mb) => size_report(Path::new(exe), mb),
             Err(_) => usage(),
         },
+        ["fuzz", "--replay", files @ ..] if !files.is_empty() => exit_for(fuzz::replay(files)),
+        ["fuzz", rest @ ..] => match fuzz_options(rest) {
+            Some(options) => exit_for(fuzz::fuzz(&workspace_root(), &options)),
+            None => usage(),
+        },
         _ => usage(),
     }
 }
 
+fn exit_for(failures: usize) -> ExitCode {
+    if failures == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+fn fuzz_options(args: &[&str]) -> Option<fuzz::FuzzOptions> {
+    let mut options = fuzz::FuzzOptions {
+        seconds: 60,
+        seed: 0x5eed_5eed,
+        jobs: 2,
+    };
+    let mut it = args.iter();
+    while let Some(flag) = it.next() {
+        let value = it.next()?.parse::<u64>().ok()?;
+        match *flag {
+            "--seconds" => options.seconds = value,
+            "--seed" => options.seed = value,
+            "--jobs" => options.jobs = usize::try_from(value).ok()?.clamp(1, 16),
+            _ => return None,
+        }
+    }
+    Some(options)
+}
+
 fn usage() -> ExitCode {
-    eprintln!("usage: cargo xtask parse-report [dir] | size-report <exe> [--budget-mb N]");
+    eprintln!(
+        "usage: cargo xtask parse-report [dir] | size-report <exe> [--budget-mb N]\n       \
+         | fuzz [--seconds N] [--seed S] [--jobs J] | fuzz --replay <file>..."
+    );
     ExitCode::from(2)
 }
 

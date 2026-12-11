@@ -1,0 +1,129 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct Recipe @3:1
+  (: Identifiable Hashable)
+  (let @4:5 id : Int)
+  (let @5:5 name : String)
+  (let @6:5 minutes : Int)
+  (let @7:5 ingredients : [String]))
+(enum Route @10:1 (: Hashable) (case @11:5 (recipe (Recipe))) (case @12:5 (ingredient (String))))
+(struct RecipesView @15:1
+  (: View)
+  (var @16:5 @State private path : [Route] = (array))
+  (var @17:5 @State private editing : Recipe?)
+  (let @19:5 private recipes =
+    (array
+      (call Recipe
+        (id: 1)
+        (name: "Shakshuka")
+        (minutes: 30)
+        (ingredients: (array "Eggs" "Tomatoes" "Peppers" "Cumin")))
+      (call Recipe
+        (id: 2)
+        (name: "Miso Soup")
+        (minutes: 15)
+        (ingredients: (array "Dashi" "Miso" "Tofu" "Scallions")))
+      (call Recipe
+        (id: 3)
+        (name: "Pesto Pasta")
+        (minutes: 20)
+        (ingredients: (array "Pasta" "Basil" "Pine nuts" "Parmesan")))))
+  (var @25:5 body : some View
+    (get
+      (call NavigationStack
+        (path: $path)
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call List recipes
+                              (trailing
+                                (closure
+                                  (params (recipe))
+                                  (call NavigationLink
+                                    (value: (call (. Route recipe) recipe))
+                                    (trailing
+                                      (closure (call LabeledContent (. recipe name) (value: (str (\ (. recipe minutes)) " min")))))))))
+                            navigationTitle)
+                          "Recipes")
+                        navigationDestination)
+                      (for: (. Route self))
+                      (trailing
+                        (closure
+                          (params (route))
+                          (switch @34:17 route
+                            (case
+                              (.recipe (let recipe))
+                              (do (call RecipeDetail (recipe: recipe) (onEdit: (closure (= editing recipe))))))
+                            (case
+                              (.ingredient (let name))
+                              (do (call (. (call Text (str "All recipes with " (\ name))) navigationTitle) name)))))))
+                    sheet)
+                  (item: $editing)
+                  (trailing (closure (params (recipe)) (call EditRecipeSheet (recipe: recipe)))))
+                toolbar)
+              (trailing
+                (closure
+                  (if @46:17
+                    (cond (prefix! (. path isEmpty)))
+                    (then (call Button "Home" (trailing (closure (call (. path removeAll))))))))))))))))
+(struct RecipeDetail @56:1
+  (: View)
+  (let @57:5 recipe : Recipe)
+  (let @58:5 onEdit : () -> Void)
+  (var @60:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call List
+                (trailing
+                  (closure
+                    (call Section "Ingredients"
+                      (trailing
+                        (closure
+                          (call ForEach
+                            (. recipe ingredients)
+                            (id: \.self)
+                            (trailing
+                              (closure
+                                (params (ingredient))
+                                (call NavigationLink ingredient (value: (call (. Route ingredient) ingredient))))))))))))
+              navigationTitle)
+            (. recipe name))
+          toolbar)
+        (trailing (closure (call Button "Edit" (action: onEdit))))))))
+(struct EditRecipeSheet @75:1
+  (: View)
+  (var @76:5 (@Environment \.dismiss) private dismiss)
+  (let @77:5 recipe : Recipe)
+  (var @78:5 @State private minutes : Int)
+  (init @80:5
+    (params (recipe : Recipe))
+    (body (= (. self recipe) recipe) (= _minutes (call State (initialValue: (. recipe minutes))))))
+  (var @85:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call Form
+                      (trailing
+                        (closure (call Stepper (str (\ minutes) " minutes") (value: $minutes) (in: (... 5 180)) (step: 5)))))
+                    navigationTitle)
+                  (str "Edit " (\ (. recipe name))))
+                toolbar)
+              (trailing (closure (call Button "Done" (trailing (closure (call dismiss)))))))))))))
+(#Preview (trailing (closure (call RecipesView))))

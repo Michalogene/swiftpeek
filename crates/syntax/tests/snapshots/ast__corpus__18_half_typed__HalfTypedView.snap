@@ -1,0 +1,32 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+// 18:25-18:25  error syntax.missing  Expected an expression after `+=`.
+// 22:46-22:46  error syntax.missing  Expected `)`.
+// 27:33-27:35  error syntax.unexpected  Expected a member name after `.`.
+(import SwiftUI @1:1)
+(struct HalfTypedView @5:1
+  (: View)
+  (var @6:5 @State private name = "")
+  (var @7:5 @State private count = 0)
+  (var @9:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (spacing: 16)
+            (trailing
+              (closure
+                (call (. (call Text (str "Hello, " (\ (?: (. name isEmpty) "stranger" name)) "!")) font) .title)
+                (call (. (call TextField "Your name" (text: $name)) textFieldStyle) .roundedBorder)
+                (call Button (str "Count: " (\ count)) (trailing (closure (+= count <error>))))
+                (call HStack
+                  (trailing (closure (call Image (systemName: "star.fill")) (call Text "Unclosed call above"))))
+                (. (call Text "After the errors") foregroundStyle)
+                (<error-stmt> @27:33))))
+          padding)))))
+(struct StillHealthyView @33:1
+  (: View)
+  (var @34:5 body : some View
+    (get (call Label "This view is untouched" (systemImage: "checkmark.circle")))))
+(#Preview (trailing (closure (call HalfTypedView))))

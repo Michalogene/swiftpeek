@@ -1,0 +1,13 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+ProductGridView.swift
+  import SwiftUI (Supported) @1:1
+  struct Product @3:1
+  struct ProductGridView : View @11:1
+  preview 0 "Preview" from #Preview @71:1
+
+diagnostics: 0

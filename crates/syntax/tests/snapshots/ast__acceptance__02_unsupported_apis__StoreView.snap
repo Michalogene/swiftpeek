@@ -1,0 +1,84 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(import UIKit @2:1)
+(import MapKit @3:1)
+(struct Store @5:1
+  (let @6:5 name : String)
+  (let @7:5 address : String)
+  (let @8:5 coordinate : CLLocationCoordinate2D))
+(struct StoreView @11:1
+  (: View)
+  (var @12:5 @State private favorites = 0)
+  (var @13:5 @State private copied = false)
+  (let @15:5 store =
+    (call Store
+      (name: "Corner Café")
+      (address: "12 Harbour Street, Portsmouth")
+      (coordinate: (call CLLocationCoordinate2D (latitude: 50.7989) (longitude: (prefix- 1.0912))))))
+  (var @21:5 body : some View
+    (get
+      (call
+        (.
+          (call ScrollView
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call VStack
+                      (alignment: .leading)
+                      (spacing: 16)
+                      (trailing
+                        (closure
+                          (call
+                            (.
+                              (call
+                                (. (call (. (call (. (call Image "storefront") resizable)) scaledToFill)) frame)
+                                (height: 200))
+                              clipped))
+                          (call (. (call Text (. store name)) font) (call (. .title bold)))
+                          (call (. (call Text (. store address)) foregroundStyle) .secondary)
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call Map
+                                    (initialPosition:
+                                      (call .region
+                                        (call MKCoordinateRegion
+                                          (center: (. store coordinate))
+                                          (span: (call MKCoordinateSpan (latitudeDelta: 0.01) (longitudeDelta: 0.01))))))
+                                    (trailing (closure (call Marker (. store name) (coordinate: (. store coordinate))))))
+                                  frame)
+                                (height: 220))
+                              clipShape)
+                            (call RoundedRectangle (cornerRadius: 12)))
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call Button
+                                    (trailing
+                                      (closure
+                                        (call (. (call UIImpactFeedbackGenerator (style: .medium)) impactOccurred))
+                                        (+= favorites 1)))
+                                    (trailing label: (closure (call Label "Add to favorites" (systemImage: "heart.fill")))))
+                                  buttonStyle)
+                                .borderedProminent)
+                              accessibilityIdentifier)
+                            "favoriteButton")
+                          (call
+                            (. (call Text (str "Favorited " (\ favorites) " times")) accessibilityIdentifier)
+                            "favoritesLabel")
+                          (call
+                            (.
+                              (call Button
+                                (?: copied "Copied" "Copy address")
+                                (trailing (closure (= (. (. UIPasteboard general) string) (. store address)) (= copied true))))
+                              accessibilityIdentifier)
+                            "copyButton"))))
+                    padding)))))
+          background)
+        (call Color (uiColor: .systemGroupedBackground))))))
+(#Preview (trailing (closure (call StoreView))))

@@ -1,0 +1,142 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct Message @3:1
+  (: Identifiable Equatable)
+  (let @4:5 id : Int)
+  (let @5:5 text : String)
+  (let @6:5 isMine : Bool))
+(struct ChatView @9:1
+  (: View)
+  (var @10:5 @State private messages : [Message] =
+    (array
+      (call Message (id: 1) (text: "Hey! Are we still on for Saturday?") (isMine: false))
+      (call Message (id: 2) (text: "Yes! 10am at the trailhead?") (isMine: true))
+      (call Message (id: 3) (text: "Perfect. I'll bring snacks 🥨") (isMine: false))
+      (call Message
+        (id: 4)
+        (text: "Great, I'll bring the map and some water for both of us.")
+        (isMine: true))))
+  (var @16:5 @State private draft = "")
+  (var @18:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call ScrollViewReader
+                          (trailing
+                            (closure
+                              (params (proxy))
+                              (call
+                                (.
+                                  (call ScrollView
+                                    (trailing
+                                      (closure
+                                        (call
+                                          (.
+                                            (call
+                                              (.
+                                                (call LazyVStack
+                                                  (spacing: 8)
+                                                  (trailing
+                                                    (closure
+                                                      (call ForEach messages
+                                                        (trailing
+                                                          (closure (params (message)) (call (. (call MessageBubble (message: message)) id) (. message id))))))))
+                                                padding)
+                                              .horizontal
+                                              12)
+                                            padding)
+                                          .vertical
+                                          8))))
+                                  onChange)
+                                (of: messages)
+                                (trailing
+                                  (closure
+                                    (if @32:21
+                                      (cond (let? last = (. messages last)))
+                                      (then (call (. proxy scrollTo) (. last id) (anchor: .bottom))))))))))
+                        safeAreaInset)
+                      (edge: .bottom)
+                      (trailing
+                        (closure
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call HStack
+                                        (spacing: 8)
+                                        (trailing
+                                          (closure
+                                            (call
+                                              (.
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call (. (call TextField "Message" (text: $draft) (axis: .vertical)) lineLimit) (... 1 4))
+                                                        padding)
+                                                      .horizontal
+                                                      12)
+                                                    padding)
+                                                  .vertical
+                                                  8)
+                                                overlay)
+                                              (call (. (call Capsule) stroke) .quaternary))
+                                            (call
+                                              (.
+                                                (call Button
+                                                  (trailing (closure (call send)))
+                                                  (trailing label:
+                                                    (closure
+                                                      (call (. (call Image (systemName: "arrow.up.circle.fill")) font) (call .system (size: 30))))))
+                                                disabled)
+                                              (. draft isEmpty)))))
+                                      padding)
+                                    .horizontal
+                                    12)
+                                  padding)
+                                .vertical
+                                8)
+                              background)
+                            .bar))))
+                    navigationTitle)
+                  "Sam")
+                navigationBarTitleDisplayMode)
+              .inline))))))
+  (func send @61:5 private
+    (params)
+    (body
+      (let @62:9 id = (+ (?? (call (. (call (. messages map) \.id) max)) 0) 1))
+      (call (. messages append) (call Message (id: id) (text: draft) (isMine: true)))
+      (= draft ""))))
+(struct MessageBubble @68:1
+  (: View)
+  (let @69:5 message : Message)
+  (var @71:5 body : some View
+    (get
+      (call HStack
+        (trailing
+          (closure
+            (if @73:13 (cond (. message isMine)) (then (call Spacer (minLength: 60))))
+            (call
+              (.
+                (call
+                  (.
+                    (call (. (call (. (call Text (. message text)) padding) .horizontal 14) padding) .vertical 9)
+                    foregroundStyle)
+                  (?: (. message isMine) .white .primary))
+                background)
+              (?: (. message isMine) (. Color blue) (call Color .secondarySystemBackground))
+              (in: (call RoundedRectangle (cornerRadius: 18) (style: .continuous))))
+            (if @84:13 (cond (prefix! (. message isMine))) (then (call Spacer (minLength: 60))))))))))
+(#Preview (trailing (closure (call ChatView))))

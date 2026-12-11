@@ -1,0 +1,12 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+CounterView.swift
+  import SwiftUI (Supported) @1:1
+  struct CounterView : View @3:1
+  preview 0 "Preview" from #Preview @40:1
+
+diagnostics: 0

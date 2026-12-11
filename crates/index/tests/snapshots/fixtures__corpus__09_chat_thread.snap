@@ -1,0 +1,14 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+ChatView.swift
+  import SwiftUI (Supported) @1:1
+  struct Message @3:1
+  struct ChatView : View @9:1
+  struct MessageBubble : View @68:1
+  preview 0 "Preview" from #Preview @91:1
+
+diagnostics: 0

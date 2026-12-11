@@ -1,0 +1,18 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 2
+
+ContentView.swift
+  import SwiftUI (Supported) @1:1
+  struct TaskItem @3:1
+  struct ContentView : View @8:1
+  preview 0 "Preview" from #Preview @56:1
+
+DetailView.swift
+  import SwiftUI (Supported) @1:1
+  struct DetailView : View @3:1
+  preview 0 "Detail" from #Preview @41:1
+
+diagnostics: 0

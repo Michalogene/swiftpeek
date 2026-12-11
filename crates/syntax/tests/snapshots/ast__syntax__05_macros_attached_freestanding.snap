@@ -1,0 +1,7 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(class Model @1:1 @Observable final (var @1:33 x = 0))
+(let @2:1 url = (#URL "https://example.com"))
+(#warning "todo" @3:1)
+(#Preview "Dark" (traits: .landscapeLeft) .sizeThatFitsLayout (trailing (closure (call Text "x"))))

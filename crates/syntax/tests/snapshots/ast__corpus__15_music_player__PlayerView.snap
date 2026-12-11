@@ -1,0 +1,155 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct PlayerView @3:1
+  (: View)
+  (var @4:5 @State private isPlaying = false)
+  (var @5:5 @State private progress = 0.35)
+  (var @6:5 @State private volume = 0.6)
+  (var @7:5 @State private isLiked = false)
+  (let @9:5 title = "Northern Lights")
+  (let @10:5 artist = "The Quiet Hours")
+  (let @11:5 duration = 214.0)
+  (var @13:5 body : some View
+    (get
+      (call ZStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call LinearGradient (colors: (array .indigo .black)) (startPoint: .top) (endPoint: .bottom))
+                ignoresSafeArea))
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call VStack
+                          (spacing: 28)
+                          (trailing
+                            (closure
+                              (call
+                                (. (call (. (call Capsule) fill) (call (. .white opacity) 0.4)) frame)
+                                (width: 40)
+                                (height: 5))
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call
+                                                (. (call RoundedRectangle (cornerRadius: 12)) fill)
+                                                (call AngularGradient (colors: (array .purple .blue .teal .purple)) (center: .center)))
+                                              aspectRatio)
+                                            1
+                                            (contentMode: .fit))
+                                          overlay)
+                                        (trailing
+                                          (closure
+                                            (call
+                                              (.
+                                                (call (. (call Image (systemName: "music.note")) font) (call .system (size: 90) (weight: .light)))
+                                                foregroundStyle)
+                                              (call (. .white opacity) 0.8)))))
+                                      shadow)
+                                    (color: (call (. .black opacity) 0.4))
+                                    (radius: 20)
+                                    (y: 10))
+                                  scaleEffect)
+                                (?: isPlaying 1 0.85))
+                              (call HStack
+                                (trailing
+                                  (closure
+                                    (call VStack
+                                      (alignment: .leading)
+                                      (spacing: 4)
+                                      (trailing
+                                        (closure
+                                          (call (. (call Text title) font) (call (. .title2 bold)))
+                                          (call (. (call (. (call Text artist) font) .title3) opacity) 0.7))))
+                                    (call Spacer)
+                                    (call Button
+                                      (trailing (closure (call (. isLiked toggle))))
+                                      (trailing label:
+                                        (closure (call (. (call Image (systemName: (?: isLiked "heart.fill" "heart"))) font) .title2)))))))
+                              (call VStack
+                                (spacing: 6)
+                                (trailing
+                                  (closure
+                                    (call (. (call Slider (value: $progress)) tint) .white)
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call HStack
+                                              (trailing
+                                                (closure
+                                                  (call Text (call timeString (* progress duration)))
+                                                  (call Spacer)
+                                                  (call Text (call (+ "-" timeString) (* (- 1 progress) duration))))))
+                                            font)
+                                          (call (. .caption monospacedDigit)))
+                                        opacity)
+                                      0.7))))
+                              (call
+                                (.
+                                  (call HStack
+                                    (spacing: 48)
+                                    (trailing
+                                      (closure
+                                        (call Button
+                                          (trailing (closure))
+                                          (trailing label: (closure (call Image (systemName: "backward.fill")))))
+                                        (call Button
+                                          (trailing
+                                            (closure
+                                              (call withAnimation (call .spring (duration: 0.4)) (trailing (closure (call (. isPlaying toggle)))))))
+                                          (trailing label:
+                                            (closure
+                                              (call
+                                                (.
+                                                  (call
+                                                    (. (call Image (systemName: (?: isPlaying "pause.fill" "play.fill"))) font)
+                                                    (call .system (size: 44)))
+                                                  contentTransition)
+                                                (call .symbolEffect .replace)))))
+                                        (call Button
+                                          (trailing (closure))
+                                          (trailing label: (closure (call Image (systemName: "forward.fill"))))))))
+                                  font)
+                                .title)
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call HStack
+                                        (spacing: 12)
+                                        (trailing
+                                          (closure
+                                            (call Image (systemName: "speaker.fill"))
+                                            (call Slider (value: $volume))
+                                            (call Image (systemName: "speaker.wave.3.fill")))))
+                                      font)
+                                    .caption)
+                                  opacity)
+                                0.8))))
+                        padding)
+                      .horizontal
+                      28)
+                    foregroundStyle)
+                  .white)
+                tint)
+              .white))))))
+  (func timeString @94:5 private
+    (params (_ seconds : Double))
+    ->
+    String
+    (body
+      (let @95:9 total = (call Int (call (. seconds rounded))))
+      (return (call String (format: "%d:%02d") (/ total 60) (% total 60))))))
+(#Preview (trailing (closure (call (. (call PlayerView) preferredColorScheme) .dark))))

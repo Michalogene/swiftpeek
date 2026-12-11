@@ -1,0 +1,17 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+LanguageFeaturesView.swift
+  import SwiftUI (Supported) @1:1
+  protocol Describable @3:1
+  enum Shipment @11:1
+  struct Order @46:1
+  struct Plain @55:1
+  struct LanguageFeaturesView : View @57:1
+  extension Describable @7:1
+  preview 0 "All orders" from #Preview @112:1 traits: .sizeThatFitsLayout
+
+diagnostics: 0

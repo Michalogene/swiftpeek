@@ -1,0 +1,7 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(call Button
+  (trailing (closure (call go)))
+  (trailing label: (closure (call Label "Go" (systemImage: "arrow.right")))))
+(call DisclosureGroup "More" (trailing (closure (call Text "a"))))

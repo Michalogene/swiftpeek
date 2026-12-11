@@ -1,0 +1,16 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+RecipesView.swift
+  import SwiftUI (Supported) @1:1
+  struct Recipe @3:1
+  enum Route @10:1
+  struct RecipesView : View @15:1
+  struct RecipeDetail : View @56:1
+  struct EditRecipeSheet : View @75:1
+  preview 0 "Preview" from #Preview @98:1
+
+diagnostics: 0

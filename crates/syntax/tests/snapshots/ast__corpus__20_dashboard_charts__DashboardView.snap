@@ -1,0 +1,94 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(import Charts @2:1)
+(struct DailySales @4:1
+  (: Identifiable)
+  (let @5:5 id : Int)
+  (let @6:5 day : String)
+  (let @7:5 amount : Double))
+(struct DashboardView @10:1
+  (: View)
+  (let @11:5 private sales : [DailySales] =
+    (array
+      (call DailySales (id: 1) (day: "Mon") (amount: 1_240))
+      (call DailySales (id: 2) (day: "Tue") (amount: 980))
+      (call DailySales (id: 3) (day: "Wed") (amount: 1_530))
+      (call DailySales (id: 4) (day: "Thu") (amount: 1_310))
+      (call DailySales (id: 5) (day: "Fri") (amount: 2_040))
+      (call DailySales (id: 6) (day: "Sat") (amount: 2_380))
+      (call DailySales (id: 7) (day: "Sun") (amount: 1_760))))
+  (let @20:5 private goal = 12_000.0)
+  (var @22:5 private total : Double (get (call (. (call (. sales map) \.amount) reduce) 0 +)))
+  (var @24:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call ScrollView
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call VStack
+                            (alignment: .leading)
+                            (spacing: 20)
+                            (trailing
+                              (closure
+                                (call HStack
+                                  (spacing: 16)
+                                  (trailing
+                                    (closure
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call Gauge
+                                                (value: (call min (/ total goal) 1))
+                                                (trailing (closure (call Text "Goal")))
+                                                (trailing currentValueLabel:
+                                                  (closure
+                                                    (call Text (/ total goal) (format: (call (. .percent precision) (call .fractionLength 0)))))))
+                                              gaugeStyle)
+                                            .accessoryCircularCapacity)
+                                          tint)
+                                        .green)
+                                      (call VStack
+                                        (alignment: .leading)
+                                        (trailing
+                                          (closure
+                                            (call (. (call (. (call Text "This week") font) .subheadline) foregroundStyle) .secondary)
+                                            (call
+                                              (.
+                                                (call Text total
+                                                  (format: (call (. (call .currency (code: "USD")) precision) (call .fractionLength 0))))
+                                                font)
+                                              (call (. .largeTitle bold)))))))))
+                                (call
+                                  (.
+                                    (call Chart sales
+                                      (trailing
+                                        (closure
+                                          (params (entry))
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call BarMark (x: (call .value "Day" (. entry day))) (y: (call .value "Sales" (. entry amount))))
+                                                  foregroundStyle)
+                                                (?: (>= (. entry amount) 2_000) (. Color green) (. Color blue)))
+                                              cornerRadius)
+                                            4))))
+                                    frame)
+                                  (height: 220))
+                                (call ProgressView
+                                  (value: 0.72)
+                                  (trailing (closure (call Text "Inventory synced")))
+                                  (trailing currentValueLabel: (closure (call Text "72 %")))))))
+                          padding)))))
+                navigationTitle)
+              "Dashboard")))))))
+(#Preview (trailing (closure (call DashboardView))))

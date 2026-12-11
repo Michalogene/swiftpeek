@@ -1,0 +1,93 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 22
+
+01_if_switch_expressions.swift
+  var label @1:1
+  var color @2:1
+
+02_typed_throws.swift
+  enum ParseError @1:1
+  func load @2:1
+
+03_noncopyable.swift
+  struct FileHandle @1:1
+
+04_parameter_packs.swift
+  func all @1:1
+
+05_macros_attached_freestanding.swift
+  class Model @1:1
+  var url @2:1
+  preview 0 "Dark" from #Preview @4:1 traits: .landscapeLeft, .sizeThatFitsLayout
+
+06_previewable_state.swift
+  preview 0 "Preview" from #Preview @1:1 @Previewable @State on
+
+07_regex_literals.swift
+  var r @1:1
+  var r2 @2:1
+
+08_concurrency.swift
+  class VM @1:1
+  func send @10:1
+
+09_task_modifier.swift
+  struct V : View @1:1
+
+10_some_any_opaque.swift
+  func make @1:1
+  var shapes @2:1
+  func f @3:1
+
+11_result_builder_custom.swift
+  enum ArrayBuilder @1:1
+  func numbers @4:1
+
+12_raw_and_multiline_strings.swift
+  var raw @1:1
+  var multi @2:1
+
+13_conditional_compilation.swift
+  var env #if @2:1
+  var env #if @4:1
+  var env #if @6:1
+
+14_availability.swift
+  struct New @3:1
+
+15_access_levels_package_retroactive.swift
+  struct P @1:1
+  var x @3:1
+  extension Int : Identifiable @2:1
+
+16_key_paths_and_closures.swift
+  var names @1:1
+  var sorted @2:1
+  var adult @3:1
+  var b @4:1
+
+17_multiple_trailing_closures.swift
+
+18_unknown_default_and_patterns.swift
+
+19_property_wrappers_all.swift
+  struct S : View @1:1
+
+20_generics_where.swift
+  struct Box @1:1
+
+21_operators_and_literals.swift
+  var x @2:1
+  var y @3:1
+  var z @4:1
+  var r @5:1
+  var h @5:1
+  var o @5:1
+
+22_actors_and_isolation.swift
+  actor Counter @1:1
+
+diagnostics: 0

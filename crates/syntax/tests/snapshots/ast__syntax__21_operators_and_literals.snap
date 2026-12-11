@@ -1,0 +1,8 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(operator infix <> @1:1 : AdditionPrecedence)
+(let @2:1 x = (+ (+ (+ (+ (+ 0b1010 0o17) 0xFF) 1_000) 1e3) 0x1p4))
+(let @3:1 y = (?? a (?? b 0)))
+(let @4:1 z = (&& (prefix! flag) (== (% n 2) (|| 0 (>= n 10)))))
+(let @5:1 r = (... 1 5) , h = (..< _ 3) , o = (... 2 _))

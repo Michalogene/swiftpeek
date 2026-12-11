@@ -1,0 +1,16 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(struct S @1:1
+  (: View)
+  (var @2:5 @State a = 0)
+  (var @3:5 @Binding b : Int)
+  (var @4:5 (@Environment \.colorScheme) scheme)
+  (var @5:5 (@Environment (. Model self)) model)
+  (var @6:5 @Bindable m : Model)
+  (var @7:5 @FocusState focused : Bool)
+  (var @8:5 (@AppStorage "k") k = "")
+  (var @9:5 (@SceneStorage "s") s = "")
+  (var @10:5 @Namespace ns)
+  (var @11:5 (@ScaledMetric (relativeTo: .body)) size = 20.0)
+  (var @12:5 body : some View (get (call EmptyView))))

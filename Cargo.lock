@@ -317,6 +317,10 @@ version = "0.0.1"
 [[package]]
 name = "swiftpeek-index"
 version = "0.0.1"
+dependencies = [
+ "insta",
+ "swiftpeek-syntax",
+]
 
 [[package]]
 name = "swiftpeek-interp"

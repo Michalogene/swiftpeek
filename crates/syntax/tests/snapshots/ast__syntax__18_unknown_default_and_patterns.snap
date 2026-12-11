@@ -1,0 +1,9 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(switch @1:1 scheme
+  (case (.light) (do break))
+  (case (.dark) (do break))
+  (@unknown-default (do break)))
+(if @6:1 (cond (case (let (.some x)) = optional) (> x 0)) (then))
+(for @7:1 (let (? x)) (in (array 1 nil 3)) (do (call print x)))

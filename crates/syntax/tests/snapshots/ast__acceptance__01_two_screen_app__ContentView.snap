@@ -1,0 +1,55 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct TaskItem @3:1 (: Identifiable Hashable) (let @4:5 id : Int) (var @5:5 title : String))
+(struct ContentView @8:1
+  (: View)
+  (var @9:5 @State private draft = "")
+  (var @10:5 @State private items : [TaskItem] =
+    (array (call TaskItem (id: 1) (title: "Buy milk")) (call TaskItem (id: 2) (title: "Call Alice"))))
+  (var @14:5 @State private nextID = 3)
+  (var @16:5 private trimmedDraft : String
+    (get (call (. draft trimmingCharacters) (in: .whitespaces))))
+  (var @20:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call List
+                  (trailing
+                    (closure
+                      (call Section "New task"
+                        (trailing
+                          (closure
+                            (call
+                              (. (call (. (call TextField "Title" (text: $draft)) accessibilityIdentifier) "titleField") onSubmit)
+                              addItem)
+                            (call
+                              (.
+                                (call (. (call Button "Add" (trailing (closure (call addItem)))) disabled) (. trimmedDraft isEmpty))
+                                accessibilityIdentifier)
+                              "addButton"))))
+                      (call Section
+                        (str "Tasks (" (\ (. items count)) ")")
+                        (trailing
+                          (closure
+                            (call ForEach items
+                              (trailing
+                                (closure
+                                  (params (item))
+                                  (call NavigationLink
+                                    (trailing (closure (call DetailView (item: item))))
+                                    (trailing label: (closure (call Text (. item title))))))))))))))
+                navigationTitle)
+              "Tasks"))))))
+  (func addItem @48:5 private
+    (params)
+    (body
+      (guard @49:9 (cond (prefix! (. trimmedDraft isEmpty))) (else (return)))
+      (call (. items append) (call TaskItem (id: nextID) (title: trimmedDraft)))
+      (+= nextID 1)
+      (= draft ""))))
+(#Preview (trailing (closure (call ContentView))))

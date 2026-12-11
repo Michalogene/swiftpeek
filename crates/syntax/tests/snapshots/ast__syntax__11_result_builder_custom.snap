@@ -1,0 +1,6 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(enum ArrayBuilder @1:1 @resultBuilder
+  (func buildBlock @2:5 static (params (_ c : Int ...)) -> [Int] (body c)))
+(func numbers @4:1 @ArrayBuilder (params) -> [Int] (body 1 2 3))

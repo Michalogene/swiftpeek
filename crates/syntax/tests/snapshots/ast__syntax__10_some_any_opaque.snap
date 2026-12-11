@@ -1,0 +1,6 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(func make @1:1 (params) -> some View (body (call Text "x")))
+(let @2:1 shapes : [any Shape] = (array (call Circle) (call Rectangle)))
+(func f @3:1 (params (_ v : some Collection<Int>)) (body))
