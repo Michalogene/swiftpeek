@@ -1,0 +1,25 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== CounterView.swift preview 0 (54 steps)
+CounterView(@State count: 0)
+  VStack(spacing: 24.0)
+    Text("0")
+      .font(Font.system(size: 72.0, weight: Font.Weight.bold, design: Font.Design.rounded))
+      .monospacedDigit()
+    HStack(spacing: 16.0)
+      Button(action: { … })
+        label:
+          Image(systemName: "minus")
+            .frame(width: 44.0, height: 44.0)
+        .buttonStyle(BorderedButtonStyle.bordered)
+        .disabled(true)
+      Button(action: { … })
+        label:
+          Image(systemName: "plus")
+            .frame(width: 44.0, height: 44.0)
+        .buttonStyle(BorderedProminentButtonStyle.borderedProminent)
+    Button("Reset", role: ButtonRole.destructive, action: { … })
+      .opacity(0.0)
+    .padding()

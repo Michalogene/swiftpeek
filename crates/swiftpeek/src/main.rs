@@ -21,9 +21,15 @@ Usage:
   swiftpeek parse --cst <file>      Print the full CST (anonymous tokens and fields included)
   swiftpeek index <path>            Index the project of <path>: files, declarations,
                                     previews, imports, stubs and diagnostics
+  swiftpeek eval <file.swift>       Evaluate the first preview of <file> (with the Swift
+                                    files of its directory) and print its view tree, or run
+                                    the file as a script (top-level statements, print
+                                    output) when it has no preview
+  swiftpeek eval --preview <N> <file>   Evaluate preview N (from 0)
+  swiftpeek eval --script <file>    Run <file> alone as a script
   swiftpeek --help                  Print this help
 
-Exit codes: 0 = success, 1 = errors found (syntax errors), 2 = usage or I/O error.";
+Exit codes: 0 = success, 1 = errors found (syntax or runtime errors), 2 = usage or I/O error.";
 
 /// Engine crates linked into this binary, reported by `--version --verbose`.
 const COMPONENTS: &[&str] = &[
@@ -87,6 +93,15 @@ fn run(args: &[String]) -> ExitCode {
         ["parse", "--sexp", file] => parse_command(Path::new(file), true),
         ["parse", "--cst", file] => cst_command(Path::new(file)),
         ["parse", "--ast", file] => ast_command(Path::new(file)),
+        ["eval", file] => eval_command(Path::new(file), None, false),
+        ["eval", "--script", file] => eval_command(Path::new(file), None, true),
+        ["eval", "--preview", n, file] => match n.parse::<usize>() {
+            Ok(n) => eval_command(Path::new(file), Some(n), false),
+            Err(_) => {
+                eprintln!("error: --preview expects a number, got `{n}`");
+                ExitCode::from(2)
+            }
+        },
         _ => {
             eprintln!(
                 "error: unrecognized arguments: {}\n\n{USAGE}",
@@ -133,6 +148,74 @@ fn index_command(path: &Path) -> ExitCode {
         .iter()
         .any(|d| d.severity == swiftpeek_index::Severity::Error);
     if has_errors {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+fn eval_command(path: &Path, preview: Option<usize>, script: bool) -> ExitCode {
+    let source = match read_source(path) {
+        Ok(s) => s,
+        Err(code) => return code,
+    };
+    let config = swiftpeek_interp::Config::default();
+    let evaluation = if script {
+        None
+    } else {
+        // The file and its siblings: fixtures live in one directory each, and the project
+        // root (Stage 4 runtime) may hold several unrelated sample apps.
+        let dir = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let mut index = swiftpeek_index::ProjectIndex::new(dir);
+        index.refresh();
+        let key = std::fs::canonicalize(path)
+            .ok()
+            .and_then(|p| {
+                let root = std::fs::canonicalize(index.root()).ok()?;
+                p.strip_prefix(root)
+                    .ok()
+                    .map(|r| r.to_string_lossy().replace('\\', "/"))
+            })
+            .or_else(|| index.key_of(path));
+        let count = key.as_deref().map_or(0, |k| index.previews_in(k).count());
+        match (key, preview) {
+            (Some(key), Some(n)) if n < count => {
+                println!("preview {n} of {key}");
+                swiftpeek_interp::evaluate_preview(&index, &key, n, config.clone())
+            }
+            (_, Some(n)) => {
+                eprintln!(
+                    "error: {} has {count} preview(s); there is no preview {n}",
+                    path.display()
+                );
+                return ExitCode::from(2);
+            }
+            (Some(key), None) if count > 0 => {
+                println!("preview 0 of {key}");
+                swiftpeek_interp::evaluate_preview(&index, &key, 0, config.clone())
+            }
+            _ => None,
+        }
+    };
+    let evaluation = evaluation.unwrap_or_else(|| {
+        let key = path
+            .file_name()
+            .map_or_else(|| "main.swift".into(), |n| n.to_string_lossy().into_owned());
+        swiftpeek_interp::run_script(&key, &source, config)
+    });
+    print!("{}", evaluation.tree);
+    print!("{}", evaluation.output);
+    for d in &evaluation.diagnostics {
+        println!("// {d}");
+    }
+    let failed = evaluation
+        .diagnostics
+        .iter()
+        .any(|d| d.severity == swiftpeek_index::Severity::Error);
+    if failed {
         ExitCode::from(1)
     } else {
         ExitCode::SUCCESS

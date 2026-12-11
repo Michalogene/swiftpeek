@@ -164,3 +164,110 @@ fn index_of_a_missing_path_is_a_usage_error() {
         .unwrap();
     assert_eq!(out.status.code(), Some(2));
 }
+
+#[test]
+fn eval_prints_the_preview_tree() {
+    let path = fixture("corpus/01_counter/CounterView.swift");
+    let out = swiftpeek().arg("eval").arg(&path).output().unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(out.status.success(), "{stdout}");
+    assert!(
+        stdout.starts_with("preview 0 of CounterView.swift\n"),
+        "{stdout}"
+    );
+    assert!(stdout.contains("CounterView(@State count: 0)"), "{stdout}");
+    assert!(stdout.contains("Text(\"0\")"), "{stdout}");
+    assert!(stdout.contains(".disabled(true)"), "{stdout}");
+    assert!(
+        !stdout.contains("// "),
+        "no diagnostics expected:\n{stdout}"
+    );
+}
+
+#[test]
+fn eval_selects_a_preview_and_rejects_missing_ones() {
+    let path = fixture("corpus/14_agenda/AgendaView.swift");
+    let out = swiftpeek()
+        .args(["eval", "--preview", "0"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(out.status.success(), "{stdout}");
+    assert!(stdout.contains("Section(\"Thursday, Jan 1\")"), "{stdout}");
+    assert!(stdout.contains("Section(\"Friday, Jan 2\")"), "{stdout}");
+
+    let out = swiftpeek()
+        .args(["eval", "--preview", "7"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    let out = swiftpeek()
+        .args(["eval", "--preview", "x"])
+        .arg(&path)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+}
+
+#[test]
+fn eval_runs_scripts_and_reports_runtime_errors() {
+    let dir = std::env::temp_dir().join(format!("swiftpeek-eval-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let ok = dir.join("ok.swift");
+    std::fs::write(
+        &ok,
+        "let xs = [3, 1, 2]\nprint(xs.sorted(), xs.reduce(0, +))\n",
+    )
+    .unwrap();
+    let out = swiftpeek()
+        .args(["eval", "--script"])
+        .arg(&ok)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert!(out.status.success(), "{stdout}");
+    assert_eq!(stdout, "[1, 2, 3] 6\n");
+
+    let bad = dir.join("bad.swift");
+    std::fs::write(&bad, "print(\"before\")\nlet a = [1]\nprint(a[3])\n").unwrap();
+    let out = swiftpeek()
+        .args(["eval", "--script"])
+        .arg(&bad)
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    assert_eq!(out.status.code(), Some(1), "{stdout}");
+    assert!(stdout.starts_with("before\n"), "{stdout}");
+    assert!(stdout.contains("error runtime.fault"), "{stdout}");
+    assert!(stdout.contains("bad.swift:3:"), "{stdout}");
+
+    // A file without previews runs as a script.
+    let out = swiftpeek().arg("eval").arg(&ok).output().unwrap();
+    assert_eq!(String::from_utf8(out.stdout).unwrap(), "[1, 2, 3] 6\n");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn eval_never_crashes_on_the_corpus() {
+    for group in ["corpus", "acceptance"] {
+        for entry in std::fs::read_dir(fixture(group)).unwrap() {
+            let dir = entry.unwrap().path();
+            for file in std::fs::read_dir(&dir).unwrap() {
+                let file = file.unwrap().path();
+                if file.extension().is_none_or(|e| e != "swift") {
+                    continue;
+                }
+                let out = swiftpeek().arg("eval").arg(&file).output().unwrap();
+                assert!(
+                    matches!(out.status.code(), Some(0 | 1)),
+                    "{}: exit {:?}\n{}",
+                    file.display(),
+                    out.status.code(),
+                    String::from_utf8_lossy(&out.stderr)
+                );
+            }
+        }
+    }
+}

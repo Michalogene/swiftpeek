@@ -1,0 +1,49 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== MainTabView.swift preview 0 (153 steps)
+MainTabView(@State selection: .home, @State unread: 3)
+  TabView(selection: Binding(.home))
+    Tab("Home", systemImage: "house", value: .home)
+      NavigationStack
+        root:
+          List(1...20, id: \.self)
+            Text("Story 1")
+            Text("Story 2")
+            Text("Story 3")
+            Text("Story 4")
+            Text("Story 5")
+            Text("Story 6")
+            Text("Story 7")
+            Text("Story 8")
+            Text("Story 9")
+            Text("Story 10")
+            Text("Story 11")
+            Text("Story 12")
+            Text("Story 13")
+            Text("Story 14")
+            Text("Story 15")
+            Text("Story 16")
+            Text("Story 17")
+            Text("Story 18")
+            Text("Story 19")
+            Text("Story 20")
+            .navigationTitle("Home")
+    Tab("Search", systemImage: "magnifyingglass", value: .search)
+      NavigationStack
+        root:
+          Text("Search for anything")
+            .foregroundStyle(HierarchicalShapeStyle.secondary)
+            .navigationTitle("Search")
+    Tab("Inbox", systemImage: "tray", value: .inbox)
+      NavigationStack
+        root:
+          VStack(spacing: 12.0)
+            Text("3 unread messages")
+            Button("Mark all as read", action: { … })
+              .disabled(false)
+            .navigationTitle("Inbox")
+      .badge(3)
+    Tab("Profile", systemImage: "person.crop.circle", value: .profile)
+      Text("Profile")

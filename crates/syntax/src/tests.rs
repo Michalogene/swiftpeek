@@ -399,3 +399,41 @@ fn constructor_callees_are_normalized() {
     assert!(dump.contains("(call (. Foo Bar) (x: 1))"), "{dump}");
     assert!(dump.contains("(call (type Box<Int>))"), "{dump}");
 }
+
+/// Stage 3 lowering fixes: operator precedence rebuilt from the grammar's flat chains, prefix
+/// operators before parentheses, `fallthrough`, typed catch patterns and `class func`.
+#[test]
+fn operator_precedence_is_rebuilt() {
+    let f = parse_file(
+        "let a = x && y >= 8 && !z\nlet b = !f || (n % 2 == 0 || n >= 10)\nlet c = s + p * Double(q)\nlet d = -(-a)\nlet e = !(t && u)\n",
+    );
+    assert!(f.diagnostics.is_empty(), "{:?}", f.diagnostics);
+    let dump = f.dump_ast();
+    for needle in [
+        "(&& (&& x (>= y 8)) (prefix! z))",
+        "(|| (prefix! f) (|| (== (% n 2) 0) (>= n 10)))",
+        "(+ s (* p (call Double q)))",
+        "(prefix- (prefix- a))",
+        "(prefix! (&& t u))",
+    ] {
+        assert!(dump.contains(needle), "missing {needle} in\n{dump}");
+    }
+}
+
+#[test]
+fn fallthrough_catch_patterns_and_class_members() {
+    let f = parse_file(
+        "switch n {\ncase 1:\n  f()\n  fallthrough\ndefault: break\n}\ndo { try g() } catch E.bad(let m) { } catch E.empty { }\nclass C { class func make() -> C { C() }\n class var n: Int { 1 } }\n",
+    );
+    assert!(f.diagnostics.is_empty(), "{:?}", f.diagnostics);
+    let dump = f.dump_ast();
+    for needle in [
+        "(do (call f) fallthrough)",
+        "(catch (.bad (of (type E)) (let m))",
+        "(catch (.empty (of (type E)))",
+        "(func make @8:11 class",
+        "class n : Int",
+    ] {
+        assert!(dump.contains(needle), "missing {needle} in\n{dump}");
+    }
+}

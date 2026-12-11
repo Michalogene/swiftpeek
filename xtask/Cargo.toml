@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 swiftpeek-syntax.workspace = true
+swiftpeek-interp.workspace = true
 
 [lints]
 workspace = true

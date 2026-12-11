@@ -1,11 +1,16 @@
-//! `cargo xtask fuzz`: a dependency-free mutation fuzzer for the Swift front-end on stable Rust.
+//! `cargo xtask fuzz`: a dependency-free mutation fuzzer for the Swift front-end and the
+//! interpreter on stable Rust.
 //!
-//! It complements the coverage-guided `cargo fuzz run parse_lower` target in `fuzz/` (nightly):
-//! seeds are every `.swift` file under `fixtures/`, mutations are byte edits, Swift tokens from
-//! a dictionary, splices between files and deep nesting. Each input goes through
-//! `swiftpeek_syntax::check::check_source` (parse + lower + span invariants + printing) and,
-//! for one input in four, `check_incremental`. A panic, an invariant violation or an input
-//! that takes more than 10 s is saved under `target/fuzz-artifacts/` and fails the run.
+//! It complements the coverage-guided `cargo fuzz run parse_lower` / `eval` targets in `fuzz/`
+//! (nightly): seeds are every `.swift` file under `fixtures/`, mutations are byte edits, Swift
+//! tokens from a dictionary, splices between files and deep nesting. With `--target parse`
+//! (or `all`, the default) each input goes through `swiftpeek_syntax::check::check_source`
+//! (parse + lower + span invariants + printing) and, for one input in four,
+//! `check_incremental`; with `--target eval` (or `all`) through
+//! `swiftpeek_interp::check::check_eval` (script mode and previews: no panic, bounded steps,
+//! valid diagnostics; one input in eight is evaluated twice for determinism). A panic, an
+//! invariant violation or an input that takes more than 10 s is saved under
+//! `target/fuzz-artifacts/` and fails the run.
 //!
 //! The PRNG is seeded (`--seed`), so a run is reproducible for a given number of iterations.
 
@@ -21,6 +26,47 @@ pub(crate) struct FuzzOptions {
     pub(crate) seconds: u64,
     pub(crate) seed: u64,
     pub(crate) jobs: usize,
+    pub(crate) target: Target,
+}
+
+/// What each input goes through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Target {
+    /// Parse + lower invariants.
+    Parse,
+    /// Evaluation invariants.
+    Eval,
+    /// Both.
+    All,
+}
+
+impl Target {
+    pub(crate) fn parse(s: &str) -> Option<Self> {
+        match s {
+            "parse" => Some(Self::Parse),
+            "eval" => Some(Self::Eval),
+            "all" => Some(Self::All),
+            _ => None,
+        }
+    }
+
+    fn parse_lower(self) -> bool {
+        matches!(self, Self::Parse | Self::All)
+    }
+
+    fn eval(self) -> bool {
+        matches!(self, Self::Eval | Self::All)
+    }
+}
+
+/// The checks of one input.
+#[derive(Debug, Clone, Copy)]
+struct Checks {
+    target: Target,
+    /// `(cut, length)` of an edit for the incremental-edit invariant.
+    incremental: Option<(usize, usize)>,
+    /// Evaluate twice and compare.
+    twice: bool,
 }
 
 const DICTIONARY: &[&str] = &[
@@ -294,11 +340,17 @@ fn mutate(rng: &mut Rng, seeds: &[Vec<u8>], input: &mut Vec<u8>) {
     input.truncate(256 * 1024);
 }
 
-fn run_one(source: &str, incremental: Option<(usize, usize)>) -> Result<(), String> {
+fn run_one(source: &str, checks: Checks) -> Result<(), String> {
     let outcome = catch_unwind(AssertUnwindSafe(|| {
-        swiftpeek_syntax::check::check_source(source)?;
-        if let Some((cut, len)) = incremental {
-            swiftpeek_syntax::check::check_incremental(source, cut, len)?;
+        if checks.target.parse_lower() {
+            swiftpeek_syntax::check::check_source(source)?;
+            if let Some((cut, len)) = checks.incremental {
+                swiftpeek_syntax::check::check_incremental(source, cut, len)?;
+            }
+        }
+        if checks.target.eval() {
+            swiftpeek_interp::check::check_eval(source, checks.twice)
+                .map_err(|e| format!("eval: {e}"))?;
         }
         Ok::<(), String>(())
     }));
@@ -358,7 +410,8 @@ pub(crate) fn fuzz(root: &Path, options: &FuzzOptions) -> usize {
     std::panic::set_hook(Box::new(|_| {}));
 
     eprintln!(
-        "fuzzing for {} s with {jobs} worker(s), seed {}, {} seed inputs",
+        "fuzzing {:?} for {} s with {jobs} worker(s), seed {}, {} seed inputs",
+        options.target,
         options.seconds,
         options.seed,
         seeds.len()
@@ -371,6 +424,7 @@ pub(crate) fn fuzz(root: &Path, options: &FuzzOptions) -> usize {
         let shared = Arc::clone(&shared);
         let failures = Arc::clone(&failures);
         let artifacts = artifacts.clone();
+        let target = options.target;
         let seed = options
             .seed
             .wrapping_add(worker as u64 * 0x9e37_79b9_7f4a_7c15);
@@ -389,12 +443,17 @@ pub(crate) fn fuzz(root: &Path, options: &FuzzOptions) -> usize {
                     let source = String::from_utf8_lossy(&bytes).into_owned();
                     let incremental =
                         (rng.below(4) == 0).then(|| (rng.below(source.len() + 1), rng.below(64)));
+                    let checks = Checks {
+                        target,
+                        incremental,
+                        twice: rng.below(8) == 0,
+                    };
                     if let Some(slot) = shared.current.get(worker)
                         && let Ok(mut slot) = slot.lock()
                     {
                         *slot = (source.clone(), Instant::now());
                     }
-                    if let Err(why) = run_one(&source, incremental) {
+                    if let Err(why) = run_one(&source, checks) {
                         let path = save(&artifacts, "failure", &source, &why);
                         eprintln!(
                             "FAILURE ({}): {}",
@@ -463,7 +522,7 @@ pub(crate) fn fuzz(root: &Path, options: &FuzzOptions) -> usize {
 }
 
 /// Re-checks saved inputs (`cargo xtask fuzz --replay <file>…`).
-pub(crate) fn replay(files: &[&str]) -> usize {
+pub(crate) fn replay(files: &[&str], target: Target) -> usize {
     let mut failures = 0;
     for file in files {
         let Ok(bytes) = std::fs::read(file) else {
@@ -474,7 +533,14 @@ pub(crate) fn replay(files: &[&str]) -> usize {
         let source = String::from_utf8_lossy(&bytes).into_owned();
         let result = std::thread::Builder::new()
             .stack_size(swiftpeek_syntax::FRONTEND_STACK_SIZE)
-            .spawn(move || run_one(&source, None))
+            .spawn(move || {
+                let checks = Checks {
+                    target,
+                    incremental: None,
+                    twice: true,
+                };
+                run_one(&source, checks)
+            })
             .map(|h| h.join());
         match result {
             Ok(Ok(Ok(()))) => eprintln!("{file}: ok"),

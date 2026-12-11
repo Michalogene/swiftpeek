@@ -305,6 +305,9 @@ dependencies = [
 [[package]]
 name = "swiftpeek-api"
 version = "0.0.1"
+dependencies = [
+ "swiftpeek-syntax",
+]
 
 [[package]]
 name = "swiftpeek-devices"
@@ -325,6 +328,12 @@ dependencies = [
 [[package]]
 name = "swiftpeek-interp"
 version = "0.0.1"
+dependencies = [
+ "insta",
+ "swiftpeek-api",
+ "swiftpeek-index",
+ "swiftpeek-syntax",
+]
 
 [[package]]
 name = "swiftpeek-layout"
@@ -467,6 +476,7 @@ dependencies = [
 name = "xtask"
 version = "0.0.1"
 dependencies = [
+ "swiftpeek-interp",
  "swiftpeek-syntax",
 ]
 

@@ -1,0 +1,1594 @@
+//! Calls: callee resolution, overload selection by labels and argument hints, argument
+//! binding with contextual types, user functions and closures, initializers (explicit,
+//! memberwise, class, enum), enum case constructors, mutating methods and `inout` write-back.
+
+use std::rc::Rc;
+
+use swiftpeek_api::{ArgShape, ParamSpec, Ty, match_call};
+use swiftpeek_syntax::Span;
+use swiftpeek_syntax::ast::{self, BinaryOp, Expr, ExprKind, TypeDeclKind};
+
+use crate::interp::{Ctx, Flow, Interp, R};
+use crate::place::Place;
+use crate::program::{FuncDef, InitDef, TypeDef, Wrapper};
+use crate::value::{
+    BindingValue, ClosureFn, EnumValue, Func, Object, Scope, Str, StructValue, TypeRef, Value,
+};
+
+/// Where an argument comes from.
+#[derive(Debug)]
+pub(crate) enum ArgSrc<'a> {
+    /// An expression of the call site.
+    Expr(&'a Expr),
+    /// A trailing closure.
+    Closure(&'a ast::Closure),
+    /// An already evaluated value (calls made by the runtime or the standard library).
+    Value(Value),
+}
+
+/// One argument of a call.
+#[derive(Debug)]
+pub(crate) struct CallArg<'a> {
+    pub(crate) label: Option<Str>,
+    pub(crate) src: ArgSrc<'a>,
+    pub(crate) trailing: bool,
+    pub(crate) span: Span,
+}
+
+impl CallArg<'_> {
+    /// A positional, already evaluated argument.
+    pub(crate) fn value(v: Value, span: Span) -> CallArg<'static> {
+        CallArg {
+            label: None,
+            src: ArgSrc::Value(v),
+            trailing: false,
+            span,
+        }
+    }
+
+    /// A labelled, already evaluated argument.
+    pub(crate) fn labeled(label: &str, v: Value, span: Span) -> CallArg<'static> {
+        CallArg {
+            label: Some(Rc::from(label)),
+            src: ArgSrc::Value(v),
+            trailing: false,
+            span,
+        }
+    }
+}
+
+/// Arguments bound to parameters.
+#[derive(Debug, Default)]
+pub(crate) struct Bound {
+    /// One entry per parameter (`None`: use the default value).
+    pub(crate) values: Vec<Option<Value>>,
+    /// `inout` parameters and the places their final values are written back to.
+    pub(crate) inouts: Vec<(usize, Place)>,
+}
+
+/// The arguments of a call expression.
+pub(crate) fn call_args(call: &ast::Call) -> Vec<CallArg<'_>> {
+    let mut out: Vec<CallArg<'_>> = call
+        .args
+        .iter()
+        .map(|a| CallArg {
+            label: a.label.as_ref().map(|l| Rc::from(l.as_str())),
+            src: ArgSrc::Expr(&a.value),
+            trailing: false,
+            span: a.span,
+        })
+        .collect();
+    for t in &call.trailing {
+        out.push(CallArg {
+            label: t.label.as_ref().map(|l| Rc::from(l.as_str())),
+            src: ArgSrc::Closure(&t.closure),
+            trailing: true,
+            span: t.closure.span,
+        });
+    }
+    out
+}
+
+fn shapes<'a>(args: &'a [CallArg<'_>]) -> Vec<ArgShape<'a>> {
+    args.iter()
+        .map(|a| ArgShape {
+            label: a.label.as_deref(),
+            trailing: a.trailing,
+        })
+        .collect()
+}
+
+/// `true` for an operator name (`==`, `<`, `+`).
+fn is_operator_name(name: &str) -> bool {
+    !name.is_empty() && !name.chars().any(|c| c.is_alphanumeric() || c == '_')
+}
+
+impl Interp {
+    /// Evaluates a call expression.
+    pub(crate) fn eval_call(
+        &mut self,
+        call: &ast::Call,
+        span: Span,
+        ctx: &Ctx,
+        exp: Option<&Ty>,
+    ) -> R<Value> {
+        let args = call_args(call);
+        let callee = &call.callee;
+        match &callee.kind {
+            ExprKind::Ident(name) => self.call_ident(name, callee.span, args, span, ctx, exp),
+            ExprKind::Member { base, name } => match (&base.kind, name.as_str()) {
+                (ExprKind::Super, member) => self.call_super(member, args, span, ctx),
+                (ExprKind::SelfRef, "init") => self.delegate_init(args, span, ctx),
+                (_, "init") => {
+                    let t = self.eval_link(base, ctx, None)?;
+                    self.call_value(&t, args, span, ctx, exp)
+                }
+                _ => self.call_member(base, name.as_str(), args, span, ctx, exp),
+            },
+            ExprKind::ImplicitMember(name) => {
+                if name.as_str() == "init" {
+                    let Some(ty) = exp else {
+                        return Ok(self.opaque(
+                            ctx.file,
+                            span,
+                            "runtime.unknown-member",
+                            "Cannot resolve `.init` without a contextual type.".into(),
+                        ));
+                    };
+                    let t = self.type_value(ty.unwrap_optional(), ctx);
+                    return self.call_value(&t, args, span, ctx, exp);
+                }
+                let f = self.eval_implicit(name.as_str(), callee.span, ctx, exp)?;
+                self.call_value(&f, args, span, ctx, exp)
+            }
+            ExprKind::Type(ty) => {
+                let t = self.type_value(&Ty::from_ast(ty), ctx);
+                // `[String]()`, `[Int: String]()`.
+                if let ast::TypeKind::Array(_) | ast::TypeKind::Dictionary { .. } = &ty.kind {
+                    return self.construct_collection(&ty.kind, args, span, ctx);
+                }
+                self.call_value(&t, args, span, ctx, exp)
+            }
+            _ => {
+                let f = self.eval_link(callee, ctx, None)?;
+                self.call_value(&f, args, span, ctx, exp)
+            }
+        }
+    }
+
+    fn construct_collection(
+        &mut self,
+        kind: &ast::TypeKind,
+        args: Vec<CallArg<'_>>,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<Value> {
+        let name = match kind {
+            ast::TypeKind::Array(_) => "Array",
+            _ => "Dictionary",
+        };
+        self.call_value(
+            &Value::Type(TypeRef::Named(Rc::from(name))),
+            args,
+            span,
+            ctx,
+            None,
+        )
+    }
+
+    fn call_ident(
+        &mut self,
+        name: &str,
+        callee_span: Span,
+        args: Vec<CallArg<'_>>,
+        span: Span,
+        ctx: &Ctx,
+        exp: Option<&Ty>,
+    ) -> R<Value> {
+        if let Some((v, wrapped)) = ctx.scope.lookup(name) {
+            let f = if wrapped {
+                self.binding_get(&v, ctx.file, span)?
+            } else {
+                v
+            };
+            return self.call_value(&f, args, span, ctx, exp);
+        }
+        if let Some(scope) = ctx.scope.holder("self")
+            && let Some((selfv, _)) = scope.lookup("self")
+        {
+            match &selfv {
+                Value::Type(t) => {
+                    let t = t.clone();
+                    if let Some(f) = self.static_member(&t, name, callee_span, ctx, exp)? {
+                        return self.call_value(&f, args, span, ctx, exp);
+                    }
+                }
+                _ if self.has_instance_member(&selfv, name) => {
+                    let place = Place {
+                        root: crate::place::Root::Var {
+                            scope,
+                            name: Rc::from("self"),
+                            wrapped: false,
+                        },
+                        path: Vec::new(),
+                    };
+                    return self.call_on(Some(place), selfv, name, args, span, ctx, exp);
+                }
+                _ => {}
+            }
+        }
+        let f = self.lookup_ident(name, callee_span, ctx, None)?;
+        self.call_value(&f, args, span, ctx, exp)
+    }
+
+    fn call_member(
+        &mut self,
+        base: &Expr,
+        name: &str,
+        args: Vec<CallArg<'_>>,
+        span: Span,
+        ctx: &Ctx,
+        exp: Option<&Ty>,
+    ) -> R<Value> {
+        let place = self.place_of(base, ctx)?;
+        let base_exp = if crate::eval::implicit_root(base) {
+            exp
+        } else {
+            None
+        };
+        let recv = match &place {
+            Some(p) => self.read_place(p, span, ctx)?,
+            None => self.eval_link(base, ctx, base_exp)?,
+        };
+        // Statics through `Type.member(…)` have no place to mutate.
+        let place = if matches!(recv, Value::Type(_)) {
+            None
+        } else {
+            place
+        };
+        self.call_on(place, recv, name, args, span, ctx, exp)
+    }
+
+    /// Calls the member `name` of `recv`, mutating it at `place` when the method is mutating.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn call_on(
+        &mut self,
+        place: Option<Place>,
+        recv: Value,
+        name: &str,
+        args: Vec<CallArg<'_>>,
+        span: Span,
+        ctx: &Ctx,
+        exp: Option<&Ty>,
+    ) -> R<Value> {
+        if recv.is_opaque() {
+            return Ok(recv);
+        }
+        if let Value::Type(t) = &recv {
+            return self.call_static(t, name, args, span, ctx, exp);
+        }
+        if matches!(name, "map" | "flatMap")
+            && self.is_optional_map(place.as_ref(), &recv, name, span, ctx)
+        {
+            return self.optional_map(recv, args, span, ctx);
+        }
+        if recv.is_nil() {
+            return Err(self.fault(
+                ctx.file,
+                span,
+                "runtime.fault",
+                format!("Unexpectedly found nil while calling `{name}`."),
+            ));
+        }
+        let callee = self.method_of(&recv, name, span, ctx)?;
+        if let Value::Func(f) = &callee {
+            match &**f {
+                Func::User {
+                    defs,
+                    recv: Some(bound_self),
+                    env,
+                } => {
+                    let defs = Rc::clone(defs);
+                    let (def, bound) = self.prepare_user(&defs, args, span, ctx)?;
+                    if def.is_mutating
+                        && !matches!(recv, Value::Object(_))
+                        && let Some(place) = place
+                    {
+                        let mut bound = Some(bound);
+                        return self.modify_place(&place, span, ctx, &mut |interp, slot| {
+                            let selfv = std::mem::replace(slot, Value::Void);
+                            let (r, scope) = interp.invoke_user(
+                                &def,
+                                Some(selfv),
+                                None,
+                                bound.take().unwrap_or_default(),
+                                span,
+                                ctx,
+                            );
+                            *slot = scope.take_here("self").map_or(Value::Void, |(v, _)| v);
+                            r
+                        });
+                    }
+                    let (r, _) = self.invoke_user(
+                        &def,
+                        Some(bound_self.clone()),
+                        env.clone(),
+                        bound,
+                        span,
+                        ctx,
+                    );
+                    return r;
+                }
+                Func::Builtin { name: b, .. } if crate::stdlib::is_mutating(b) => {
+                    let b = Rc::clone(b);
+                    let values = self.eval_builtin_args(args, &recv, ctx)?;
+                    return match place {
+                        Some(p) => {
+                            let mut values = Some(values);
+                            self.modify_place(&p, span, ctx, &mut |interp, slot| {
+                                crate::stdlib::call_mut(
+                                    interp,
+                                    &b,
+                                    slot,
+                                    values.take().unwrap_or_default(),
+                                    span,
+                                    ctx,
+                                )
+                            })
+                        }
+                        None => {
+                            let mut tmp = recv.clone();
+                            crate::stdlib::call_mut(self, &b, &mut tmp, values, span, ctx)
+                        }
+                    };
+                }
+                _ => {}
+            }
+        }
+        self.call_value(&callee, args, span, ctx, exp)
+    }
+
+    /// Whether `recv.map` / `recv.flatMap` is `Optional.map` (optionals are flattened,
+    /// ADR-0007): the receiver is `nil`, is not a collection and has no such method, or is a
+    /// collection stored in a place declared optional (`let s: String?`).
+    fn is_optional_map(
+        &mut self,
+        place: Option<&Place>,
+        recv: &Value,
+        name: &str,
+        span: Span,
+        ctx: &Ctx,
+    ) -> bool {
+        match recv {
+            Value::Nil => true,
+            Value::Str(_) | Value::Array(_) | Value::Set(_) | Value::Dict(_) | Value::Range(_) => {
+                place
+                    .and_then(|p| self.place_type(p, span, ctx))
+                    .is_some_and(|t| matches!(t, Ty::Optional(_)))
+            }
+            Value::Struct(s) => self.find_instance(&s.ty, name).is_none(),
+            Value::Object(o) => self.find_instance(&o.ty, name).is_none(),
+            Value::Enum(e) => self.find_instance(&e.ty, name).is_none(),
+            Value::Int(_)
+            | Value::Double(_)
+            | Value::Bool(_)
+            | Value::Date(_)
+            | Value::Uuid(_)
+            | Value::Tuple(_) => true,
+            _ => false,
+        }
+    }
+
+    /// `Optional.map` / `Optional.flatMap`: `nil` stays `nil`, else the transform's result.
+    fn optional_map(
+        &mut self,
+        recv: Value,
+        args: Vec<CallArg<'_>>,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<Value> {
+        let values = self.eval_plain_args(args, ctx)?;
+        if recv.is_nil() {
+            return Ok(Value::Nil);
+        }
+        match values.into_iter().next() {
+            Some(f) => self.call_func(&f, vec![recv], span, ctx),
+            None => Ok(recv),
+        }
+    }
+
+    /// `Type.name(…)`.
+    fn call_static(
+        &mut self,
+        t: &TypeRef,
+        name: &str,
+        args: Vec<CallArg<'_>>,
+        span: Span,
+        ctx: &Ctx,
+        exp: Option<&Ty>,
+    ) -> R<Value> {
+        if name == "init" {
+            return self.construct(t, args, span, ctx, exp);
+        }
+        match self.static_member(t, name, span, ctx, exp)? {
+            Some(f) => self.call_value(&f, args, span, ctx, exp),
+            None => Ok(self.opaque(
+                ctx.file,
+                span,
+                "runtime.unknown-member",
+                format!(
+                    "Type `{}` has no member `{name}`; it renders as a placeholder.",
+                    t.name()
+                ),
+            )),
+        }
+    }
+
+    /// Calls a callable value.
+    pub(crate) fn call_value(
+        &mut self,
+        f: &Value,
+        args: Vec<CallArg<'_>>,
+        span: Span,
+        ctx: &Ctx,
+        exp: Option<&Ty>,
+    ) -> R<Value> {
+        match f {
+            Value::Func(func) => match &**func {
+                Func::Closure(c) => {
+                    let values = self.eval_plain_args(args, ctx)?;
+                    self.invoke_closure(c, values, span)
+                }
+                Func::User { defs, recv, env } => {
+                    let defs = Rc::clone(defs);
+                    let (def, bound) = self.prepare_user(&defs, args, span, ctx)?;
+                    let (r, _) =
+                        self.invoke_user(&def, recv.clone(), env.clone(), bound, span, ctx);
+                    r
+                }
+                Func::Case { ty, case } => self.construct_case(ty, case, args, span, ctx),
+                Func::Builtin { name, recv } => {
+                    let recv_v = recv.clone().unwrap_or(Value::Void);
+                    let values = self.eval_builtin_args(args, &recv_v, ctx)?;
+                    crate::stdlib::call(self, name, recv.as_ref(), values, span, ctx, exp)
+                }
+                Func::Operator(op) => {
+                    let values = self.eval_plain_args(args, ctx)?;
+                    let mut it = values.into_iter();
+                    match (it.next(), it.next()) {
+                        (Some(a), Some(b)) => match op.as_ref() {
+                            "max" | "min" => {
+                                let o = self.order(&a, &b, span, ctx)?;
+                                let a_less = o == Some(std::cmp::Ordering::Less);
+                                Ok(if (op.as_ref() == "max") == a_less {
+                                    b
+                                } else {
+                                    a
+                                })
+                            }
+                            "&&" => Ok(Value::Bool(matches!(
+                                (a, b),
+                                (Value::Bool(true), Value::Bool(true))
+                            ))),
+                            "||" => Ok(Value::Bool(
+                                matches!(a, Value::Bool(true)) || matches!(b, Value::Bool(true)),
+                            )),
+                            _ => self.binary_values(&BinaryOp::from_spelling(op), a, b, span, ctx),
+                        },
+                        _ => Err(self.fault(
+                            ctx.file,
+                            span,
+                            "runtime.type-mismatch",
+                            format!("Operator `{op}` needs two operands."),
+                        )),
+                    }
+                }
+                Func::KeyPath(kp) => {
+                    let values = self.eval_plain_args(args, ctx)?;
+                    let v = values.into_iter().next().unwrap_or(Value::Void);
+                    self.apply_keypath(&v, kp, span, ctx)
+                }
+                Func::Native { ty, member, recv } => {
+                    let (ty, member, recv) = (Rc::clone(ty), Rc::clone(member), recv.clone());
+                    self.native_call(&ty, &member, recv, args, span, ctx, exp)
+                }
+            },
+            Value::KeyPath(kp) => {
+                let values = self.eval_plain_args(args, ctx)?;
+                let v = values.into_iter().next().unwrap_or(Value::Void);
+                let kp = Rc::clone(kp);
+                self.apply_keypath(&v, &kp, span, ctx)
+            }
+            Value::Type(t) => self.construct(t, args, span, ctx, exp),
+            Value::Native(n) => {
+                let _ = self.eval_plain_args(args, ctx)?;
+                let _ = n;
+                Ok(Value::Void) // `dismiss()`, `openURL(url)`: actions are no-ops at evaluation time.
+            }
+            Value::Opaque(_) => Ok(f.clone()),
+            Value::Struct(_) | Value::Object(_) | Value::Enum(_)
+                if self.has_instance_member(f, "callAsFunction") =>
+            {
+                self.call_on(None, f.clone(), "callAsFunction", args, span, ctx, exp)
+            }
+            other => Err(self.fault(
+                ctx.file,
+                span,
+                "runtime.type-mismatch",
+                format!("Value of type {} is not callable.", other.type_name()),
+            )),
+        }
+    }
+
+    /// Calls a function value with positional, evaluated arguments.
+    pub(crate) fn call_func(
+        &mut self,
+        f: &Value,
+        args: Vec<Value>,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<Value> {
+        let args = args.into_iter().map(|v| CallArg::value(v, span)).collect();
+        self.call_value(f, args, span, ctx, None)
+    }
+
+    /// Evaluates arguments without parameter information (closures, builtins).
+    pub(crate) fn eval_plain_args(&mut self, args: Vec<CallArg<'_>>, ctx: &Ctx) -> R<Vec<Value>> {
+        let mut out = Vec::with_capacity(args.len());
+        for a in args {
+            out.push(match a.src {
+                ArgSrc::Value(v) => v,
+                ArgSrc::Closure(c) => self.eval_closure(c, ctx, false),
+                ArgSrc::Expr(e) => match &e.kind {
+                    ExprKind::InOut(inner) => self.eval(inner, ctx, None)?,
+                    _ => self.eval(e, ctx, None)?,
+                },
+            });
+        }
+        Ok(out)
+    }
+
+    /// Evaluates the arguments of a standard-library call, with element types as hints.
+    fn eval_builtin_args(
+        &mut self,
+        args: Vec<CallArg<'_>>,
+        recv: &Value,
+        ctx: &Ctx,
+    ) -> R<Vec<(Option<Str>, Value)>> {
+        let hint = match recv {
+            Value::Array(a) | Value::Set(a) => a.first().and_then(crate::ops::ty_of_value),
+            Value::Dict(d) => d
+                .entries
+                .first()
+                .and_then(|(_, v)| crate::ops::ty_of_value(v)),
+            Value::Double(_) => Some(Ty::named("Double")),
+            _ => None,
+        };
+        let mut out = Vec::with_capacity(args.len());
+        for a in args {
+            // `trimmingCharacters(in: .whitespaces)`, `components(separatedBy: .newlines)`.
+            let set_hint = matches!(recv, Value::Str(_))
+                && matches!(a.label.as_deref(), Some("in" | "separatedBy"))
+                && matches!(&a.src, ArgSrc::Expr(e) if matches!(e.kind, ExprKind::ImplicitMember(_)));
+            // `calendar.component(.day, from:)`, `dateComponents([.day], from:to:)`.
+            let calendar_hint = match (recv, &a.src) {
+                (Value::Native(n), ArgSrc::Expr(e)) if &*n.ty == "Calendar" => match &e.kind {
+                    ExprKind::ImplicitMember(_) => Some(Ty::named("Calendar.Component")),
+                    ExprKind::Array(_) => {
+                        Some(Ty::Array(Box::new(Ty::named("Calendar.Component"))))
+                    }
+                    _ => None,
+                },
+                _ => None,
+            };
+            let hint = if set_hint {
+                Some(Ty::named("CharacterSet"))
+            } else if calendar_hint.is_some() {
+                calendar_hint
+            } else {
+                hint.clone()
+            };
+            let v = match a.src {
+                ArgSrc::Value(v) => v,
+                ArgSrc::Closure(c) => self.eval_closure(c, ctx, false),
+                ArgSrc::Expr(e) => match &e.kind {
+                    ExprKind::InOut(inner) => self.eval(inner, ctx, None)?,
+                    ExprKind::Closure(c) => self.eval_closure(c, ctx, false),
+                    _ => {
+                        let v = self.eval(e, ctx, hint.as_ref())?;
+                        match &hint {
+                            Some(t) => crate::ops::coerce(v, t),
+                            None => v,
+                        }
+                    }
+                },
+            };
+            out.push((a.label, v));
+        }
+        Ok(out)
+    }
+
+    /// Chooses among user overloads and binds the arguments.
+    pub(crate) fn prepare_user(
+        &mut self,
+        defs: &Rc<[Rc<FuncDef>]>,
+        args: Vec<CallArg<'_>>,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<(Rc<FuncDef>, Bound)> {
+        let candidates: Vec<&[ParamSpec]> = defs.iter().map(|d| d.params.as_slice()).collect();
+        let positional = defs.first().is_some_and(|d| is_operator_name(&d.name));
+        match self.choose(&candidates, &args, positional, ctx) {
+            Some((i, slots)) => {
+                let Some(def) = defs.get(i).cloned() else {
+                    return Err(self.fault(ctx.file, span, "runtime.fault", "Overload vanished."));
+                };
+                let bound = self.bind_args(&def.params, &slots, args, ctx, false)?;
+                Ok((def, bound))
+            }
+            None => {
+                let name = defs
+                    .first()
+                    .map_or_else(String::new, |d| d.name.to_string());
+                let labels: Vec<String> = args
+                    .iter()
+                    .map(|a| format!("{}:", a.label.as_deref().unwrap_or("_")))
+                    .collect();
+                Err(self.fault(
+                    ctx.file,
+                    span,
+                    "runtime.type-mismatch",
+                    format!(
+                        "No overload of `{name}` takes the arguments ({}).",
+                        labels.join("")
+                    ),
+                ))
+            }
+        }
+    }
+
+    /// Picks the best parameter list for the arguments: `(index, slots)`.
+    pub(crate) fn choose(
+        &mut self,
+        candidates: &[&[ParamSpec]],
+        args: &[CallArg<'_>],
+        positional: bool,
+        ctx: &Ctx,
+    ) -> Option<(usize, Vec<Vec<usize>>)> {
+        let sh = shapes(args);
+        let mut best: Option<(i32, usize, Vec<Vec<usize>>)> = None;
+        for (i, params) in candidates.iter().enumerate() {
+            let slots = match match_call(params, &sh) {
+                Some(s) => s,
+                None if positional
+                    || args
+                        .iter()
+                        .all(|a| matches!(a.src, ArgSrc::Value(_)) && a.label.is_none()) =>
+                {
+                    // Runtime calls pass positional values: bind them in order.
+                    if params.len() < args.len() && !params.iter().any(|p| p.variadic) {
+                        continue;
+                    }
+                    let mut slots: Vec<Vec<usize>> = vec![Vec::new(); params.len()];
+                    let mut ok = true;
+                    for (ai, slot) in (0..args.len()).zip(slots.iter_mut()) {
+                        slot.push(ai);
+                    }
+                    for (p, s) in params.iter().zip(&slots) {
+                        if s.is_empty() && !p.is_optional() {
+                            ok = false;
+                        }
+                    }
+                    if !ok {
+                        continue;
+                    }
+                    slots
+                }
+                None => continue,
+            };
+            let score = self.score(params, &slots, args, ctx);
+            if best.as_ref().is_none_or(|(s, _, _)| score > *s) {
+                best = Some((score, i, slots));
+            }
+        }
+        best.map(|(_, i, s)| (i, s))
+    }
+
+    fn score(
+        &mut self,
+        params: &[ParamSpec],
+        slots: &[Vec<usize>],
+        args: &[CallArg<'_>],
+        ctx: &Ctx,
+    ) -> i32 {
+        let mut total = 0;
+        for (p, idxs) in params.iter().zip(slots) {
+            for &ai in idxs {
+                if let Some(a) = args.get(ai) {
+                    total += self.arg_score(p, a, ctx);
+                }
+            }
+            // Prefer overloads that use fewer defaults.
+            if idxs.is_empty() {
+                total -= 1;
+            }
+        }
+        total
+    }
+
+    fn arg_score(&mut self, p: &ParamSpec, a: &CallArg<'_>, ctx: &Ctx) -> i32 {
+        let ty = p.ty.unwrap_optional();
+        let closure_params = |c: &ast::Closure| c.params.as_ref().map(Vec::len);
+        match &a.src {
+            ArgSrc::Closure(c) => closure_score(p, closure_params(c)),
+            ArgSrc::Value(v) => value_score(self, ty, v),
+            ArgSrc::Expr(e) => match &e.kind {
+                ExprKind::Closure(c) => closure_score(p, closure_params(c)),
+                ExprKind::Int(_) => {
+                    if matches!(ty, Ty::Any) {
+                        0
+                    } else if ty.is_numeric() {
+                        3
+                    } else if ty
+                        .name()
+                        .is_some_and(|n| matches!(n, "String" | "LocalizedStringKey" | "Bool"))
+                    {
+                        -10
+                    } else {
+                        0
+                    }
+                }
+                ExprKind::Float(_) => {
+                    if ty.is_float() {
+                        3
+                    } else if ty.name().is_some_and(swiftpeek_api::is_int_name) {
+                        -10
+                    } else {
+                        0
+                    }
+                }
+                ExprKind::Str(lit) => match ty.name() {
+                    Some(
+                        "String" | "LocalizedStringKey" | "StringProtocol" | "Substring"
+                        | "Character",
+                    ) => 3,
+                    // `Text("…")` should prefer the localized-key overload over the verbatim one.
+                    Some("LocalizedStringResource") => 1,
+                    Some(n) if n.ends_with("Key") || n == "S" => 2,
+                    Some(n)
+                        if swiftpeek_api::is_int_name(n)
+                            || swiftpeek_api::is_float_name(n)
+                            || n == "Bool" =>
+                    {
+                        -10
+                    }
+                    Some("Date" | "Image" | "Binding" | "Color") => -10,
+                    _ => {
+                        let _ = lit;
+                        0
+                    }
+                },
+                ExprKind::Bool(_) => match ty.name() {
+                    Some("Bool") => 3,
+                    Some(n) if n == "String" || swiftpeek_api::is_int_name(n) => -10,
+                    _ => 0,
+                },
+                ExprKind::ImplicitMember(name) => {
+                    if matches!(ty, Ty::Any) || ty.is_function() {
+                        return if ty.is_function() { -10 } else { 0 };
+                    }
+                    if self.implicit_exists(ty, name.as_str(), ctx) {
+                        3
+                    } else {
+                        -5
+                    }
+                }
+                ExprKind::Call(call) => match &call.callee.kind {
+                    ExprKind::ImplicitMember(name) => {
+                        if self.implicit_exists(ty, name.as_str(), ctx) {
+                            3
+                        } else {
+                            -5
+                        }
+                    }
+                    _ => 0,
+                },
+                ExprKind::Ident(name) => match ctx.scope.lookup(name) {
+                    Some((v, false)) => value_score(self, ty, &v),
+                    _ => {
+                        // `$binding` arguments.
+                        if name.starts_with('$') {
+                            match ty.name() {
+                                Some("Binding") => 3,
+                                Some(_) => -2,
+                                None => 0,
+                            }
+                        } else {
+                            0
+                        }
+                    }
+                },
+                _ => 0,
+            },
+        }
+    }
+
+    /// `true` if `.name` resolves against `ty` (used to choose overloads).
+    fn implicit_exists(&self, ty: &Ty, name: &str, ctx: &Ctx) -> bool {
+        let Some(n) = ty.name() else {
+            return false;
+        };
+        if let Some(def) = self.find_user_type(n, ctx) {
+            return def.case(name).is_some() || self.find_static_member(&def, name).is_some();
+        }
+        if crate::stdlib::std_static_exists(n, name) {
+            return true;
+        }
+        self.api.static_member(n, name).is_some()
+    }
+
+    /// Binds arguments to parameters, evaluating them with the parameter types as context.
+    pub(crate) fn bind_args(
+        &mut self,
+        params: &[ParamSpec],
+        slots: &[Vec<usize>],
+        args: Vec<CallArg<'_>>,
+        ctx: &Ctx,
+        eager_builders: bool,
+    ) -> R<Bound> {
+        let mut args: Vec<Option<CallArg<'_>>> = args.into_iter().map(Some).collect();
+        let mut bound = Bound::default();
+        for (pi, (p, idxs)) in params.iter().zip(slots).enumerate() {
+            if idxs.is_empty() {
+                bound.values.push(None);
+                continue;
+            }
+            if p.variadic {
+                let mut items = Vec::with_capacity(idxs.len());
+                for &ai in idxs {
+                    if let Some(a) = args.get_mut(ai).and_then(Option::take) {
+                        items.push(self.eval_arg(a, p, ctx, eager_builders)?);
+                    }
+                }
+                bound.values.push(Some(Value::array(items)));
+                continue;
+            }
+            let Some(a) = idxs
+                .first()
+                .and_then(|&ai| args.get_mut(ai))
+                .and_then(Option::take)
+            else {
+                bound.values.push(None);
+                continue;
+            };
+            if let ArgSrc::Expr(e) = &a.src
+                && let ExprKind::InOut(inner) = &e.kind
+                && let Some(place) = self.place_of(inner, ctx)?
+            {
+                let v = self.read_place(&place, a.span, ctx)?;
+                bound.values.push(Some(v));
+                bound.inouts.push((pi, place));
+                continue;
+            }
+            bound
+                .values
+                .push(Some(self.eval_arg(a, p, ctx, eager_builders)?));
+        }
+        Ok(bound)
+    }
+
+    fn eval_arg(&mut self, a: CallArg<'_>, p: &ParamSpec, ctx: &Ctx, eager: bool) -> R<Value> {
+        match a.src {
+            ArgSrc::Value(v) => Ok(v),
+            ArgSrc::Closure(c) => self.closure_arg(c, p, ctx, eager),
+            ArgSrc::Expr(e) => match &e.kind {
+                ExprKind::Closure(c) => self.closure_arg(c, p, ctx, eager),
+                ExprKind::InOut(inner) => self.eval(inner, ctx, Some(&p.ty)),
+                _ => {
+                    let v = self.eval(e, ctx, Some(&p.ty))?;
+                    Ok(crate::ops::coerce(v, &p.ty))
+                }
+            },
+        }
+    }
+
+    fn closure_arg(&mut self, c: &ast::Closure, p: &ParamSpec, ctx: &Ctx, eager: bool) -> R<Value> {
+        let f = self.eval_closure(c, ctx, p.builder);
+        if eager
+            && p.builder
+            && c.params.as_ref().is_none_or(Vec::is_empty)
+            && !self.closure_uses_dollar(ctx.file, c.span)
+        {
+            // Container initializers run their content closure immediately (like SwiftUI).
+            return self.call_func(&f, Vec::new(), c.span, ctx);
+        }
+        Ok(f)
+    }
+
+    fn closure_uses_dollar(&self, file: crate::program::FileId, span: Span) -> bool {
+        self.prog
+            .file(file)
+            .is_some_and(|u| u.parsed.text(span).contains("$0"))
+    }
+
+    /// Runs a user function or method. Returns the result and the call scope (for `self`
+    /// and `inout` write-back by the caller).
+    pub(crate) fn invoke_user(
+        &mut self,
+        def: &Rc<FuncDef>,
+        recv: Option<Value>,
+        env: Option<Rc<Scope>>,
+        bound: Bound,
+        span: Span,
+        caller: &Ctx,
+    ) -> (R<Value>, Rc<Scope>) {
+        let owner = def
+            .owner
+            .as_ref()
+            .and_then(|o| self.prog.types.get(o).cloned());
+        let parent = env.unwrap_or_else(|| Rc::clone(&self.root));
+        let scope = Scope::child(&parent);
+        let ty = owner.or_else(|| self_type_of(&scope));
+        if let Some(r) = recv {
+            scope.define("self", r);
+        }
+        let ctx = Ctx {
+            scope: Rc::clone(&scope),
+            file: def.file,
+            ty,
+            ret: def.result.clone().map(Rc::new),
+        };
+        if let Err(e) = self.enter_call(def.file, span) {
+            return (Err(e), scope);
+        }
+        let r = self.run_function(def, bound.values, &ctx);
+        self.leave_call();
+        for (pi, place) in &bound.inouts {
+            if let Some(p) = def.params.get(*pi)
+                && let Some((v, _)) = scope.lookup(&p.name)
+                && let Err(e) = self.assign_place(place, v, span, caller)
+            {
+                return (Err(e), scope);
+            }
+        }
+        (r, scope)
+    }
+
+    fn run_function(&mut self, def: &FuncDef, values: Vec<Option<Value>>, ctx: &Ctx) -> R<Value> {
+        self.bind_params(&def.params, &def.decl.params, values, ctx)?;
+        let Some(body) = &def.decl.body else {
+            return Ok(Value::Void);
+        };
+        let r = if def.builder {
+            self.eval_builder(&body.stmts, ctx)
+        } else {
+            self.exec_body(&body.stmts, ctx)
+        }?;
+        Ok(match &def.result {
+            Some(t) => crate::ops::coerce(r, t),
+            None => r,
+        })
+    }
+
+    /// Defines parameters in `ctx.scope`, evaluating default values where needed.
+    fn bind_params(
+        &mut self,
+        specs: &[ParamSpec],
+        decls: &[ast::Param],
+        values: Vec<Option<Value>>,
+        ctx: &Ctx,
+    ) -> R<()> {
+        for (i, (p, v)) in specs.iter().zip(values).enumerate() {
+            let v = match v {
+                Some(v) => crate::ops::coerce(v, &p.ty),
+                None => match decls.get(i).and_then(|d| d.default.as_ref()) {
+                    Some(d) => {
+                        let v = self.eval(d, ctx, Some(&p.ty))?;
+                        crate::ops::coerce(v, &p.ty)
+                    }
+                    None if p.variadic => Value::array(Vec::new()),
+                    None => Value::Nil,
+                },
+            };
+            if p.name != "_" {
+                ctx.scope.define(&p.name, v);
+            }
+        }
+        Ok(())
+    }
+
+    /// Runs a closure with positional arguments.
+    pub(crate) fn invoke_closure(
+        &mut self,
+        c: &ClosureFn,
+        mut args: Vec<Value>,
+        span: Span,
+    ) -> R<Value> {
+        self.enter_call(c.file, span)?;
+        let scope = Scope::child(&c.env);
+        let code = Rc::clone(&c.code);
+        match &code.params {
+            Some(params) => {
+                if params.len() > 1
+                    && args.len() == 1
+                    && let Some(Value::Tuple(t)) = args.first()
+                    && t.0.len() == params.len()
+                {
+                    let t = Rc::clone(t);
+                    args = t.0.iter().map(|(_, v)| v.clone()).collect();
+                }
+                for (i, p) in params.iter().enumerate() {
+                    let v = args.get(i).cloned().unwrap_or(Value::Void);
+                    let v = match &p.ty {
+                        Some(t) => crate::ops::coerce(v, &Ty::from_ast(t)),
+                        None => v,
+                    };
+                    if let Some(plain) = p.name.name.strip_prefix('$') {
+                        // `ForEach($items) { $item in … }`: `item` reads through the binding.
+                        match v {
+                            Value::Binding(_) => scope.define_wrapped(plain, v),
+                            other => scope.define(plain, other),
+                        }
+                    } else if p.name.name != "_" {
+                        scope.define(p.name.as_str(), v);
+                    }
+                }
+            }
+            None => {
+                if args.len() == 1
+                    && let Some(Value::Tuple(t)) = args.first()
+                    && t.0.len() > 1
+                    && self
+                        .prog
+                        .file(c.file)
+                        .is_some_and(|u| u.parsed.text(code.span).contains("$1"))
+                {
+                    let t = Rc::clone(t);
+                    args = t.0.iter().map(|(_, v)| v.clone()).collect();
+                }
+                for (i, v) in args.into_iter().enumerate() {
+                    scope.define(&format!("${i}"), v);
+                }
+            }
+        }
+        let ctx = Ctx {
+            scope,
+            file: c.file,
+            ty: c.self_ty.clone(),
+            ret: code.result.as_ref().map(|t| Rc::new(Ty::from_ast(t))),
+        };
+        let r = if c.builder {
+            self.eval_builder(&code.body, &ctx)
+        } else {
+            self.exec_body(&code.body, &ctx)
+        };
+        self.leave_call();
+        r
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // Initializers
+    // -----------------------------------------------------------------------------------------
+
+    /// `T(…)`: constructs a value of a project, standard or registry type.
+    pub(crate) fn construct(
+        &mut self,
+        t: &TypeRef,
+        args: Vec<CallArg<'_>>,
+        span: Span,
+        ctx: &Ctx,
+        exp: Option<&Ty>,
+    ) -> R<Value> {
+        match t {
+            TypeRef::User(def) if def.declared => {
+                let def = Rc::clone(def);
+                self.construct_user(&def, args, span, ctx)
+            }
+            _ => {
+                let name: Str = Rc::from(t.name());
+                // Initializers declared in project extensions (`extension Color { init(hex:) }`).
+                if let Some(def) = self.prog.types.get(&name).cloned()
+                    && !def.inits.is_empty()
+                {
+                    let params: Vec<&[ParamSpec]> =
+                        def.inits.iter().map(|i| i.params.as_slice()).collect();
+                    if let Some((i, slots)) = self.choose(&params, &args, false, ctx) {
+                        let init = def.inits.get(i).cloned();
+                        if let Some(init) = init {
+                            let bound = self.bind_args(&init.params, &slots, args, ctx, false)?;
+                            return self.run_init(&def, &init, bound, None, span);
+                        }
+                    }
+                }
+                if crate::stdlib::constructs(&name) {
+                    return crate::stdlib::construct(self, &name, args, span, ctx);
+                }
+                if self.api.get(&name).is_some() {
+                    return self.native_call(&name, "init", None, args, span, ctx, exp);
+                }
+                Ok(self.unknown_symbol(&name, span, ctx))
+            }
+        }
+    }
+
+    fn construct_user(
+        &mut self,
+        def: &Rc<TypeDef>,
+        args: Vec<CallArg<'_>>,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<Value> {
+        if def.is_protocol() {
+            return Ok(self.opaque(
+                ctx.file,
+                span,
+                "runtime.type-mismatch",
+                format!("Protocol `{}` cannot be instantiated.", def.name),
+            ));
+        }
+        // Candidate initializers: explicit ones (inherited by classes that declare none),
+        // then the memberwise / default initializer.
+        let mut inits: Vec<Rc<InitDef>> = def.inits.clone();
+        if def.is_class() && inits.is_empty() {
+            let mut sup = def.superclass.clone();
+            while let Some(s) = sup {
+                let Some(t) = self.prog.types.get(&s).cloned() else {
+                    break;
+                };
+                if !t.inits.is_empty() {
+                    inits = t.inits.clone();
+                    break;
+                }
+                sup = t.superclass.clone();
+            }
+        }
+        let synthesized = self.synthesized_init(def, inits.is_empty());
+        let mut candidates: Vec<&[ParamSpec]> = inits.iter().map(|i| i.params.as_slice()).collect();
+        if let Some(s) = &synthesized {
+            candidates.push(s.as_slice());
+        }
+        let Some((i, slots)) = self.choose(&candidates, &args, false, ctx) else {
+            let labels: Vec<String> = args
+                .iter()
+                .map(|a| format!("{}:", a.label.as_deref().unwrap_or("_")))
+                .collect();
+            return Err(self.fault(
+                ctx.file,
+                span,
+                "runtime.type-mismatch",
+                format!(
+                    "No initializer of `{}` takes the arguments ({}).",
+                    def.name,
+                    labels.join("")
+                ),
+            ));
+        };
+        if let Some(init) = inits.get(i).cloned() {
+            let bound = self.bind_args(&init.params, &slots, args, ctx, false)?;
+            return self.run_init(def, &init, bound, None, span);
+        }
+        let params = synthesized.unwrap_or_default();
+        let bound = self.bind_args(&params, &slots, args, ctx, false)?;
+        if def.kind == TypeDeclKind::Enum {
+            return self.enum_from_raw(def, bound.values.into_iter().next().flatten(), span);
+        }
+        self.memberwise(def, &params, bound, span)
+    }
+
+    /// The memberwise initializer of a struct, the default initializer of a class, or
+    /// `init?(rawValue:)` of an enum with raw values.
+    fn synthesized_init(&self, def: &TypeDef, no_explicit: bool) -> Option<Vec<ParamSpec>> {
+        match def.kind {
+            TypeDeclKind::Struct if def.memberwise => Some(
+                def.stored
+                    .iter()
+                    .filter(|p| {
+                        !(p.is_let && p.init.is_some())
+                            && !p.wrapper.is_some_and(Wrapper::outside_memberwise)
+                    })
+                    .map(|p| {
+                        let ty = match p.wrapper {
+                            Some(Wrapper::Binding) => Ty::Named {
+                                name: "Binding".into(),
+                                args: p.ty.iter().cloned().collect(),
+                            },
+                            _ => p.ty.clone().unwrap_or(Ty::Any),
+                        };
+                        let optional = p.init.is_some()
+                            || (!p.is_let && matches!(p.ty, Some(Ty::Optional(_))))
+                            || p.wrapper
+                                .is_some_and(|w| w != Wrapper::Binding && p.init.is_some());
+                        let mut spec = ParamSpec::new(Some(&p.name), &p.name, ty);
+                        if optional {
+                            spec.default = Some("default".into());
+                        }
+                        // `@ViewBuilder var content: Content` takes `() -> Content`.
+                        spec.builder = p.builder;
+                        spec
+                    })
+                    .collect(),
+            ),
+            TypeDeclKind::Class | TypeDeclKind::Actor if no_explicit => Some(Vec::new()),
+            TypeDeclKind::Enum if def.raw_type.is_some() => {
+                let ty = def.raw_type.as_deref().map_or(Ty::Any, Ty::named);
+                Some(vec![ParamSpec::new(Some("rawValue"), "rawValue", ty)])
+            }
+            _ => None,
+        }
+    }
+
+    fn enum_from_raw(&mut self, def: &Rc<TypeDef>, raw: Option<Value>, span: Span) -> R<Value> {
+        let Some(raw) = raw else {
+            return Ok(Value::Nil);
+        };
+        for case in &def.cases {
+            if case.params.is_some() {
+                continue;
+            }
+            let v = EnumValue {
+                ty: Rc::clone(def),
+                case: Rc::clone(&case.name),
+                payload: Vec::new(),
+            };
+            let rv = self.raw_value(&v, span)?;
+            if crate::value::values_equal(&rv, &raw) {
+                return Ok(Value::Enum(Rc::new(v)));
+            }
+        }
+        Ok(Value::Nil)
+    }
+
+    /// A new instance with every stored property at its initial value.
+    pub(crate) fn instantiate(&mut self, def: &Rc<TypeDef>, span: Span) -> R<Value> {
+        let mut fields = Vec::with_capacity(def.stored.len());
+        for prop in &def.stored {
+            let owner = self
+                .prog
+                .types
+                .get(&prop.owner)
+                .cloned()
+                .or_else(|| Some(Rc::clone(def)));
+            let ctx = self.type_ctx(prop.file, owner);
+            let initial = match prop.wrapper {
+                Some(Wrapper::Environment) => self.environment_value(prop, &ctx),
+                Some(Wrapper::EnvironmentObject) => self.opaque(
+                    prop.file,
+                    prop.span,
+                    "runtime.unsupported",
+                    format!(
+                        "`@EnvironmentObject var {}` is injected by the runtime (later stage); it renders as a placeholder.",
+                        prop.name
+                    ),
+                ),
+                Some(Wrapper::Namespace) => Value::native("Namespace.ID", "init", None, Vec::new()),
+                _ => match &prop.init {
+                    Some(e) => {
+                        let v = self.eval(e, &ctx, prop.ty.as_ref())?;
+                        match &prop.ty {
+                            Some(t) => crate::ops::coerce(v, t),
+                            None => v,
+                        }
+                    }
+                    None if matches!(prop.ty, Some(Ty::Optional(_))) && !prop.is_let => Value::Nil,
+                    None => Value::Void,
+                },
+            };
+            if let Some(wrapper) = prop.other_attrs.iter().find(|a| {
+                self.prog
+                    .types
+                    .get(&***a)
+                    .is_some_and(|t| t.declared && t.is_property_wrapper)
+            }) {
+                let message = format!(
+                    "Custom property wrapper `@{wrapper}` is not applied yet; `{}` holds its initial value.",
+                    prop.name
+                );
+                self.warn(prop.file, prop.span, "runtime.unsupported", message);
+            }
+            fields.push(wrap_initial(prop.wrapper, initial));
+        }
+        let _ = span;
+        if def.is_class() {
+            let id = self.next_object;
+            self.next_object += 1;
+            Ok(Value::Object(Rc::new(Object {
+                ty: Rc::clone(def),
+                id,
+                fields: std::cell::RefCell::new(fields),
+            })))
+        } else {
+            Ok(Value::Struct(Rc::new(StructValue {
+                ty: Rc::clone(def),
+                fields,
+            })))
+        }
+    }
+
+    fn memberwise(
+        &mut self,
+        def: &Rc<TypeDef>,
+        params: &[ParamSpec],
+        bound: Bound,
+        span: Span,
+    ) -> R<Value> {
+        let mut v = self.instantiate(def, span)?;
+        for (p, value) in params.iter().zip(bound.values) {
+            let Some(value) = value else {
+                continue;
+            };
+            let Some(i) = def.field_index(&p.name) else {
+                continue;
+            };
+            let wrapper = def.stored.get(i).and_then(|s| s.wrapper);
+            let stored = wrap_initial(wrapper, value);
+            match &mut v {
+                Value::Struct(s) => {
+                    if let Some(slot) = Rc::make_mut(s).fields.get_mut(i) {
+                        *slot = stored;
+                    }
+                }
+                Value::Object(o) => {
+                    if let Ok(mut f) = o.fields.try_borrow_mut()
+                        && let Some(slot) = f.get_mut(i)
+                    {
+                        *slot = stored;
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(v)
+    }
+
+    /// Runs an explicit initializer. `existing` is the instance for `super.init` calls.
+    fn run_init(
+        &mut self,
+        def: &Rc<TypeDef>,
+        init: &Rc<InitDef>,
+        bound: Bound,
+        existing: Option<Value>,
+        span: Span,
+    ) -> R<Value> {
+        let selfv = match existing {
+            Some(v) => v,
+            None if def.kind == TypeDeclKind::Enum || !def.declared => Value::Void,
+            None => self.instantiate(def, span)?,
+        };
+        let owner = self
+            .prog
+            .types
+            .get(&init.owner)
+            .cloned()
+            .or_else(|| Some(Rc::clone(def)));
+        let ctx = self.type_ctx(init.file, owner);
+        ctx.scope.define("self", selfv);
+        self.enter_call(init.file, span)?;
+        let r = self
+            .bind_params(&init.params, &init.decl.params, bound.values, &ctx)
+            .and_then(|()| match &init.decl.body {
+                Some(b) => self.exec_stmts(&b.stmts, &ctx).map(|()| Value::Void),
+                None => Ok(Value::Void),
+            });
+        self.leave_call();
+        match r {
+            Ok(_) => {}
+            Err(Flow::Return(v))
+                if v.is_nil() && init.decl.failability != ast::Failability::None =>
+            {
+                return Ok(Value::Nil);
+            }
+            Err(Flow::Return(_)) => {}
+            Err(e) => return Err(e),
+        }
+        Ok(ctx.scope.take_here("self").map_or(Value::Void, |(v, _)| v))
+    }
+
+    /// `super.init(…)` and `super.method(…)`.
+    fn call_super(
+        &mut self,
+        name: &str,
+        args: Vec<CallArg<'_>>,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<Value> {
+        let sup = ctx
+            .ty
+            .as_ref()
+            .and_then(|t| t.superclass.clone())
+            .and_then(|s| self.prog.types.get(&s).cloned());
+        let Some(sup) = sup else {
+            // `super.init()` of a registry superclass (`NSObject`, `ObservableObject`): no-op.
+            let _ = self.eval_plain_args(args, ctx)?;
+            return Ok(Value::Void);
+        };
+        let selfv = self.self_value(ctx);
+        if name == "init" {
+            let inits = sup.inits.clone();
+            if inits.is_empty() {
+                return Ok(Value::Void);
+            }
+            let params: Vec<&[ParamSpec]> = inits.iter().map(|i| i.params.as_slice()).collect();
+            let Some((i, slots)) = self.choose(&params, &args, false, ctx) else {
+                return Err(self.fault(
+                    ctx.file,
+                    span,
+                    "runtime.type-mismatch",
+                    "No superclass initializer matches.",
+                ));
+            };
+            let Some(init) = inits.get(i).cloned() else {
+                return Ok(Value::Void);
+            };
+            let bound = self.bind_args(&init.params, &slots, args, ctx, false)?;
+            self.run_init(&sup, &init, bound, Some(selfv), span)?;
+            return Ok(Value::Void);
+        }
+        let f = self.get_member_from(&selfv, &sup, name, span, ctx)?;
+        self.call_value(&f, args, span, ctx, None)
+    }
+
+    fn get_member_from(
+        &mut self,
+        selfv: &Value,
+        def: &Rc<TypeDef>,
+        name: &str,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<Value> {
+        match self.find_instance(def, name) {
+            Some(members) => self.member_value(selfv, def, &members, name, span, ctx),
+            None => Ok(Value::Func(Rc::new(Func::Builtin {
+                name: Rc::from("noop"),
+                recv: None,
+            }))),
+        }
+    }
+
+    /// `self.init(…)` (delegating initializer).
+    fn delegate_init(&mut self, args: Vec<CallArg<'_>>, span: Span, ctx: &Ctx) -> R<Value> {
+        let t = match &ctx.ty {
+            Some(def) if def.declared => TypeRef::User(Rc::clone(def)),
+            Some(def) => TypeRef::Named(Rc::clone(&def.name)),
+            None => {
+                return Err(self.fault(
+                    ctx.file,
+                    span,
+                    "runtime.fault",
+                    "`self.init` outside a type.",
+                ));
+            }
+        };
+        let v = self.construct(&t, args, span, ctx, None)?;
+        match ctx.scope.holder("self") {
+            Some(scope) => {
+                scope.assign_here("self", v);
+            }
+            None => ctx.scope.define("self", v),
+        }
+        Ok(Value::Void)
+    }
+
+    fn construct_case(
+        &mut self,
+        ty: &Rc<TypeDef>,
+        case: &Str,
+        args: Vec<CallArg<'_>>,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<Value> {
+        let params = ty
+            .case(case)
+            .and_then(|c| c.params.clone())
+            .unwrap_or_default();
+        let Some((_, slots)) = self.choose(&[params.as_slice()], &args, true, ctx) else {
+            return Err(self.fault(
+                ctx.file,
+                span,
+                "runtime.type-mismatch",
+                format!("Wrong arguments for `{}.{case}`.", ty.name),
+            ));
+        };
+        let bound = self.bind_args(&params, &slots, args, ctx, false)?;
+        let payload = params
+            .iter()
+            .zip(bound.values)
+            .map(|(p, v)| (p.label.as_deref().map(Rc::from), v.unwrap_or(Value::Nil)))
+            .collect();
+        Ok(Value::Enum(Rc::new(EnumValue {
+            ty: Rc::clone(ty),
+            case: Rc::clone(case),
+            payload,
+        })))
+    }
+}
+
+/// The storage of a stored property with a property wrapper.
+pub(crate) fn wrap_initial(wrapper: Option<Wrapper>, v: Value) -> Value {
+    match wrapper {
+        Some(w) if w.is_cell() => match v {
+            Value::Binding(_) => v,
+            other => {
+                if w == Wrapper::Binding {
+                    Value::Binding(Rc::new(BindingValue::Constant(other)))
+                } else {
+                    Value::Binding(Rc::new(BindingValue::Cell(Rc::new(
+                        std::cell::RefCell::new(other),
+                    ))))
+                }
+            }
+        },
+        _ => v,
+    }
+}
+
+fn self_type_of(scope: &Rc<Scope>) -> Option<Rc<TypeDef>> {
+    match scope.lookup("self")?.0 {
+        Value::Struct(s) => Some(Rc::clone(&s.ty)),
+        Value::Object(o) => Some(Rc::clone(&o.ty)),
+        Value::Enum(e) => Some(Rc::clone(&e.ty)),
+        Value::Type(TypeRef::User(t)) => Some(t),
+        _ => None,
+    }
+}
+
+fn closure_score(p: &ParamSpec, count: Option<usize>) -> i32 {
+    let ty = p.ty.unwrap_optional();
+    match ty {
+        Ty::Func { params, .. } => match count {
+            Some(n) if n == params.len() => 3,
+            Some(_) => -3,
+            None => 1,
+        },
+        Ty::Any => 0,
+        _ if p.builder => 2,
+        _ => -10,
+    }
+}
+
+fn value_score(interp: &Interp, ty: &Ty, v: &Value) -> i32 {
+    let Some(name) = ty.name() else {
+        return match (ty, v) {
+            (Ty::Array(_), Value::Array(_)) | (Ty::Dict(..), Value::Dict(_)) => 2,
+            (Ty::Func { .. }, Value::Func(_)) => 2,
+            (Ty::Any, _) => 0,
+            (Ty::Array(_) | Ty::Dict(..) | Ty::Func { .. }, _) => -5,
+            _ => 0,
+        };
+    };
+    match v {
+        Value::Int(_) if swiftpeek_api::is_int_name(name) => 3,
+        Value::Int(_) | Value::Double(_) if swiftpeek_api::is_float_name(name) => 2,
+        Value::Str(_)
+            if matches!(
+                name,
+                "String" | "StringProtocol" | "LocalizedStringKey" | "Substring" | "Character"
+            ) =>
+        {
+            3
+        }
+        Value::Bool(_) if name == "Bool" => 3,
+        Value::Date(_) if name == "Date" => 3,
+        Value::Binding(_) if name == "Binding" => 3,
+        Value::Struct(s) if *s.ty.name == *name || s.ty.conforms_to(name) => 3,
+        Value::Object(o) if *o.ty.name == *name || o.ty.conforms_to(name) => 3,
+        Value::Enum(e) if *e.ty.name == *name || e.ty.conforms_to(name) => 3,
+        Value::Native(n) if *n.ty == *name || interp.api.conforms_to(&n.ty, name) => 3,
+        Value::Int(_)
+        | Value::Double(_)
+        | Value::Str(_)
+        | Value::Bool(_)
+        | Value::Binding(_)
+        | Value::Date(_) => {
+            if interp
+                .api
+                .get(name)
+                .is_some_and(|t| t.kind == swiftpeek_api::TypeKind::Protocol)
+            {
+                0
+            } else {
+                -5
+            }
+        }
+        _ => 0,
+    }
+}

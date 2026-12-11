@@ -1,6 +1,7 @@
 # Coverage-guided fuzzing with cargo-fuzz (libFuzzer). Needs a nightly toolchain:
 #   rustup toolchain install nightly && cargo install cargo-fuzz
 #   cargo +nightly fuzz run parse_lower -- -max_total_time=600
+#   cargo +nightly fuzz run eval -- -max_total_time=600
 # Its own workspace (excluded from the product workspace): libfuzzer-sys never enters the
 # product build or its cargo-deny check. The stable fallback is `cargo xtask fuzz`.
 [package]
@@ -16,6 +17,7 @@ cargo-fuzz = true
 [dependencies]
 libfuzzer-sys = "0.4"
 swiftpeek-syntax = { path = "../crates/syntax" }
+swiftpeek-interp = { path = "../crates/interp" }
 
 [workspace]
 members = ["."]
@@ -23,6 +25,13 @@ members = ["."]
 [[bin]]
 name = "parse_lower"
 path = "fuzz_targets/parse_lower.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "eval"
+path = "fuzz_targets/eval.rs"
 test = false
 doc = false
 bench = false

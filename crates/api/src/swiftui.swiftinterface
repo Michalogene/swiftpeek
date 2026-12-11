@@ -1,0 +1,1503 @@
+// SwiftPeek API registry — the SwiftUI surface known to SwiftPeek, written as a Swift interface
+// and parsed by SwiftPeek's own front-end (crates/api). Written from the public documentation
+// for interoperability; no Apple source or asset is copied.
+//
+// Conventions:
+// - Every declaration has an empty body `{}` (the grammar rejects bodiless functions in types).
+// - Overloads are listed in preference order; the interpreter picks the first one whose labels,
+//   arity, trailing closures and argument kinds fit.
+// - Closure parameters whose result is a View (or another builder protocol) are result-builder
+//   closures; the interpreter evaluates them with result-builder semantics.
+// - Semantics live in the runtime (Stage 4+); this file only describes the surface.
+
+// MARK: - Protocols
+
+protocol View {}
+protocol ShapeStyle {}
+protocol Shape: View, ShapeStyle {}
+protocol InsettableShape: Shape {}
+protocol ToolbarContent {}
+protocol ViewModifier {}
+protocol Gesture {}
+protocol PrimitiveButtonStyle {}
+protocol ButtonStyle: PrimitiveButtonStyle {}
+protocol ListStyle {}
+protocol PickerStyle {}
+protocol TextFieldStyle {}
+protocol ToggleStyle {}
+protocol LabelStyle {}
+protocol ProgressViewStyle {}
+protocol GaugeStyle {}
+protocol TabViewStyle {}
+protocol IndexViewStyle {}
+protocol NavigationViewStyle {}
+protocol MenuStyle {}
+protocol DatePickerStyle {}
+protocol GroupBoxStyle {}
+protocol FormStyle {}
+protocol LabeledContentStyle {}
+protocol ControlGroupStyle {}
+protocol FormatStyle {}
+protocol PreviewTrait {}
+protocol TransitionProtocol {}
+
+// MARK: - Colors and styles
+
+struct Color: View, ShapeStyle, Hashable {
+    init(_ name: String, bundle: Bundle? = nil) {}
+    init(red: Double, green: Double, blue: Double, opacity: Double = 1) {}
+    init(_ colorSpace: Color.RGBColorSpace, red: Double, green: Double, blue: Double, opacity: Double = 1) {}
+    init(white: Double, opacity: Double = 1) {}
+    init(hue: Double, saturation: Double, brightness: Double, opacity: Double = 1) {}
+    init(uiColor: UIColor) {}
+    init(_ uiColor: UIColor) {}
+    static var black: Color
+    static var white: Color
+    static var gray: Color
+    static var red: Color
+    static var orange: Color
+    static var yellow: Color
+    static var green: Color
+    static var mint: Color
+    static var teal: Color
+    static var cyan: Color
+    static var blue: Color
+    static var indigo: Color
+    static var purple: Color
+    static var pink: Color
+    static var brown: Color
+    static var clear: Color
+    static var primary: Color
+    static var secondary: Color
+    static var accentColor: Color
+    func opacity(_ opacity: Double) -> Color {}
+    func mix(with color: Color, by fraction: Double) -> Color {}
+    var gradient: AnyGradient
+    enum RGBColorSpace { case sRGB, sRGBLinear, displayP3 }
+}
+
+struct UIColor: Hashable {
+    static var systemBackground: UIColor
+    static var secondarySystemBackground: UIColor
+    static var tertiarySystemBackground: UIColor
+    static var systemGroupedBackground: UIColor
+    static var secondarySystemGroupedBackground: UIColor
+    static var tertiarySystemGroupedBackground: UIColor
+    static var systemFill: UIColor
+    static var secondarySystemFill: UIColor
+    static var label: UIColor
+    static var secondaryLabel: UIColor
+    static var tertiaryLabel: UIColor
+    static var separator: UIColor
+    static var systemGray: UIColor
+    static var systemGray2: UIColor
+    static var systemGray3: UIColor
+    static var systemGray4: UIColor
+    static var systemGray5: UIColor
+    static var systemGray6: UIColor
+    static var systemBlue: UIColor
+    static var systemRed: UIColor
+    static var systemGreen: UIColor
+    static var systemOrange: UIColor
+}
+
+struct Bundle {
+    static var main: Bundle
+}
+
+struct HierarchicalShapeStyle: ShapeStyle {}
+struct Material: ShapeStyle, View {
+    static var ultraThinMaterial: Material
+    static var thinMaterial: Material
+    static var regularMaterial: Material
+    static var thickMaterial: Material
+    static var ultraThickMaterial: Material
+    static var bar: Material
+}
+struct TintShapeStyle: ShapeStyle {}
+struct ForegroundStyle: ShapeStyle {}
+struct BackgroundStyle: ShapeStyle {}
+struct SeparatorShapeStyle: ShapeStyle {}
+struct FillShapeStyle: ShapeStyle {}
+
+extension ShapeStyle {
+    static var primary: HierarchicalShapeStyle
+    static var secondary: HierarchicalShapeStyle
+    static var tertiary: HierarchicalShapeStyle
+    static var quaternary: HierarchicalShapeStyle
+    static var quinary: HierarchicalShapeStyle
+    static var tint: TintShapeStyle
+    static var foreground: ForegroundStyle
+    static var background: BackgroundStyle
+    static var separator: SeparatorShapeStyle
+    static var fill: FillShapeStyle
+    var secondary: some ShapeStyle
+    var tertiary: some ShapeStyle
+    var quaternary: some ShapeStyle
+    var quinary: some ShapeStyle
+    func opacity(_ opacity: Double) -> some ShapeStyle {}
+    func shadow(_ style: ShadowStyle) -> some ShapeStyle {}
+}
+
+struct ShadowStyle {
+    static func drop(color: Color = .black, radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0) -> ShadowStyle {}
+    static func inner(color: Color = .black, radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0) -> ShadowStyle {}
+}
+
+struct Gradient: Hashable {
+    init(colors: [Color]) {}
+    init(stops: [Gradient.Stop]) {}
+    struct Stop: Hashable {
+        init(color: Color, location: CGFloat) {}
+    }
+}
+
+struct AnyGradient: ShapeStyle {}
+
+struct LinearGradient: ShapeStyle, View {
+    init(gradient: Gradient, startPoint: UnitPoint, endPoint: UnitPoint) {}
+    init(colors: [Color], startPoint: UnitPoint, endPoint: UnitPoint) {}
+    init(stops: [Gradient.Stop], startPoint: UnitPoint, endPoint: UnitPoint) {}
+}
+
+struct RadialGradient: ShapeStyle, View {
+    init(gradient: Gradient, center: UnitPoint, startRadius: CGFloat, endRadius: CGFloat) {}
+    init(colors: [Color], center: UnitPoint, startRadius: CGFloat, endRadius: CGFloat) {}
+}
+
+struct AngularGradient: ShapeStyle, View {
+    init(gradient: Gradient, center: UnitPoint, startAngle: Angle = .zero, endAngle: Angle = .zero) {}
+    init(colors: [Color], center: UnitPoint, startAngle: Angle = .zero, endAngle: Angle = .zero) {}
+    init(gradient: Gradient, center: UnitPoint, angle: Angle = .zero) {}
+    init(colors: [Color], center: UnitPoint, angle: Angle = .zero) {}
+}
+
+extension ShapeStyle {
+    static func linearGradient(_ gradient: Gradient, startPoint: UnitPoint, endPoint: UnitPoint) -> LinearGradient {}
+    static func linearGradient(colors: [Color], startPoint: UnitPoint, endPoint: UnitPoint) -> LinearGradient {}
+    static func radialGradient(colors: [Color], center: UnitPoint, startRadius: CGFloat, endRadius: CGFloat) -> RadialGradient {}
+}
+
+struct UnitPoint: Hashable {
+    init(x: CGFloat, y: CGFloat) {}
+    static var zero: UnitPoint
+    static var center: UnitPoint
+    static var leading: UnitPoint
+    static var trailing: UnitPoint
+    static var top: UnitPoint
+    static var bottom: UnitPoint
+    static var topLeading: UnitPoint
+    static var topTrailing: UnitPoint
+    static var bottomLeading: UnitPoint
+    static var bottomTrailing: UnitPoint
+}
+
+struct Angle: Hashable {
+    init(degrees: Double) {}
+    init(radians: Double) {}
+    static func degrees(_ degrees: Double) -> Angle {}
+    static func radians(_ radians: Double) -> Angle {}
+    static var zero: Angle
+}
+
+// MARK: - Fonts and text
+
+struct Font: Hashable {
+    static var largeTitle: Font
+    static var title: Font
+    static var title2: Font
+    static var title3: Font
+    static var headline: Font
+    static var subheadline: Font
+    static var body: Font
+    static var callout: Font
+    static var footnote: Font
+    static var caption: Font
+    static var caption2: Font
+    static func system(size: CGFloat, weight: Font.Weight? = nil, design: Font.Design? = nil) -> Font {}
+    static func system(_ style: Font.TextStyle, design: Font.Design? = nil, weight: Font.Weight? = nil) -> Font {}
+    static func custom(_ name: String, size: CGFloat) -> Font {}
+    static func custom(_ name: String, size: CGFloat, relativeTo textStyle: Font.TextStyle) -> Font {}
+    static func custom(_ name: String, fixedSize: CGFloat) -> Font {}
+    func weight(_ weight: Font.Weight) -> Font {}
+    func bold() -> Font {}
+    func italic() -> Font {}
+    func monospaced() -> Font {}
+    func monospacedDigit() -> Font {}
+    func smallCaps() -> Font {}
+    func width(_ width: Font.Width) -> Font {}
+    func leading(_ leading: Font.Leading) -> Font {}
+    enum Weight: Hashable { case ultraLight, thin, light, regular, medium, semibold, bold, heavy, black }
+    enum Design: Hashable { case `default`, serif, rounded, monospaced }
+    enum TextStyle: Hashable { case largeTitle, title, title2, title3, headline, subheadline, body, callout, footnote, caption, caption2 }
+    enum Leading: Hashable { case standard, tight, loose }
+    struct Width: Hashable {
+        static var compressed: Font.Width
+        static var condensed: Font.Width
+        static var standard: Font.Width
+        static var expanded: Font.Width
+    }
+}
+
+enum TextAlignment: Hashable { case leading, center, trailing }
+
+struct Text: View, Hashable {
+    init(_ content: String) {}
+    init(verbatim content: String) {}
+    init(_ key: LocalizedStringKey, tableName: String? = nil, bundle: Bundle? = nil, comment: String? = nil) {}
+    init(_ input: Any, format: FormatStyle) {}
+    init(_ date: Date, style: Text.DateStyle) {}
+    init(_ dates: ClosedRange<Date>) {}
+    init(_ attributed: AttributedString) {}
+    init(_ image: Image) {}
+    init(timerInterval: ClosedRange<Date>, countsDown: Bool = true) {}
+    static func + (lhs: Text, rhs: Text) -> Text {}
+    func font(_ font: Font?) -> Text {}
+    func fontWeight(_ weight: Font.Weight?) -> Text {}
+    func fontDesign(_ design: Font.Design?) -> Text {}
+    func bold() -> Text {}
+    func bold(_ isActive: Bool) -> Text {}
+    func italic() -> Text {}
+    func italic(_ isActive: Bool) -> Text {}
+    func monospaced(_ isActive: Bool = true) -> Text {}
+    func monospacedDigit() -> Text {}
+    func strikethrough(_ isActive: Bool = true, color: Color? = nil) -> Text {}
+    func underline(_ isActive: Bool = true, color: Color? = nil) -> Text {}
+    func kerning(_ kerning: CGFloat) -> Text {}
+    func tracking(_ tracking: CGFloat) -> Text {}
+    func baselineOffset(_ offset: CGFloat) -> Text {}
+    func foregroundColor(_ color: Color?) -> Text {}
+    func foregroundStyle(_ style: ShapeStyle) -> Text {}
+    func textCase(_ textCase: Text.Case?) -> Text {}
+    enum DateStyle: Hashable { case date, time, relative, offset, timer }
+    enum Case: Hashable { case uppercase, lowercase }
+    enum TruncationMode: Hashable { case head, middle, tail }
+}
+
+struct LocalizedStringKey: Hashable {
+    init(_ value: String) {}
+}
+
+struct AttributedString: Hashable {
+    init(_ string: String) {}
+}
+
+// MARK: - Layout values
+
+struct Alignment: Hashable {
+    init(horizontal: HorizontalAlignment, vertical: VerticalAlignment) {}
+    static var center: Alignment
+    static var leading: Alignment
+    static var trailing: Alignment
+    static var top: Alignment
+    static var bottom: Alignment
+    static var topLeading: Alignment
+    static var topTrailing: Alignment
+    static var bottomLeading: Alignment
+    static var bottomTrailing: Alignment
+    static var leadingFirstTextBaseline: Alignment
+    static var centerFirstTextBaseline: Alignment
+}
+
+struct HorizontalAlignment: Hashable {
+    static var leading: HorizontalAlignment
+    static var center: HorizontalAlignment
+    static var trailing: HorizontalAlignment
+    static var listRowSeparatorLeading: HorizontalAlignment
+}
+
+struct VerticalAlignment: Hashable {
+    static var top: VerticalAlignment
+    static var center: VerticalAlignment
+    static var bottom: VerticalAlignment
+    static var firstTextBaseline: VerticalAlignment
+    static var lastTextBaseline: VerticalAlignment
+}
+
+enum Edge: Hashable {
+    case top, leading, bottom, trailing
+    struct Set: Hashable {
+        static var top: Edge.Set
+        static var leading: Edge.Set
+        static var bottom: Edge.Set
+        static var trailing: Edge.Set
+        static var horizontal: Edge.Set
+        static var vertical: Edge.Set
+        static var all: Edge.Set
+    }
+}
+
+enum Axis: Hashable {
+    case horizontal, vertical
+    struct Set: Hashable {
+        static var horizontal: Axis.Set
+        static var vertical: Axis.Set
+    }
+}
+
+struct EdgeInsets: Hashable {
+    init(top: CGFloat, leading: CGFloat, bottom: CGFloat, trailing: CGFloat) {}
+    init() {}
+}
+
+enum ContentMode: Hashable { case fit, fill }
+
+struct CGSize: Hashable {
+    init(width: CGFloat, height: CGFloat) {}
+    static var zero: CGSize
+}
+
+struct CGPoint: Hashable {
+    init(x: CGFloat, y: CGFloat) {}
+    static var zero: CGPoint
+}
+
+struct CGRect: Hashable {
+    init(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat) {}
+    static var zero: CGRect
+}
+
+enum RoundedCornerStyle: Hashable { case circular, continuous }
+
+struct SafeAreaRegions: Hashable {
+    static var all: SafeAreaRegions
+    static var container: SafeAreaRegions
+    static var keyboard: SafeAreaRegions
+}
+
+struct Visibility: Hashable {
+    static var automatic: Visibility
+    static var visible: Visibility
+    static var hidden: Visibility
+}
+
+enum ColorScheme: Hashable { case light, dark }
+enum UserInterfaceSizeClass: Hashable { case compact, regular }
+enum DynamicTypeSize: Hashable { case xSmall, small, medium, large, xLarge, xxLarge, xxxLarge, accessibility1, accessibility2, accessibility3, accessibility4, accessibility5 }
+enum LayoutDirection: Hashable { case leftToRight, rightToLeft }
+enum ScenePhase: Hashable { case background, inactive, active }
+enum ControlSize: Hashable { case mini, small, regular, large, extraLarge }
+enum ButtonRole: Hashable { case destructive, cancel }
+
+struct GridItem: Hashable {
+    init(_ size: GridItem.Size = .flexible(), spacing: CGFloat? = nil, alignment: Alignment? = nil) {}
+    enum Size: Hashable {
+        case fixed(CGFloat)
+        case flexible(minimum: CGFloat = 10, maximum: CGFloat = .infinity)
+        case adaptive(minimum: CGFloat, maximum: CGFloat = .infinity)
+    }
+}
+
+struct Animation: Hashable {
+    static var `default`: Animation
+    static var linear: Animation
+    static var easeIn: Animation
+    static var easeOut: Animation
+    static var easeInOut: Animation
+    static var spring: Animation
+    static var bouncy: Animation
+    static var smooth: Animation
+    static var snappy: Animation
+    static func linear(duration: Double) -> Animation {}
+    static func easeIn(duration: Double) -> Animation {}
+    static func easeOut(duration: Double) -> Animation {}
+    static func easeInOut(duration: Double) -> Animation {}
+    static func spring(response: Double = 0.5, dampingFraction: Double = 0.825, blendDuration: Double = 0) -> Animation {}
+    static func spring(duration: Double = 0.5, bounce: Double = 0, blendDuration: Double = 0) -> Animation {}
+    static func bouncy(duration: Double = 0.5, extraBounce: Double = 0) -> Animation {}
+    static func smooth(duration: Double = 0.5, extraBounce: Double = 0) -> Animation {}
+    static func snappy(duration: Double = 0.5, extraBounce: Double = 0) -> Animation {}
+    func delay(_ delay: Double) -> Animation {}
+    func speed(_ speed: Double) -> Animation {}
+    func repeatForever(autoreverses: Bool = true) -> Animation {}
+    func repeatCount(_ repeatCount: Int, autoreverses: Bool = true) -> Animation {}
+}
+
+struct AnyTransition {
+    static var identity: AnyTransition
+    static var opacity: AnyTransition
+    static var scale: AnyTransition
+    static var slide: AnyTransition
+    static func move(edge: Edge) -> AnyTransition {}
+    static func push(from edge: Edge) -> AnyTransition {}
+    static func scale(scale: CGFloat, anchor: UnitPoint = .center) -> AnyTransition {}
+    static func asymmetric(insertion: AnyTransition, removal: AnyTransition) -> AnyTransition {}
+    func combined(with other: AnyTransition) -> AnyTransition {}
+    func animation(_ animation: Animation?) -> AnyTransition {}
+}
+
+struct ContentTransition: Hashable {
+    static var identity: ContentTransition
+    static var opacity: ContentTransition
+    static var interpolate: ContentTransition
+    static var numericText: ContentTransition
+    static func numericText(countsDown: Bool = false) -> ContentTransition {}
+    static func numericText(value: Double) -> ContentTransition {}
+    static var symbolEffect: ContentTransition
+}
+
+// MARK: - Shapes
+
+struct Rectangle: Shape { init() {} }
+struct RoundedRectangle: InsettableShape {
+    init(cornerRadius: CGFloat, style: RoundedCornerStyle = .continuous) {}
+    init(cornerSize: CGSize, style: RoundedCornerStyle = .continuous) {}
+}
+struct UnevenRoundedRectangle: Shape {
+    init(topLeadingRadius: CGFloat = 0, bottomLeadingRadius: CGFloat = 0, bottomTrailingRadius: CGFloat = 0, topTrailingRadius: CGFloat = 0, style: RoundedCornerStyle = .continuous) {}
+}
+struct Circle: InsettableShape { init() {} }
+struct Ellipse: InsettableShape { init() {} }
+struct Capsule: InsettableShape { init(style: RoundedCornerStyle = .continuous) {} }
+struct ContainerRelativeShape: Shape { init() {} }
+
+extension Shape {
+    static var rect: Rectangle
+    static var circle: Circle
+    static var capsule: Capsule
+    static var ellipse: Ellipse
+    static func rect(cornerRadius: CGFloat, style: RoundedCornerStyle = .continuous) -> RoundedRectangle {}
+    static func rect(topLeadingRadius: CGFloat = 0, bottomLeadingRadius: CGFloat = 0, bottomTrailingRadius: CGFloat = 0, topTrailingRadius: CGFloat = 0, style: RoundedCornerStyle = .continuous) -> UnevenRoundedRectangle {}
+    func fill(_ content: ShapeStyle = .foreground, style: FillStyle = FillStyle()) -> some View {}
+    func stroke(_ content: ShapeStyle, lineWidth: CGFloat = 1) -> some View {}
+    func stroke(_ content: ShapeStyle, style: StrokeStyle) -> some View {}
+    func stroke(lineWidth: CGFloat = 1) -> some View {}
+    func strokeBorder(_ content: ShapeStyle = .foreground, lineWidth: CGFloat = 1) -> some View {}
+    func trim(from startFraction: CGFloat = 0, to endFraction: CGFloat = 1) -> some Shape {}
+    func inset(by amount: CGFloat) -> some Shape {}
+    func rotation(_ angle: Angle, anchor: UnitPoint = .center) -> some Shape {}
+}
+
+struct FillStyle: Hashable { init(eoFill: Bool = false, antialiased: Bool = true) {} }
+struct StrokeStyle: Hashable {
+    init(lineWidth: CGFloat = 1, lineCap: CGLineCap = .butt, lineJoin: CGLineJoin = .miter, miterLimit: CGFloat = 10, dash: [CGFloat] = [], dashPhase: CGFloat = 0) {}
+}
+enum CGLineCap: Hashable { case butt, round, square }
+enum CGLineJoin: Hashable { case miter, round, bevel }
+
+// MARK: - Images
+
+struct Image: View, Hashable {
+    init(_ name: String, bundle: Bundle? = nil) {}
+    init(systemName: String) {}
+    init(systemName: String, variableValue: Double?) {}
+    init(decorative name: String, bundle: Bundle? = nil) {}
+    init(uiImage: UIImage) {}
+    func resizable(capInsets: EdgeInsets = EdgeInsets(), resizingMode: Image.ResizingMode = .stretch) -> Image {}
+    func renderingMode(_ renderingMode: Image.TemplateRenderingMode?) -> Image {}
+    func interpolation(_ interpolation: Image.Interpolation) -> Image {}
+    func antialiased(_ isAntialiased: Bool) -> Image {}
+    func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> Image {}
+    enum ResizingMode: Hashable { case tile, stretch }
+    enum TemplateRenderingMode: Hashable { case template, original }
+    enum Interpolation: Hashable { case none, low, medium, high }
+    enum Scale: Hashable { case small, medium, large }
+}
+
+struct UIImage: Hashable {
+    init?(named name: String) {}
+    init?(systemName: String) {}
+}
+
+struct SymbolRenderingMode: Hashable {
+    static var monochrome: SymbolRenderingMode
+    static var multicolor: SymbolRenderingMode
+    static var hierarchical: SymbolRenderingMode
+    static var palette: SymbolRenderingMode
+}
+
+struct SymbolVariants: Hashable {
+    static var none: SymbolVariants
+    static var fill: SymbolVariants
+    static var circle: SymbolVariants
+    static var square: SymbolVariants
+    static var slash: SymbolVariants
+}
+
+protocol SymbolEffect {}
+struct BounceSymbolEffect: SymbolEffect { static var bounce: BounceSymbolEffect }
+struct PulseSymbolEffect: SymbolEffect { static var pulse: PulseSymbolEffect }
+struct VariableColorSymbolEffect: SymbolEffect { static var variableColor: VariableColorSymbolEffect }
+struct ScaleSymbolEffect: SymbolEffect { static var scale: ScaleSymbolEffect }
+struct ReplaceSymbolEffect: SymbolEffect { static var replace: ReplaceSymbolEffect }
+extension SymbolEffect {
+    static var bounce: BounceSymbolEffect
+    static var pulse: PulseSymbolEffect
+    static var variableColor: VariableColorSymbolEffect
+    static var scale: ScaleSymbolEffect
+    static var replace: ReplaceSymbolEffect
+}
+
+// MARK: - Containers and views
+
+struct VStack: View {
+    init(alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> View) {}
+}
+struct HStack: View {
+    init(alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> View) {}
+}
+struct ZStack: View {
+    init(alignment: Alignment = .center, @ViewBuilder content: () -> View) {}
+}
+struct LazyVStack: View {
+    init(alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, pinnedViews: PinnedScrollableViews = .init(), @ViewBuilder content: () -> View) {}
+}
+struct LazyHStack: View {
+    init(alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, pinnedViews: PinnedScrollableViews = .init(), @ViewBuilder content: () -> View) {}
+}
+struct LazyVGrid: View {
+    init(columns: [GridItem], alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, pinnedViews: PinnedScrollableViews = .init(), @ViewBuilder content: () -> View) {}
+}
+struct LazyHGrid: View {
+    init(rows: [GridItem], alignment: VerticalAlignment = .center, spacing: CGFloat? = nil, pinnedViews: PinnedScrollableViews = .init(), @ViewBuilder content: () -> View) {}
+}
+struct Grid: View {
+    init(alignment: Alignment = .center, horizontalSpacing: CGFloat? = nil, verticalSpacing: CGFloat? = nil, @ViewBuilder content: () -> View) {}
+}
+struct GridRow: View {
+    init(alignment: VerticalAlignment? = nil, @ViewBuilder content: () -> View) {}
+}
+struct PinnedScrollableViews: Hashable {
+    init() {}
+    static var sectionHeaders: PinnedScrollableViews
+    static var sectionFooters: PinnedScrollableViews
+}
+struct Spacer: View {
+    init(minLength: CGFloat? = nil) {}
+}
+struct Divider: View { init() {} }
+struct EmptyView: View { init() {} }
+struct Group: View, ToolbarContent {
+    init(@ViewBuilder content: () -> View) {}
+}
+struct AnyView: View {
+    init(_ view: View) {}
+}
+struct ScrollView: View {
+    init(_ axes: Axis.Set = .vertical, showsIndicators: Bool = true, @ViewBuilder content: () -> View) {}
+}
+struct ScrollViewReader: View {
+    init(@ViewBuilder content: (ScrollViewProxy) -> View) {}
+}
+struct ScrollViewProxy {
+    func scrollTo(_ id: Any, anchor: UnitPoint? = nil) {}
+}
+struct GeometryReader: View {
+    init(@ViewBuilder content: (GeometryProxy) -> View) {}
+}
+struct GeometryProxy {
+    var size: CGSize
+}
+struct ViewThatFits: View {
+    init(in axes: Axis.Set = [.horizontal, .vertical], @ViewBuilder content: () -> View) {}
+}
+struct List: View {
+    init(@ViewBuilder content: () -> View) {}
+    init(selection: Binding<Any>?, @ViewBuilder content: () -> View) {}
+    init(_ data: Any, @ViewBuilder rowContent: (Any) -> View) {}
+    init(_ data: Any, id: Any, @ViewBuilder rowContent: (Any) -> View) {}
+    init(_ data: Any, selection: Binding<Any>?, @ViewBuilder rowContent: (Any) -> View) {}
+}
+struct ForEach: View, ToolbarContent {
+    init(_ data: Any, @ViewBuilder content: (Any) -> View) {}
+    init(_ data: Any, id: Any, @ViewBuilder content: (Any) -> View) {}
+}
+struct Section: View {
+    init(@ViewBuilder content: () -> View) {}
+    init(_ title: String, @ViewBuilder content: () -> View) {}
+    init(@ViewBuilder content: () -> View, @ViewBuilder header: () -> View) {}
+    init(@ViewBuilder content: () -> View, @ViewBuilder footer: () -> View) {}
+    init(@ViewBuilder content: () -> View, @ViewBuilder header: () -> View, @ViewBuilder footer: () -> View) {}
+    init(header: View, footer: View, @ViewBuilder content: () -> View) {}
+    init(header: View, @ViewBuilder content: () -> View) {}
+    init(footer: View, @ViewBuilder content: () -> View) {}
+    init(isExpanded: Binding<Bool>, @ViewBuilder content: () -> View, @ViewBuilder header: () -> View) {}
+}
+struct Form: View {
+    init(@ViewBuilder content: () -> View) {}
+}
+struct GroupBox: View {
+    init(@ViewBuilder content: () -> View) {}
+    init(_ title: String, @ViewBuilder content: () -> View) {}
+    init(@ViewBuilder content: () -> View, @ViewBuilder label: () -> View) {}
+}
+struct DisclosureGroup: View {
+    init(_ title: String, @ViewBuilder content: () -> View) {}
+    init(_ title: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> View) {}
+    init(@ViewBuilder content: () -> View, @ViewBuilder label: () -> View) {}
+}
+struct ControlGroup: View {
+    init(@ViewBuilder content: () -> View) {}
+}
+
+// MARK: - Navigation and presentation
+
+struct NavigationStack: View {
+    init(@ViewBuilder root: () -> View) {}
+    init(path: Binding<Any>, @ViewBuilder root: () -> View) {}
+}
+struct NavigationView: View {
+    init(@ViewBuilder content: () -> View) {}
+}
+struct NavigationSplitView: View {
+    init(@ViewBuilder sidebar: () -> View, @ViewBuilder detail: () -> View) {}
+    init(@ViewBuilder sidebar: () -> View, @ViewBuilder content: () -> View, @ViewBuilder detail: () -> View) {}
+}
+struct NavigationLink: View {
+    init(_ title: String, value: Any?) {}
+    init(_ title: String, @ViewBuilder destination: () -> View) {}
+    init(_ title: String, destination: View) {}
+    init(value: Any?, @ViewBuilder label: () -> View) {}
+    init(@ViewBuilder destination: () -> View, @ViewBuilder label: () -> View) {}
+    init(destination: View, @ViewBuilder label: () -> View) {}
+}
+struct NavigationPath: Hashable {
+    init() {}
+    var count: Int
+    var isEmpty: Bool
+    mutating func append(_ value: Any) {}
+    mutating func removeLast(_ k: Int = 1) {}
+}
+struct TabView: View {
+    init(@ViewBuilder content: () -> View) {}
+    init(selection: Binding<Any>?, @ViewBuilder content: () -> View) {}
+}
+struct Tab: View {
+    init(_ title: String, systemImage: String, @ViewBuilder content: () -> View) {}
+    init(_ title: String, systemImage: String, value: Any, @ViewBuilder content: () -> View) {}
+    init(_ title: String, image: String, @ViewBuilder content: () -> View) {}
+    init(value: Any, role: TabRole?, @ViewBuilder content: () -> View) {}
+}
+enum TabRole: Hashable { case search }
+struct ToolbarItem: ToolbarContent {
+    init(placement: ToolbarItemPlacement = .automatic, @ViewBuilder content: () -> View) {}
+    init(id: String, placement: ToolbarItemPlacement = .automatic, @ViewBuilder content: () -> View) {}
+}
+struct ToolbarItemGroup: ToolbarContent {
+    init(placement: ToolbarItemPlacement = .automatic, @ViewBuilder content: () -> View) {}
+}
+struct ToolbarSpacer: ToolbarContent {
+    init(_ sizing: SpacerSizing = .flexible, placement: ToolbarItemPlacement = .automatic) {}
+}
+enum SpacerSizing: Hashable { case flexible, fixed }
+struct ToolbarItemPlacement: Hashable {
+    static var automatic: ToolbarItemPlacement
+    static var principal: ToolbarItemPlacement
+    static var navigation: ToolbarItemPlacement
+    static var primaryAction: ToolbarItemPlacement
+    static var secondaryAction: ToolbarItemPlacement
+    static var status: ToolbarItemPlacement
+    static var confirmationAction: ToolbarItemPlacement
+    static var cancellationAction: ToolbarItemPlacement
+    static var destructiveAction: ToolbarItemPlacement
+    static var keyboard: ToolbarItemPlacement
+    static var topBarLeading: ToolbarItemPlacement
+    static var topBarTrailing: ToolbarItemPlacement
+    static var navigationBarLeading: ToolbarItemPlacement
+    static var navigationBarTrailing: ToolbarItemPlacement
+    static var bottomBar: ToolbarItemPlacement
+}
+enum ToolbarRole: Hashable { case automatic, navigationStack, browser, editor }
+struct ToolbarPlacement: Hashable {
+    static var automatic: ToolbarPlacement
+    static var navigationBar: ToolbarPlacement
+    static var tabBar: ToolbarPlacement
+    static var bottomBar: ToolbarPlacement
+}
+struct PresentationDetent: Hashable {
+    static var medium: PresentationDetent
+    static var large: PresentationDetent
+    static func fraction(_ fraction: CGFloat) -> PresentationDetent {}
+    static func height(_ height: CGFloat) -> PresentationDetent {}
+}
+struct DismissAction {
+    func callAsFunction() {}
+}
+struct OpenURLAction {
+    func callAsFunction(_ url: URL) {}
+}
+struct URL: Hashable {
+    init?(string: String) {}
+}
+struct EditMode: Hashable {
+    static var inactive: EditMode
+    static var active: EditMode
+    static var transient: EditMode
+}
+struct EditButton: View { init() {} }
+struct ContentUnavailableView: View {
+    init(_ title: String, systemImage: String, description: Text? = nil) {}
+    init(@ViewBuilder label: () -> View, @ViewBuilder description: () -> View, @ViewBuilder actions: () -> View) {}
+    static var search: ContentUnavailableView
+    static func search(text: String) -> ContentUnavailableView {}
+}
+enum NavigationBarItem {
+    enum TitleDisplayMode: Hashable { case automatic, inline, large }
+}
+struct SearchFieldPlacement: Hashable {
+    static var automatic: SearchFieldPlacement
+    static var toolbar: SearchFieldPlacement
+    static var sidebar: SearchFieldPlacement
+    static func navigationBarDrawer(displayMode: SearchFieldPlacement.NavigationBarDrawerDisplayMode = .automatic) -> SearchFieldPlacement {}
+    static var navigationBarDrawer: SearchFieldPlacement
+    enum NavigationBarDrawerDisplayMode: Hashable { case automatic, always }
+}
+
+// MARK: - Controls
+
+struct Button: View {
+    init(action: () -> Void, @ViewBuilder label: () -> View) {}
+    init(_ title: String, action: () -> Void) {}
+    init(_ title: String, role: ButtonRole?, action: () -> Void) {}
+    init(role: ButtonRole?, action: () -> Void, @ViewBuilder label: () -> View) {}
+    init(_ title: String, systemImage: String, action: () -> Void) {}
+    init(_ title: String, systemImage: String, role: ButtonRole?, action: () -> Void) {}
+}
+struct Toggle: View {
+    init(_ title: String, isOn: Binding<Bool>) {}
+    init(_ title: String, systemImage: String, isOn: Binding<Bool>) {}
+    init(isOn: Binding<Bool>, @ViewBuilder label: () -> View) {}
+}
+struct TextField: View {
+    init(_ title: String, text: Binding<String>, prompt: Text? = nil) {}
+    init(_ title: String, text: Binding<String>, axis: Axis) {}
+    init(_ title: String, value: Binding<Any>, format: FormatStyle, prompt: Text? = nil) {}
+    init(text: Binding<String>, prompt: Text? = nil, @ViewBuilder label: () -> View) {}
+}
+struct SecureField: View {
+    init(_ title: String, text: Binding<String>, prompt: Text? = nil) {}
+}
+struct TextEditor: View {
+    init(text: Binding<String>) {}
+}
+struct Picker: View {
+    init(_ title: String, selection: Binding<Any>, @ViewBuilder content: () -> View) {}
+    init(selection: Binding<Any>, @ViewBuilder content: () -> View, @ViewBuilder label: () -> View) {}
+}
+struct DatePicker: View {
+    init(_ title: String, selection: Binding<Date>, displayedComponents: DatePickerComponents = [.hourAndMinute, .date]) {}
+    init(_ title: String, selection: Binding<Date>, in range: Any, displayedComponents: DatePickerComponents = [.hourAndMinute, .date]) {}
+}
+struct DatePickerComponents: Hashable {
+    static var date: DatePickerComponents
+    static var hourAndMinute: DatePickerComponents
+}
+struct ColorPicker: View {
+    init(_ title: String, selection: Binding<Color>, supportsOpacity: Bool = true) {}
+}
+struct Stepper: View {
+    init(_ title: String, value: Binding<Any>, in bounds: Any, step: Double = 1) {}
+    init(_ title: String, value: Binding<Any>, step: Double = 1) {}
+    init(value: Binding<Any>, in bounds: Any, step: Double = 1, @ViewBuilder label: () -> View) {}
+    init(_ title: String, onIncrement: (() -> Void)?, onDecrement: (() -> Void)?) {}
+}
+struct Slider: View {
+    init(value: Binding<Double>, in bounds: ClosedRange<Double> = 0...1, step: Double = 0) {}
+    init(value: Binding<Double>, in bounds: ClosedRange<Double> = 0...1, @ViewBuilder label: () -> View, @ViewBuilder minimumValueLabel: () -> View, @ViewBuilder maximumValueLabel: () -> View) {}
+    init(value: Binding<Double>, in bounds: ClosedRange<Double> = 0...1, step: Double = 0, onEditingChanged: (Bool) -> Void) {}
+}
+struct ProgressView: View {
+    init() {}
+    init(_ title: String) {}
+    init(value: Double?, total: Double = 1.0) {}
+    init(_ title: String, value: Double?, total: Double = 1.0) {}
+    init(value: Double?, total: Double = 1.0, @ViewBuilder label: () -> View) {}
+    init(value: Double?, total: Double = 1.0, @ViewBuilder label: () -> View, @ViewBuilder currentValueLabel: () -> View) {}
+    init(@ViewBuilder label: () -> View) {}
+    init(timerInterval: ClosedRange<Date>, countsDown: Bool = true) {}
+}
+struct Gauge: View {
+    init(value: Double, in bounds: ClosedRange<Double> = 0...1, @ViewBuilder label: () -> View) {}
+    init(value: Double, in bounds: ClosedRange<Double> = 0...1, @ViewBuilder label: () -> View, @ViewBuilder currentValueLabel: () -> View) {}
+    init(value: Double, in bounds: ClosedRange<Double> = 0...1, @ViewBuilder label: () -> View, @ViewBuilder currentValueLabel: () -> View, @ViewBuilder minimumValueLabel: () -> View, @ViewBuilder maximumValueLabel: () -> View) {}
+}
+struct Label: View {
+    init(_ title: String, systemImage: String) {}
+    init(_ title: String, image: String) {}
+    init(@ViewBuilder title: () -> View, @ViewBuilder icon: () -> View) {}
+}
+struct LabeledContent: View {
+    init(_ title: String, value: String) {}
+    init(_ title: String, value: Any, format: FormatStyle) {}
+    init(_ title: String, @ViewBuilder content: () -> View) {}
+    init(@ViewBuilder content: () -> View, @ViewBuilder label: () -> View) {}
+}
+struct Menu: View {
+    init(_ title: String, @ViewBuilder content: () -> View) {}
+    init(_ title: String, systemImage: String, @ViewBuilder content: () -> View) {}
+    init(@ViewBuilder content: () -> View, @ViewBuilder label: () -> View) {}
+}
+struct ShareLink: View {
+    init(item: Any) {}
+    init(_ title: String, item: Any) {}
+    init(item: Any, @ViewBuilder label: () -> View) {}
+}
+struct Link: View {
+    init(_ title: String, destination: URL) {}
+    init(destination: URL, @ViewBuilder label: () -> View) {}
+}
+struct AsyncImage: View {
+    init(url: URL?, scale: CGFloat = 1) {}
+    init(url: URL?, scale: CGFloat = 1, @ViewBuilder content: (Image) -> View, @ViewBuilder placeholder: () -> View) {}
+}
+struct Canvas: View {
+    init(renderer: (Any, CGSize) -> Void) {}
+}
+struct TimelineView: View {
+    init(_ schedule: Any, @ViewBuilder content: (Any) -> View) {}
+}
+
+// MARK: - Styles
+
+struct BorderedButtonStyle: PrimitiveButtonStyle {}
+struct BorderedProminentButtonStyle: PrimitiveButtonStyle {}
+struct BorderlessButtonStyle: PrimitiveButtonStyle {}
+struct PlainButtonStyle: ButtonStyle {}
+struct DefaultButtonStyle: PrimitiveButtonStyle {}
+struct GlassButtonStyle: PrimitiveButtonStyle {}
+extension PrimitiveButtonStyle {
+    static var automatic: DefaultButtonStyle
+    static var bordered: BorderedButtonStyle
+    static var borderedProminent: BorderedProminentButtonStyle
+    static var borderless: BorderlessButtonStyle
+    static var plain: PlainButtonStyle
+    static var glass: GlassButtonStyle
+}
+enum ButtonBorderShape: Hashable {
+    case automatic, capsule, circle, roundedRectangle
+    static func roundedRectangle(radius: CGFloat) -> ButtonBorderShape {}
+}
+struct ButtonStyleConfiguration {
+    var label: View
+    var isPressed: Bool
+    var role: ButtonRole?
+}
+
+struct InsetGroupedListStyle: ListStyle {}
+struct GroupedListStyle: ListStyle {}
+struct PlainListStyle: ListStyle {}
+struct InsetListStyle: ListStyle {}
+struct SidebarListStyle: ListStyle {}
+struct DefaultListStyle: ListStyle {}
+extension ListStyle {
+    static var automatic: DefaultListStyle
+    static var insetGrouped: InsetGroupedListStyle
+    static var grouped: GroupedListStyle
+    static var plain: PlainListStyle
+    static var inset: InsetListStyle
+    static var sidebar: SidebarListStyle
+}
+
+struct MenuPickerStyle: PickerStyle {}
+struct SegmentedPickerStyle: PickerStyle {}
+struct InlinePickerStyle: PickerStyle {}
+struct WheelPickerStyle: PickerStyle {}
+struct NavigationLinkPickerStyle: PickerStyle {}
+struct PalettePickerStyle: PickerStyle {}
+struct DefaultPickerStyle: PickerStyle {}
+extension PickerStyle {
+    static var automatic: DefaultPickerStyle
+    static var menu: MenuPickerStyle
+    static var segmented: SegmentedPickerStyle
+    static var inline: InlinePickerStyle
+    static var wheel: WheelPickerStyle
+    static var navigationLink: NavigationLinkPickerStyle
+    static var palette: PalettePickerStyle
+}
+
+struct RoundedBorderTextFieldStyle: TextFieldStyle {}
+struct PlainTextFieldStyle: TextFieldStyle {}
+struct DefaultTextFieldStyle: TextFieldStyle {}
+extension TextFieldStyle {
+    static var automatic: DefaultTextFieldStyle
+    static var roundedBorder: RoundedBorderTextFieldStyle
+    static var plain: PlainTextFieldStyle
+}
+
+struct SwitchToggleStyle: ToggleStyle {}
+struct ButtonToggleStyle: ToggleStyle {}
+struct DefaultToggleStyle: ToggleStyle {}
+extension ToggleStyle {
+    static var automatic: DefaultToggleStyle
+    static var `switch`: SwitchToggleStyle
+    static var button: ButtonToggleStyle
+}
+
+struct IconOnlyLabelStyle: LabelStyle {}
+struct TitleOnlyLabelStyle: LabelStyle {}
+struct TitleAndIconLabelStyle: LabelStyle {}
+struct DefaultLabelStyle: LabelStyle {}
+extension LabelStyle {
+    static var automatic: DefaultLabelStyle
+    static var iconOnly: IconOnlyLabelStyle
+    static var titleOnly: TitleOnlyLabelStyle
+    static var titleAndIcon: TitleAndIconLabelStyle
+}
+
+struct LinearProgressViewStyle: ProgressViewStyle {}
+struct CircularProgressViewStyle: ProgressViewStyle {}
+extension ProgressViewStyle {
+    static var automatic: LinearProgressViewStyle
+    static var linear: LinearProgressViewStyle
+    static var circular: CircularProgressViewStyle
+}
+
+struct AccessoryCircularGaugeStyle: GaugeStyle {}
+struct AccessoryCircularCapacityGaugeStyle: GaugeStyle {}
+struct AccessoryLinearGaugeStyle: GaugeStyle {}
+struct AccessoryLinearCapacityGaugeStyle: GaugeStyle {}
+struct LinearCapacityGaugeStyle: GaugeStyle {}
+extension GaugeStyle {
+    static var automatic: LinearCapacityGaugeStyle
+    static var accessoryCircular: AccessoryCircularGaugeStyle
+    static var accessoryCircularCapacity: AccessoryCircularCapacityGaugeStyle
+    static var accessoryLinear: AccessoryLinearGaugeStyle
+    static var accessoryLinearCapacity: AccessoryLinearCapacityGaugeStyle
+    static var linearCapacity: LinearCapacityGaugeStyle
+}
+
+struct PageTabViewStyle: TabViewStyle {
+    init(indexDisplayMode: PageTabViewStyle.IndexDisplayMode = .automatic) {}
+    enum IndexDisplayMode: Hashable { case automatic, always, never }
+}
+struct DefaultTabViewStyle: TabViewStyle {}
+struct SidebarAdaptableTabViewStyle: TabViewStyle {}
+extension TabViewStyle {
+    static var automatic: DefaultTabViewStyle
+    static var page: PageTabViewStyle
+    static func page(indexDisplayMode: PageTabViewStyle.IndexDisplayMode) -> PageTabViewStyle {}
+    static var sidebarAdaptable: SidebarAdaptableTabViewStyle
+}
+
+struct PageIndexViewStyle: IndexViewStyle {
+    init(backgroundDisplayMode: PageIndexViewStyle.BackgroundDisplayMode = .automatic) {}
+    enum BackgroundDisplayMode: Hashable { case automatic, always, interactive, never }
+}
+extension IndexViewStyle {
+    static var page: PageIndexViewStyle
+    static func page(backgroundDisplayMode: PageIndexViewStyle.BackgroundDisplayMode) -> PageIndexViewStyle {}
+}
+
+struct StackNavigationViewStyle: NavigationViewStyle { init() {} }
+struct DefaultNavigationViewStyle: NavigationViewStyle { init() {} }
+extension NavigationViewStyle {
+    static var automatic: DefaultNavigationViewStyle
+    static var stack: StackNavigationViewStyle
+}
+
+struct GroupedFormStyle: FormStyle {}
+struct ColumnsFormStyle: FormStyle {}
+extension FormStyle {
+    static var automatic: GroupedFormStyle
+    static var grouped: GroupedFormStyle
+    static var columns: ColumnsFormStyle
+}
+
+struct CompactDatePickerStyle: DatePickerStyle {}
+struct GraphicalDatePickerStyle: DatePickerStyle {}
+struct WheelDatePickerStyle: DatePickerStyle {}
+extension DatePickerStyle {
+    static var automatic: CompactDatePickerStyle
+    static var compact: CompactDatePickerStyle
+    static var graphical: GraphicalDatePickerStyle
+    static var wheel: WheelDatePickerStyle
+}
+
+struct DefaultMenuStyle: MenuStyle {}
+struct ButtonMenuStyle: MenuStyle {}
+extension MenuStyle {
+    static var automatic: DefaultMenuStyle
+    static var button: ButtonMenuStyle
+}
+
+// MARK: - Text input
+
+enum UIKeyboardType: Hashable { case `default`, asciiCapable, numbersAndPunctuation, URL, numberPad, phonePad, namePhonePad, emailAddress, decimalPad, twitter, webSearch, asciiCapableNumberPad }
+struct UITextContentType: Hashable {
+    static var name: UITextContentType
+    static var givenName: UITextContentType
+    static var familyName: UITextContentType
+    static var emailAddress: UITextContentType
+    static var username: UITextContentType
+    static var password: UITextContentType
+    static var newPassword: UITextContentType
+    static var oneTimeCode: UITextContentType
+    static var telephoneNumber: UITextContentType
+    static var URL: UITextContentType
+    static var fullStreetAddress: UITextContentType
+    static var postalCode: UITextContentType
+}
+struct TextInputAutocapitalization: Hashable {
+    static var never: TextInputAutocapitalization
+    static var words: TextInputAutocapitalization
+    static var sentences: TextInputAutocapitalization
+    static var characters: TextInputAutocapitalization
+}
+struct SubmitLabel: Hashable {
+    static var done: SubmitLabel
+    static var go: SubmitLabel
+    static var send: SubmitLabel
+    static var join: SubmitLabel
+    static var route: SubmitLabel
+    static var search: SubmitLabel
+    static var `return`: SubmitLabel
+    static var next: SubmitLabel
+    static var `continue`: SubmitLabel
+}
+struct SubmitTriggers: Hashable {
+    static var text: SubmitTriggers
+    static var search: SubmitTriggers
+}
+
+// MARK: - Accessibility and haptics
+
+struct AccessibilityTraits: Hashable {
+    static var isButton: AccessibilityTraits
+    static var isHeader: AccessibilityTraits
+    static var isSelected: AccessibilityTraits
+    static var isLink: AccessibilityTraits
+    static var isImage: AccessibilityTraits
+    static var isStaticText: AccessibilityTraits
+}
+struct AccessibilityChildBehavior: Hashable {
+    static var ignore: AccessibilityChildBehavior
+    static var contain: AccessibilityChildBehavior
+    static var combine: AccessibilityChildBehavior
+}
+class UIImpactFeedbackGenerator {
+    init(style: UIImpactFeedbackGenerator.FeedbackStyle = .medium) {}
+    func impactOccurred() {}
+    func prepare() {}
+    enum FeedbackStyle: Hashable { case light, medium, heavy, soft, rigid }
+}
+struct SensoryFeedback: Hashable {
+    static var success: SensoryFeedback
+    static var warning: SensoryFeedback
+    static var error: SensoryFeedback
+    static var selection: SensoryFeedback
+    static var increase: SensoryFeedback
+    static var decrease: SensoryFeedback
+    static func impact(weight: SensoryFeedback.Weight = .medium, intensity: Double = 1) -> SensoryFeedback {}
+    struct Weight: Hashable {
+        static var light: Weight
+        static var medium: Weight
+        static var heavy: Weight
+    }
+}
+
+// MARK: - Formatting (consumed by the interpreter's Foundation shims)
+
+struct NumberFormatStyle: FormatStyle {
+    func precision(_ p: NumberFormatPrecision) -> NumberFormatStyle {}
+    func grouping(_ g: NumberFormatGrouping) -> NumberFormatStyle {}
+    func notation(_ n: NumberFormatNotation) -> NumberFormatStyle {}
+    func sign(strategy: NumberFormatSign) -> NumberFormatStyle {}
+    func rounded(rule: FloatingPointRoundingRule = .toNearestOrEven, increment: Double? = nil) -> NumberFormatStyle {}
+    func scale(_ multiplicand: Double) -> NumberFormatStyle {}
+}
+struct NumberFormatPrecision: Hashable {
+    static func fractionLength(_ length: Int) -> NumberFormatPrecision {}
+    static func fractionLength(_ limits: ClosedRange<Int>) -> NumberFormatPrecision {}
+    static func significantDigits(_ count: Int) -> NumberFormatPrecision {}
+    static func integerLength(_ length: Int) -> NumberFormatPrecision {}
+}
+struct NumberFormatGrouping: Hashable {
+    static var automatic: NumberFormatGrouping
+    static var never: NumberFormatGrouping
+}
+struct NumberFormatNotation: Hashable {
+    static var automatic: NumberFormatNotation
+    static var compactName: NumberFormatNotation
+    static var scientific: NumberFormatNotation
+}
+struct NumberFormatSign: Hashable {
+    static var automatic: NumberFormatSign
+    static var never: NumberFormatSign
+    static func always(includingZero: Bool = true) -> NumberFormatSign {}
+}
+enum FloatingPointRoundingRule: Hashable { case toNearestOrAwayFromZero, toNearestOrEven, up, down, towardZero, awayFromZero }
+
+struct DateFormatStyle: FormatStyle {
+    func weekday(_ format: DateFormatStyle.Weekday = .abbreviated) -> DateFormatStyle {}
+    func month(_ format: DateFormatStyle.Month = .abbreviated) -> DateFormatStyle {}
+    func day(_ format: DateFormatStyle.Day = .defaultDigits) -> DateFormatStyle {}
+    func year(_ format: DateFormatStyle.Year = .defaultDigits) -> DateFormatStyle {}
+    func hour(_ format: DateFormatStyle.Hour = .defaultDigits) -> DateFormatStyle {}
+    func minute(_ format: DateFormatStyle.Minute = .defaultDigits) -> DateFormatStyle {}
+    func second(_ format: DateFormatStyle.Second = .defaultDigits) -> DateFormatStyle {}
+    enum Weekday: Hashable { case abbreviated, wide, narrow, short, oneDigit, twoDigits }
+    enum Month: Hashable { case abbreviated, wide, narrow, defaultDigits, twoDigits }
+    enum Day: Hashable { case defaultDigits, twoDigits, ordinalOfDayInMonth }
+    enum Year: Hashable { case defaultDigits, twoDigits }
+    enum Hour: Hashable { case defaultDigits, twoDigits, conversationalDefaultDigits }
+    enum Minute: Hashable { case defaultDigits, twoDigits }
+    enum Second: Hashable { case defaultDigits, twoDigits }
+    enum DateStyle: Hashable { case omitted, numeric, abbreviated, long, complete }
+    enum TimeStyle: Hashable { case omitted, shortened, standard, complete }
+}
+struct RelativeDateFormatStyle: FormatStyle {
+    enum Presentation: Hashable { case numeric, named }
+    enum UnitsStyle: Hashable { case wide, abbreviated, narrow, spellOut }
+}
+struct ListFormatStyle: FormatStyle {}
+struct ByteCountFormatStyle: FormatStyle {}
+struct MeasurementFormatStyle: FormatStyle {}
+
+extension FormatStyle {
+    static var number: NumberFormatStyle
+    static var percent: NumberFormatStyle
+    static func currency(code: String) -> NumberFormatStyle {}
+    static var dateTime: DateFormatStyle
+    static func dateTime(date: DateFormatStyle.DateStyle, time: DateFormatStyle.TimeStyle) -> DateFormatStyle {}
+    static func relative(presentation: RelativeDateFormatStyle.Presentation, unitsStyle: RelativeDateFormatStyle.UnitsStyle = .wide) -> RelativeDateFormatStyle {}
+    static func list(type: ListFormatType) -> ListFormatStyle {}
+    static func byteCount(style: ByteCountStyle) -> ByteCountFormatStyle {}
+}
+enum ListFormatType: Hashable { case and, or }
+enum ByteCountStyle: Hashable { case file, memory, decimal, binary }
+
+// MARK: - Bindings and state (surface only; the interpreter implements the semantics)
+
+struct Binding<Value> {
+    init(get: () -> Value, set: (Value) -> Void) {}
+    init(projectedValue: Binding<Value>) {}
+    static func constant(_ value: Value) -> Binding<Value> {}
+    var wrappedValue: Value
+    func animation(_ animation: Animation? = .default) -> Binding<Value> {}
+    func transaction(_ transaction: Transaction) -> Binding<Value> {}
+}
+struct Transaction { init() {} }
+struct Namespace { init() {} }
+
+// MARK: - Global functions
+
+func withAnimation<Result>(_ animation: Animation? = .default, _ body: () throws -> Result) rethrows -> Result {}
+func withTransaction<Result>(_ transaction: Transaction, _ body: () throws -> Result) rethrows -> Result {}
+
+// MARK: - Modifiers
+
+extension View {
+    // Layout.
+    func padding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> some View {}
+    func padding(_ length: CGFloat) -> some View {}
+    func padding(_ insets: EdgeInsets) -> some View {}
+    func frame(width: CGFloat? = nil, height: CGFloat? = nil, alignment: Alignment = .center) -> some View {}
+    func frame(minWidth: CGFloat? = nil, idealWidth: CGFloat? = nil, maxWidth: CGFloat? = nil, minHeight: CGFloat? = nil, idealHeight: CGFloat? = nil, maxHeight: CGFloat? = nil, alignment: Alignment = .center) -> some View {}
+    func fixedSize() -> some View {}
+    func fixedSize(horizontal: Bool, vertical: Bool) -> some View {}
+    func layoutPriority(_ value: Double) -> some View {}
+    func offset(x: CGFloat = 0, y: CGFloat = 0) -> some View {}
+    func offset(_ offset: CGSize) -> some View {}
+    func position(x: CGFloat = 0, y: CGFloat = 0) -> some View {}
+    func aspectRatio(_ aspectRatio: CGFloat? = nil, contentMode: ContentMode) -> some View {}
+    func scaledToFit() -> some View {}
+    func scaledToFill() -> some View {}
+    func ignoresSafeArea(_ regions: SafeAreaRegions = .all, edges: Edge.Set = .all) -> some View {}
+    func safeAreaInset<V: View>(edge: VerticalEdge, alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> V) -> some View {}
+    func safeAreaPadding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> some View {}
+    func containerRelativeFrame(_ axes: Axis.Set, alignment: Alignment = .center) -> some View {}
+    func alignmentGuide(_ g: HorizontalAlignment, computeValue: (Any) -> CGFloat) -> some View {}
+    func zIndex(_ value: Double) -> some View {}
+    func id(_ id: Any) -> some View {}
+    // Drawing.
+    func foregroundStyle(_ style: ShapeStyle) -> some View {}
+    func foregroundStyle(_ primary: ShapeStyle, _ secondary: ShapeStyle) -> some View {}
+    func foregroundStyle(_ primary: ShapeStyle, _ secondary: ShapeStyle, _ tertiary: ShapeStyle) -> some View {}
+    func foregroundColor(_ color: Color?) -> some View {}
+    func tint(_ tint: Color?) -> some View {}
+    func tint(_ tint: ShapeStyle?) -> some View {}
+    func background(alignment: Alignment = .center, @ViewBuilder content: () -> View) -> some View {}
+    func background(_ style: ShapeStyle, ignoresSafeAreaEdges edges: Edge.Set = .all) -> some View {}
+    func background(_ style: ShapeStyle, in shape: Shape, fillStyle: FillStyle = FillStyle()) -> some View {}
+    func background(in shape: Shape, fillStyle: FillStyle = FillStyle()) -> some View {}
+    func background(ignoresSafeAreaEdges edges: Edge.Set = .all) -> some View {}
+    func background(_ view: View, alignment: Alignment = .center) -> some View {}
+    func overlay(alignment: Alignment = .center, @ViewBuilder content: () -> View) -> some View {}
+    func overlay(_ style: ShapeStyle, ignoresSafeAreaEdges edges: Edge.Set = .all) -> some View {}
+    func overlay(_ style: ShapeStyle, in shape: Shape) -> some View {}
+    func overlay(_ view: View, alignment: Alignment = .center) -> some View {}
+    func border(_ content: ShapeStyle, width: CGFloat = 1) -> some View {}
+    func opacity(_ opacity: Double) -> some View {}
+    func modifier(_ modifier: ViewModifier) -> some View {}
+    func clipShape(_ shape: Shape, style: FillStyle = FillStyle()) -> some View {}
+    func clipped(antialiased: Bool = false) -> some View {}
+    func cornerRadius(_ radius: CGFloat, antialiased: Bool = true) -> some View {}
+    func mask(alignment: Alignment = .center, @ViewBuilder _ mask: () -> View) -> some View {}
+    func shadow(color: Color = Color(.sRGBLinear, white: 0, opacity: 0.33), radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0) -> some View {}
+    func blur(radius: CGFloat, opaque: Bool = false) -> some View {}
+    func brightness(_ amount: Double) -> some View {}
+    func contrast(_ amount: Double) -> some View {}
+    func saturation(_ amount: Double) -> some View {}
+    func grayscale(_ amount: Double) -> some View {}
+    func colorMultiply(_ color: Color) -> some View {}
+    func hueRotation(_ angle: Angle) -> some View {}
+    func blendMode(_ blendMode: BlendMode) -> some View {}
+    func compositingGroup() -> some View {}
+    func drawingGroup() -> some View {}
+    func scaleEffect(_ s: CGFloat, anchor: UnitPoint = .center) -> some View {}
+    func scaleEffect(x: CGFloat = 1, y: CGFloat = 1, anchor: UnitPoint = .center) -> some View {}
+    func scaleEffect(_ scale: CGSize, anchor: UnitPoint = .center) -> some View {}
+    func rotationEffect(_ angle: Angle, anchor: UnitPoint = .center) -> some View {}
+    func rotation3DEffect(_ angle: Angle, axis: (x: CGFloat, y: CGFloat, z: CGFloat), anchor: UnitPoint = .center, perspective: CGFloat = 1) -> some View {}
+    func hidden() -> some View {}
+    func contentShape(_ shape: Shape, eoFill: Bool = false) -> some View {}
+    func containerShape(_ shape: Shape) -> some View {}
+    // Text and environment.
+    func font(_ font: Font?) -> some View {}
+    func fontWeight(_ weight: Font.Weight?) -> some View {}
+    func fontDesign(_ design: Font.Design?) -> some View {}
+    func fontWidth(_ width: Font.Width?) -> some View {}
+    func bold(_ isActive: Bool = true) -> some View {}
+    func italic(_ isActive: Bool = true) -> some View {}
+    func monospaced(_ isActive: Bool = true) -> some View {}
+    func monospacedDigit() -> some View {}
+    func strikethrough(_ isActive: Bool = true, color: Color? = nil) -> some View {}
+    func underline(_ isActive: Bool = true, color: Color? = nil) -> some View {}
+    func kerning(_ kerning: CGFloat) -> some View {}
+    func tracking(_ tracking: CGFloat) -> some View {}
+    func lineLimit(_ number: Int?) -> some View {}
+    func lineLimit(_ limit: ClosedRange<Int>) -> some View {}
+    func lineLimit(_ limit: Int, reservesSpace: Bool) -> some View {}
+    func lineSpacing(_ lineSpacing: CGFloat) -> some View {}
+    func multilineTextAlignment(_ alignment: TextAlignment) -> some View {}
+    func truncationMode(_ mode: Text.TruncationMode) -> some View {}
+    func minimumScaleFactor(_ factor: CGFloat) -> some View {}
+    func allowsTightening(_ flag: Bool) -> some View {}
+    func textCase(_ textCase: Text.Case?) -> some View {}
+    func textSelection(_ selectability: TextSelectability) -> some View {}
+    func dynamicTypeSize(_ size: DynamicTypeSize) -> some View {}
+    func imageScale(_ scale: Image.Scale) -> some View {}
+    func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> some View {}
+    func symbolVariant(_ variant: SymbolVariants) -> some View {}
+    func symbolEffect(_ effect: SymbolEffect, options: SymbolEffectOptions = .default, isActive: Bool = true) -> some View {}
+    func symbolEffect(_ effect: SymbolEffect, options: SymbolEffectOptions = .default, value: Any) -> some View {}
+    func contentTransition(_ transition: ContentTransition) -> some View {}
+    func preferredColorScheme(_ colorScheme: ColorScheme?) -> some View {}
+    func environment(_ keyPath: Any, _ value: Any) -> some View {}
+    func environment(_ object: AnyObject?) -> some View {}
+    func environmentObject(_ object: AnyObject) -> some View {}
+    func disabled(_ disabled: Bool) -> some View {}
+    func controlSize(_ controlSize: ControlSize) -> some View {}
+    func buttonStyle(_ style: PrimitiveButtonStyle) -> some View {}
+    func buttonBorderShape(_ shape: ButtonBorderShape) -> some View {}
+    func listStyle(_ style: ListStyle) -> some View {}
+    func pickerStyle(_ style: PickerStyle) -> some View {}
+    func textFieldStyle(_ style: TextFieldStyle) -> some View {}
+    func toggleStyle(_ style: ToggleStyle) -> some View {}
+    func labelStyle(_ style: LabelStyle) -> some View {}
+    func progressViewStyle(_ style: ProgressViewStyle) -> some View {}
+    func gaugeStyle(_ style: GaugeStyle) -> some View {}
+    func tabViewStyle(_ style: TabViewStyle) -> some View {}
+    func indexViewStyle(_ style: IndexViewStyle) -> some View {}
+    func navigationViewStyle(_ style: NavigationViewStyle) -> some View {}
+    func datePickerStyle(_ style: DatePickerStyle) -> some View {}
+    func formStyle(_ style: FormStyle) -> some View {}
+    func menuStyle(_ style: MenuStyle) -> some View {}
+    func labelsHidden() -> some View {}
+    func modifier(_ modifier: ViewModifier) -> some View {}
+    func redacted(reason: RedactionReasons) -> some View {}
+    func unredacted() -> some View {}
+    // Lists.
+    func listRowBackground(_ view: View?) -> some View {}
+    func listRowInsets(_ insets: EdgeInsets?) -> some View {}
+    func listRowSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> some View {}
+    func listRowSeparatorTint(_ color: Color?, edges: VerticalEdge.Set = .all) -> some View {}
+    func listSectionSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> some View {}
+    func listRowSpacing(_ spacing: CGFloat?) -> some View {}
+    func listSectionSpacing(_ spacing: ListSectionSpacing) -> some View {}
+    func scrollContentBackground(_ visibility: Visibility) -> some View {}
+    func scrollIndicators(_ visibility: ScrollIndicatorVisibility, axes: Axis.Set = [.vertical, .horizontal]) -> some View {}
+    func scrollDismissesKeyboard(_ mode: ScrollDismissesKeyboardMode) -> some View {}
+    func scrollTargetBehavior(_ behavior: Any) -> some View {}
+    func scrollTargetLayout(isEnabled: Bool = true) -> some View {}
+    func scrollPosition(id: Binding<Any>, anchor: UnitPoint? = nil) -> some View {}
+    func defaultScrollAnchor(_ anchor: UnitPoint?) -> some View {}
+    func badge(_ count: Int) -> some View {}
+    func badge(_ label: String?) -> some View {}
+    func swipeActions(edge: HorizontalEdge = .trailing, allowsFullSwipe: Bool = true, @ViewBuilder content: () -> View) -> some View {}
+    func onDelete(perform action: ((IndexSet) -> Void)?) -> some View {}
+    func onMove(perform action: ((IndexSet, Int) -> Void)?) -> some View {}
+    func deleteDisabled(_ isDisabled: Bool) -> some View {}
+    func moveDisabled(_ isDisabled: Bool) -> some View {}
+    func refreshable(action: () -> Void) -> some View {}
+    func tag(_ tag: Any) -> some View {}
+    func tabItem(@ViewBuilder _ label: () -> View) -> some View {}
+    // Navigation and presentation.
+    func navigationTitle(_ title: String) -> some View {}
+    func navigationTitle(_ title: Binding<String>) -> some View {}
+    func navigationSubtitle(_ subtitle: String) -> some View {}
+    func navigationBarTitle(_ title: String) -> some View {}
+    func navigationBarTitle(_ title: String, displayMode: NavigationBarItem.TitleDisplayMode) -> some View {}
+    func navigationBarTitleDisplayMode(_ displayMode: NavigationBarItem.TitleDisplayMode) -> some View {}
+    func navigationBarBackButtonHidden(_ hidesBackButton: Bool = true) -> some View {}
+    func navigationBarHidden(_ hidden: Bool) -> some View {}
+    func navigationDestination(for data: Any, @ViewBuilder destination: (Any) -> View) -> some View {}
+    func navigationDestination(isPresented: Binding<Bool>, @ViewBuilder destination: () -> View) -> some View {}
+    func navigationDestination(item: Binding<Any>, @ViewBuilder destination: (Any) -> View) -> some View {}
+    func toolbar(@ViewBuilder content: () -> ToolbarContent) -> some View {}
+    func toolbar(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View {}
+    func toolbarBackground(_ style: ShapeStyle, for bars: ToolbarPlacement...) -> some View {}
+    func toolbarBackground(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View {}
+    func toolbarColorScheme(_ colorScheme: ColorScheme?, for bars: ToolbarPlacement...) -> some View {}
+    func toolbarRole(_ role: ToolbarRole) -> some View {}
+    func toolbarTitleDisplayMode(_ mode: ToolbarTitleDisplayMode) -> some View {}
+    func sheet(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: () -> View) -> some View {}
+    func sheet(item: Binding<Any>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: (Any) -> View) -> some View {}
+    func fullScreenCover(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: () -> View) -> some View {}
+    func fullScreenCover(item: Binding<Any>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: (Any) -> View) -> some View {}
+    func popover(isPresented: Binding<Bool>, attachmentAnchor: Any? = nil, arrowEdge: Edge? = nil, @ViewBuilder content: () -> View) -> some View {}
+    func presentationDetents(_ detents: Set<PresentationDetent>) -> some View {}
+    func presentationDragIndicator(_ visibility: Visibility) -> some View {}
+    func presentationCornerRadius(_ cornerRadius: CGFloat?) -> some View {}
+    func presentationBackground(_ style: ShapeStyle) -> some View {}
+    func interactiveDismissDisabled(_ isDisabled: Bool = true) -> some View {}
+    func alert(_ title: String, isPresented: Binding<Bool>, @ViewBuilder actions: () -> View) -> some View {}
+    func alert(_ title: String, isPresented: Binding<Bool>, @ViewBuilder actions: () -> View, @ViewBuilder message: () -> View) -> some View {}
+    func alert(_ title: String, isPresented: Binding<Bool>, presenting data: Any?, @ViewBuilder actions: (Any) -> View, @ViewBuilder message: (Any) -> View) -> some View {}
+    func alert(isPresented: Binding<Bool>, content: () -> Alert) -> some View {}
+    func confirmationDialog(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, @ViewBuilder actions: () -> View) -> some View {}
+    func confirmationDialog(_ title: String, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, @ViewBuilder actions: () -> View, @ViewBuilder message: () -> View) -> some View {}
+    func searchable(text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: String? = nil) -> some View {}
+    func searchable(text: Binding<String>, isPresented: Binding<Bool>, placement: SearchFieldPlacement = .automatic, prompt: String? = nil) -> some View {}
+    func searchSuggestions(@ViewBuilder _ suggestions: () -> View) -> some View {}
+    // Text input and focus.
+    func keyboardType(_ type: UIKeyboardType) -> some View {}
+    func textContentType(_ textContentType: UITextContentType?) -> some View {}
+    func textInputAutocapitalization(_ autocapitalization: TextInputAutocapitalization?) -> some View {}
+    func autocorrectionDisabled(_ disable: Bool = true) -> some View {}
+    func submitLabel(_ submitLabel: SubmitLabel) -> some View {}
+    func onSubmit(of triggers: SubmitTriggers = .text, _ action: () -> Void) -> some View {}
+    func focused(_ condition: Binding<Bool>) -> some View {}
+    func focused(_ binding: Binding<Any>, equals value: Any) -> some View {}
+    // Events and lifecycle.
+    func onTapGesture(count: Int = 1, perform action: () -> Void) -> some View {}
+    func onLongPressGesture(minimumDuration: Double = 0.5, perform action: () -> Void) -> some View {}
+    func gesture(_ gesture: Any) -> some View {}
+    func simultaneousGesture(_ gesture: Any) -> some View {}
+    func highPriorityGesture(_ gesture: Any) -> some View {}
+    func onAppear(perform action: (() -> Void)? = nil) -> some View {}
+    func onDisappear(perform action: (() -> Void)? = nil) -> some View {}
+    func onChange(of value: Any, initial: Bool = false, _ action: () -> Void) -> some View {}
+    func onChange(of value: Any, initial: Bool = false, _ action: (Any, Any) -> Void) -> some View {}
+    func onChange(of value: Any, perform action: (Any) -> Void) -> some View {}
+    func onReceive(_ publisher: Any, perform action: (Any) -> Void) -> some View {}
+    func task(priority: TaskPriority = .userInitiated, _ action: () -> Void) -> some View {}
+    func task(id value: Any, priority: TaskPriority = .userInitiated, _ action: () -> Void) -> some View {}
+    func onOpenURL(perform action: (URL) -> Void) -> some View {}
+    func animation(_ animation: Animation?, value: Any) -> some View {}
+    func animation(_ animation: Animation?) -> some View {}
+    func transition(_ t: AnyTransition) -> some View {}
+    func matchedGeometryEffect(id: Any, in namespace: Any, isSource: Bool = true) -> some View {}
+    func sensoryFeedback(_ feedback: SensoryFeedback, trigger: Any) -> some View {}
+    func allowsHitTesting(_ enabled: Bool) -> some View {}
+    func contextMenu(@ViewBuilder menuItems: () -> View) -> some View {}
+    func help(_ text: String) -> some View {}
+    // Accessibility.
+    func accessibilityIdentifier(_ identifier: String) -> some View {}
+    func accessibilityLabel(_ label: String) -> some View {}
+    func accessibilityLabel(_ label: Text) -> some View {}
+    func accessibilityValue(_ value: String) -> some View {}
+    func accessibilityHint(_ hint: String) -> some View {}
+    func accessibilityHidden(_ hidden: Bool) -> some View {}
+    func accessibilityAddTraits(_ traits: AccessibilityTraits) -> some View {}
+    func accessibilityRemoveTraits(_ traits: AccessibilityTraits) -> some View {}
+    func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> some View {}
+    func accessibilitySortPriority(_ sortPriority: Double) -> some View {}
+    func accessibilityAction(named name: String, _ handler: () -> Void) -> some View {}
+    // Previews.
+    func previewDisplayName(_ value: String?) -> some View {}
+    func previewLayout(_ value: PreviewLayout) -> some View {}
+    func previewDevice(_ value: PreviewDevice?) -> some View {}
+}
+
+struct Alert {
+    init(title: Text, message: Text? = nil, dismissButton: Alert.Button? = nil) {}
+    struct Button {
+        static func `default`(_ label: Text, action: (() -> Void)? = nil) -> Alert.Button {}
+        static func cancel(_ action: (() -> Void)? = nil) -> Alert.Button {}
+        static func destructive(_ label: Text, action: (() -> Void)? = nil) -> Alert.Button {}
+    }
+}
+
+enum VerticalEdge: Hashable {
+    case top, bottom
+    struct Set: Hashable {
+        static var top: VerticalEdge.Set
+        static var bottom: VerticalEdge.Set
+        static var all: VerticalEdge.Set
+    }
+}
+enum HorizontalEdge: Hashable { case leading, trailing }
+enum BlendMode: Hashable { case normal, multiply, screen, overlay, darken, lighten, colorDodge, colorBurn, softLight, hardLight, difference, exclusion, hue, saturation, color, luminosity, sourceAtop, destinationOver, destinationOut, plusDarker, plusLighter }
+struct TextSelectability: Hashable {
+    static var enabled: TextSelectability
+    static var disabled: TextSelectability
+}
+struct RedactionReasons: Hashable {
+    static var placeholder: RedactionReasons
+    static var privacy: RedactionReasons
+    static var invalidated: RedactionReasons
+}
+struct ListSectionSpacing: Hashable {
+    static var `default`: ListSectionSpacing
+    static var compact: ListSectionSpacing
+    static func custom(_ spacing: CGFloat) -> ListSectionSpacing {}
+}
+struct ScrollIndicatorVisibility: Hashable {
+    static var automatic: ScrollIndicatorVisibility
+    static var visible: ScrollIndicatorVisibility
+    static var hidden: ScrollIndicatorVisibility
+    static var never: ScrollIndicatorVisibility
+}
+struct ScrollDismissesKeyboardMode: Hashable {
+    static var automatic: ScrollDismissesKeyboardMode
+    static var immediately: ScrollDismissesKeyboardMode
+    static var interactively: ScrollDismissesKeyboardMode
+    static var never: ScrollDismissesKeyboardMode
+}
+struct ToolbarTitleDisplayMode: Hashable {
+    static var automatic: ToolbarTitleDisplayMode
+    static var inline: ToolbarTitleDisplayMode
+    static var large: ToolbarTitleDisplayMode
+    static var inlineLarge: ToolbarTitleDisplayMode
+}
+struct SymbolEffectOptions: Hashable {
+    static var `default`: SymbolEffectOptions
+    static var repeating: SymbolEffectOptions
+    static var nonRepeating: SymbolEffectOptions
+    static func `repeat`(_ count: Int) -> SymbolEffectOptions {}
+    static func speed(_ speed: Double) -> SymbolEffectOptions {}
+}
+struct TaskPriority: Hashable {
+    static var high: TaskPriority
+    static var medium: TaskPriority
+    static var low: TaskPriority
+    static var userInitiated: TaskPriority
+    static var utility: TaskPriority
+    static var background: TaskPriority
+}
+enum PreviewLayout: Hashable {
+    case device, sizeThatFits
+    case fixed(width: CGFloat, height: CGFloat)
+}
+struct PreviewDevice: Hashable {
+    init(rawValue: String) {}
+}
+struct IndexSet: Hashable {
+    init() {}
+    init(integer: Int) {}
+}
+struct CharacterSet: Hashable {
+    static var whitespaces: CharacterSet
+    static var whitespacesAndNewlines: CharacterSet
+    static var newlines: CharacterSet
+    static var decimalDigits: CharacterSet
+    static var letters: CharacterSet
+    static var alphanumerics: CharacterSet
+    static var punctuationCharacters: CharacterSet
+    static var symbols: CharacterSet
+}
+enum ComparisonResult: Hashable { case orderedAscending, orderedSame, orderedDescending }
+struct Calendar {
+    enum Component: Hashable { case era, year, month, day, hour, minute, second, nanosecond, weekday, weekdayOrdinal, quarter, weekOfMonth, weekOfYear, yearForWeekOfYear, dayOfYear, calendar, timeZone }
+}

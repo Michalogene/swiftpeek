@@ -12,7 +12,7 @@ source: crates/syntax/tests/fixtures.rs
   (var @13:5 @State private errorMessage : String?)
   (var @14:5 @FocusState private focusedField : Field?)
   (var @16:5 private canSubmit : Bool
-    (get (&& (call (. email contains) "@") (>= (. password count) (&& 8 (prefix! isSubmitting))))))
+    (get (&& (&& (call (. email contains) "@") (>= (. password count) 8)) (prefix! isSubmitting))))
   (var @20:5 body : some View
     (get
       (call

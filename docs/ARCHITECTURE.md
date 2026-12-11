@@ -122,9 +122,12 @@ returned to every client. A screenshot is always of a settled generation.
   placeholders instead of "unknown identifier".
 
 ### 4.3 Interpreter (`crates/interp`)
-- Tree-walking interpreter over a resolved AST (locals resolved to slots). Value model:
-  `Int | Double | Bool | String | Array | Dictionary | Set | Optional | Range | Struct |
-  Class(shared ref) | Enum | Closure | KeyPath | View | Opaque{reason, span}`.
+- Tree-walking interpreter over the typed AST, names resolved at run time through scopes
+  (ADR-0007; a slot pass can come later if profiling asks for it). Dynamic value model:
+  `Int | Double | Bool | String | Array | Dictionary | Set | Tuple | Range | Struct |
+  Class(shared ref) | Enum | Closure | KeyPath | Binding | Native (registry value: views,
+  colors, fonts…) | Date | UUID | Opaque{reason, span}`; optionals are flattened (`nil` or the
+  value itself).
 - Swift semantics UI code relies on: value vs reference semantics (copy-on-write), `inout`,
   closures and captures, computed properties and observers, `static`, protocol extensions with
   default implementations, enums with associated values, `switch` pattern matching, optionals
@@ -133,7 +136,8 @@ returned to every client. A screenshot is always of a settled generation.
   synthesized `Identifiable`/`Hashable`/`Equatable`, `async`/`await` and `.task` driven by the
   virtual clock (`Task.sleep` advances virtual time).
 - **Contextual typing without a full type checker**: the SwiftUI/Foundation surface is described
-  in a declarative **API registry** (`crates/api`): for each initializer and modifier, argument
+  in a declarative **API registry** (`crates/api`, written as a Swift interface file parsed by
+  our own front-end — ADR-0007): for each initializer and modifier, argument
   labels, parameter kinds (`Color`, `Font`, `Alignment`, `Edge.Set`, `ShapeStyle`, …) and defaults.
   Implicit member expressions (`.blue`, `.headline`, `.leading`) resolve against the expected kind
   at the call site; overloads are picked by labels + arity + trailing closures. The registry also

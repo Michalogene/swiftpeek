@@ -1,0 +1,51 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== SettingsView.swift preview 0 (147 steps)
+SettingsView(@State notificationsOn: true, @State soundsOn: false, @State appearance: .system, @State fontSize: 17.0, @State backupsToKeep: 3, username: "Taylor")
+  NavigationStack
+    root:
+      Form
+        Section
+          HStack(spacing: 14.0)
+            Image(systemName: "person.crop.circle.fill")
+              .font(Font.system(size: 52.0))
+              .foregroundStyle(Color.gray)
+            VStack(alignment: HorizontalAlignment.leading, spacing: 2.0)
+              Text("Taylor")
+                .font(Font.title3.weight(Font.Weight.semibold))
+              Text("Apple Account, iCloud and more")
+                .font(Font.footnote)
+                .foregroundStyle(HierarchicalShapeStyle.secondary)
+            .padding(Edge.Set.vertical, 4.0)
+        Section("Notifications")
+          Toggle("Allow Notifications", isOn: Binding(true))
+          Toggle("Sounds", isOn: Binding(false))
+            .disabled(false)
+        Section
+          Picker("Appearance", selection: Binding(.system))
+            ForEach([.system, .light, .dark])
+              Text("System")
+                .tag(.system)
+              Text("Light")
+                .tag(.light)
+              Text("Dark")
+                .tag(.dark)
+          VStack(alignment: HorizontalAlignment.leading)
+            LabeledContent("Text Size", value: "17 pt")
+            Slider(value: Binding(17.0), in: 12.0...28.0, step: 1.0)
+          header:
+            Text("Display")
+          footer:
+            Text("Text size applies to apps that support Dynamic Type.")
+        Section("Storage")
+          Stepper("Keep 3 backups", value: Binding(3), in: 1...10)
+          NavigationLink("Manage Storage")
+            destination:
+              Text("Storage details")
+                .navigationTitle("Storage")
+          LabeledContent("Used", value: "12.4 GB of 50 GB")
+        Section
+          Button("Sign Out", role: ButtonRole.destructive, action: { … })
+        .navigationTitle("Settings")

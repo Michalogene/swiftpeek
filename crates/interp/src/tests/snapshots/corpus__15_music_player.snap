@@ -1,0 +1,78 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== PlayerView.swift preview 0 (207 steps)
+PlayerView(@State isPlaying: false, @State progress: 0.35, @State volume: 0.6, @State isLiked: false, title: "Northern Lights", artist: "The Quiet Hours", duration: 214.0)
+  ZStack
+    LinearGradient(colors: [Color.indigo, Color.black], startPoint: UnitPoint.top, endPoint: UnitPoint.bottom)
+      .ignoresSafeArea()
+    VStack(spacing: 28.0)
+      Capsule
+        .fill()
+          content:
+            Color.white
+              .opacity(0.4)
+        .frame(width: 40.0, height: 5.0)
+      RoundedRectangle(cornerRadius: 12.0)
+        .fill()
+          content:
+            AngularGradient(colors: [Color.purple, Color.blue, Color.teal, Color.purple], center: UnitPoint.center)
+        .aspectRatio(1.0, contentMode: ContentMode.fit)
+        .overlay()
+          content:
+            Image(systemName: "music.note")
+              .font(Font.system(size: 90.0, weight: Font.Weight.light))
+              .foregroundStyle()
+                style:
+                  Color.white
+                    .opacity(0.8)
+        .shadow(radius: 20.0, y: 10.0)
+          color:
+            Color.black
+              .opacity(0.4)
+        .scaleEffect(0.85)
+      HStack
+        VStack(alignment: HorizontalAlignment.leading, spacing: 4.0)
+          Text("Northern Lights")
+            .font(Font.title2.bold)
+          Text("The Quiet Hours")
+            .font(Font.title3)
+            .opacity(0.7)
+        Spacer
+        Button(action: { … })
+          label:
+            Image(systemName: "heart")
+              .font(Font.title2)
+      VStack(spacing: 6.0)
+        Slider(value: Binding(0.35))
+          .tint(Color.white)
+        HStack
+          Text("1:15")
+          Spacer
+          Text("-2:19")
+          .font(Font.caption.monospacedDigit)
+          .opacity(0.7)
+      HStack(spacing: 48.0)
+        Button(action: { … })
+          label:
+            Image(systemName: "backward.fill")
+        Button(action: { … })
+          label:
+            Image(systemName: "play.fill")
+              .font(Font.system(size: 44.0))
+              .contentTransition(())
+        Button(action: { … })
+          label:
+            Image(systemName: "forward.fill")
+        .font(Font.title)
+      HStack(spacing: 12.0)
+        Image(systemName: "speaker.fill")
+        Slider(value: Binding(0.6))
+        Image(systemName: "speaker.wave.3.fill")
+        .font(Font.caption)
+        .opacity(0.8)
+      .padding(Edge.Set.horizontal, 28.0)
+      .foregroundStyle(Color.white)
+      .tint(Color.white)
+  .preferredColorScheme(ColorScheme.dark)

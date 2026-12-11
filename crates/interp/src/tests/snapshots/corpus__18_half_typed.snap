@@ -1,0 +1,17 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== HalfTypedView.swift preview 0 (41 steps)
+HalfTypedView(@State name: "", @State count: 0)
+  VStack(spacing: 16.0)
+    Text("Hello, stranger!")
+      .font(Font.title)
+    TextField("Your name", text: Binding(""))
+      .textFieldStyle(RoundedBorderTextFieldStyle.roundedBorder)
+    Button("Count: 0", action: { … })
+    HStack
+      Image(systemName: "star.fill")
+      Text("Unclosed call above")
+    { … }
+    .padding()

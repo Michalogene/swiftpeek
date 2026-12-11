@@ -1,0 +1,33 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== StoreView.swift preview 0 (66 steps)
+StoreView(@State favorites: 0, @State copied: false, store: Store(name: "Corner Café", address: "12 Harbour Street, Portsmouth", coordinate: <`CLLocationCoordinate2D` (MapKit) is not supported; it renders as a placeholder.>))
+  ScrollView
+    VStack(alignment: HorizontalAlignment.leading, spacing: 16.0)
+      Image("storefront")
+        .resizable()
+        .scaledToFill()
+        .frame(height: 200.0)
+        .clipped()
+      Text("Corner Café")
+        .font(Font.title.bold)
+      Text("12 Harbour Street, Portsmouth")
+        .foregroundStyle(HierarchicalShapeStyle.secondary)
+      Placeholder("`Map` (MapKit) is not supported; it renders as a placeholder.")
+      Button(action: { … })
+        label:
+          Label("Add to favorites", systemImage: "heart.fill")
+        .buttonStyle(BorderedProminentButtonStyle.borderedProminent)
+        .accessibilityIdentifier("favoriteButton")
+      Text("Favorited 0 times")
+        .accessibilityIdentifier("favoritesLabel")
+      Button("Copy address", action: { … })
+        .accessibilityIdentifier("copyButton")
+      .padding()
+    .background()
+      style:
+        Color(uiColor: UIColor.systemGroupedBackground)
+// StoreView.swift:18:21-18:43  warning runtime.stubbed [runtime]  `CLLocationCoordinate2D` (MapKit) is not supported; it renders as a placeholder.
+// StoreView.swift:35:17-35:20  warning runtime.stubbed [runtime]  `Map` (MapKit) is not supported; it renders as a placeholder.

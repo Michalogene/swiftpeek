@@ -1,0 +1,63 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== CartView.swift preview 0 (327 steps)
+CartView(@State lines: [CartLine(id: 1, name: "Ceramic Mug", unitPrice: 14.0, quantity: 2), CartLine(id: 2, name: "Pour-Over Kettle", unitPrice: 59.0, quantity: 1), CartLine(id: 3, name: "Coffee Beans 250 g", unitPrice: 12.5, quantity: 3)], @State shipping: .standard, @State promoCode: "")
+  NavigationStack
+    root:
+      List
+        Section
+          ForEach(Binding([CartLine(id: 1, name: "Ceramic Mug", unitPrice: 14.0, quantity: 2), CartLine(id: 2, name: "Pour-Over Kettle", unitPrice: 59.0, quantity: 1), CartLine(id: 3, name: "Coffee Beans 250 g", unitPrice: 12.5, quantity: 3)]))
+            HStack
+              VStack(alignment: HorizontalAlignment.leading)
+                Text("Ceramic Mug")
+                Text(14.0, format: NumberFormatStyle.currency(code: "EUR"))
+                  .font(Font.caption)
+                  .foregroundStyle(HierarchicalShapeStyle.secondary)
+              Spacer
+              Stepper("2", value: Binding(2), in: 0...9)
+                .fixedSize()
+            HStack
+              VStack(alignment: HorizontalAlignment.leading)
+                Text("Pour-Over Kettle")
+                Text(59.0, format: NumberFormatStyle.currency(code: "EUR"))
+                  .font(Font.caption)
+                  .foregroundStyle(HierarchicalShapeStyle.secondary)
+              Spacer
+              Stepper("1", value: Binding(1), in: 0...9)
+                .fixedSize()
+            HStack
+              VStack(alignment: HorizontalAlignment.leading)
+                Text("Coffee Beans 250 g")
+                Text(12.5, format: NumberFormatStyle.currency(code: "EUR"))
+                  .font(Font.caption)
+                  .foregroundStyle(HierarchicalShapeStyle.secondary)
+              Spacer
+              Stepper("3", value: Binding(3), in: 0...9)
+                .fixedSize()
+        Section("Shipping")
+          Picker("Shipping", selection: Binding(.standard))
+            ForEach([.standard, .express])
+              Text("Standard (3–5 days)")
+                .tag(.standard)
+              Text("Express (next day)")
+                .tag(.express)
+            .pickerStyle(InlinePickerStyle.inline)
+            .labelsHidden()
+        Section
+          TextField("Promo code", text: Binding(""))
+            .textInputAutocapitalization(TextInputAutocapitalization.characters)
+        Section
+          LabeledContent("Subtotal")
+            Text(124.5, format: NumberFormatStyle.currency(code: "EUR"))
+          EmptyView
+          LabeledContent("Shipping")
+            Text(0.0, format: NumberFormatStyle.currency(code: "EUR"))
+          LabeledContent("Total")
+            Text(124.5, format: NumberFormatStyle.currency(code: "EUR"))
+            .font(Font.headline)
+        Button("Checkout", action: { … })
+          .frame(maxWidth: inf)
+          .disabled(false)
+        .navigationTitle("Cart")

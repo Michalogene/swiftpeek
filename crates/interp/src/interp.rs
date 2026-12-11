@@ -1,0 +1,434 @@
+//! The interpreter state: limits (fuel, depth), lazily initialized globals and statics,
+//! diagnostics, deterministic sources (clock, UUIDs, random numbers) and print output.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+use swiftpeek_api::{Api, Ty};
+use swiftpeek_index::{Category, Diagnostic, Severity};
+use swiftpeek_syntax::{Span, ast};
+
+use crate::program::{FileId, Program, TypeDef};
+use crate::value::{OpaqueValue, Scope, Str, Value};
+
+/// Limits that keep evaluation bounded (ARCHITECTURE §4.3: fuel and recursion limits).
+#[derive(Debug, Clone, Copy)]
+pub struct Limits {
+    /// Evaluation steps per entry point (a body, a closure call from the runtime).
+    pub fuel: u64,
+    /// Maximum nesting of expression / statement evaluation (interpreter recursion).
+    pub max_depth: u32,
+    /// Maximum nesting of function calls.
+    pub max_calls: u32,
+    /// Maximum number of elements of a collection.
+    pub max_elements: usize,
+    /// Maximum length of a string in bytes.
+    pub max_string: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            fuel: 2_000_000,
+            max_depth: 1_000,
+            max_calls: 200,
+            max_elements: 1 << 20,
+            max_string: 16 << 20,
+        }
+    }
+}
+
+/// Deterministic environment of an evaluation (ARCHITECTURE §4.3, determinism).
+#[derive(Debug, Clone)]
+pub struct Config {
+    /// `Date()`, in seconds since 1970-01-01 UTC. Default: Monday 2025-06-09 09:41:00 UTC.
+    pub now: f64,
+    /// Seed of `.random`, `shuffled()`, `randomElement()`.
+    pub seed: u64,
+    /// `light` or `dark` (`@Environment(\.colorScheme)`).
+    pub color_scheme: String,
+    /// Limits.
+    pub limits: Limits,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            now: 1_749_462_060.0,
+            seed: 0x5eed_5eed_5eed_5eed,
+            color_scheme: "light".to_owned(),
+            limits: Limits::default(),
+        }
+    }
+}
+
+/// Non-local control flow and faults.
+#[derive(Debug)]
+pub(crate) enum Flow {
+    Return(Value),
+    Break(Option<Str>),
+    Continue(Option<Str>),
+    Fallthrough,
+    Throw(Value),
+    /// `a?.b` met `nil`: unwinds to the top of the optional chain.
+    NilChain,
+    Fault(Box<Fault>),
+}
+
+/// A runtime trap: reported as a diagnostic, its value becomes a placeholder.
+#[derive(Debug, Clone)]
+pub(crate) struct Fault {
+    pub(crate) code: &'static str,
+    pub(crate) message: String,
+    pub(crate) file: FileId,
+    pub(crate) span: Span,
+}
+
+pub(crate) type R<T> = Result<T, Flow>;
+
+/// Evaluation context of a piece of code.
+#[derive(Debug, Clone)]
+pub(crate) struct Ctx {
+    pub(crate) scope: Rc<Scope>,
+    pub(crate) file: FileId,
+    /// Enclosing type (static members, nested types, `Self`).
+    pub(crate) ty: Option<Rc<TypeDef>>,
+    /// Declared result type of the enclosing function (contextual type of `return`).
+    pub(crate) ret: Option<Rc<Ty>>,
+}
+
+impl Ctx {
+    pub(crate) fn child(&self) -> Ctx {
+        Ctx {
+            scope: Scope::child(&self.scope),
+            file: self.file,
+            ty: self.ty.clone(),
+            ret: self.ret.clone(),
+        }
+    }
+}
+
+/// A Swift interpreter over a [`Program`].
+#[derive(Debug)]
+pub struct Interp {
+    pub(crate) prog: Rc<Program>,
+    pub(crate) api: &'static Api,
+    pub(crate) config: Config,
+    fuel: u64,
+    depth: u32,
+    pub(crate) calls: u32,
+    pub(crate) statics: BTreeMap<(Str, Str), Value>,
+    pub(crate) statics_busy: BTreeSet<(Str, Str)>,
+    pub(crate) globals: BTreeMap<Str, Value>,
+    pub(crate) globals_busy: BTreeSet<Str>,
+    pub(crate) closures: BTreeMap<(FileId, u32, u32), Rc<ast::Closure>>,
+    diags: Vec<Diagnostic>,
+    seen: BTreeSet<(&'static str, FileId, u32, u32)>,
+    pub(crate) output: String,
+    pub(crate) next_object: u64,
+    pub(crate) next_uuid: u64,
+    pub(crate) rng: u64,
+    pub(crate) root: Rc<Scope>,
+    /// Steps consumed since the interpreter was created (statistics).
+    pub(crate) steps: u64,
+}
+
+impl Interp {
+    /// An interpreter over `program`.
+    #[must_use]
+    pub fn new(program: Rc<Program>, config: Config) -> Self {
+        let fuel = config.limits.fuel;
+        let rng = config.seed;
+        Self {
+            prog: program,
+            api: swiftpeek_api::api(),
+            config,
+            fuel,
+            depth: 0,
+            calls: 0,
+            statics: BTreeMap::new(),
+            statics_busy: BTreeSet::new(),
+            globals: BTreeMap::new(),
+            globals_busy: BTreeSet::new(),
+            closures: BTreeMap::new(),
+            diags: Vec::new(),
+            seen: BTreeSet::new(),
+            output: String::new(),
+            next_object: 1,
+            next_uuid: 1,
+            rng,
+            root: Scope::root(),
+            steps: 0,
+        }
+    }
+
+    /// The program.
+    #[must_use]
+    pub fn program(&self) -> &Rc<Program> {
+        &self.prog
+    }
+
+    /// Gives a new fuel budget (the runtime calls this before each body evaluation).
+    pub fn refuel(&mut self) {
+        self.fuel = self.config.limits.fuel;
+    }
+
+    /// Text printed by `print`.
+    #[must_use]
+    pub fn output(&self) -> &str {
+        &self.output
+    }
+
+    /// Steps evaluated so far.
+    #[must_use]
+    pub fn steps(&self) -> u64 {
+        self.steps
+    }
+
+    /// Runtime diagnostics, sorted by file, position and code.
+    #[must_use]
+    pub fn diagnostics(&self) -> Vec<Diagnostic> {
+        let mut out = self.diags.clone();
+        out.sort_by(|a, b| {
+            a.file
+                .cmp(&b.file)
+                .then(a.range.cmp(&b.range))
+                .then(a.code.cmp(b.code))
+                .then(a.message.cmp(&b.message))
+        });
+        out
+    }
+
+    /// Records a diagnostic once per (code, place).
+    pub(crate) fn diag(
+        &mut self,
+        file: FileId,
+        span: Span,
+        code: &'static str,
+        severity: Severity,
+        message: String,
+    ) {
+        if !self.seen.insert((code, file, span.start, span.end)) {
+            return;
+        }
+        let (key, range) = match self.prog.file(file) {
+            Some(unit) => (unit.key.clone(), Some(unit.parsed.range(span))),
+            None => (String::new(), None),
+        };
+        self.diags.push(Diagnostic {
+            code,
+            severity,
+            category: Category::Runtime,
+            message,
+            file: key,
+            range,
+            hint: None,
+        });
+    }
+
+    /// A warning.
+    pub(crate) fn warn(&mut self, file: FileId, span: Span, code: &'static str, message: String) {
+        self.diag(file, span, code, Severity::Warning, message);
+    }
+
+    /// An opaque value with a warning.
+    pub(crate) fn opaque(
+        &mut self,
+        file: FileId,
+        span: Span,
+        code: &'static str,
+        message: String,
+    ) -> Value {
+        self.warn(file, span, code, message.clone());
+        Value::Opaque(Rc::new(OpaqueValue {
+            reason: message,
+            file,
+            span,
+        }))
+    }
+
+    /// An opaque value without a new diagnostic (the cause was reported already).
+    pub(crate) fn silent_opaque(file: FileId, span: Span, reason: &str) -> Value {
+        Value::Opaque(Rc::new(OpaqueValue {
+            reason: reason.to_owned(),
+            file,
+            span,
+        }))
+    }
+
+    /// A fault.
+    pub(crate) fn fault(
+        &self,
+        file: FileId,
+        span: Span,
+        code: &'static str,
+        message: impl Into<String>,
+    ) -> Flow {
+        Flow::Fault(Box::new(Fault {
+            code,
+            message: message.into(),
+            file,
+            span,
+        }))
+    }
+
+    /// Reports a fault and returns the placeholder that replaces its value.
+    pub(crate) fn report_fault(&mut self, fault: &Fault) -> Value {
+        self.diag(
+            fault.file,
+            fault.span,
+            fault.code,
+            Severity::Error,
+            fault.message.clone(),
+        );
+        Self::silent_opaque(fault.file, fault.span, &fault.message)
+    }
+
+    /// Turns the escaping flow of an entry point into a value: faults become placeholders,
+    /// stray `return`/`break` give their value or `Void`.
+    pub(crate) fn settle(&mut self, result: R<Value>, file: FileId, span: Span) -> Value {
+        match result {
+            Ok(v) | Err(Flow::Return(v)) => v,
+            Err(Flow::Fault(f)) => self.report_fault(&f),
+            Err(Flow::Throw(e)) => {
+                let text = crate::describe::description(&e);
+                let fault = Fault {
+                    code: "runtime.fault",
+                    message: format!("Uncaught error: {text}."),
+                    file,
+                    span,
+                };
+                self.report_fault(&fault)
+            }
+            Err(Flow::NilChain) => Value::Nil,
+            Err(Flow::Break(_) | Flow::Continue(_) | Flow::Fallthrough) => Value::Void,
+        }
+    }
+
+    /// One evaluation step: consumes fuel.
+    pub(crate) fn tick(&mut self, file: FileId, span: Span) -> R<()> {
+        self.steps += 1;
+        if self.fuel == 0 {
+            return Err(self.fault(
+                file,
+                span,
+                "runtime.fuel",
+                "Evaluation took too many steps (infinite loop?); the view renders as a placeholder.",
+            ));
+        }
+        self.fuel -= 1;
+        Ok(())
+    }
+
+    /// Consumes `n` steps at once (collection operations).
+    pub(crate) fn burn(&mut self, n: usize, file: FileId, span: Span) -> R<()> {
+        let n = u64::try_from(n).unwrap_or(u64::MAX);
+        self.steps = self.steps.saturating_add(n);
+        if self.fuel < n {
+            self.fuel = 0;
+            return Err(self.fault(
+                file,
+                span,
+                "runtime.fuel",
+                "Evaluation took too many steps (infinite loop?); the view renders as a placeholder.",
+            ));
+        }
+        self.fuel -= n;
+        Ok(())
+    }
+
+    /// Enters one level of evaluation nesting.
+    pub(crate) fn enter(&mut self, file: FileId, span: Span) -> R<()> {
+        self.tick(file, span)?;
+        if self.depth >= self.config.limits.max_depth {
+            return Err(self.fault(
+                file,
+                span,
+                "runtime.recursion",
+                "Evaluation nested too deeply (unbounded recursion?); the view renders as a placeholder.",
+            ));
+        }
+        self.depth += 1;
+        Ok(())
+    }
+
+    /// Leaves one level of evaluation nesting.
+    pub(crate) fn leave(&mut self) {
+        self.depth = self.depth.saturating_sub(1);
+    }
+
+    /// Checks a collection size against the limits.
+    pub(crate) fn check_len(&self, len: usize, file: FileId, span: Span) -> R<()> {
+        if len > self.config.limits.max_elements {
+            return Err(self.fault(
+                file,
+                span,
+                "runtime.limit",
+                format!(
+                    "A collection grew beyond {} elements.",
+                    self.config.limits.max_elements
+                ),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Checks a string size against the limits.
+    pub(crate) fn check_str(&self, len: usize, file: FileId, span: Span) -> R<()> {
+        if len > self.config.limits.max_string {
+            return Err(self.fault(
+                file,
+                span,
+                "runtime.limit",
+                format!(
+                    "A string grew beyond {} bytes.",
+                    self.config.limits.max_string
+                ),
+            ));
+        }
+        Ok(())
+    }
+
+    /// A shared copy of the closure syntax at `span` of `file`.
+    pub(crate) fn closure_code(
+        &mut self,
+        file: FileId,
+        closure: &ast::Closure,
+    ) -> Rc<ast::Closure> {
+        let key = (file, closure.span.start, closure.span.end);
+        Rc::clone(
+            self.closures
+                .entry(key)
+                .or_insert_with(|| Rc::new(closure.clone())),
+        )
+    }
+
+    /// A context at the top level of `file`.
+    pub(crate) fn file_ctx(&self, file: FileId) -> Ctx {
+        Ctx {
+            scope: Rc::clone(&self.root),
+            file,
+            ty: None,
+            ret: None,
+        }
+    }
+
+    /// A context for code declared in type `ty` (method bodies, initial values).
+    pub(crate) fn type_ctx(&self, file: FileId, ty: Option<Rc<TypeDef>>) -> Ctx {
+        Ctx {
+            scope: Scope::child(&self.root),
+            file,
+            ty,
+            ret: None,
+        }
+    }
+
+    /// Next deterministic pseudo-random number (splitmix64).
+    pub(crate) fn next_random(&mut self) -> u64 {
+        self.rng = self.rng.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.rng;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^ (z >> 31)
+    }
+}

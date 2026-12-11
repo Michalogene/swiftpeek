@@ -1,0 +1,24 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== RecipesView.swift preview 0 (85 steps)
+RecipesView(@State path: [], @State editing: nil, recipes: [Recipe(id: 1, name: "Shakshuka", minutes: 30, ingredients: ["Eggs", "Tomatoes", "Peppers", "Cumin"]), Recipe(id: 2, name: "Miso Soup", minutes: 15, ingredients: ["Dashi", "Miso", "Tofu", "Scallions"]), Recipe(id: 3, name: "Pesto Pasta", minutes: 20, ingredients: ["Pasta", "Basil", "Pine nuts", "Parmesan"])])
+  NavigationStack(path: Binding([]))
+    root:
+      List([Recipe(id: 1, name: "Shakshuka", minutes: 30, ingredients: ["Eggs", "Tomatoes", "Peppers", "Cumin"]), Recipe(id: 2, name: "Miso Soup", minutes: 15, ingredients: ["Dashi", "Miso", "Tofu", "Scallions"]), Recipe(id: 3, name: "Pesto Pasta", minutes: 20, ingredients: ["Pasta", "Basil", "Pine nuts", "Parmesan"])])
+        NavigationLink(value: recipe(Recipe(id: 1, name: "Shakshuka", minutes: 30, ingredients: ["Eggs", "Tomatoes", "Peppers", "Cumin"])))
+          label:
+            LabeledContent("Shakshuka", value: "30 min")
+        NavigationLink(value: recipe(Recipe(id: 2, name: "Miso Soup", minutes: 15, ingredients: ["Dashi", "Miso", "Tofu", "Scallions"])))
+          label:
+            LabeledContent("Miso Soup", value: "15 min")
+        NavigationLink(value: recipe(Recipe(id: 3, name: "Pesto Pasta", minutes: 20, ingredients: ["Pasta", "Basil", "Pine nuts", "Parmesan"])))
+          label:
+            LabeledContent("Pesto Pasta", value: "20 min")
+        .navigationTitle("Recipes")
+        .navigationDestination(for: Route, destination: { … })
+        .sheet(item: Binding(nil), content: { … })
+        .toolbar()
+          content:
+            EmptyView

@@ -4,8 +4,9 @@
 //!   a Markdown table: lines, `ERROR` / `MISSING` nodes, clean-byte ratio, median parse time.
 //! - `size-report <exe> [--budget-mb N]` — print the size of a binary and fail above the budget
 //!   (default 15 MB, ARCHITECTURE §1).
-//! - `fuzz [--seconds N] [--seed S] [--jobs J]` — stable mutation fuzzer for parse + lower
-//!   (see `fuzz.rs`); `fuzz --replay <file>…` re-checks saved inputs.
+//! - `fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|all]` — stable mutation
+//!   fuzzer for parse + lower and evaluation (see `fuzz.rs`); `fuzz --replay <file>…` re-checks
+//!   saved inputs.
 
 #![forbid(unsafe_code)]
 #![allow(clippy::print_stdout, clippy::print_stderr)]
@@ -27,7 +28,15 @@ fn main() -> ExitCode {
             Ok(mb) => size_report(Path::new(exe), mb),
             Err(_) => usage(),
         },
-        ["fuzz", "--replay", files @ ..] if !files.is_empty() => exit_for(fuzz::replay(files)),
+        ["fuzz", "--replay", files @ ..] if !files.is_empty() => {
+            exit_for(fuzz::replay(files, fuzz::Target::All))
+        }
+        ["fuzz", "--target", target, "--replay", files @ ..] if !files.is_empty() => {
+            match fuzz::Target::parse(target) {
+                Some(t) => exit_for(fuzz::replay(files, t)),
+                None => usage(),
+            }
+        }
         ["fuzz", rest @ ..] => match fuzz_options(rest) {
             Some(options) => exit_for(fuzz::fuzz(&workspace_root(), &options)),
             None => usage(),
@@ -49,10 +58,16 @@ fn fuzz_options(args: &[&str]) -> Option<fuzz::FuzzOptions> {
         seconds: 60,
         seed: 0x5eed_5eed,
         jobs: 2,
+        target: fuzz::Target::All,
     };
     let mut it = args.iter();
     while let Some(flag) = it.next() {
-        let value = it.next()?.parse::<u64>().ok()?;
+        let raw = it.next()?;
+        if *flag == "--target" {
+            options.target = fuzz::Target::parse(raw)?;
+            continue;
+        }
+        let value = raw.parse::<u64>().ok()?;
         match *flag {
             "--seconds" => options.seconds = value,
             "--seed" => options.seed = value,
@@ -66,7 +81,8 @@ fn fuzz_options(args: &[&str]) -> Option<fuzz::FuzzOptions> {
 fn usage() -> ExitCode {
     eprintln!(
         "usage: cargo xtask parse-report [dir] | size-report <exe> [--budget-mb N]\n       \
-         | fuzz [--seconds N] [--seed S] [--jobs J] | fuzz --replay <file>..."
+         | fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|all]\n       \
+         | fuzz [--target parse|eval|all] --replay <file>..."
     );
     ExitCode::from(2)
 }

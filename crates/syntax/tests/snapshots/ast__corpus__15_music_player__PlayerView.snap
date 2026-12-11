@@ -91,7 +91,7 @@ source: crates/syntax/tests/fixtures.rs
                                                 (closure
                                                   (call Text (call timeString (* progress duration)))
                                                   (call Spacer)
-                                                  (call Text (call (+ "-" timeString) (* (- 1 progress) duration))))))
+                                                  (call Text (+ "-" (call timeString (* (- 1 progress) duration)))))))
                                             font)
                                           (call (. .caption monospacedDigit)))
                                         opacity)

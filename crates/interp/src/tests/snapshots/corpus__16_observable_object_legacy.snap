@@ -1,0 +1,56 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== LegacyAccountView.swift preview 0 (70 steps)
+LegacyAccountView(model: AccountViewModel#1)
+  NavigationView
+    Form
+      Section
+        header:
+          Text("Profile")
+        TextField("Display name", text: Binding("Morgan"))
+        TextField("Email", text: Binding("morgan@example.com"))
+      Section
+        footer:
+          Text("Saved 0 time(s).")
+        Toggle(isOn: Binding(false))
+          label:
+            Text("Product news by email")
+      Section
+        Button("Save", action: { … })
+          .disabled(false)
+        Button("Sign Out", action: { … })
+          .foregroundColor(Color.red)
+      EmptyView
+      .navigationBarTitle("Account")
+    .navigationViewStyle(StackNavigationViewStyle())
+  .environmentObject(SessionStore#2)
+// LegacyAccountView.swift:26:28-26:49  warning runtime.unsupported [runtime]  `@EnvironmentObject var session` is injected by the runtime (later stage); it renders as a placeholder.
+=== LegacyAccountView.swift preview 1 (74 steps)
+LegacyAccountView(model: AccountViewModel#1)
+  NavigationView
+    Form
+      Section
+        header:
+          Text("Profile")
+        TextField("Display name", text: Binding("Morgan"))
+        TextField("Email", text: Binding("morgan@example.com"))
+      Section
+        footer:
+          Text("Saved 0 time(s).")
+        Toggle(isOn: Binding(false))
+          label:
+            Text("Product news by email")
+      Section
+        Button("Save", action: { … })
+          .disabled(false)
+        Button("Sign Out", action: { … })
+          .foregroundColor(Color.red)
+      EmptyView
+      .navigationBarTitle("Account")
+    .navigationViewStyle(StackNavigationViewStyle())
+  .environmentObject(SessionStore#2)
+  .preferredColorScheme(ColorScheme.dark)
+  .previewDisplayName("Dark")
+// LegacyAccountView.swift:26:28-26:49  warning runtime.unsupported [runtime]  `@EnvironmentObject var session` is injected by the runtime (later stage); it renders as a placeholder.

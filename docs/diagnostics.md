@@ -25,3 +25,22 @@ with each stage.
 | `file.encoding` | warning | syntax | The file is not valid UTF-8; invalid bytes were replaced. |
 | `file.too-large` | warning | syntax | The file exceeds 4 MiB and is not indexed. |
 | `file.unreadable` | warning | syntax | The file could not be read. |
+
+## Evaluation (`crates/interp`)
+Category `runtime`. A fault is reported once per code and place, with severity **error**; the
+faulty expression becomes an opaque placeholder and evaluation continues around it (ADR-0007
+§4). Warnings mark values that were replaced by a placeholder without stopping anything.
+Placeholders absorb further member accesses, calls and operators silently (no cascade).
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `runtime.fault` | error | A Swift trap or uncaught error: integer overflow, division by zero, index out of range, force-unwrap of `nil`, failed `as!` cast, a `switch` with no matching case, `fatalError` / `precondition`, `try!` on a thrown error, an error thrown out of an entry point ("Uncaught error: …"). |
+| `runtime.fuel` | error | The entry point (script, view body, closure called by the runtime) used more evaluation steps than `Limits::fuel` (2 000 000): an infinite or very long loop. |
+| `runtime.recursion` | error | Call depth over `Limits::max_calls` (200) or evaluation nesting over `Limits::max_depth` (1 000). |
+| `runtime.limit` | error | A collection over `Limits::max_elements` (2²⁰) elements or a string over `Limits::max_string` (16 MiB). |
+| `runtime.type-mismatch` | error / warning | An operation on values of the wrong kind (`"a" - 1`, calling a non-function, a pattern or cast that cannot apply, an argument the registry rejects). |
+| `runtime.unknown-symbol` | warning | A name that is neither a local, a declaration of the project, a standard-library / Foundation name nor a registry type. |
+| `runtime.stubbed` | warning | A symbol of an unsupported imported module (`Map` from MapKit, `Chart` from Charts…, see the stub registry); it renders as a placeholder. |
+| `runtime.unknown-member` | warning / error | A property, method or initializer that the value's type does not have (or that SwiftPeek does not implement yet), e.g. ``Value of type `Int` has no member `foo`.`` |
+| `runtime.unknown-modifier` | warning | A view modifier that is not in the API registry; the view is kept without it. |
+| `runtime.unsupported` | warning / error | Valid Swift that the interpreter does not evaluate yet: regex literals, some macros (`#{name}`), local types and local computed variables, set operators, an environment value that is not modelled, a custom `@propertyWrapper` (the property keeps its initial value), a preview whose body was not found. |

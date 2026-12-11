@@ -1,0 +1,88 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== ChatView.swift preview 0 (255 steps)
+ChatView(@State messages: [Message(id: 1, text: "Hey! Are we still on for Saturday?", isMine: false), Message(id: 2, text: "Yes! 10am at the trailhead?", isMine: true), Message(id: 3, text: "Perfect. I'll bring snacks 🥨", isMine: false), Message(id: 4, text: "Great, I'll bring the map and some water for both of us.", isMine: true)], @State draft: "")
+  NavigationStack
+    root:
+      ScrollViewReader
+        ScrollView
+          LazyVStack(spacing: 8.0)
+            ForEach([Message(id: 1, text: "Hey! Are we still on for Saturday?", isMine: false), Message(id: 2, text: "Yes! 10am at the trailhead?", isMine: true), Message(id: 3, text: "Perfect. I'll bring snacks 🥨", isMine: false), Message(id: 4, text: "Great, I'll bring the map and some water for both of us.", isMine: true)])
+              MessageBubble(message: Message(id: 1, text: "Hey! Are we still on for Saturday?", isMine: false))
+                HStack
+                  EmptyView
+                  Text("Hey! Are we still on for Saturday?")
+                    .padding(Edge.Set.horizontal, 14.0)
+                    .padding(Edge.Set.vertical, 9.0)
+                    .foregroundStyle(HierarchicalShapeStyle.primary)
+                    .background()
+                      style:
+                        Color(uiColor: UIColor.secondarySystemBackground)
+                      shape:
+                        RoundedRectangle(cornerRadius: 18.0, style: RoundedCornerStyle.continuous)
+                  Spacer(minLength: 60.0)
+                .id(1)
+              MessageBubble(message: Message(id: 2, text: "Yes! 10am at the trailhead?", isMine: true))
+                HStack
+                  Spacer(minLength: 60.0)
+                  Text("Yes! 10am at the trailhead?")
+                    .padding(Edge.Set.horizontal, 14.0)
+                    .padding(Edge.Set.vertical, 9.0)
+                    .foregroundStyle(Color.white)
+                    .background(Color.blue)
+                      shape:
+                        RoundedRectangle(cornerRadius: 18.0, style: RoundedCornerStyle.continuous)
+                  EmptyView
+                .id(2)
+              MessageBubble(message: Message(id: 3, text: "Perfect. I'll bring snacks 🥨", isMine: false))
+                HStack
+                  EmptyView
+                  Text("Perfect. I'll bring snacks 🥨")
+                    .padding(Edge.Set.horizontal, 14.0)
+                    .padding(Edge.Set.vertical, 9.0)
+                    .foregroundStyle(HierarchicalShapeStyle.primary)
+                    .background()
+                      style:
+                        Color(uiColor: UIColor.secondarySystemBackground)
+                      shape:
+                        RoundedRectangle(cornerRadius: 18.0, style: RoundedCornerStyle.continuous)
+                  Spacer(minLength: 60.0)
+                .id(3)
+              MessageBubble(message: Message(id: 4, text: "Great, I'll bring the map and some water for both of us.", isMine: true))
+                HStack
+                  Spacer(minLength: 60.0)
+                  Text("Great, I'll bring the map and some water for both of us.")
+                    .padding(Edge.Set.horizontal, 14.0)
+                    .padding(Edge.Set.vertical, 9.0)
+                    .foregroundStyle(Color.white)
+                    .background(Color.blue)
+                      shape:
+                        RoundedRectangle(cornerRadius: 18.0, style: RoundedCornerStyle.continuous)
+                  EmptyView
+                .id(4)
+            .padding(Edge.Set.horizontal, 12.0)
+            .padding(Edge.Set.vertical, 8.0)
+          .onChange(of: [Message(id: 1, text: "Hey! Are we still on for Saturday?", isMine: false), Message(id: 2, text: "Yes! 10am at the trailhead?", isMine: true), Message(id: 3, text: "Perfect. I'll bring snacks 🥨", isMine: false), Message(id: 4, text: "Great, I'll bring the map and some water for both of us.", isMine: true)], { … })
+        .safeAreaInset(edge: VerticalEdge.bottom)
+          content:
+            HStack(spacing: 8.0)
+              TextField("Message", text: Binding(""), axis: Axis.vertical)
+                .lineLimit(1...4)
+                .padding(Edge.Set.horizontal, 12.0)
+                .padding(Edge.Set.vertical, 8.0)
+                .overlay()
+                  style:
+                    Capsule
+                      .stroke(content: HierarchicalShapeStyle.quaternary)
+              Button(action: { … })
+                label:
+                  Image(systemName: "arrow.up.circle.fill")
+                    .font(Font.system(size: 30.0))
+                .disabled(true)
+              .padding(Edge.Set.horizontal, 12.0)
+              .padding(Edge.Set.vertical, 8.0)
+              .background(Material.bar)
+        .navigationTitle("Sam")
+        .navigationBarTitleDisplayMode(NavigationBarItem.TitleDisplayMode.inline)

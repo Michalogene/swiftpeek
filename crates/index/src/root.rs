@@ -32,10 +32,15 @@ pub fn find_project_root(path: &Path) -> PathBuf {
     } else {
         start
     };
-    start
-        .ancestors()
-        .find(|dir| is_root(dir))
-        .map_or(start.clone(), Path::to_path_buf)
+    // The last ancestor of a relative path is the empty path: it means the current directory.
+    let found = start.ancestors().find(|dir| is_root(dir)).map(|dir| {
+        if dir.as_os_str().is_empty() {
+            PathBuf::from(".")
+        } else {
+            dir.to_path_buf()
+        }
+    });
+    found.unwrap_or(start)
 }
 
 /// Directory names never scanned for sources.

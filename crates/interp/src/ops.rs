@@ -1,0 +1,648 @@
+//! Operators on built-in values: arithmetic with Swift's overflow traps, comparisons,
+//! numeric promotion and coercion to an expected type.
+
+use std::cmp::Ordering;
+use std::rc::Rc;
+
+use swiftpeek_api::Ty;
+use swiftpeek_syntax::Span;
+use swiftpeek_syntax::ast::{self, BinaryOp, Expr};
+
+use crate::interp::{Ctx, Flow, Interp, R};
+use crate::value::{Str, Value, values_equal};
+
+/// The static type of a value, as far as contextual typing needs it.
+pub(crate) fn ty_of_value(v: &Value) -> Option<Ty> {
+    Some(match v {
+        Value::Int(_) => Ty::named("Int"),
+        Value::Double(_) => Ty::named("Double"),
+        Value::Str(_) => Ty::named("String"),
+        Value::Bool(_) => Ty::named("Bool"),
+        Value::Date(_) => Ty::named("Date"),
+        Value::Uuid(_) => Ty::named("UUID"),
+        Value::Struct(s) => Ty::named(&s.ty.name),
+        Value::Object(o) => Ty::named(&o.ty.name),
+        Value::Enum(e) => Ty::named(&e.ty.name),
+        Value::Native(n) => Ty::named(&n.ty),
+        Value::Array(a) => Ty::Array(Box::new(a.first().and_then(ty_of_value).unwrap_or(Ty::Any))),
+        _ => return None,
+    })
+}
+
+/// Makes range bounds the same numeric kind (`0...1.5` is a `ClosedRange<Double>`).
+pub(crate) fn promote_bounds(
+    lower: Option<Value>,
+    upper: Option<Value>,
+) -> (Option<Value>, Option<Value>) {
+    match (lower, upper) {
+        (Some(Value::Int(a)), Some(Value::Double(b))) => {
+            (Some(Value::Double(to_f64(a))), Some(Value::Double(b)))
+        }
+        (Some(Value::Double(a)), Some(Value::Int(b))) => {
+            (Some(Value::Double(a)), Some(Value::Double(to_f64(b))))
+        }
+        other => other,
+    }
+}
+
+/// Converts an integer to a double.
+#[allow(clippy::cast_precision_loss)]
+pub(crate) fn to_f64(i: i64) -> f64 {
+    i as f64
+}
+
+/// Coerces a value to an expected type where Swift's literal typing would have produced it
+/// (`let x: Double = 1`, `[1, 2] as [CGFloat]`) or a tuple conversion would have relabelled
+/// it (`($0, xs)` returned as `[(day: Date, events: [Event])]`).
+pub(crate) fn coerce(v: Value, ty: &Ty) -> Value {
+    if !needs_coercion(&v, ty) {
+        return v;
+    }
+    match (v, ty.unwrap_optional()) {
+        (Value::Int(i), t) if t.is_float() => Value::Double(to_f64(i)),
+        (Value::Array(a), Ty::Array(elem)) => {
+            Value::array(a.iter().map(|v| coerce(v.clone(), elem)).collect())
+        }
+        (Value::Tuple(t), Ty::Tuple(tys)) => Value::tuple(
+            t.0.iter()
+                .zip(tys)
+                .map(|((label, v), (want, ety))| {
+                    let label = label.clone().or_else(|| want.as_deref().map(Str::from));
+                    (label, coerce(v.clone(), ety))
+                })
+                .collect(),
+        ),
+        (v, _) => v,
+    }
+}
+
+/// Whether [`coerce`] would change `v` for `ty` (cheap check that avoids copying collections).
+fn needs_coercion(v: &Value, ty: &Ty) -> bool {
+    match (v, ty.unwrap_optional()) {
+        (Value::Int(_), t) => t.is_float(),
+        (Value::Array(a), Ty::Array(elem)) => a.iter().any(|v| needs_coercion(v, elem)),
+        (Value::Tuple(t), Ty::Tuple(tys)) => {
+            t.0.len() == tys.len()
+                && t.0.iter().zip(tys).any(|((label, v), (want, ety))| {
+                    (label.is_none() && want.is_some()) || needs_coercion(v, ety)
+                })
+        }
+        _ => false,
+    }
+}
+
+/// The numeric value of a number.
+pub(crate) fn as_f64(v: &Value) -> Option<f64> {
+    match v {
+        Value::Int(i) => Some(to_f64(*i)),
+        Value::Double(d) => Some(*d),
+        _ => None,
+    }
+}
+
+/// Ordering of two built-in values (numbers, strings, booleans, dates, tuples, arrays,
+/// enum cases by declaration order). `None` when they are not comparable.
+pub(crate) fn compare(a: &Value, b: &Value) -> Option<Ordering> {
+    match (a, b) {
+        (Value::Int(x), Value::Int(y)) => Some(x.cmp(y)),
+        (Value::Str(x), Value::Str(y)) => Some(x.cmp(y)),
+        (Value::Bool(x), Value::Bool(y)) => Some(x.cmp(y)),
+        (Value::Date(x), Value::Date(y)) => x.partial_cmp(y),
+        (Value::Uuid(x), Value::Uuid(y)) => Some(x.cmp(y)),
+        (Value::Tuple(x), Value::Tuple(y)) => {
+            for ((_, v), (_, w)) in x.0.iter().zip(&y.0) {
+                match compare(v, w)? {
+                    Ordering::Equal => {}
+                    o => return Some(o),
+                }
+            }
+            Some(x.0.len().cmp(&y.0.len()))
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            for (v, w) in x.iter().zip(y.iter()) {
+                match compare(v, w)? {
+                    Ordering::Equal => {}
+                    o => return Some(o),
+                }
+            }
+            Some(x.len().cmp(&y.len()))
+        }
+        (Value::Enum(x), Value::Enum(y)) if x.ty.name == y.ty.name => {
+            let i = x.ty.cases.iter().position(|c| c.name == x.case)?;
+            let j = y.ty.cases.iter().position(|c| c.name == y.case)?;
+            match i.cmp(&j) {
+                Ordering::Equal => {
+                    for ((_, v), (_, w)) in x.payload.iter().zip(&y.payload) {
+                        match compare(v, w)? {
+                            Ordering::Equal => {}
+                            o => return Some(o),
+                        }
+                    }
+                    Some(Ordering::Equal)
+                }
+                o => Some(o),
+            }
+        }
+        (Value::Nil, Value::Nil) => Some(Ordering::Equal),
+        _ => {
+            let x = as_f64(a)?;
+            let y = as_f64(b)?;
+            x.partial_cmp(&y)
+        }
+    }
+}
+
+impl Interp {
+    /// `lhs op rhs`.
+    pub(crate) fn eval_binary(
+        &mut self,
+        op: &BinaryOp,
+        lhs: &Expr,
+        rhs: &Expr,
+        span: Span,
+        ctx: &Ctx,
+        exp: Option<&Ty>,
+    ) -> R<Value> {
+        match op {
+            BinaryOp::And | BinaryOp::Or => {
+                let bool_ty = Ty::named("Bool");
+                let l = self.eval(lhs, ctx, Some(&bool_ty))?;
+                let lb = match l {
+                    Value::Bool(b) => b,
+                    Value::Opaque(_) => return Ok(l),
+                    other => return Err(self.type_fault(ctx, lhs.span, "Bool", &other)),
+                };
+                if (*op == BinaryOp::And) != lb {
+                    return Ok(Value::Bool(lb));
+                }
+                let r = self.eval(rhs, ctx, Some(&bool_ty))?;
+                match r {
+                    Value::Bool(_) | Value::Opaque(_) => Ok(r),
+                    other => Err(self.type_fault(ctx, rhs.span, "Bool", &other)),
+                }
+            }
+            BinaryOp::Coalesce => {
+                let opt = exp.map(|t| Ty::Optional(Box::new(t.clone())));
+                let l = self.eval(lhs, ctx, opt.as_ref())?;
+                if l.is_nil() {
+                    let lt = exp.cloned();
+                    self.eval(rhs, ctx, lt.as_ref())
+                } else {
+                    Ok(l)
+                }
+            }
+            _ => {
+                // Operand types: the contextual type for arithmetic, else the other operand's.
+                let arith = matches!(
+                    op,
+                    BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem
+                );
+                let lexp = if arith {
+                    exp.filter(|t| t.is_numeric())
+                } else {
+                    None
+                };
+                let l = self.eval(lhs, ctx, lexp)?;
+                let lty = match lexp {
+                    Some(t) => Some(t.clone()),
+                    None => ty_of_value(&l),
+                };
+                let r = self.eval(rhs, ctx, lty.as_ref())?;
+                let (l, r) = match (l, r) {
+                    // `count * 2.5` where `count` was inferred from an integer literal.
+                    (Value::Int(a), Value::Double(b)) if is_literal(lhs) => {
+                        (Value::Double(to_f64(a)), Value::Double(b))
+                    }
+                    (Value::Double(a), Value::Int(b)) if is_literal(rhs) => {
+                        (Value::Double(a), Value::Double(to_f64(b)))
+                    }
+                    pair => pair,
+                };
+                self.binary_values(op, l, r, span, ctx)
+            }
+        }
+    }
+
+    /// Applies a binary operator to evaluated operands (also used for `reduce(0, +)`).
+    pub(crate) fn binary_values(
+        &mut self,
+        op: &BinaryOp,
+        l: Value,
+        r: Value,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<Value> {
+        if l.is_opaque() {
+            return Ok(l);
+        }
+        if r.is_opaque() {
+            return Ok(r);
+        }
+        // User operators (`static func ==`, `static func +`, global `func <`).
+        if let Some(v) = self.user_operator(op.as_str(), &l, &r, span, ctx)? {
+            return Ok(v);
+        }
+        let file = ctx.file;
+        let overflow = |interp: &Self| {
+            interp.fault(
+                file,
+                span,
+                "runtime.fault",
+                format!("Arithmetic overflow in `{}`.", op.as_str()),
+            )
+        };
+        Ok(match op {
+            BinaryOp::Eq => Value::Bool(self.equal(&l, &r, span, ctx)?),
+            BinaryOp::Ne => Value::Bool(!self.equal(&l, &r, span, ctx)?),
+            BinaryOp::Identical => Value::Bool(identical(&l, &r)),
+            BinaryOp::NotIdentical => Value::Bool(!identical(&l, &r)),
+            BinaryOp::Lt | BinaryOp::Le | BinaryOp::Gt | BinaryOp::Ge => {
+                let Some(o) = self.order(&l, &r, span, ctx)? else {
+                    return Err(self.fault(
+                        file,
+                        span,
+                        "runtime.type-mismatch",
+                        format!("Cannot compare {} with {}.", l.type_name(), r.type_name()),
+                    ));
+                };
+                Value::Bool(match op {
+                    BinaryOp::Lt => o == Ordering::Less,
+                    BinaryOp::Le => o != Ordering::Greater,
+                    BinaryOp::Gt => o == Ordering::Greater,
+                    _ => o != Ordering::Less,
+                })
+            }
+            BinaryOp::Add => match (&l, &r) {
+                (Value::Int(a), Value::Int(b)) => {
+                    Value::Int(a.checked_add(*b).ok_or_else(|| overflow(self))?)
+                }
+                (Value::Str(a), Value::Str(b)) => {
+                    self.check_str(a.len() + b.len(), file, span)?;
+                    let mut s = String::with_capacity(a.len() + b.len());
+                    s.push_str(a);
+                    s.push_str(b);
+                    Value::str(&s)
+                }
+                (Value::Array(a), Value::Array(b)) => {
+                    self.check_len(a.len() + b.len(), file, span)?;
+                    let mut out = a.0.clone();
+                    out.extend(b.iter().cloned());
+                    Value::array(out)
+                }
+                (Value::Date(d), x) | (x, Value::Date(d)) if as_f64(x).is_some() => {
+                    Value::Date(d + as_f64(x).unwrap_or(0.0))
+                }
+                (Value::Native(a), Value::Native(_)) if &*a.ty == "Text" => Value::native(
+                    "Text",
+                    "+",
+                    Some(l.clone()),
+                    vec![(Rc::from("rhs"), r.clone())],
+                ),
+                _ => self.float_op(op, &l, &r, span, ctx)?,
+            },
+            BinaryOp::Sub => match (&l, &r) {
+                (Value::Int(a), Value::Int(b)) => {
+                    Value::Int(a.checked_sub(*b).ok_or_else(|| overflow(self))?)
+                }
+                (Value::Date(a), Value::Date(b)) => Value::Double(a - b),
+                (Value::Date(d), x) if as_f64(x).is_some() => {
+                    Value::Date(d - as_f64(x).unwrap_or(0.0))
+                }
+                _ => self.float_op(op, &l, &r, span, ctx)?,
+            },
+            BinaryOp::Mul => match (&l, &r) {
+                (Value::Int(a), Value::Int(b)) => {
+                    Value::Int(a.checked_mul(*b).ok_or_else(|| overflow(self))?)
+                }
+                _ => self.float_op(op, &l, &r, span, ctx)?,
+            },
+            BinaryOp::Div => match (&l, &r) {
+                (Value::Int(_), Value::Int(0)) => {
+                    return Err(self.fault(file, span, "runtime.fault", "Division by zero."));
+                }
+                (Value::Int(a), Value::Int(b)) => {
+                    Value::Int(a.checked_div(*b).ok_or_else(|| overflow(self))?)
+                }
+                _ => self.float_op(op, &l, &r, span, ctx)?,
+            },
+            BinaryOp::Rem => match (&l, &r) {
+                (Value::Int(_), Value::Int(0)) => {
+                    return Err(self.fault(
+                        file,
+                        span,
+                        "runtime.fault",
+                        "Division by zero in remainder operation.",
+                    ));
+                }
+                (Value::Int(a), Value::Int(b)) => {
+                    Value::Int(a.checked_rem(*b).ok_or_else(|| overflow(self))?)
+                }
+                _ => {
+                    return Err(self.fault(
+                        file,
+                        span,
+                        "runtime.type-mismatch",
+                        format!(
+                            "`%` is unavailable for {}: use truncatingRemainder(dividingBy:).",
+                            l.type_name()
+                        ),
+                    ));
+                }
+            },
+            BinaryOp::BitAnd
+            | BinaryOp::BitOr
+            | BinaryOp::BitXor
+            | BinaryOp::Shl
+            | BinaryOp::Shr => match (&l, &r) {
+                (Value::Int(a), Value::Int(b)) => Value::Int(match op {
+                    BinaryOp::BitAnd => a & b,
+                    BinaryOp::BitOr => a | b,
+                    BinaryOp::BitXor => a ^ b,
+                    BinaryOp::Shl => shift_left(*a, *b),
+                    _ => shift_right(*a, *b),
+                }),
+                (Value::Set(_), _) | (_, Value::Set(_)) => {
+                    return Err(self.fault(
+                        file,
+                        span,
+                        "runtime.unsupported",
+                        "Set operators are not supported.",
+                    ));
+                }
+                _ => return Err(self.mismatch(op, &l, &r, span, ctx)),
+            },
+            BinaryOp::Custom(name) => match (name.as_str(), &l, &r) {
+                ("&+", Value::Int(a), Value::Int(b)) => Value::Int(a.wrapping_add(*b)),
+                ("&-", Value::Int(a), Value::Int(b)) => Value::Int(a.wrapping_sub(*b)),
+                ("&*", Value::Int(a), Value::Int(b)) => Value::Int(a.wrapping_mul(*b)),
+                ("~=", pattern, value) => {
+                    Value::Bool(self.pattern_match_value(pattern, value, span, ctx)?)
+                }
+                ("..<" | "...", _, _) => Value::Range(Rc::new(crate::value::RangeValue {
+                    lower: Some(l.clone()),
+                    upper: Some(r.clone()),
+                    closed: name == "...",
+                })),
+                _ => {
+                    return Err(self.fault(
+                        file,
+                        span,
+                        "runtime.unsupported",
+                        format!(
+                            "Operator `{name}` is not supported for {} and {}.",
+                            l.type_name(),
+                            r.type_name()
+                        ),
+                    ));
+                }
+            },
+            BinaryOp::And | BinaryOp::Or => Value::Bool(
+                matches!((&l, &r), (Value::Bool(true), Value::Bool(true)))
+                    || (*op == BinaryOp::Or
+                        && (matches!(l, Value::Bool(true)) || matches!(r, Value::Bool(true)))),
+            ),
+            BinaryOp::Coalesce => {
+                if l.is_nil() {
+                    r
+                } else {
+                    l
+                }
+            }
+        })
+    }
+
+    fn float_op(&mut self, op: &BinaryOp, l: &Value, r: &Value, span: Span, ctx: &Ctx) -> R<Value> {
+        let (Some(a), Some(b)) = (as_f64(l), as_f64(r)) else {
+            return Err(self.mismatch(op, l, r, span, ctx));
+        };
+        Ok(Value::Double(match op {
+            BinaryOp::Add => a + b,
+            BinaryOp::Sub => a - b,
+            BinaryOp::Mul => a * b,
+            _ => a / b,
+        }))
+    }
+
+    fn mismatch(&self, op: &BinaryOp, l: &Value, r: &Value, span: Span, ctx: &Ctx) -> Flow {
+        self.fault(
+            ctx.file,
+            span,
+            "runtime.type-mismatch",
+            format!(
+                "Binary operator `{}` cannot be applied to {} and {}.",
+                op.as_str(),
+                l.type_name(),
+                r.type_name()
+            ),
+        )
+    }
+
+    /// Equality, honouring user `==`.
+    pub(crate) fn equal(&mut self, a: &Value, b: &Value, span: Span, ctx: &Ctx) -> R<bool> {
+        if let Some(v) = self.user_operator("==", a, b, span, ctx)? {
+            return Ok(matches!(v, Value::Bool(true)));
+        }
+        Ok(values_equal(a, b))
+    }
+
+    /// Ordering, honouring user `<`.
+    pub(crate) fn order(
+        &mut self,
+        a: &Value,
+        b: &Value,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<Option<Ordering>> {
+        if (is_user(a) || is_user(b))
+            && let Some(lt) = self.user_operator("<", a, b, span, ctx)?
+        {
+            if matches!(lt, Value::Bool(true)) {
+                return Ok(Some(Ordering::Less));
+            }
+            let gt = self.user_operator("<", b, a, span, ctx)?;
+            return Ok(Some(if matches!(gt, Some(Value::Bool(true))) {
+                Ordering::Greater
+            } else {
+                Ordering::Equal
+            }));
+        }
+        Ok(compare(a, b))
+    }
+
+    /// Calls a user-defined operator implementation for these operands, if one exists.
+    pub(crate) fn user_operator(
+        &mut self,
+        op: &str,
+        a: &Value,
+        b: &Value,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<Option<Value>> {
+        for v in [a, b] {
+            let def = match v {
+                Value::Struct(s) => Rc::clone(&s.ty),
+                Value::Object(o) => Rc::clone(&o.ty),
+                Value::Enum(e) => Rc::clone(&e.ty),
+                _ => continue,
+            };
+            if let Some(func) = self.find_static_method(&def, op) {
+                let f = Value::Func(Rc::new(crate::value::Func::User {
+                    defs: func,
+                    recv: Some(Value::Type(crate::value::TypeRef::User(def))),
+                    env: None,
+                }));
+                return self
+                    .call_func(&f, vec![a.clone(), b.clone()], span, ctx)
+                    .map(Some);
+            }
+        }
+        if let Some(defs) = self.prog.funcs.get(op).cloned()
+            && (is_user(a) || is_user(b))
+        {
+            let f = Value::Func(Rc::new(crate::value::Func::User {
+                defs: Rc::from(defs.into_boxed_slice()),
+                recv: None,
+                env: None,
+            }));
+            return self
+                .call_func(&f, vec![a.clone(), b.clone()], span, ctx)
+                .map(Some);
+        }
+        Ok(None)
+    }
+
+    /// Prefix operators.
+    pub(crate) fn eval_prefix(
+        &mut self,
+        op: &str,
+        operand: &Expr,
+        span: Span,
+        ctx: &Ctx,
+        exp: Option<&Ty>,
+    ) -> R<Value> {
+        // `-5` with a floating-point context.
+        let v = self.eval(operand, ctx, exp)?;
+        if v.is_opaque() {
+            return Ok(v);
+        }
+        match (op, &v) {
+            ("-", Value::Int(i)) => i.checked_neg().map(Value::Int).ok_or_else(|| {
+                self.fault(
+                    ctx.file,
+                    span,
+                    "runtime.fault",
+                    "Arithmetic overflow in `-`.",
+                )
+            }),
+            ("-", Value::Double(d)) => Ok(Value::Double(-d)),
+            ("+", Value::Int(_) | Value::Double(_)) => Ok(v),
+            ("!", Value::Bool(b)) => Ok(Value::Bool(!b)),
+            ("~", Value::Int(i)) => Ok(Value::Int(!i)),
+            ("..<" | "...", _) => Ok(Value::Range(Rc::new(crate::value::RangeValue {
+                lower: None,
+                upper: Some(v.clone()),
+                closed: op == "...",
+            }))),
+            _ => {
+                let def = match &v {
+                    Value::Struct(s) => Some(Rc::clone(&s.ty)),
+                    Value::Enum(e) => Some(Rc::clone(&e.ty)),
+                    _ => None,
+                };
+                if let Some(def) = def
+                    && let Some(func) = self.find_static_method(&def, op)
+                {
+                    let f = Value::Func(Rc::new(crate::value::Func::User {
+                        defs: func,
+                        recv: Some(Value::Type(crate::value::TypeRef::User(def))),
+                        env: None,
+                    }));
+                    return self.call_func(&f, vec![v], span, ctx);
+                }
+                Err(self.fault(
+                    ctx.file,
+                    span,
+                    "runtime.type-mismatch",
+                    format!(
+                        "Prefix operator `{op}` cannot be applied to {}.",
+                        v.type_name()
+                    ),
+                ))
+            }
+        }
+    }
+
+    /// `pattern ~= value` for expression patterns.
+    pub(crate) fn pattern_match_value(
+        &mut self,
+        pattern: &Value,
+        value: &Value,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<bool> {
+        match pattern {
+            Value::Range(r) => Ok(range_contains(r, value)),
+            _ => self.equal(pattern, value, span, ctx),
+        }
+    }
+}
+
+/// `true` if `value` lies in the range.
+pub(crate) fn range_contains(r: &crate::value::RangeValue, value: &Value) -> bool {
+    let lower_ok = r
+        .lower
+        .as_ref()
+        .is_none_or(|lo| compare(lo, value).is_some_and(|o| o != Ordering::Greater));
+    let upper_ok = r.upper.as_ref().is_none_or(|hi| {
+        compare(value, hi).is_some_and(|o| {
+            if r.closed {
+                o != Ordering::Greater
+            } else {
+                o == Ordering::Less
+            }
+        })
+    });
+    lower_ok && upper_ok
+}
+
+fn identical(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => Rc::ptr_eq(x, y),
+        (Value::Nil, Value::Nil) => true,
+        _ => false,
+    }
+}
+
+fn is_user(v: &Value) -> bool {
+    matches!(v, Value::Struct(_) | Value::Object(_) | Value::Enum(_))
+}
+
+fn is_literal(e: &Expr) -> bool {
+    match &e.kind {
+        ast::ExprKind::Int(_) => true,
+        ast::ExprKind::Prefix { operand, .. } => is_literal(operand),
+        _ => false,
+    }
+}
+
+fn shift_left(a: i64, b: i64) -> i64 {
+    match u32::try_from(b) {
+        Ok(s) if s < 64 => a.wrapping_shl(s),
+        Ok(_) => 0,
+        Err(_) => shift_right(a, b.saturating_neg()),
+    }
+}
+
+fn shift_right(a: i64, b: i64) -> i64 {
+    match u32::try_from(b) {
+        Ok(s) if s < 64 => a >> s,
+        Ok(_) => {
+            if a < 0 {
+                -1
+            } else {
+                0
+            }
+        }
+        Err(_) => shift_left(a, b.saturating_neg()),
+    }
+}

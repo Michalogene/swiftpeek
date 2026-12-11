@@ -928,6 +928,11 @@ impl<'s> Lowerer<'s> {
                 }
                 "where_keyword" => after_where = true,
                 "statements" => case.body = self.statement_list(c),
+                // A trailing `fallthrough` is a token of the entry, not of its statements.
+                "fallthrough" => case.body.push(Stmt {
+                    kind: StmtKind::Fallthrough,
+                    span: span_of(c),
+                }),
                 _ if after_where && c.is_named() => {
                     case.guard_expr = Some(self.expr(c));
                     after_where = false;
@@ -1033,6 +1038,20 @@ impl<'s> Lowerer<'s> {
                 });
             }
             return make(PatternKind::Error);
+        }
+        // `Type.case` / `Type.case(…)` written with a type (catch clauses: `catch E.bad(let x)`).
+        if first.kind() == "user_type"
+            && items.get(1).is_some_and(|(_, c)| is_tok(*c, "."))
+            && let Some(&(_, name)) = items.get(2)
+            && name.kind() == "simple_identifier"
+        {
+            let args = self.pattern_args(items.get(3..).unwrap_or(&[]), binding, span);
+            let parent = self.expr(first);
+            return make(PatternKind::EnumCase {
+                parent: Some(Box::new(parent)),
+                name: self.ident(name),
+                args,
+            });
         }
         if items.len() >= 3
             && items.get(1).is_some_and(|(_, c)| is_tok(*c, "("))
@@ -1212,6 +1231,11 @@ impl<'s> Lowerer<'s> {
             "array_literal" => self.array_literal(node),
             "dictionary_literal" => ExprKind::Dict(self.dictionary(node)),
             "tuple_expression" => return self.tuple(node, span),
+            "navigation_expression" | "postfix_expression" | "call_expression"
+                if self.misnested_postfix(node).is_some() =>
+            {
+                return self.binary_chain(node, Vec::new());
+            }
             "navigation_expression" => return self.navigation(node, span),
             "prefix_expression" => return self.prefix(node, span),
             "postfix_expression" => return self.postfix(node, span),
@@ -1226,8 +1250,8 @@ impl<'s> Lowerer<'s> {
             | "conjunction_expression"
             | "disjunction_expression"
             | "bitwise_operation"
-            | "infix_expression" => return self.binary(node, span),
-            "nil_coalescing_expression" => self.nil_coalescing(node, span),
+            | "infix_expression"
+            | "nil_coalescing_expression" => return self.binary_chain(node, Vec::new()),
             "assignment" => return self.assignment(node, span),
             "ternary_expression" => self.ternary(node, span),
             "range_expression"
@@ -1270,15 +1294,173 @@ impl<'s> Lowerer<'s> {
         ExprKind::Array(elems)
     }
 
-    fn nil_coalescing(&mut self, node: Node<'_>, span: Span) -> ExprKind {
-        let ks = kids(node);
-        let lhs = self.field_expr(&ks, "value", span);
-        let rhs = self.field_expr(&ks, "if_nil", span);
-        ExprKind::Binary {
-            op: BinaryOp::Coalesce,
-            lhs: Box::new(lhs),
-            rhs: Box::new(rhs),
+    // -- operator chains ---------------------------------------------------------------------
+    //
+    // tree-sitter-swift nests binary operators with the wrong precedence (`a < b && c` is
+    // `a < (b && c)`, `a && b || c` is `a && (b || c)`) and applies call, subscript, member and
+    // `!`/`?` suffixes to a whole binary or prefix expression (`a + f(x)` is `(a + f)(x)`,
+    // `!f(x)` is `(!f)(x)`). Chains are flattened into operands and operators and rebuilt with
+    // Swift's precedence groups; misplaced suffixes move to the rightmost operand (ADR-0006).
+
+    /// The postfix chain of `node` when its innermost target is a binary or prefix
+    /// expression: that target, and the suffix nodes from the innermost outwards.
+    fn misnested_postfix<'t>(&self, node: Node<'t>) -> Option<(Node<'t>, Vec<Node<'t>>)> {
+        let mut chain = vec![node];
+        let mut cur = node;
+        // Bounded by the CST depth; iterative so that long chains cannot overflow the stack.
+        loop {
+            let target = postfix_target(cur)?;
+            if is_postfix_kind(target.kind()) {
+                chain.push(target);
+                cur = target;
+                continue;
+            }
+            if is_binary_kind(target.kind()) || self.is_rotatable_prefix(target) {
+                chain.reverse();
+                return Some((target, chain));
+            }
+            return None;
         }
+    }
+
+    /// A prefix operator other than the implicit-member dot.
+    fn is_rotatable_prefix(&self, node: Node<'_>) -> bool {
+        node.kind() == "prefix_expression"
+            && kids(node)
+                .iter()
+                .find(|(f, _)| *f == Some("operation"))
+                .is_some_and(|(_, c)| self.text(*c).trim() != ".")
+    }
+
+    /// Lowers an operator chain rooted at `node` (a binary expression or a misnested postfix
+    /// chain); `suffixes` apply to its rightmost operand.
+    fn binary_chain(&mut self, node: Node<'_>, suffixes: Vec<Node<'_>>) -> Expr {
+        enum Item<'t> {
+            Node(Node<'t>, Vec<Node<'t>>),
+            Op(String),
+        }
+        let mut operands: Vec<(Node<'_>, Vec<Node<'_>>)> = Vec::new();
+        let mut ops: Vec<String> = Vec::new();
+        let mut work = vec![Item::Node(node, suffixes)];
+        while let Some(item) = work.pop() {
+            match item {
+                Item::Op(op) => ops.push(op),
+                Item::Node(n, sfx) => {
+                    if is_binary_kind(n.kind())
+                        && let Some((lhs, op, rhs)) = self.binary_parts(n)
+                    {
+                        work.push(Item::Node(rhs, sfx));
+                        work.push(Item::Op(op));
+                        work.push(Item::Node(lhs, Vec::new()));
+                    } else if is_postfix_kind(n.kind())
+                        && let Some((base, mut chain)) = self.misnested_postfix(n)
+                    {
+                        chain.extend(sfx);
+                        work.push(Item::Node(base, chain));
+                    } else {
+                        operands.push((n, sfx));
+                    }
+                }
+            }
+        }
+        // The rebuilt tree is at most `ops.len()` levels deep.
+        let mut entered = 0;
+        for _ in 0..ops.len() {
+            if !self.enter(node) {
+                for _ in 0..entered {
+                    self.leave();
+                }
+                return Expr::error(span_of(node));
+            }
+            entered += 1;
+        }
+        let exprs: Vec<Expr> = operands
+            .into_iter()
+            .map(|(n, sfx)| self.with_suffixes(n, sfx))
+            .collect();
+        for _ in 0..entered {
+            self.leave();
+        }
+        build_chain(exprs, ops).unwrap_or_else(|| Expr::error(span_of(node)))
+    }
+
+    /// `lhs`, operator and `rhs` of a binary CST node.
+    fn binary_parts<'t>(&self, node: Node<'t>) -> Option<(Node<'t>, String, Node<'t>)> {
+        let ks = kids(node);
+        let field = |name: &str| {
+            ks.iter()
+                .find(|(f, c)| *f == Some(name) && c.is_named() && !c.is_missing())
+                .map(|(_, c)| *c)
+        };
+        if node.kind() == "nil_coalescing_expression" {
+            return Some((field("value")?, "??".to_owned(), field("if_nil")?));
+        }
+        let op = ks
+            .iter()
+            .find(|(f, _)| *f == Some("op"))
+            .map(|(_, c)| self.text(*c).trim().to_owned())?;
+        Some((field("lhs")?, op, field("rhs")?))
+    }
+
+    /// Lowers `node` with the postfix `suffixes` (innermost first) applied to it; a prefix
+    /// operator or binary chain passes them on to its operand.
+    fn with_suffixes(&mut self, node: Node<'_>, suffixes: Vec<Node<'_>>) -> Expr {
+        let Some(last) = suffixes.last().copied() else {
+            if is_binary_kind(node.kind()) && self.binary_parts(node).is_none() {
+                return self.binary(node, span_of(node));
+            }
+            return self.expr(node);
+        };
+        let span = span_of(node).to(span_of(last));
+        if is_binary_kind(node.kind()) && self.binary_parts(node).is_some() {
+            return self.binary_chain(node, suffixes);
+        }
+        if self.is_rotatable_prefix(node) {
+            let ks = kids(node);
+            let op = ks
+                .iter()
+                .find(|(f, _)| *f == Some("operation"))
+                .map_or(String::new(), |(_, c)| self.text(*c).trim().to_owned());
+            let Some(target) = ks
+                .iter()
+                .find(|(f, c)| *f == Some("target") && c.is_named())
+                .map(|(_, c)| *c)
+            else {
+                return Expr::error(span);
+            };
+            if !self.enter(node) {
+                return Expr::error(span);
+            }
+            let operand = self.with_suffixes(target, suffixes);
+            self.leave();
+            let kind = match op.as_str() {
+                "&" => ExprKind::InOut(Box::new(operand)),
+                _ => ExprKind::Prefix {
+                    op,
+                    operand: Box::new(operand),
+                },
+            };
+            return Expr { kind, span };
+        }
+        let mut base = self.expr(node);
+        let mut entered = 0;
+        for s in suffixes {
+            if !self.enter(s) {
+                base = Expr::error(span);
+                break;
+            }
+            entered += 1;
+            let span = base.span.to(span_of(s));
+            base = match s.kind() {
+                "call_expression" => self.call_on(Some(base), s, span),
+                "navigation_expression" => self.navigation_on(Some(base), s, span),
+                _ => self.postfix_on(Some(base), s, span),
+            };
+        }
+        for _ in 0..entered {
+            self.leave();
+        }
+        base
     }
 
     fn ternary(&mut self, node: Node<'_>, span: Span) -> ExprKind {
@@ -1416,12 +1598,23 @@ impl<'s> Lowerer<'s> {
     }
 
     fn navigation(&mut self, node: Node<'_>, span: Span) -> Expr {
+        self.navigation_on(None, node, span)
+    }
+
+    /// `base.name` / `base?.name`; `given` replaces the lowered target (re-associated chains).
+    fn navigation_on(&mut self, given: Option<Expr>, node: Node<'_>, span: Span) -> Expr {
         let mut base: Option<Expr> = None;
+        let mut given = given;
         let mut optional: Option<Node<'_>> = None;
         let mut suffix: Option<Node<'_>> = None;
         for (field, c) in kids(node) {
             match field {
-                Some("target") if c.is_named() => base = Some(self.expr(c)),
+                Some("target") if c.is_named() => {
+                    base = Some(match given.take() {
+                        Some(g) => g,
+                        None => self.expr(c),
+                    });
+                }
                 Some("target") if is_tok(c, "?") => optional = Some(c),
                 Some("suffix") => suffix = Some(c),
                 Some("element") if c.is_named() => {
@@ -1478,8 +1671,15 @@ impl<'s> Lowerer<'s> {
     }
 
     fn postfix(&mut self, node: Node<'_>, span: Span) -> Expr {
+        self.postfix_on(None, node, span)
+    }
+
+    fn postfix_on(&mut self, given: Option<Expr>, node: Node<'_>, span: Span) -> Expr {
         let ks = kids(node);
-        let operand = self.field_expr(&ks, "target", span);
+        let operand = match given {
+            Some(g) => g,
+            None => self.field_expr(&ks, "target", span),
+        };
         let op = ks
             .iter()
             .find(|(f, _)| *f == Some("operation"))
@@ -1569,20 +1769,53 @@ impl<'s> Lowerer<'s> {
     }
 
     fn call(&mut self, node: Node<'_>, span: Span) -> Expr {
+        self.call_on(None, node, span)
+    }
+
+    fn call_on(&mut self, given: Option<Expr>, node: Node<'_>, span: Span) -> Expr {
         let ks = kids(node);
+        // `-(x)`, `!(a && b)`: the grammar reads a prefix operator before parentheses as a
+        // call of the operator.
+        if given.is_none()
+            && let Some(&(_, op)) = ks.first()
+            && let Some(spelling) = match op.kind() {
+                "bang" => Some("!"),
+                k @ ("-" | "+" | "!" | "~") if !op.is_named() => Some(k),
+                _ => None,
+            }
+            && let Some(&(_, suffix)) = ks.iter().find(|(_, c)| c.kind() == "call_suffix")
+        {
+            let (mut args, is_subscript, trailing) = self.call_suffix(suffix);
+            if !is_subscript
+                && trailing.is_empty()
+                && args.len() == 1
+                && args.first().is_some_and(|a| a.label.is_none())
+                && let Some(arg) = args.pop()
+            {
+                return Expr {
+                    kind: ExprKind::Prefix {
+                        op: spelling.to_owned(),
+                        operand: Box::new(arg.value),
+                    },
+                    span,
+                };
+            }
+            return Expr::error(span);
+        }
         let callee_node = ks
             .iter()
             .find(|(_, c)| c.is_named() && c.kind() != "call_suffix")
             .map(|(_, c)| *c);
-        let callee = match callee_node {
-            Some(c) => match self.literal_as_type(c) {
+        let callee = match (given, callee_node) {
+            (Some(g), _) => g,
+            (None, Some(c)) => match self.literal_as_type(c) {
                 Some(ty) => Expr {
                     kind: ExprKind::Type(ty),
                     span: span_of(c),
                 },
                 None => self.expr(c),
             },
-            None => Expr::error(Span::new(span.start as usize, span.start as usize)),
+            (None, None) => Expr::error(Span::new(span.start as usize, span.start as usize)),
         };
         let Some(&(_, suffix)) = ks.iter().find(|(_, c)| c.kind() == "call_suffix") else {
             return callee;
@@ -1601,6 +1834,21 @@ impl<'s> Lowerer<'s> {
                 })),
                 span,
             };
+        }
+        let has_parens = kids(suffix)
+            .iter()
+            .any(|(_, c)| c.kind() == "value_arguments");
+        // `f(x) { … }` split by the grammar into `(f(x)) { … }` (in some declaration
+        // contexts): Swift attaches trailing closures to the call itself.
+        let mut callee = callee;
+        if !has_parens
+            && !trailing.is_empty()
+            && let ExprKind::Call(inner) = &mut callee.kind
+            && inner.trailing.is_empty()
+        {
+            inner.trailing = trailing;
+            callee.span = span;
+            return callee;
         }
         Expr {
             kind: ExprKind::Call(Box::new(Call {
@@ -2250,6 +2498,11 @@ impl<'s> Lowerer<'s> {
         let mut attrs = Vec::new();
         let mut modifiers = Vec::new();
         for (_, c) in kids(node) {
+            // Attributes after `(` belong to a parameter (`init(@ViewBuilder content: …)`):
+            // the grammar makes them children of the declaration; `signature` attaches them.
+            if is_tok(c, "(") {
+                break;
+            }
             match c.kind() {
                 "modifiers" => {
                     for (_, m) in kids(c) {
@@ -2262,6 +2515,15 @@ impl<'s> Lowerer<'s> {
                 }
                 "attribute" => attrs.push(self.attribute(c)),
                 k if is_modifier_kind(k) => modifiers.push(compact(self.text(c))),
+                // `class func` / `class var` without other modifiers: a bare token of the
+                // member declaration (not the `declaration_kind` of a type).
+                "class"
+                    if !c.is_named()
+                        && node.kind() != "class_declaration"
+                        && !modifiers.iter().any(|m| m == "class") =>
+                {
+                    modifiers.push("class".to_owned());
+                }
                 _ => {}
             }
         }
@@ -2777,7 +3039,14 @@ impl<'s> Lowerer<'s> {
     fn signature(&mut self, node: Node<'_>) -> Signature {
         let mut sig = Signature::default();
         let mut after_arrow = false;
+        let mut in_params = false;
+        let mut pending_attrs: Vec<String> = Vec::new();
         for (field, c) in kids(node) {
+            if is_tok(c, "(") {
+                in_params = true;
+            } else if is_tok(c, ")") {
+                in_params = false;
+            }
             match (field, c.kind()) {
                 (_, "->") => after_arrow = true,
                 (Some("name"), k) if sig.name.is_none() && !after_arrow && !is_type_kind(k) => {
@@ -2791,7 +3060,15 @@ impl<'s> Lowerer<'s> {
                 (_, "type_parameters") => {
                     sig.generics = self.generic_params(c, &mut sig.requirements);
                 }
-                (_, "parameter") => sig.params.push(self.param(c)),
+                (_, "attribute") if in_params => pending_attrs.push(compact(self.text(c))),
+                (_, "parameter") => {
+                    let mut param = self.param(c);
+                    if !pending_attrs.is_empty() {
+                        pending_attrs.append(&mut param.modifiers);
+                        param.modifiers = std::mem::take(&mut pending_attrs);
+                    }
+                    sig.params.push(param);
+                }
                 (Some("default_value"), _) if c.is_named() => {
                     let value = self.expr(c);
                     if let Some(p) = sig.params.last_mut() {
@@ -3281,4 +3558,98 @@ fn type_as_callee(ty: Type) -> Expr {
         span: ty.span,
         kind: ExprKind::Type(ty),
     }
+}
+
+/// Binary-operator CST kinds whose nesting the grammar gets wrong.
+fn is_binary_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        "additive_expression"
+            | "multiplicative_expression"
+            | "comparison_expression"
+            | "equality_expression"
+            | "conjunction_expression"
+            | "disjunction_expression"
+            | "bitwise_operation"
+            | "infix_expression"
+            | "nil_coalescing_expression"
+    )
+}
+
+/// Postfix CST kinds: calls and subscripts, member access, `!` / `?`.
+fn is_postfix_kind(kind: &str) -> bool {
+    matches!(
+        kind,
+        "call_expression" | "navigation_expression" | "postfix_expression"
+    )
+}
+
+/// The target of a postfix CST node.
+fn postfix_target(node: Node<'_>) -> Option<Node<'_>> {
+    let ks = kids(node);
+    match node.kind() {
+        "call_expression" => ks
+            .iter()
+            .find(|(_, c)| c.is_named() && c.kind() != "call_suffix")
+            .map(|(_, c)| *c),
+        "navigation_expression" | "postfix_expression" => ks
+            .iter()
+            .find(|(f, c)| *f == Some("target") && c.is_named())
+            .map(|(_, c)| *c),
+        _ => None,
+    }
+}
+
+/// Swift precedence of a binary operator (higher binds tighter) and right associativity.
+fn precedence(op: &str) -> (u8, bool) {
+    match op {
+        "<<" | ">>" | "&<<" | "&>>" => (10, false),
+        "*" | "/" | "%" | "&*" | "&" => (9, false),
+        "+" | "-" | "&+" | "&-" | "|" | "^" => (8, false),
+        "..." | "..<" => (7, false),
+        "??" => (5, true),
+        "<" | "<=" | ">" | ">=" | "==" | "!=" | "===" | "!==" | "~=" => (4, false),
+        "&&" => (3, false),
+        "||" => (2, false),
+        // Custom operators without a known group (DefaultPrecedence).
+        _ => (4, false),
+    }
+}
+
+/// Rebuilds a flattened chain `e0 op0 e1 op1 e2 …` with Swift precedence.
+fn build_chain(exprs: Vec<Expr>, ops: Vec<String>) -> Option<Expr> {
+    fn reduce(out: &mut Vec<Expr>, op: String) -> Option<()> {
+        let rhs = out.pop()?;
+        let lhs = out.pop()?;
+        let span = lhs.span.to(rhs.span);
+        out.push(Expr {
+            kind: ExprKind::Binary {
+                op: BinaryOp::from_spelling(&op),
+                lhs: Box::new(lhs),
+                rhs: Box::new(rhs),
+            },
+            span,
+        });
+        Some(())
+    }
+    let mut exprs = exprs.into_iter();
+    let mut out = vec![exprs.next()?];
+    let mut pending: Vec<(String, u8)> = Vec::new();
+    for (op, e) in ops.into_iter().zip(exprs) {
+        let (p, right) = precedence(&op);
+        while let Some((_, top)) = pending.last() {
+            if *top > p || (*top == p && !right) {
+                let (o, _) = pending.pop()?;
+                reduce(&mut out, o)?;
+            } else {
+                break;
+            }
+        }
+        pending.push((op, p));
+        out.push(e);
+    }
+    while let Some((o, _)) = pending.pop() {
+        reduce(&mut out, o)?;
+    }
+    out.pop()
 }

@@ -1,0 +1,40 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== DocumentView.swift preview 0 (106 steps)
+DocumentView(@State title: "Quarterly Report", @State isRenaming: false, @State newTitle: "", @State showDeleteConfirmation: false, @State isDeleted: false, @State showShareError: false)
+  NavigationStack
+    root:
+      Group
+        ScrollView
+          VStack(alignment: HorizontalAlignment.leading, spacing: 12.0)
+            Text("Quarterly Report")
+              .font(Font.title.bold)
+            Text("Last edited Tuesday")
+              .font(Font.subheadline)
+              .foregroundStyle(HierarchicalShapeStyle.secondary)
+            Text("Revenue grew steadily across all regions this quarter. Revenue grew steadily across all regions this quarter. Revenue grew steadily across all regions this quarter. Revenue grew steadily across all regions this quarter. Revenue grew steadily across all regions this quarter. Revenue grew steadily across all regions this quarter. ")
+              .font(Font.body)
+            .frame(maxWidth: inf, alignment: Alignment.leading)
+            .padding()
+        .navigationTitle("Document")
+        .navigationBarTitleDisplayMode(NavigationBarItem.TitleDisplayMode.inline)
+        .toolbar()
+          content:
+            ToolbarItemGroup(placement: ToolbarItemPlacement.topBarTrailing, content: TupleView(children: [Button("Share", systemImage: "square.and.arrow.up", action: { … }), Menu(content: TupleView(children: [Button("Rename", systemImage: "pencil", action: { … }), Button("Delete", systemImage: "trash", role: ButtonRole.destructive, action: { … })]), label: Image(systemName: "ellipsis.circle"))]))
+        .alert("Rename Document", isPresented: Binding(false))
+          actions:
+            TextField("Title", text: Binding(""))
+            Button("Cancel", role: ButtonRole.cancel, action: { … })
+            Button("Rename", action: { … })
+        .alert("Sharing Unavailable", isPresented: Binding(false))
+          actions:
+            Button("OK", role: ButtonRole.cancel, action: { … })
+          message:
+            Text("Connect to the internet and try again.")
+        .confirmationDialog("Delete “Quarterly Report”?", isPresented: Binding(false), titleVisibility: Visibility.visible)
+          actions:
+            Button("Delete", role: ButtonRole.destructive, action: { … })
+          message:
+            Text("You can restore it from Recently Deleted for 30 days.")

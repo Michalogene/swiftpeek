@@ -1,0 +1,52 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== LoginView.swift preview 0 (118 steps)
+LoginView(@State email: "", @State password: "", @State rememberMe: true, @State isSubmitting: false, @State errorMessage: nil, focusedField: nil)
+  VStack(spacing: 20.0)
+    Image(systemName: "lock.shield.fill")
+      .font(Font.system(size: 56.0))
+      .foregroundStyle(TintShapeStyle.tint)
+      .padding(Edge.Set.top, 40.0)
+    Text("Welcome back")
+      .font(Font.largeTitle.weight(Font.Weight.bold))
+    Text("Sign in to continue")
+      .foregroundStyle(HierarchicalShapeStyle.secondary)
+    VStack(spacing: 12.0)
+      TextField("Email", text: Binding(""))
+        .textContentType(UITextContentType.emailAddress)
+        .keyboardType(UIKeyboardType.emailAddress)
+        .textInputAutocapitalization(TextInputAutocapitalization.never)
+        .autocorrectionDisabled()
+        .focused(Binding(nil), equals: .email)
+        .submitLabel(SubmitLabel.next)
+        .onSubmit({ … })
+        .padding(12.0)
+        .background(HierarchicalShapeStyle.quaternary)
+          shape:
+            RoundedRectangle(cornerRadius: 10.0)
+      SecureField("Password", text: Binding(""))
+        .textContentType(UITextContentType.password)
+        .focused(Binding(nil), equals: .password)
+        .submitLabel(SubmitLabel.go)
+        .onSubmit({ … })
+        .padding(12.0)
+        .background(HierarchicalShapeStyle.quaternary)
+          shape:
+            RoundedRectangle(cornerRadius: 10.0)
+    Toggle("Remember me", isOn: Binding(true))
+    EmptyView
+    Button(action: { … })
+      label:
+        Group
+          Text("Sign In")
+            .fontWeight(Font.Weight.semibold)
+          .frame(maxWidth: inf, minHeight: 28.0)
+      .buttonStyle(BorderedProminentButtonStyle.borderedProminent)
+      .controlSize(ControlSize.large)
+      .disabled(true)
+    Button("Forgot password?", action: { … })
+      .font(Font.footnote)
+    Spacer
+    .padding(Edge.Set.horizontal, 24.0)

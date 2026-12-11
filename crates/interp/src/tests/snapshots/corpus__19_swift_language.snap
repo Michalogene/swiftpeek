@@ -1,0 +1,94 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== LanguageFeaturesView.swift preview 0 (616 steps)
+LanguageFeaturesView(@State orders: [Order(id: 101, items: ["Socks": 2, "Hat": 1], shipment: pending, note: nil), Order(id: 102, items: ["Jacket": 1], shipment: shipped(carrier: "UPS", tracking: "1Z999AA10123456784"), note: "Leave at door"), Order(id: 103, items: ["Gloves": 2], shipment: delivered(daysAgo: 0), note: nil), Order(id: 104, items: ["Scarf": 1, "Boots": 1, "Socks": 3], shipment: delivered(daysAgo: 3), note: nil), Order(id: 105, items: [:], shipment: returned(reason: "Wrong size"), note: nil), Order(id: 106, items: ["Belt": 1], shipment: returned(reason: nil), note: nil)], @State showDeliveredOnly: false)
+  NavigationStack
+    root:
+      List
+        Toggle("Delivered only", isOn: Binding(false))
+        ForEach([Order(id: 106, items: ["Belt": 1], shipment: returned(reason: nil), note: nil), Order(id: 105, items: [:], shipment: returned(reason: "Wrong size"), note: nil), Order(id: 104, items: ["Scarf": 1, "Boots": 1, "Socks": 3], shipment: delivered(daysAgo: 3), note: nil), Order(id: 103, items: ["Gloves": 2], shipment: delivered(daysAgo: 0), note: nil), Order(id: 102, items: ["Jacket": 1], shipment: shipped(carrier: "UPS", tracking: "1Z999AA10123456784"), note: "Leave at door"), Order(id: 101, items: ["Socks": 2, "Hat": 1], shipment: pending, note: nil)])
+          VStack(alignment: HorizontalAlignment.leading, spacing: 4.0)
+            HStack
+              Label("#106", systemImage: "arrow.uturn.backward")
+                .font(Font.headline)
+              Spacer
+              Text("1 item")
+                .foregroundStyle(HierarchicalShapeStyle.secondary)
+            Text("Returned")
+              .font(Font.subheadline)
+            EmptyView
+            Text("Belt")
+              .font(Font.caption)
+              .foregroundStyle(HierarchicalShapeStyle.tertiary)
+          VStack(alignment: HorizontalAlignment.leading, spacing: 4.0)
+            HStack
+              Label("#105", systemImage: "arrow.uturn.backward")
+                .font(Font.headline)
+              Spacer
+              Text("0 items")
+                .foregroundStyle(HierarchicalShapeStyle.secondary)
+            Text("Returned: Wrong size")
+              .font(Font.subheadline)
+            EmptyView
+            Text("")
+              .font(Font.caption)
+              .foregroundStyle(HierarchicalShapeStyle.tertiary)
+          VStack(alignment: HorizontalAlignment.leading, spacing: 4.0)
+            HStack
+              Label("#104", systemImage: "checkmark.seal")
+                .font(Font.headline)
+              Spacer
+              Text("5 items")
+                .foregroundStyle(HierarchicalShapeStyle.secondary)
+            Text("Delivered 3 days ago")
+              .font(Font.subheadline)
+            EmptyView
+            Text("Boots, Scarf, Socks")
+              .font(Font.caption)
+              .foregroundStyle(HierarchicalShapeStyle.tertiary)
+          VStack(alignment: HorizontalAlignment.leading, spacing: 4.0)
+            HStack
+              Label("#103", systemImage: "checkmark.seal")
+                .font(Font.headline)
+              Spacer
+              Text("2 items")
+                .foregroundStyle(HierarchicalShapeStyle.secondary)
+            Text("Delivered today")
+              .font(Font.subheadline)
+            EmptyView
+            Text("Gloves")
+              .font(Font.caption)
+              .foregroundStyle(HierarchicalShapeStyle.tertiary)
+          VStack(alignment: HorizontalAlignment.leading, spacing: 4.0)
+            HStack
+              Label("#102", systemImage: "shippingbox")
+                .font(Font.headline)
+              Spacer
+              Text("1 item")
+                .foregroundStyle(HierarchicalShapeStyle.secondary)
+            Text("Shipped with UPS (1Z999A…)")
+              .font(Font.subheadline)
+            Text("“Leave at door”")
+              .font(Font.caption)
+              .italic()
+            Text("Jacket")
+              .font(Font.caption)
+              .foregroundStyle(HierarchicalShapeStyle.tertiary)
+          VStack(alignment: HorizontalAlignment.leading, spacing: 4.0)
+            HStack
+              Label("#101", systemImage: "clock")
+                .font(Font.headline)
+              Spacer
+              Text("3 items")
+                .foregroundStyle(HierarchicalShapeStyle.secondary)
+            Text("Waiting to ship")
+              .font(Font.subheadline)
+            EmptyView
+            Text("Hat, Socks")
+              .font(Font.caption)
+              .foregroundStyle(HierarchicalShapeStyle.tertiary)
+        Section
+          Text("No description")
+        .navigationTitle("Orders (6)")

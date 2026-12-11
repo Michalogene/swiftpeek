@@ -34,7 +34,7 @@ source: crates/syntax/tests/fixtures.rs
       (call
         (. lines reduce)
         0
-        (trailing (closure (call (+ $0 (* (. $1 unitPrice) Double)) (. $1 quantity)))))))
+        (trailing (closure (+ $0 (* (. $1 unitPrice) (call Double (. $1 quantity)))))))))
   (var @44:5 private discount : Double
     (get (?: (== (call (. promoCode uppercased)) "WELCOME10") (* subtotal 0.1) 0)))
   (var @48:5 private total : Double (get (+ (- subtotal discount) (. shipping cost))))

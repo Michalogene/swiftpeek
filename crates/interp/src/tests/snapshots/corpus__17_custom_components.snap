@@ -1,0 +1,80 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== Components.swift preview 0 (203 steps)
+ComponentsGallery(@State taps: 0)
+  ScrollView
+    VStack(spacing: 16.0)
+      SectionCard(title: "This week", systemImage: "calendar")
+        VStack(alignment: HorizontalAlignment.leading, spacing: 12.0)
+          Label("This week", systemImage: "calendar")
+            .font(Font.headline)
+          HStack
+            StatBadge(value: 12480, label: "Steps", tint: Color.blue)
+              VStack
+                Text(12480, format: NumberFormatStyle.number)
+                  .font(Font.title.bold)
+                  .foregroundStyle(Color.blue)
+                Text("Steps")
+                  .font(Font.caption)
+                  .foregroundStyle(HierarchicalShapeStyle.secondary)
+                .frame(maxWidth: inf)
+            StatBadge(value: 7, label: "Workouts", tint: Color.orange)
+              VStack
+                Text(7, format: NumberFormatStyle.number)
+                  .font(Font.title.bold)
+                  .foregroundStyle(Color.orange)
+                Text("Workouts")
+                  .font(Font.caption)
+                  .foregroundStyle(HierarchicalShapeStyle.secondary)
+                .frame(maxWidth: inf)
+            StatBadge(value: 42, label: "Minutes", tint: Color.green)
+              VStack
+                Text(42, format: NumberFormatStyle.number)
+                  .font(Font.title.bold)
+                  .foregroundStyle(Color.green)
+                Text("Minutes")
+                  .font(Font.caption)
+                  .foregroundStyle(HierarchicalShapeStyle.secondary)
+                .frame(maxWidth: inf)
+          .frame(maxWidth: inf, alignment: Alignment.leading)
+          .padding()
+          .background(BackgroundStyle.background)
+            shape:
+              RoundedRectangle(cornerRadius: 16.0, style: RoundedCornerStyle.continuous)
+          .shadow(radius: 8.0, y: 4.0)
+            color:
+              Color.black
+                .opacity(0.08)
+      SectionCard(title: "Actions", systemImage: "hand.tap")
+        VStack(alignment: HorizontalAlignment.leading, spacing: 12.0)
+          Label("Actions", systemImage: "hand.tap")
+            .font(Font.headline)
+          HStack
+            Button("Tapped 0×", action: { … })
+              .buttonStyle(PillButtonStyle(color: Color.accentColor))
+            Button("Reset", action: { … })
+              .buttonStyle(PillButtonStyle(color: Color.red))
+          .frame(maxWidth: inf, alignment: Alignment.leading)
+          .padding()
+          .background(BackgroundStyle.background)
+            shape:
+              RoundedRectangle(cornerRadius: 16.0, style: RoundedCornerStyle.continuous)
+          .shadow(radius: 8.0, y: 4.0)
+            color:
+              Color.black
+                .opacity(0.08)
+      Text("Plain text in a card")
+        .padding()
+        .background(BackgroundStyle.background)
+          shape:
+            RoundedRectangle(cornerRadius: 8.0, style: RoundedCornerStyle.continuous)
+        .shadow(radius: 8.0, y: 4.0)
+          color:
+            Color.black
+              .opacity(0.08)
+      .padding()
+    .background()
+      style:
+        Color(uiColor: UIColor.systemGroupedBackground)

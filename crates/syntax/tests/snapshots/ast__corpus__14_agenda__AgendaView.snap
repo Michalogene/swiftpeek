@@ -62,8 +62,8 @@ source: crates/syntax/tests/fixtures.rs
     (get
       (let @36:9 calendar = (. Calendar current))
       (let @37:9 days =
-        (call
-          (call Dictionary (grouping: events))
+        (call Dictionary
+          (grouping: events)
           (trailing (closure (call (. calendar startOfDay) (for: (. $0 start)))))))
       (return
         (call
@@ -116,9 +116,9 @@ source: crates/syntax/tests/fixtures.rs
                       (trailing
                         (closure
                           (call (. (call Text (. event title)) font) .headline)
-                          (call
-                            (+ (call Text (. event start) (style: .time)) Text)
-                            (str " · " (\ (. event durationMinutes)) " min"))
+                          (+
+                            (call Text (. event start) (style: .time))
+                            (call Text (str " · " (\ (. event durationMinutes)) " min")))
                           (if @70:17
                             (cond (let? location = (. event location)))
                             (then

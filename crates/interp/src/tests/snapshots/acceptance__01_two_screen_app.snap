@@ -1,0 +1,93 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== ContentView.swift preview 0 (184 steps)
+ContentView(@State draft: "", @State items: [TaskItem(id: 1, title: "Buy milk"), TaskItem(id: 2, title: "Call Alice")], @State nextID: 3)
+  NavigationStack
+    root:
+      List
+        Section("New task")
+          TextField("Title", text: Binding(""))
+            .accessibilityIdentifier("titleField")
+            .onSubmit({ … })
+          Button("Add", action: { … })
+            .disabled(true)
+            .accessibilityIdentifier("addButton")
+        Section("Tasks (2)")
+          ForEach([TaskItem(id: 1, title: "Buy milk"), TaskItem(id: 2, title: "Call Alice")])
+            NavigationLink
+              destination:
+                DetailView(item: TaskItem(id: 1, title: "Buy milk"), @State isDone: false, @State likes: 0)
+                  VStack(alignment: HorizontalAlignment.leading, spacing: 20.0)
+                    Text("Buy milk")
+                      .font(Font.largeTitle)
+                      .bold()
+                      .accessibilityIdentifier("detailTitle")
+                    Toggle("Done", isOn: Binding(false))
+                      .accessibilityIdentifier("doneToggle")
+                    Text("In progress")
+                      .foregroundStyle(Color.secondary)
+                      .accessibilityIdentifier("statusLabel")
+                    HStack(spacing: 12.0)
+                      Button("Like", action: { … })
+                        .buttonStyle(BorderedProminentButtonStyle.borderedProminent)
+                        .accessibilityIdentifier("likeButton")
+                      Text("0 likes")
+                        .accessibilityIdentifier("likesLabel")
+                    Spacer
+                    .padding()
+                    .navigationTitle("Detail")
+                    .navigationBarTitleDisplayMode(NavigationBarItem.TitleDisplayMode.inline)
+              label:
+                Text("Buy milk")
+            NavigationLink
+              destination:
+                DetailView(item: TaskItem(id: 2, title: "Call Alice"), @State isDone: false, @State likes: 0)
+                  VStack(alignment: HorizontalAlignment.leading, spacing: 20.0)
+                    Text("Call Alice")
+                      .font(Font.largeTitle)
+                      .bold()
+                      .accessibilityIdentifier("detailTitle")
+                    Toggle("Done", isOn: Binding(false))
+                      .accessibilityIdentifier("doneToggle")
+                    Text("In progress")
+                      .foregroundStyle(Color.secondary)
+                      .accessibilityIdentifier("statusLabel")
+                    HStack(spacing: 12.0)
+                      Button("Like", action: { … })
+                        .buttonStyle(BorderedProminentButtonStyle.borderedProminent)
+                        .accessibilityIdentifier("likeButton")
+                      Text("0 likes")
+                        .accessibilityIdentifier("likesLabel")
+                    Spacer
+                    .padding()
+                    .navigationTitle("Detail")
+                    .navigationBarTitleDisplayMode(NavigationBarItem.TitleDisplayMode.inline)
+              label:
+                Text("Call Alice")
+        .navigationTitle("Tasks")
+=== DetailView.swift preview 0 (67 steps)
+NavigationStack
+  root:
+    DetailView(item: TaskItem(id: 1, title: "Buy milk"), @State isDone: false, @State likes: 0)
+      VStack(alignment: HorizontalAlignment.leading, spacing: 20.0)
+        Text("Buy milk")
+          .font(Font.largeTitle)
+          .bold()
+          .accessibilityIdentifier("detailTitle")
+        Toggle("Done", isOn: Binding(false))
+          .accessibilityIdentifier("doneToggle")
+        Text("In progress")
+          .foregroundStyle(Color.secondary)
+          .accessibilityIdentifier("statusLabel")
+        HStack(spacing: 12.0)
+          Button("Like", action: { … })
+            .buttonStyle(BorderedProminentButtonStyle.borderedProminent)
+            .accessibilityIdentifier("likeButton")
+          Text("0 likes")
+            .accessibilityIdentifier("likesLabel")
+        Spacer
+        .padding()
+        .navigationTitle("Detail")
+        .navigationBarTitleDisplayMode(NavigationBarItem.TitleDisplayMode.inline)

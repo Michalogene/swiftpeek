@@ -11,8 +11,8 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | 0 | Architecture & roadmap | — | ✅ done |
 | 1 | Foundations & technical spikes | v0.1 | ✅ done |
 | 2 | Swift front-end: syntax, AST, index | v0.1 | ✅ done |
-| 3 | Interpreter core | v0.1 | ⬜ next |
-| 4 | Runtime core, layout, text, render (headless) | v0.1 | ⬜ |
+| 3 | Interpreter core | v0.1 | ✅ done |
+| 4 | Runtime core, layout, text, render (headless) | v0.1 | ⬜ next |
 | 5 | Containers, lists, symbols & visual fidelity | v0.1 | ⬜ |
 | 6 | Interactivity, state & navigation | v0.1 | ⬜ |
 | 7 | Engine, MCP server & graceful degradation | v0.1 | ⬜ |
@@ -76,6 +76,9 @@ Claude Code against the real window at Stage 9.
 - API registry mechanism (`crates/api`) with contextual implicit members and label-based
   overload selection; Foundation shims (deterministic `Date`, `UUID`, formatting basics).
 - Faults → `Opaque` + diagnostics; fuel and recursion limits.
+- Registry written as a Swift interface; names resolved through scopes (no slot pass yet);
+  flattened optionals (ADR-0007). `async`/`await` evaluates synchronously; the virtual clock
+  moves to Stage 6.
 **Done when**: interpreter test suite (hundreds of cases) green; fuzz target `eval` clean;
 no panic on the corpus.
 
@@ -108,7 +111,8 @@ no panic on the corpus.
 - Hit-testing and events: tap, scroll (momentum on virtual clock), text editing model.
 - `NavigationStack` (links, `navigationDestination`, path), `navigationTitle` + large title,
   `toolbar`, `TabView`, `sheet`, `alert`, `confirmationDialog`, `searchable`.
-- Virtual clock, basic transitions (push, sheet), `withAnimation`; settle semantics.
+- Virtual clock (`Task.sleep`, `.task`, `Task { }` run on it), basic transitions (push, sheet),
+  `withAnimation`; settle semantics.
 **Done when**: acceptance scenario 1 passes as a headless Rust integration test.
 
 ## Stage 7 — Engine, MCP server & graceful degradation

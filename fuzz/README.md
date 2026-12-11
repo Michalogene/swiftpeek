@@ -1,8 +1,13 @@
-# Fuzzing the Swift front-end
+# Fuzzing the Swift front-end and the interpreter
 
-Two fuzzers check the same invariants (`swiftpeek_syntax::check`): parsing and lowering never
-panic, every AST span and diagnostic range is valid, the AST prints, and an edited document
-equals a fresh parse of the same text.
+Two fuzzers check the same invariants:
+- **parse** (`swiftpeek_syntax::check`): parsing and lowering never panic, every AST span and
+  diagnostic range is valid, the AST prints, and an edited document equals a fresh parse of the
+  same text;
+- **eval** (`swiftpeek_interp::check`): evaluating the input as a script and through each of
+  its previews (small limits: 200 000 steps per entry point) never panics, stays within its
+  step budget, reports only `runtime.*` diagnostics with ranges inside the file, and gives the
+  same result twice.
 
 ## Stable: `cargo xtask fuzz` (no extra tools)
 
@@ -11,7 +16,9 @@ dictionary, splices, deep nesting). Reproducible with `--seed`.
 
 ```text
 cargo build --release -p xtask
-target/release/xtask fuzz --seconds 600 --jobs 2      # the Stage 2 gate: 10 min clean
+target/release/xtask fuzz --seconds 600 --jobs 2 --target parse   # the Stage 2 gate
+target/release/xtask fuzz --seconds 600 --jobs 2 --target eval    # the Stage 3 gate
+target/release/xtask fuzz --seconds 600 --jobs 2                  # both (default `all`)
 target/release/xtask fuzz --replay target/fuzz-artifacts/failure-*.swift
 ```
 
@@ -24,6 +31,7 @@ rustup toolchain install nightly
 cargo install cargo-fuzz
 cd fuzz
 cargo +nightly fuzz run parse_lower ../fixtures -- -max_total_time=600 -max_len=65536
+cargo +nightly fuzz run eval ../fixtures -- -max_total_time=600 -max_len=65536 -timeout=10
 ```
 
 On Windows, cargo-fuzz needs the MSVC toolchain (AddressSanitizer runtime from Visual Studio).

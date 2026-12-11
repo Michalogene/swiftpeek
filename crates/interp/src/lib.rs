@@ -1,17 +1,246 @@
-//! Tree-walking interpreter for the Swift subset UI code uses: values, environments, stdlib and Foundation shims.
+//! Tree-walking interpreter for the Swift subset UI code uses: values, environments, stdlib
+//! and Foundation shims, and SwiftUI values as symbolic registry calls (ADR-0007).
 //!
-//! Stage 1 skeleton: the crate compiles and has its place in the workspace; the implementation
-//! lands in the stage listed in `docs/ROADMAP.md`. See `docs/ARCHITECTURE.md` for the design.
+//! The entry points are [`Interp::run_file`] (script mode: top-level statements, `print`
+//! output) and [`Interp::eval_preview`] (the body of a `#Preview` or `PreviewProvider`), and
+//! the convenience functions [`run_script`] and [`evaluate_preview`]. Evaluation is total:
+//! unsupported code and runtime traps become placeholder values plus diagnostics (`runtime.*`
+//! codes, see `docs/diagnostics.md`), and fuel, call-depth, size and recursion limits keep it
+//! bounded. Run it on a thread with [`swiftpeek_syntax::FRONTEND_STACK_SIZE`] bytes of stack
+//! ([`on_large_stack`]).
 
 #![forbid(unsafe_code)]
+
+mod call;
+mod chars;
+pub mod check;
+mod describe;
+mod eval;
+mod format;
+mod foundation;
+mod gc;
+mod ifconfig;
+mod interp;
+mod member;
+mod native;
+mod ops;
+mod pattern;
+mod place;
+pub mod program;
+mod stdlib;
+mod stmt;
+mod tree;
+pub mod value;
+
+#[cfg(test)]
+mod tests;
+
+use std::rc::Rc;
+use std::sync::Arc;
+
+use swiftpeek_index::{Diagnostic, Preview, PreviewSource, ProjectIndex};
+use swiftpeek_syntax::ast::{Closure, DeclKind, Expr, ExprKind, MacroExpansion};
+use swiftpeek_syntax::visit::{self, Visitor};
+use swiftpeek_syntax::{ParsedFile, Span};
+
+pub use crate::interp::{Config, Interp, Limits};
+pub use crate::program::{FileId, Program};
+pub use crate::value::Value;
+
+use crate::interp::{Ctx, Flow};
 
 /// Name of this crate, used by `swiftpeek --version --verbose` and diagnostics.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn crate_name_is_prefixed() {
-        assert!(super::CRATE_NAME.starts_with("swiftpeek-"));
+/// The result of an evaluation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Evaluation {
+    /// The evaluated view as a text tree (empty in script mode when nothing is a view).
+    pub tree: String,
+    /// Text printed with `print`.
+    pub output: String,
+    /// Runtime diagnostics.
+    pub diagnostics: Vec<Diagnostic>,
+    /// Evaluation steps.
+    pub steps: u64,
+}
+
+/// Runs `f` on a thread with [`swiftpeek_syntax::FRONTEND_STACK_SIZE`] bytes of stack;
+/// `None` if the thread could not be created or panicked.
+pub fn on_large_stack<T: Send>(f: impl FnOnce() -> T + Send) -> Option<T> {
+    std::thread::scope(|s| {
+        std::thread::Builder::new()
+            .name("swiftpeek-eval".to_owned())
+            .stack_size(swiftpeek_syntax::FRONTEND_STACK_SIZE)
+            .spawn_scoped(s, f)
+            .ok()?
+            .join()
+            .ok()
+    })
+}
+
+/// Runs the top-level statements of a single source file (script mode).
+///
+/// Call it on a large stack ([`on_large_stack`]).
+#[must_use]
+pub fn run_script(key: &str, source: &str, config: Config) -> Evaluation {
+    let program = Rc::new(Program::from_source(key, source));
+    let mut interp = Interp::new(program, config);
+    let value = interp.run_file(0);
+    let tree = if native::is_view(&interp, &value) {
+        interp.render_tree(&value)
+    } else {
+        String::new()
+    };
+    interp.finish(tree)
+}
+
+/// Evaluates preview `n` of file `file_key` of `index` and renders it as a text tree; `None`
+/// if there is no such preview.
+///
+/// Call it on a large stack ([`on_large_stack`]).
+#[must_use]
+pub fn evaluate_preview(
+    index: &ProjectIndex,
+    file_key: &str,
+    n: usize,
+    config: Config,
+) -> Option<Evaluation> {
+    let preview = index.previews_in(file_key).nth(n)?.preview.clone();
+    let program = Rc::new(Program::from_index(index));
+    let file = program.file_id(file_key)?;
+    let mut interp = Interp::new(program, config);
+    let value = interp.eval_preview(file, &preview);
+    let tree = interp.render_tree(&value);
+    Some(interp.finish(tree))
+}
+
+impl Interp {
+    fn finish(&self, tree: String) -> Evaluation {
+        Evaluation {
+            tree,
+            output: self.output().to_owned(),
+            diagnostics: self.diagnostics(),
+            steps: self.steps(),
+        }
+    }
+
+    fn parsed(&self, file: FileId) -> Option<Arc<ParsedFile>> {
+        self.prog.file(file).map(|u| Arc::clone(&u.parsed))
+    }
+
+    /// Runs the top-level statements of `file` in order (script mode) and returns the value of
+    /// a top-level `return`, else `()`.
+    pub fn run_file(&mut self, file: FileId) -> Value {
+        let Some(parsed) = self.parsed(file) else {
+            return Value::Void;
+        };
+        self.refuel();
+        let ctx = Ctx {
+            scope: Rc::clone(&self.root),
+            file,
+            ty: None,
+            ret: None,
+        };
+        let span = Span::default();
+        match self.exec_stmts(&parsed.ast.items, &ctx) {
+            Ok(()) => Value::Void,
+            Err(Flow::Return(v)) => v,
+            Err(e) => {
+                let r = Err(e);
+                self.settle(r, file, span)
+            }
+        }
+    }
+
+    /// Evaluates a preview of `file`: the `#Preview` closure (with `@Previewable` state) or the
+    /// child expression of a `PreviewProvider`.
+    pub fn eval_preview(&mut self, file: FileId, preview: &Preview) -> Value {
+        let Some(parsed) = self.parsed(file) else {
+            return Value::Void;
+        };
+        self.refuel();
+        let mut finder = Finder {
+            target: preview.body,
+            found: None,
+        };
+        visit::walk_file(&mut finder, &parsed.ast);
+        let span = preview.body;
+        match (&preview.source, finder.found) {
+            (_, Some(Found::Closure(c))) => {
+                let ctx = self.file_ctx(file).child();
+                let r = self.eval_builder(&c.body, &ctx);
+                self.settle(r, file, span)
+            }
+            (PreviewSource::Provider { type_name, .. }, Some(Found::Expr(e))) => {
+                let ty = self.prog.type_named(type_name).cloned();
+                let ctx = self.type_ctx(file, ty).child();
+                let r = self.eval(&e, &ctx, None);
+                self.settle(r, file, span)
+            }
+            (_, Some(Found::Expr(e))) => {
+                let ctx = self.file_ctx(file).child();
+                let r = self.eval(&e, &ctx, None);
+                self.settle(r, file, span)
+            }
+            (_, None) => self.opaque(
+                file,
+                span,
+                "runtime.unsupported",
+                format!("The body of preview `{}` was not found.", preview.label),
+            ),
+        }
+    }
+}
+
+enum Found {
+    Closure(Box<Closure>),
+    Expr(Box<Expr>),
+}
+
+/// Finds the closure or expression whose span is `target`.
+struct Finder {
+    target: Span,
+    found: Option<Found>,
+}
+
+impl Finder {
+    fn check_macro(&mut self, m: &MacroExpansion) {
+        for t in &m.trailing {
+            if t.closure.span == self.target {
+                self.found = Some(Found::Closure(Box::new(t.closure.clone())));
+            }
+        }
+    }
+}
+
+impl Visitor for Finder {
+    fn visit_decl(&mut self, decl: &swiftpeek_syntax::ast::Decl) {
+        if self.found.is_some() {
+            return;
+        }
+        if let DeclKind::Macro(m) = &decl.kind {
+            self.check_macro(m);
+        }
+        visit::walk_decl(self, decl);
+    }
+
+    fn visit_expr(&mut self, expr: &Expr) {
+        if self.found.is_some() {
+            return;
+        }
+        match &expr.kind {
+            ExprKind::Closure(c) if c.span == self.target => {
+                self.found = Some(Found::Closure(c.clone()));
+                return;
+            }
+            ExprKind::Macro(m) => self.check_macro(m),
+            _ => {}
+        }
+        if self.found.is_none() && expr.span == self.target {
+            self.found = Some(Found::Expr(Box::new(expr.clone())));
+            return;
+        }
+        visit::walk_expr(self, expr);
     }
 }

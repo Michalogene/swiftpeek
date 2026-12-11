@@ -1,0 +1,74 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== TodoListView.swift preview 0 (229 steps)
+TodoListView(@State store: TodoStore#1, @State isAdding: false)
+  NavigationStack
+    root:
+      List
+        ForEach([Todo(id: 1, title: "Write release notes", isDone: false), Todo(id: 2, title: "Review pull request", isDone: true), Todo(id: 3, title: "Plan sprint", isDone: false)])
+          TodoRow(todo: Todo(id: 1, title: "Write release notes", isDone: false))
+            Button(action: { … })
+              label:
+                HStack
+                  Image(systemName: "circle")
+                    .foregroundStyle(Color.secondary)
+                    .imageScale(Image.Scale.large)
+                  Text("Write release notes")
+                    .strikethrough(false)
+                    .foregroundStyle(HierarchicalShapeStyle.primary)
+              .buttonStyle(PlainButtonStyle.plain)
+            .swipeActions()
+              content:
+                Button("Delete", role: ButtonRole.destructive, action: { … })
+          TodoRow(todo: Todo(id: 2, title: "Review pull request", isDone: true))
+            Button(action: { … })
+              label:
+                HStack
+                  Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(Color.green)
+                    .imageScale(Image.Scale.large)
+                  Text("Review pull request")
+                    .strikethrough(true)
+                    .foregroundStyle(HierarchicalShapeStyle.secondary)
+              .buttonStyle(PlainButtonStyle.plain)
+            .swipeActions()
+              content:
+                Button("Delete", role: ButtonRole.destructive, action: { … })
+          TodoRow(todo: Todo(id: 3, title: "Plan sprint", isDone: false))
+            Button(action: { … })
+              label:
+                HStack
+                  Image(systemName: "circle")
+                    .foregroundStyle(Color.secondary)
+                    .imageScale(Image.Scale.large)
+                  Text("Plan sprint")
+                    .strikethrough(false)
+                    .foregroundStyle(HierarchicalShapeStyle.primary)
+              .buttonStyle(PlainButtonStyle.plain)
+            .swipeActions()
+              content:
+                Button("Delete", role: ButtonRole.destructive, action: { … })
+          .onDelete(perform: { … })
+        .listStyle(PlainListStyle.plain)
+        .navigationTitle("Todos")
+        .toolbar()
+          content:
+            ToolbarItem(placement: ToolbarItemPlacement.topBarLeading, content: EditButton())
+            ToolbarItem(placement: ToolbarItemPlacement.topBarTrailing, content: Button("Add", systemImage: "plus", action: { … }))
+            ToolbarItem(placement: ToolbarItemPlacement.bottomBar, content: Text("2 remaining").font(Font.footnote).foregroundStyle(HierarchicalShapeStyle.secondary))
+        .sheet(isPresented: Binding(false))
+          content:
+            AddTodoSheet(@State title: "")
+              NavigationStack
+                root:
+                  Form
+                    TextField("What needs doing?", text: Binding(""))
+                    .navigationTitle("New Todo")
+                    .navigationBarTitleDisplayMode(NavigationBarItem.TitleDisplayMode.inline)
+                    .toolbar()
+                      content:
+                        ToolbarItem(placement: ToolbarItemPlacement.cancellationAction, content: Button("Cancel", action: { … }))
+                        ToolbarItem(placement: ToolbarItemPlacement.confirmationAction, content: Button("Add", action: { … }).disabled(true))
+                .presentationDetents([PresentationDetent.medium])
