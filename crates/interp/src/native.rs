@@ -212,6 +212,14 @@ impl Interp {
             }
             return crate::foundation::call(self, &ty, name, Some(recv), Vec::new(), span, ctx);
         }
+        // Stored properties of value types built by the runtime or the program
+        // (`CGSize(width:height:).width`, `GeometryProxy.size`).
+        if n.member.as_ref() == "init"
+            && let Some(a) = n.arg(name)
+            && self.api.methods(&ty, name).is_empty()
+        {
+            return Ok(a.clone());
+        }
         if let Some(t) = self.api.property(&ty, name) {
             let result = match t.unwrap_optional() {
                 Ty::Named { name: tn, .. } => self

@@ -1,0 +1,1328 @@
+//! Building the [`ViewTree`] from interpreter values: user views are expanded through their
+//! `body` (with `@State` storage kept by structural identity), result-builder content is
+//! flattened, modifiers become environment changes or wrapper nodes, and anything that
+//! cannot be rendered becomes a placeholder that keeps its modifiers.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use swiftpeek_index::{Category, Diagnostic, Severity};
+use swiftpeek_interp::value::{Func, NativeValue};
+use swiftpeek_interp::{Interp, StateCells, Value};
+use swiftpeek_layout::{Alignment, Axis, Edges, FlexFrame, HAlign, Insets, Kind, Size, VAlign};
+use swiftpeek_render::Color;
+use swiftpeek_text::{Design, TextAlign};
+
+use crate::assets::Assets;
+use crate::style::{self, FontDesc, Scheme, StyleCtx, StyleIssue, native, number, system_color};
+use crate::tree::{Draw, Fill, NodeId, ShapeKind, TextDraw, ViewNode, ViewTree, num};
+
+/// Deepest nesting of user views / builder values followed.
+const MAX_BUILD_DEPTH: usize = 96;
+/// Most nodes of one tree.
+pub(crate) const MAX_NODES: usize = 50_000;
+/// Most rows built for one `ForEach` / `List`.
+const MAX_ROWS: usize = 500;
+
+/// Button styles.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum ButtonStyle {
+    #[default]
+    Automatic,
+    Plain,
+    Bordered,
+    Prominent,
+}
+
+/// The environment flowing down the tree.
+#[derive(Debug, Clone)]
+pub(crate) struct Env {
+    pub(crate) scheme: Scheme,
+    pub(crate) font: FontDesc,
+    pub(crate) foreground: Option<Fill>,
+    pub(crate) tint: Option<Color>,
+    pub(crate) disabled: bool,
+    pub(crate) line_limit: Option<usize>,
+    pub(crate) text_align: TextAlign,
+    pub(crate) uppercase: Option<bool>,
+    pub(crate) tracking: f32,
+    pub(crate) underline: bool,
+    pub(crate) strikethrough: bool,
+    pub(crate) button_style: ButtonStyle,
+    pub(crate) capsule_buttons: bool,
+    pub(crate) image_scale: f32,
+    pub(crate) in_list: bool,
+}
+
+impl Env {
+    pub(crate) fn new(scheme: Scheme) -> Self {
+        Self {
+            scheme,
+            font: FontDesc::default(),
+            foreground: None,
+            tint: None,
+            disabled: false,
+            line_limit: None,
+            text_align: TextAlign::Leading,
+            uppercase: None,
+            tracking: 0.0,
+            underline: false,
+            strikethrough: false,
+            button_style: ButtonStyle::Automatic,
+            capsule_buttons: false,
+            image_scale: 1.0,
+            in_list: false,
+        }
+    }
+
+    pub(crate) fn color(&self, name: &str) -> Color {
+        system_color(name, self.scheme).unwrap_or(Color::BLACK)
+    }
+
+    pub(crate) fn accent(&self) -> Color {
+        self.tint.unwrap_or_else(|| self.color("blue"))
+    }
+
+    pub(crate) fn foreground_fill(&self) -> Fill {
+        self.foreground
+            .clone()
+            .unwrap_or_else(|| Fill::Color(self.color("primary")))
+    }
+
+    pub(crate) fn style_ctx(&self) -> StyleCtx {
+        StyleCtx {
+            scheme: self.scheme,
+            foreground: self.foreground.clone(),
+            tint: self.accent(),
+        }
+    }
+
+    pub(crate) fn font_spec(&self) -> swiftpeek_text::FontSpec {
+        let mut spec = self.font.spec();
+        spec.tracking += self.tracking;
+        spec
+    }
+}
+
+/// A `GeometryReader` whose content waits for the reader's size.
+pub(crate) struct Deferred {
+    pub(crate) node: NodeId,
+    pub(crate) content: Value,
+    pub(crate) env: Env,
+    pub(crate) path: String,
+}
+
+/// State storage of user views by identity.
+pub type StateStore = BTreeMap<String, StateCells>;
+
+/// Builds a [`ViewTree`].
+pub(crate) struct Builder<'a> {
+    pub(crate) interp: &'a mut Interp,
+    pub(crate) tree: ViewTree,
+    pub(crate) store: &'a mut StateStore,
+    pub(crate) assets: &'a Assets,
+    pub(crate) diags: Vec<Diagnostic>,
+    pub(crate) actions: BTreeMap<String, Value>,
+    pub(crate) toggles: BTreeMap<String, Value>,
+    pub(crate) deferred: Vec<Deferred>,
+    pub(crate) nav_title: Option<String>,
+    pub(crate) scale: f32,
+    seen: BTreeSet<(&'static str, String)>,
+    depth: usize,
+    live_states: BTreeSet<String>,
+}
+
+impl<'a> Builder<'a> {
+    pub(crate) fn new(
+        interp: &'a mut Interp,
+        store: &'a mut StateStore,
+        assets: &'a Assets,
+        scale: f32,
+    ) -> Self {
+        Self {
+            interp,
+            tree: ViewTree::default(),
+            store,
+            assets,
+            diags: Vec::new(),
+            actions: BTreeMap::new(),
+            toggles: BTreeMap::new(),
+            deferred: Vec::new(),
+            nav_title: None,
+            scale,
+            seen: BTreeSet::new(),
+            depth: 0,
+            live_states: BTreeSet::new(),
+        }
+    }
+
+    /// Drops the state of user views that are no longer in the tree.
+    pub(crate) fn prune_state(&mut self) {
+        let live = std::mem::take(&mut self.live_states);
+        self.store.retain(|k, _| live.contains(k));
+    }
+
+    /// Records a diagnostic once per (code, message).
+    pub(crate) fn diag(
+        &mut self,
+        code: &'static str,
+        severity: Severity,
+        category: Category,
+        message: String,
+    ) {
+        if !self.seen.insert((code, message.clone())) {
+            return;
+        }
+        self.diags.push(Diagnostic {
+            code,
+            severity,
+            category,
+            message,
+            file: String::new(),
+            range: None,
+            hint: None,
+        });
+    }
+
+    fn style_issues(&mut self, issues: Vec<StyleIssue>) {
+        for i in issues {
+            match i {
+                StyleIssue::MissingColorAsset(name) => self.diag(
+                    "asset.missing",
+                    Severity::Warning,
+                    Category::Asset,
+                    format!(
+                        "Color asset `{name}` is not supported yet (Stage 14); it renders gray."
+                    ),
+                ),
+                StyleIssue::Approximated(what) => self.diag(
+                    "view.approximated",
+                    Severity::Info,
+                    Category::Layout,
+                    format!("{what} is approximated."),
+                ),
+            }
+        }
+    }
+
+    pub(crate) fn fill_of(&mut self, v: &Value, env: &Env) -> Option<Fill> {
+        let mut issues = Vec::new();
+        let f = style::fill(v, &env.style_ctx(), &mut issues);
+        self.style_issues(issues);
+        f
+    }
+
+    pub(crate) fn color_of(&mut self, v: &Value, env: &Env) -> Option<Color> {
+        let mut issues = Vec::new();
+        let c = style::color(v, &env.style_ctx(), &mut issues);
+        self.style_issues(issues);
+        c
+    }
+
+    pub(crate) fn push(&mut self, node: ViewNode) -> NodeId {
+        self.tree.push(node)
+    }
+
+    /// A wrapper node around `child`.
+    pub(crate) fn wrap(&mut self, child: NodeId, name: &str, layout: Kind, draw: Draw) -> NodeId {
+        let id = format!("{}|{name}", self.node_id(child));
+        let mut n = ViewNode::new(id, name, layout, draw);
+        n.children.push(child);
+        self.push(n)
+    }
+
+    pub(crate) fn node_id(&self, id: NodeId) -> String {
+        self.tree.get(id).map(|n| n.id.clone()).unwrap_or_default()
+    }
+
+    /// A container node with `children`.
+    pub(crate) fn container(
+        &mut self,
+        path: &str,
+        name: &str,
+        layout: Kind,
+        children: Vec<NodeId>,
+    ) -> NodeId {
+        let mut n = ViewNode::new(path.to_owned(), name, layout, Draw::None);
+        n.children = children;
+        self.push(n)
+    }
+
+    /// A vertical stack of `children` (or the only child).
+    pub(crate) fn vstack_or_single(&mut self, path: &str, children: Vec<NodeId>) -> Vec<NodeId> {
+        if children.len() <= 1 {
+            return children;
+        }
+        vec![self.container(
+            path,
+            "VStack",
+            Kind::Stack {
+                axis: Axis::Vertical,
+                alignment: Alignment::CENTER,
+                spacing: None,
+            },
+            children,
+        )]
+    }
+
+    fn over_budget(&self) -> bool {
+        self.tree.nodes.len() >= MAX_NODES || self.depth > MAX_BUILD_DEPTH
+    }
+
+    /// Builds `v` in view position: zero or more nodes.
+    pub(crate) fn build(&mut self, v: &Value, env: &Env, path: &str) -> Vec<NodeId> {
+        if self.over_budget() {
+            self.diag(
+                "view.too-large",
+                Severity::Warning,
+                Category::Layout,
+                format!(
+                    "The view tree is too deep or too large (more than {MAX_BUILD_DEPTH} levels or {MAX_NODES} nodes); the rest is not rendered."
+                ),
+            );
+            return Vec::new();
+        }
+        self.depth += 1;
+        let out = self.build_inner(v, env, path);
+        self.depth -= 1;
+        out
+    }
+
+    fn build_inner(&mut self, v: &Value, env: &Env, path: &str) -> Vec<NodeId> {
+        match v {
+            Value::Native(n) => {
+                if let Some(base) = n
+                    .recv
+                    .as_ref()
+                    .filter(|r| r.is_opaque() || self.interp.is_view_value(r))
+                    && !(&*n.ty == "Text" && &*n.member == "+")
+                {
+                    let base = base.clone();
+                    return self.modifier(n, &base, env, path);
+                }
+                self.native_view(n, v, env, path)
+            }
+            Value::Struct(_) | Value::Object(_) | Value::Enum(_)
+                if self.interp.is_view_value(v) =>
+            {
+                self.user_view(v, env, path)
+            }
+            Value::Func(_) if self.interp.is_lazy_builder(v) => {
+                let content = self.interp.call_closure(v, Vec::new());
+                self.build(&content, env, path)
+            }
+            Value::Array(items) => {
+                let items: Vec<Value> = items.iter().cloned().collect();
+                self.children(&items, env, path)
+            }
+            Value::Opaque(o) => vec![self.placeholder(&short_reason(&o.reason), env, path)],
+            Value::Void | Value::Nil => Vec::new(),
+            Value::Binding(_) => {
+                let inner = self.interp.read_binding(v);
+                self.build(&inner, env, path)
+            }
+            other => {
+                let text = self.interp.describe_value(other);
+                self.diag(
+                    "view.not-a-view",
+                    Severity::Warning,
+                    Category::Layout,
+                    format!("`{text}` is used as a view; it renders as a placeholder."),
+                );
+                vec![self.placeholder("Not a view", env, path)]
+            }
+        }
+    }
+
+    /// Builds a list of builder values, giving each a positional identity.
+    pub(crate) fn children(&mut self, items: &[Value], env: &Env, path: &str) -> Vec<NodeId> {
+        let mut out = Vec::new();
+        for (i, item) in items.iter().enumerate() {
+            let p = format!("{path}/{i}");
+            out.extend(self.build(item, env, &p));
+        }
+        out
+    }
+
+    /// The content of a builder argument (closure called, value as is).
+    pub(crate) fn content_value(&mut self, v: &Value) -> Value {
+        if self.interp.is_lazy_builder(v) {
+            self.interp.call_closure(v, Vec::new())
+        } else {
+            v.clone()
+        }
+    }
+
+    /// Builds a builder argument (`content:`, `label:`).
+    pub(crate) fn build_arg(&mut self, v: &Value, env: &Env, path: &str) -> Vec<NodeId> {
+        let content = self.content_value(v);
+        self.build(&content, env, path)
+    }
+
+    /// Flattens builder content into its elements (tuple views, conditionals, groups,
+    /// `ForEach` rows), each with its identity path.
+    pub(crate) fn flatten(&mut self, v: &Value, path: &str, out: &mut Vec<(Value, String)>) {
+        if out.len() > MAX_ROWS * 4 || self.depth > MAX_BUILD_DEPTH {
+            return;
+        }
+        match v {
+            Value::Native(n) if n.recv.is_none() => match (&*n.ty, &*n.member) {
+                ("TupleView" | "_ConditionalContent", _) | ("ForEach", "array") => {
+                    for (i, c) in children_of(n).iter().enumerate() {
+                        self.flatten(c, &format!("{path}/{i}"), out);
+                    }
+                }
+                ("Group", "init") => {
+                    if let Some(c) = n.arg("content") {
+                        let content = self.content_value(c);
+                        self.flatten(&content, &format!("{path}/Group"), out);
+                    }
+                }
+                ("ForEach", "init") => {
+                    for (row, p) in self.rows(n, path) {
+                        self.flatten(&row, &p, out);
+                    }
+                }
+                _ => out.push((v.clone(), path.to_owned())),
+            },
+            Value::Func(_) if self.interp.is_lazy_builder(v) => {
+                let content = self.interp.call_closure(v, Vec::new());
+                self.flatten(&content, path, out);
+            }
+            Value::Array(items) => {
+                for (i, c) in items.iter().enumerate() {
+                    self.flatten(c, &format!("{path}/{i}"), out);
+                }
+            }
+            Value::Void | Value::Nil => {}
+            other => out.push((other.clone(), path.to_owned())),
+        }
+    }
+
+    /// Rows of a `ForEach` / data-driven `List`: `(row view, identity)`.
+    pub(crate) fn rows(&mut self, n: &NativeValue, path: &str) -> Vec<(Value, String)> {
+        let Some(data) = n.arg("data").cloned() else {
+            return Vec::new();
+        };
+        let id_arg = n.arg("id").cloned();
+        let f = n
+            .args
+            .iter()
+            .find(|(k, a)| matches!(&**k, "content" | "rowContent") && matches!(a, Value::Func(_)))
+            .map(|(_, a)| a.clone());
+        let Some(f) = f else {
+            return Vec::new();
+        };
+        let items = self.interp.for_each_items(&data);
+        if items.len() > MAX_ROWS {
+            self.diag(
+                "view.too-many-rows",
+                Severity::Info,
+                Category::Layout,
+                format!(
+                    "A `ForEach` has {} rows; only the first {MAX_ROWS} are rendered.",
+                    items.len()
+                ),
+            );
+        }
+        let mut out = Vec::new();
+        let mut used = BTreeSet::new();
+        for (i, item) in items.into_iter().take(MAX_ROWS).enumerate() {
+            let key = self
+                .interp
+                .row_identity(&item, id_arg.as_ref())
+                .filter(|k| used.insert(k.clone()))
+                .unwrap_or_else(|| format!("#{i}"));
+            let row = self.interp.call_closure(&f, vec![item]);
+            out.push((row, format!("{path}/[{key}]")));
+        }
+        out
+    }
+
+    /// A user view: `@State` re-bound by identity, then its `body`.
+    fn user_view(&mut self, v: &Value, env: &Env, path: &str) -> Vec<NodeId> {
+        let name = self
+            .interp
+            .user_view_name(v)
+            .map_or_else(|| "View".to_owned(), |n| n.to_string());
+        let path = format!("{path}:{name}");
+        let v = match self.store.get(&path) {
+            Some(cells) => self.interp.with_state_cells(v, cells),
+            None => {
+                let cells = self.interp.state_cells(v);
+                if !cells.is_empty() {
+                    self.store.insert(path.clone(), cells);
+                }
+                v.clone()
+            }
+        };
+        self.live_states.insert(path.clone());
+        let body = self.interp.view_body(&v);
+        let kids = self.build(&body, env, &path);
+        if kids.len() == 1
+            && let Some(&k) = kids.first()
+        {
+            let mut n = ViewNode::new(path.clone(), &name, Kind::Passthrough, Draw::None);
+            n.children.push(k);
+            return vec![self.push(n)];
+        }
+        kids
+    }
+
+    /// A placeholder node (flexible, light gray, with a label).
+    pub(crate) fn placeholder(&mut self, label: &str, env: &Env, path: &str) -> NodeId {
+        let mut n = ViewNode::new(
+            format!("{path}:Placeholder"),
+            "Placeholder",
+            Kind::Flexible,
+            Draw::Placeholder {
+                label: label.to_owned(),
+                dark: env.scheme == Scheme::Dark,
+            },
+        );
+        n.props.push(("label".to_owned(), quote(label)));
+        self.push(n)
+    }
+
+    /// A text leaf.
+    pub(crate) fn text_node(&mut self, text: &str, env: &Env, path: &str) -> NodeId {
+        let text = match env.uppercase {
+            Some(true) => text.to_uppercase(),
+            Some(false) => text.to_lowercase(),
+            None => text.to_owned(),
+        };
+        let mut n = ViewNode::new(
+            format!("{path}:Text"),
+            "Text",
+            Kind::Leaf,
+            Draw::Text(TextDraw {
+                text: text.clone(),
+                font: env.font_spec(),
+                fill: env.foreground_fill(),
+                align: env.text_align,
+                line_limit: env.line_limit,
+                underline: env.underline,
+                strikethrough: env.strikethrough,
+            }),
+        );
+        n.props.push((String::new(), quote(&text)));
+        self.push(n)
+    }
+
+    /// An SF Symbol leaf sized from the font.
+    pub(crate) fn symbol_node(
+        &mut self,
+        name: &str,
+        env: &Env,
+        path: &str,
+        fill: Option<Fill>,
+    ) -> NodeId {
+        let spec = env.font_spec();
+        let side = (spec.size * 1.1 * env.image_scale).max(1.0);
+        let side = (side * self.scale).round() / self.scale;
+        let mut n = ViewNode::new(
+            format!("{path}:Image"),
+            "Image",
+            Kind::Leaf,
+            Draw::Symbol {
+                name: name.to_owned(),
+                fill: fill.unwrap_or_else(|| env.foreground_fill()),
+                weight: spec.weight,
+            },
+        );
+        n.props.push(("systemName".to_owned(), quote(name)));
+        n.intrinsic = Some(Size::new(side, side));
+        self.push(n)
+    }
+
+    /// A shape view filled with the current foreground.
+    pub(crate) fn shape_node(
+        &mut self,
+        shape: ShapeKind,
+        fill: Option<Fill>,
+        path: &str,
+        name: &str,
+    ) -> NodeId {
+        let mut n = ViewNode::new(
+            format!("{path}:{name}"),
+            name,
+            Kind::Flexible,
+            Draw::Shape {
+                shape,
+                fill,
+                stroke: None,
+            },
+        );
+        if let ShapeKind::RoundedRect { radius, .. } = shape {
+            n.props.push(("cornerRadius".to_owned(), num(radius)));
+        }
+        self.push(n)
+    }
+
+    /// Applies a modifier to `base`.
+    fn modifier(&mut self, n: &NativeValue, base: &Value, env: &Env, path: &str) -> Vec<NodeId> {
+        let member: &str = &n.member;
+        let first = n.args.first().map(|(_, a)| a.clone());
+        // Environment modifiers.
+        let mut e = env.clone();
+        let env_change = match member {
+            "font" => {
+                match first.as_ref().and_then(style::font) {
+                    Some(f) => {
+                        e.font.base = f.base;
+                        if f.weight.is_some() {
+                            e.font.weight = f.weight;
+                        }
+                        if f.design.is_some() {
+                            e.font.design = f.design;
+                        }
+                        e.font.italic |= f.italic;
+                        e.font.monospaced_digits |= f.monospaced_digits;
+                    }
+                    None if matches!(first, Some(Value::Nil)) => e.font = FontDesc::default(),
+                    None => {}
+                }
+                true
+            }
+            "fontWeight" => {
+                e.font.weight = first.as_ref().and_then(style::weight);
+                true
+            }
+            "fontDesign" => {
+                e.font.design = first.as_ref().and_then(style::design);
+                true
+            }
+            "bold" => {
+                if !matches!(first, Some(Value::Bool(false))) {
+                    e.font.weight = Some(e.font.weight.unwrap_or(400.0).max(700.0));
+                }
+                true
+            }
+            "italic" => {
+                e.font.italic = !matches!(first, Some(Value::Bool(false)));
+                true
+            }
+            "monospacedDigit" => {
+                e.font.monospaced_digits = true;
+                true
+            }
+            "monospaced" => {
+                e.font.design = Some(Design::Monospaced);
+                true
+            }
+            "kerning" | "tracking" => {
+                e.tracking += first.as_ref().and_then(number).unwrap_or(0.0);
+                true
+            }
+            "underline" => {
+                e.underline = !matches!(first, Some(Value::Bool(false)));
+                true
+            }
+            "strikethrough" => {
+                e.strikethrough = !matches!(first, Some(Value::Bool(false)));
+                true
+            }
+            "foregroundStyle" | "foregroundColor" => {
+                match first.as_ref() {
+                    Some(Value::Nil) | None => e.foreground = None,
+                    Some(s) => {
+                        if let Some(f) = self.fill_of(s, env) {
+                            e.foreground = Some(f);
+                        }
+                    }
+                }
+                true
+            }
+            "tint" | "accentColor" => {
+                e.tint = first
+                    .as_ref()
+                    .and_then(|c| self.color_of(c, env))
+                    .or(env.tint);
+                true
+            }
+            "disabled" => {
+                e.disabled |= !matches!(first, Some(Value::Bool(false)));
+                true
+            }
+            "lineLimit" => {
+                e.line_limit = match first.as_ref() {
+                    Some(Value::Int(i)) => usize::try_from(*i).ok().filter(|l| *l > 0),
+                    Some(Value::Range(r)) => r
+                        .int_bounds()
+                        .and_then(|(_, hi)| usize::try_from(hi.saturating_sub(1)).ok()),
+                    _ => None,
+                };
+                true
+            }
+            "multilineTextAlignment" => {
+                e.text_align = match first
+                    .as_ref()
+                    .and_then(native)
+                    .map(|n| n.member.to_string())
+                    .as_deref()
+                {
+                    Some("center") => TextAlign::Center,
+                    Some("trailing") => TextAlign::Trailing,
+                    _ => TextAlign::Leading,
+                };
+                true
+            }
+            "textCase" => {
+                e.uppercase = match first
+                    .as_ref()
+                    .and_then(native)
+                    .map(|n| n.member.to_string())
+                    .as_deref()
+                {
+                    Some("uppercase") => Some(true),
+                    Some("lowercase") => Some(false),
+                    _ => None,
+                };
+                true
+            }
+            "buttonStyle" => {
+                let style = first
+                    .as_ref()
+                    .and_then(native)
+                    .map(|n| n.member.to_string());
+                e.button_style = match style.as_deref() {
+                    Some("bordered") => ButtonStyle::Bordered,
+                    Some("borderedProminent") => ButtonStyle::Prominent,
+                    Some("plain" | "borderless") => ButtonStyle::Plain,
+                    Some(_) => ButtonStyle::Automatic,
+                    None => {
+                        self.diag(
+                            "view.unsupported-style",
+                            Severity::Info,
+                            Category::Layout,
+                            "Custom button styles are not applied yet (Stage 5); buttons use the default style.".to_owned(),
+                        );
+                        ButtonStyle::Automatic
+                    }
+                };
+                true
+            }
+            "buttonBorderShape" => {
+                e.capsule_buttons = first
+                    .as_ref()
+                    .and_then(native)
+                    .is_some_and(|n| &*n.member == "capsule");
+                true
+            }
+            "imageScale" => {
+                e.image_scale = match first
+                    .as_ref()
+                    .and_then(native)
+                    .map(|n| n.member.to_string())
+                    .as_deref()
+                {
+                    Some("small") => 0.8,
+                    Some("large") => 1.3,
+                    _ => 1.0,
+                };
+                true
+            }
+            "preferredColorScheme" => {
+                if let Some(s) = first.as_ref().and_then(native) {
+                    e.scheme = if &*s.member == "dark" {
+                        Scheme::Dark
+                    } else {
+                        Scheme::Light
+                    };
+                }
+                true
+            }
+            "environment" => {
+                if let (Some(Value::KeyPath(_)), Some(v)) =
+                    (n.args.first().map(|a| &a.1), n.args.get(1).map(|a| &a.1))
+                    && let Some(s) = native(v)
+                    && &*s.ty == "ColorScheme"
+                {
+                    e.scheme = if &*s.member == "dark" {
+                        Scheme::Dark
+                    } else {
+                        Scheme::Light
+                    };
+                }
+                true
+            }
+            "navigationTitle" => {
+                if let Some(t) = first.as_ref() {
+                    let t = self.interp.read_binding(t);
+                    let title = match &t {
+                        Value::Str(s) => s.to_string(),
+                        other => text_of_value(self.interp, other),
+                    };
+                    self.nav_title.get_or_insert(title);
+                }
+                true
+            }
+            _ => false,
+        };
+        if env_change {
+            return self.build(base, &e, path);
+        }
+        if is_semantic_modifier(member) {
+            return self.build(base, env, path);
+        }
+        if member == "id" {
+            let key = first
+                .as_ref()
+                .map(|v| self.interp.describe_value(v))
+                .unwrap_or_default();
+            return self.build(base, env, &format!("{path}#id={key}"));
+        }
+        // Modifiers that change the node they apply to.
+        let kids = self.build(base, env, path);
+        match member {
+            "resizable" => {
+                for &k in &kids {
+                    if let Some(node) = self.tree.nodes.get_mut(k)
+                        && matches!(node.draw, Draw::Image { .. } | Draw::Symbol { .. })
+                    {
+                        node.layout = Kind::Flexible;
+                        node.props.push(("resizable".to_owned(), "true".to_owned()));
+                    }
+                }
+                return kids;
+            }
+            "renderingMode"
+            | "interpolation"
+            | "antialiased"
+            | "symbolRenderingMode"
+            | "symbolVariant" => return kids,
+            "fill" | "stroke" | "strokeBorder" => {
+                let style = n
+                    .arg("content")
+                    .cloned()
+                    .and_then(|s| self.fill_of(&s, env))
+                    .unwrap_or_else(|| env.foreground_fill());
+                let width = n
+                    .arg("lineWidth")
+                    .and_then(number)
+                    .or_else(|| {
+                        n.arg("style")
+                            .and_then(native)
+                            .and_then(|s| s.arg("lineWidth"))
+                            .and_then(number)
+                    })
+                    .unwrap_or(1.0);
+                for &k in &kids {
+                    if let Some(node) = self.tree.nodes.get_mut(k)
+                        && let Draw::Shape { fill, stroke, .. } = &mut node.draw
+                    {
+                        if member == "fill" {
+                            *fill = Some(style.clone());
+                        } else {
+                            *fill = None;
+                            *stroke = Some((style.clone(), width, member == "strokeBorder"));
+                        }
+                        node.props.push((member.to_owned(), style.describe()));
+                    }
+                }
+                return kids;
+            }
+            "layoutPriority" => {
+                let p = first.as_ref().and_then(number).unwrap_or(0.0);
+                for &k in &kids {
+                    if let Some(node) = self.tree.nodes.get_mut(k) {
+                        node.priority = p;
+                    }
+                }
+                return kids;
+            }
+            "ignoresSafeArea" | "edgesIgnoringSafeArea" => {
+                let edges = n.arg("edges").map_or(Edges::ALL, style::edges);
+                let edges = if member == "edgesIgnoringSafeArea" {
+                    first.as_ref().map_or(Edges::ALL, style::edges)
+                } else {
+                    edges
+                };
+                for &k in &kids {
+                    if let Some(node) = self.tree.nodes.get_mut(k) {
+                        node.ignores_safe_area = node.ignores_safe_area.union(edges);
+                    }
+                }
+                return kids;
+            }
+            _ => {}
+        }
+        let mut out = Vec::with_capacity(kids.len());
+        for k in kids {
+            out.push(self.wrapper(n, member, k, env, path));
+        }
+        out
+    }
+
+    /// Wraps node `k` in the node of a layout or drawing modifier.
+    fn wrapper(
+        &mut self,
+        n: &NativeValue,
+        member: &str,
+        k: NodeId,
+        env: &Env,
+        path: &str,
+    ) -> NodeId {
+        let first = n.args.first().map(|(_, a)| a.clone());
+        let name = format!(".{member}");
+        match member {
+            "padding" => {
+                let insets = padding_insets(n);
+                let w = self.wrap(k, &name, Kind::Padding(insets), Draw::None);
+                self.prop(w, "", insets_text(insets));
+                w
+            }
+            "frame" => {
+                let f = |k: &str| n.arg(k).and_then(number);
+                let alignment = n
+                    .arg("alignment")
+                    .and_then(style::alignment)
+                    .unwrap_or_default();
+                let flexible = [
+                    "minWidth",
+                    "idealWidth",
+                    "maxWidth",
+                    "minHeight",
+                    "idealHeight",
+                    "maxHeight",
+                ]
+                .iter()
+                .any(|a| n.arg(a).is_some());
+                let w = if flexible {
+                    self.wrap(
+                        k,
+                        &name,
+                        Kind::FlexFrame(FlexFrame {
+                            min_width: f("minWidth"),
+                            ideal_width: f("idealWidth"),
+                            max_width: f("maxWidth"),
+                            min_height: f("minHeight"),
+                            ideal_height: f("idealHeight"),
+                            max_height: f("maxHeight"),
+                            alignment,
+                        }),
+                        Draw::None,
+                    )
+                } else {
+                    self.wrap(
+                        k,
+                        &name,
+                        Kind::Frame {
+                            width: f("width"),
+                            height: f("height"),
+                            alignment,
+                        },
+                        Draw::None,
+                    )
+                };
+                for (key, v) in &n.args {
+                    if let Some(x) = number(v) {
+                        let text = if x.is_infinite() {
+                            "infinity".to_owned()
+                        } else {
+                            num(x)
+                        };
+                        self.prop(w, key, text);
+                    }
+                }
+                w
+            }
+            "fixedSize" => {
+                let h = !matches!(n.arg("horizontal"), Some(Value::Bool(false)));
+                let v = !matches!(n.arg("vertical"), Some(Value::Bool(false)));
+                self.wrap(
+                    k,
+                    &name,
+                    Kind::FixedSize {
+                        horizontal: h,
+                        vertical: v,
+                    },
+                    Draw::None,
+                )
+            }
+            "offset" => {
+                let (x, y) = match n.arg("offset").and_then(native) {
+                    Some(s) => (
+                        s.arg("width").and_then(number).unwrap_or(0.0),
+                        s.arg("height").and_then(number).unwrap_or(0.0),
+                    ),
+                    None => (
+                        n.arg("x").and_then(number).unwrap_or(0.0),
+                        n.arg("y").and_then(number).unwrap_or(0.0),
+                    ),
+                };
+                let w = self.wrap(k, &name, Kind::Offset { x, y }, Draw::None);
+                self.prop(w, "", format!("{}, {}", num(x), num(y)));
+                w
+            }
+            "aspectRatio" | "scaledToFit" | "scaledToFill" => {
+                let ratio = match n.arg("aspectRatio") {
+                    Some(Value::Native(s)) => {
+                        let w = s.arg("width").and_then(number).unwrap_or(1.0);
+                        let h = s.arg("height").and_then(number).unwrap_or(1.0);
+                        (h > 0.0).then(|| w / h)
+                    }
+                    Some(v) => number(v),
+                    None => None,
+                };
+                let fill = member == "scaledToFill"
+                    || n.arg("contentMode")
+                        .and_then(native)
+                        .is_some_and(|m| &*m.member == "fill");
+                self.wrap(k, &name, Kind::AspectRatio { ratio, fill }, Draw::None)
+            }
+            "background" | "overlay" => self.decoration(n, member, k, env, path),
+            "border" => {
+                let style = first
+                    .as_ref()
+                    .and_then(|s| self.fill_of(s, env))
+                    .unwrap_or_else(|| env.foreground_fill());
+                let width = n.arg("width").and_then(number).unwrap_or(1.0);
+                let border = self.push(ViewNode::new(
+                    format!("{}|border", self.node_id(k)),
+                    "Rectangle",
+                    Kind::Flexible,
+                    Draw::Shape {
+                        shape: ShapeKind::Rect,
+                        fill: None,
+                        stroke: Some((style, width, true)),
+                    },
+                ));
+                let w = self.wrap(
+                    k,
+                    ".border",
+                    Kind::Overlay {
+                        alignment: Alignment::CENTER,
+                    },
+                    Draw::None,
+                );
+                self.add_child(w, border);
+                w
+            }
+            "opacity" => {
+                let o = first.as_ref().and_then(number).unwrap_or(1.0);
+                let w = self.wrap(k, &name, Kind::Passthrough, Draw::Opacity(o));
+                self.prop(w, "", num(o));
+                w
+            }
+            "clipShape" | "clipped" | "cornerRadius" | "mask" => {
+                let shape = match member {
+                    "clipShape" => first
+                        .as_ref()
+                        .and_then(style::shape)
+                        .unwrap_or(ShapeKind::Rect),
+                    "cornerRadius" => ShapeKind::RoundedRect {
+                        radius: first.as_ref().and_then(number).unwrap_or(0.0),
+                        continuous: false,
+                    },
+                    "mask" => {
+                        self.unsupported_modifier(member);
+                        return k;
+                    }
+                    _ => ShapeKind::Rect,
+                };
+                let w = self.wrap(k, &name, Kind::Passthrough, Draw::Clip(shape));
+                self.prop(w, "", shape.describe());
+                w
+            }
+            "shadow" => {
+                let color = n
+                    .arg("color")
+                    .and_then(|c| self.color_of(&c.clone(), env))
+                    .unwrap_or(Color::rgba(0.0, 0.0, 0.0, 0.33));
+                let radius = n.arg("radius").and_then(number).unwrap_or(0.0);
+                let x = n.arg("x").and_then(number).unwrap_or(0.0);
+                let y = n.arg("y").and_then(number).unwrap_or(0.0);
+                let w = self.wrap(
+                    k,
+                    &name,
+                    Kind::Passthrough,
+                    Draw::Shadow {
+                        color,
+                        radius,
+                        x,
+                        y,
+                    },
+                );
+                self.prop(w, "radius", num(radius));
+                w
+            }
+            "hidden" => self.wrap(k, &name, Kind::Passthrough, Draw::Hidden),
+            other => {
+                self.unsupported_modifier(other);
+                k
+            }
+        }
+    }
+
+    pub(crate) fn add_child(&mut self, parent: NodeId, child: NodeId) {
+        if let Some(p) = self.tree.nodes.get_mut(parent) {
+            p.children.push(child);
+        }
+    }
+
+    pub(crate) fn prop(&mut self, node: NodeId, key: &str, value: String) {
+        if let Some(n) = self.tree.nodes.get_mut(node) {
+            n.props.push((key.to_owned(), value));
+        }
+    }
+
+    fn unsupported_modifier(&mut self, member: &str) {
+        self.diag(
+            "view.unsupported-modifier",
+            Severity::Info,
+            Category::Layout,
+            format!("Modifier `.{member}` does not affect rendering yet; it is ignored."),
+        );
+    }
+
+    /// `.background` / `.overlay` in all their forms.
+    fn decoration(
+        &mut self,
+        n: &NativeValue,
+        member: &str,
+        k: NodeId,
+        env: &Env,
+        path: &str,
+    ) -> NodeId {
+        let alignment = n
+            .arg("alignment")
+            .and_then(style::alignment)
+            .unwrap_or_default();
+        let base_id = self.node_id(k);
+        let deco_path = format!("{base_id}|{member}");
+        let mut decorations: Vec<NodeId> = Vec::new();
+        let shape = n.arg("shape").and_then(style::shape);
+        if let Some(content) = n.arg("content").or_else(|| n.arg("view")).cloned() {
+            decorations = self.build_arg(&content, env, &deco_path);
+        } else if let Some(s) = n.arg("style").cloned() {
+            let fill = self.fill_of(&s, env);
+            match fill {
+                Some(fill) => {
+                    let d = self.shape_node(
+                        shape.unwrap_or(ShapeKind::Rect),
+                        Some(fill),
+                        &deco_path,
+                        "Fill",
+                    );
+                    if shape.is_none() {
+                        let edges = n.arg("edges").map_or(Edges::ALL, style::edges);
+                        if let Some(node) = self.tree.nodes.get_mut(d) {
+                            node.ignores_safe_area = edges;
+                        }
+                    }
+                    decorations.push(d);
+                }
+                None => decorations = self.build(&s, env, &deco_path),
+            }
+        } else if shape.is_some() || member == "background" {
+            let fill = Fill::Color(env.color("systemBackground"));
+            let d = self.shape_node(
+                shape.unwrap_or(ShapeKind::Rect),
+                Some(fill),
+                &deco_path,
+                "Fill",
+            );
+            decorations.push(d);
+        }
+        let _ = path;
+        let kind = if member == "background" {
+            Kind::Background { alignment }
+        } else {
+            Kind::Overlay { alignment }
+        };
+        let w = self.wrap(k, &format!(".{member}"), kind, Draw::None);
+        for d in decorations {
+            self.add_child(w, d);
+        }
+        w
+    }
+}
+
+/// Insets of a `padding` modifier (16 pt by default on iOS).
+fn padding_insets(n: &NativeValue) -> Insets {
+    if let Some(i) = n.arg("insets").and_then(style::insets) {
+        return i;
+    }
+    let length = n.arg("length").and_then(number).unwrap_or(16.0);
+    let edges = n.arg("edges").map_or(Edges::ALL, style::edges);
+    let e = |x: Edges| if edges.contains(x) { length } else { 0.0 };
+    Insets::new(
+        e(Edges::TOP),
+        e(Edges::LEADING),
+        e(Edges::BOTTOM),
+        e(Edges::TRAILING),
+    )
+}
+
+fn insets_text(i: Insets) -> String {
+    if i.top == i.leading && i.top == i.bottom && i.top == i.trailing {
+        num(i.top)
+    } else {
+        format!(
+            "{}, {}, {}, {}",
+            num(i.top),
+            num(i.leading),
+            num(i.bottom),
+            num(i.trailing)
+        )
+    }
+}
+
+/// Modifiers with no effect on a static frame (interaction, semantics, presentation).
+fn is_semantic_modifier(m: &str) -> bool {
+    m.starts_with("accessibility")
+        || m.starts_with("on")
+        || m.starts_with("navigation")
+        || m.starts_with("toolbar")
+        || m.starts_with("list")
+        || m.starts_with("scroll")
+        || m.starts_with("textInput")
+        || m.starts_with("keyboard")
+        || m.starts_with("submit")
+        || m.starts_with("presentation")
+        || matches!(
+            m,
+            "tag"
+                | "tabItem"
+                | "badge"
+                | "help"
+                | "contentShape"
+                | "task"
+                | "sheet"
+                | "fullScreenCover"
+                | "popover"
+                | "alert"
+                | "confirmationDialog"
+                | "searchable"
+                | "refreshable"
+                | "animation"
+                | "transition"
+                | "swipeActions"
+                | "contextMenu"
+                | "focused"
+                | "autocorrectionDisabled"
+                | "allowsHitTesting"
+                | "gesture"
+                | "simultaneousGesture"
+                | "highPriorityGesture"
+                | "matchedGeometryEffect"
+                | "environmentObject"
+                | "zIndex"
+                | "labelStyle"
+                | "toggleStyle"
+                | "pickerStyle"
+                | "textFieldStyle"
+                | "datePickerStyle"
+                | "progressViewStyle"
+                | "controlSize"
+                | "tabViewStyle"
+                | "indexViewStyle"
+                | "symbolEffect"
+                | "contentTransition"
+                | "sensoryFeedback"
+                | "privacySensitive"
+                | "redacted"
+                | "dynamicTypeSize"
+                | "minimumScaleFactor"
+                | "truncationMode"
+                | "allowsTightening"
+                | "interactiveDismissDisabled"
+                | "statusBarHidden"
+                | "persistentSystemOverlays"
+                | "headerProminence"
+                | "deleteDisabled"
+                | "moveDisabled"
+                | "draggable"
+                | "dropDestination"
+                | "fileImporter"
+                | "photosPicker"
+                | "safeAreaPadding"
+                | "compositingGroup"
+                | "drawingGroup"
+                | "defaultScrollAnchor"
+                | "containerRelativeFrame"
+        )
+}
+
+/// The children of a `TupleView` / `_ConditionalContent` / `ForEach` array native.
+pub(crate) fn children_of(n: &NativeValue) -> Vec<Value> {
+    match (n.arg("children"), n.arg("content")) {
+        (Some(Value::Array(l)), _) => l.iter().cloned().collect(),
+        (_, Some(c)) => vec![c.clone()],
+        _ => Vec::new(),
+    }
+}
+
+/// A short label for a placeholder from an opaque value's reason: the first name in
+/// backticks, else "Unsupported".
+pub(crate) fn short_reason(reason: &str) -> String {
+    let mut parts = reason.split('`');
+    let _ = parts.next();
+    match parts.next() {
+        Some(name) if !name.is_empty() && name.len() <= 40 => name.to_owned(),
+        _ => "Unsupported".to_owned(),
+    }
+}
+
+/// `"text"` with quotes and escapes, for props.
+pub(crate) fn quote(s: &str) -> String {
+    format!("{s:?}")
+}
+
+/// The string a `Text` shows for a value.
+pub(crate) fn text_of_value(interp: &mut Interp, v: &Value) -> String {
+    match v {
+        Value::Str(s) => s.to_string(),
+        Value::Native(n) if &*n.ty == "Text" => text_content(interp, n),
+        Value::Opaque(_) => String::new(),
+        other => interp.display_string(other),
+    }
+}
+
+/// The string of a `Text` native (all initializers, concatenations, modified texts).
+pub(crate) fn text_content(interp: &mut Interp, n: &NativeValue) -> String {
+    if let Some(recv) = n.recv.as_ref() {
+        if &*n.member == "+" {
+            let lhs = text_of_value(interp, recv);
+            let rhs = n
+                .arg("rhs")
+                .map(|r| text_of_value(interp, r))
+                .unwrap_or_default();
+            return lhs + &rhs;
+        }
+        return text_of_value(interp, recv);
+    }
+    for key in ["content", "key", "verbatim", "attributed"] {
+        if let Some(v) = n.arg(key) {
+            return match v {
+                Value::Str(s) => s.to_string(),
+                other => interp.display_string(other),
+            };
+        }
+    }
+    if let (Some(input), Some(format)) = (n.arg("input"), n.arg("format")) {
+        return interp.format_value(input, format);
+    }
+    if let (Some(date), Some(style)) = (n.arg("date"), n.arg("style")) {
+        return interp.format_value(date, style);
+    }
+    if let Some(v) = n.args.first().map(|a| &a.1) {
+        return interp.display_string(v);
+    }
+    String::new()
+}
+
+/// `true` for `Value::Func` closures (used to recognise builder arguments).
+pub(crate) fn is_closure(v: &Value) -> bool {
+    matches!(v, Value::Func(f) if matches!(**f, Func::Closure(_)))
+}
+
+/// Shared helpers for the alignments of stacks.
+pub(crate) fn stack_alignment(n: &NativeValue, axis: Axis) -> Alignment {
+    let a = n.arg("alignment").and_then(style::alignment);
+    match (axis, a) {
+        (Axis::Vertical, Some(a)) => Alignment::new(a.h, VAlign::Center),
+        (Axis::Horizontal, Some(a)) => Alignment::new(HAlign::Center, a.v),
+        (_, None) => Alignment::CENTER,
+    }
+}

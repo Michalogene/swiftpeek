@@ -1,0 +1,13 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+PlaceholderView @ 0 150.5 375×386
+  .padding(16) @ 0 150.5 375×386
+    VStack(spacing: 16) @ 16 166.5 343×354
+      Text("Unsupported views keep their modifiers") @ 16 166.5 308.5×22
+      .clipShape(RoundedRectangle(12, continuous)) @ 16 204.5 343×220
+        .frame(height: 220) @ 16 204.5 343×220
+          Placeholder(label: "Map") @ 16 204.5 343×220
+      .frame(width: 120, height: 80) @ 16 440.5 120×80
+        Placeholder(label: "missing-photo") @ 16 440.5 120×80

@@ -1,0 +1,39 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct FixedFramesView @3:1
+  (: View)
+  (var @4:5 body : some View
+    (get
+      (call VStack
+        (spacing: 12)
+        (trailing
+          (closure
+            (call
+              (.
+                (call (. (call Text "Top leading") frame) (width: 240) (height: 60) (alignment: .topLeading))
+                background)
+              (call (. (. Color yellow) opacity) 0.4))
+            (call
+              (. (call (. (call Text "Center") frame) (width: 240) (height: 60)) background)
+              (call (. (. Color green) opacity) 0.4))
+            (call
+              (.
+                (call
+                  (. (call Text "Bottom trailing") frame)
+                  (width: 240)
+                  (height: 60)
+                  (alignment: .bottomTrailing))
+                background)
+              (call (. (. Color blue) opacity) 0.4))
+            (call
+              (.
+                (call
+                  (. (call Text "This text is far too long to fit in such a narrow frame") frame)
+                  (width: 120)
+                  (height: 50))
+                background)
+              (call (. (. Color red) opacity) 0.3))
+            (call (. (. Color purple) frame) (width: 60) (height: 30))))))))
+(#Preview (trailing (closure (call FixedFramesView))))

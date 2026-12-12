@@ -1,0 +1,20 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+ZStackAlignmentView @ 87.5 131.5 200×424
+  VStack(spacing: 32) @ 87.5 131.5 200×424
+    ZStack @ 87.5 131.5 200×140
+      .frame(width: 200, height: 140) @ 87.5 131.5 200×140
+        Rectangle(fill: #5856d6ff) @ 87.5 131.5 200×140
+      .frame(width: 50, height: 50) @ 237.5 221.5 50×50
+        Circle(fill: #ffcc00ff) @ 237.5 221.5 50×50
+    ZStack @ 87.5 303.5 200×100
+      .frame(width: 200, height: 100) @ 87.5 303.5 200×100
+        RoundedRectangle(cornerRadius: 12, fill: #30b0c7ff) @ 87.5 303.5 200×100
+      .padding(8) @ 87.5 303.5 104×38
+        Text("Top leading") @ 95.5 311.5 88×22
+    ZStack @ 127.5 435.5 120×120
+      .frame(width: 120, height: 120) @ 127.5 435.5 120×120
+        Circle(fill: #ff2d55ff) @ 127.5 435.5 120×120
+      Text("Center") @ 161 484.5 53×22

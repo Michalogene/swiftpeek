@@ -8,5 +8,11 @@ license.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[dependencies]
+swiftpeek-layout.workspace = true
+vello_cpu.workspace = true
+fearless_simd.workspace = true
+png.workspace = true
+
 [lints]
 workspace = true

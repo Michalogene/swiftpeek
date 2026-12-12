@@ -12,8 +12,8 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | 1 | Foundations & technical spikes | v0.1 | ✅ done |
 | 2 | Swift front-end: syntax, AST, index | v0.1 | ✅ done |
 | 3 | Interpreter core | v0.1 | ✅ done |
-| 4 | Runtime core, layout, text, render (headless) | v0.1 | ⬜ next |
-| 5 | Containers, lists, symbols & visual fidelity | v0.1 | ⬜ |
+| 4 | Runtime core, layout, text, render (headless) | v0.1 | ✅ done (Linux unverified) |
+| 5 | Containers, lists, symbols & visual fidelity | v0.1 | ⬜ next |
 | 6 | Interactivity, state & navigation | v0.1 | ⬜ |
 | 7 | Engine, MCP server & graceful degradation | v0.1 | ⬜ |
 | 8 | Windows app: floating iPhone, hot reload, IPC | v0.1 | ⬜ |
@@ -94,6 +94,11 @@ no panic on the corpus.
   requires downloading it: ask the user first.
 - `render` CLI with `--tree` JSON; golden image + layout snapshot tests.
 **Done when**: goldens for ~20 layout fixtures pass on Windows and Linux; render < 50 ms.
+*Delivered (see `docs/handoff/STAGE-04.md`, ADR-0008)*: 22 layout fixtures + 4 corpus/acceptance
+goldens, pixel-exact on Windows; warm render of corpus 19 in 7–14 ms (release). **Linux is not
+verified**: there is no git remote (so CI never ran) and no WSL/Docker locally. The renderer
+avoids libm transcendentals so Linux should match byte for byte; the first CI run on
+`ubuntu-latest` must confirm it (see the handoff for what to do if it differs).
 
 ## Stage 5 — Containers, lists, symbols & visual fidelity
 **Goal**: typical screens look like iOS.

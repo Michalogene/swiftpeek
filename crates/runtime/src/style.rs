@@ -1,0 +1,636 @@
+//! Resolution of registry values into drawing data: system colors (light and dark), shape
+//! styles and gradients, fonts, alignments, edges and unit points.
+
+use std::rc::Rc;
+
+use swiftpeek_interp::Value;
+use swiftpeek_interp::value::NativeValue;
+use swiftpeek_layout::{Alignment, Edges, HAlign, Insets, VAlign};
+use swiftpeek_render::Color;
+use swiftpeek_text::{Design, FontSpec, TextStyle, style_spec, tracking_for_size};
+
+use crate::tree::{Fill, ShapeKind, UnitPoint};
+
+/// Light or dark appearance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
+pub enum Scheme {
+    /// Light.
+    #[default]
+    Light,
+    /// Dark.
+    Dark,
+}
+
+impl Scheme {
+    /// `light` / `dark`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Light => "light",
+            Self::Dark => "dark",
+        }
+    }
+}
+
+/// The registry native behind a value.
+pub(crate) fn native(v: &Value) -> Option<&Rc<NativeValue>> {
+    match v {
+        Value::Native(n) => Some(n),
+        _ => None,
+    }
+}
+
+/// A number argument.
+pub(crate) fn number(v: &Value) -> Option<f32> {
+    match v {
+        Value::Int(i) => Some(*i as f32),
+        Value::Double(d) if d.is_finite() => Some(*d as f32),
+        Value::Double(d) if d.is_infinite() => Some(if *d > 0.0 { f32::INFINITY } else { 0.0 }),
+        _ => None,
+    }
+}
+
+fn hex(rgb: u32, a: f32) -> Color {
+    let [_, r, g, b] = rgb.to_be_bytes();
+    Color::rgb8(r, g, b, a)
+}
+
+fn rgba(r: u8, g: u8, b: u8, a: f32) -> Color {
+    Color::rgb8(r, g, b, a)
+}
+
+/// A system color by SwiftUI / UIKit name, in `scheme` (iOS 17 values).
+#[must_use]
+pub fn system_color(name: &str, scheme: Scheme) -> Option<Color> {
+    let dark = scheme == Scheme::Dark;
+    let pick = |l: Color, d: Color| if dark { d } else { l };
+    Some(match name {
+        "black" => Color::BLACK,
+        "white" => Color::WHITE,
+        "clear" => Color::CLEAR,
+        "red" | "systemRed" => pick(hex(0xFF3B30, 1.0), hex(0xFF453A, 1.0)),
+        "orange" | "systemOrange" => pick(hex(0xFF9500, 1.0), hex(0xFF9F0A, 1.0)),
+        "yellow" | "systemYellow" => pick(hex(0xFFCC00, 1.0), hex(0xFFD60A, 1.0)),
+        "green" | "systemGreen" => pick(hex(0x34C759, 1.0), hex(0x30D158, 1.0)),
+        "mint" | "systemMint" => pick(hex(0x00C7BE, 1.0), hex(0x63E6E2, 1.0)),
+        "teal" | "systemTeal" => pick(hex(0x30B0C7, 1.0), hex(0x40CBE0, 1.0)),
+        "cyan" | "systemCyan" => pick(hex(0x32ADE6, 1.0), hex(0x64D2FF, 1.0)),
+        "blue" | "systemBlue" | "accentColor" | "tint" | "link" => {
+            pick(hex(0x007AFF, 1.0), hex(0x0A84FF, 1.0))
+        }
+        "indigo" | "systemIndigo" => pick(hex(0x5856D6, 1.0), hex(0x5E5CE6, 1.0)),
+        "purple" | "systemPurple" => pick(hex(0xAF52DE, 1.0), hex(0xBF5AF2, 1.0)),
+        "pink" | "systemPink" => pick(hex(0xFF2D55, 1.0), hex(0xFF375F, 1.0)),
+        "brown" | "systemBrown" => pick(hex(0xA2845E, 1.0), hex(0xAC8E68, 1.0)),
+        "gray" | "grey" | "systemGray" => hex(0x8E8E93, 1.0),
+        "systemGray2" => pick(hex(0xAEAEB2, 1.0), hex(0x636366, 1.0)),
+        "systemGray3" => pick(hex(0xC7C7CC, 1.0), hex(0x48484A, 1.0)),
+        "systemGray4" => pick(hex(0xD1D1D6, 1.0), hex(0x3A3A3C, 1.0)),
+        "systemGray5" => pick(hex(0xE5E5EA, 1.0), hex(0x2C2C2E, 1.0)),
+        "systemGray6" => pick(hex(0xF2F2F7, 1.0), hex(0x1C1C1E, 1.0)),
+        "primary" | "label" => pick(Color::BLACK, Color::WHITE),
+        "secondary" | "secondaryLabel" => pick(rgba(60, 60, 67, 0.6), rgba(235, 235, 245, 0.6)),
+        "tertiary" | "tertiaryLabel" | "placeholderText" => {
+            pick(rgba(60, 60, 67, 0.3), rgba(235, 235, 245, 0.3))
+        }
+        "quaternary" | "quaternaryLabel" => pick(rgba(60, 60, 67, 0.18), rgba(235, 235, 245, 0.16)),
+        "quinary" => pick(rgba(60, 60, 67, 0.1), rgba(235, 235, 245, 0.1)),
+        "systemBackground" | "background" => pick(Color::WHITE, Color::BLACK),
+        "secondarySystemBackground" => pick(hex(0xF2F2F7, 1.0), hex(0x1C1C1E, 1.0)),
+        "tertiarySystemBackground" => pick(Color::WHITE, hex(0x2C2C2E, 1.0)),
+        "systemGroupedBackground" => pick(hex(0xF2F2F7, 1.0), Color::BLACK),
+        "secondarySystemGroupedBackground" => pick(Color::WHITE, hex(0x1C1C1E, 1.0)),
+        "tertiarySystemGroupedBackground" => pick(hex(0xF2F2F7, 1.0), hex(0x2C2C2E, 1.0)),
+        "separator" => pick(rgba(60, 60, 67, 0.29), rgba(84, 84, 88, 0.6)),
+        "opaqueSeparator" => pick(hex(0xC6C6C8, 1.0), hex(0x38383A, 1.0)),
+        "systemFill" | "fill" => pick(rgba(120, 120, 128, 0.2), rgba(120, 120, 128, 0.36)),
+        "secondarySystemFill" => pick(rgba(120, 120, 128, 0.16), rgba(120, 120, 128, 0.32)),
+        "tertiarySystemFill" => pick(rgba(118, 118, 128, 0.12), rgba(118, 118, 128, 0.24)),
+        "quaternarySystemFill" => pick(rgba(116, 116, 128, 0.08), rgba(118, 118, 128, 0.18)),
+        _ => return None,
+    })
+}
+
+/// HSB → RGB (all components in `0…1`).
+fn hsb(h: f32, s: f32, b: f32) -> (f32, f32, f32) {
+    let h = (h.rem_euclid(1.0)) * 6.0;
+    let c = b * s;
+    let x = c * (1.0 - ((h % 2.0) - 1.0).abs());
+    let (r, g, bl) = match h as u32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    let m = b - c;
+    (r + m, g + m, bl + m)
+}
+
+/// Context for resolving styles: appearance, current foreground and tint.
+#[derive(Debug, Clone)]
+pub(crate) struct StyleCtx {
+    pub(crate) scheme: Scheme,
+    pub(crate) foreground: Option<Fill>,
+    pub(crate) tint: Color,
+}
+
+/// Why a style could not be fully resolved (reported as a diagnostic by the caller).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum StyleIssue {
+    /// A named color from the asset catalog.
+    MissingColorAsset(String),
+    /// Approximated (material, angular gradient…).
+    Approximated(String),
+}
+
+/// Resolves a `Color` value.
+pub(crate) fn color(v: &Value, cx: &StyleCtx, issues: &mut Vec<StyleIssue>) -> Option<Color> {
+    match fill(v, cx, issues)? {
+        Fill::Color(c) => Some(c),
+        other => Some(other.main_color()),
+    }
+}
+
+fn arg_f(n: &NativeValue, name: &str) -> Option<f32> {
+    n.arg(name).and_then(number)
+}
+
+/// Resolves a `ShapeStyle` value: colors, hierarchical styles, gradients, materials.
+pub(crate) fn fill(v: &Value, cx: &StyleCtx, issues: &mut Vec<StyleIssue>) -> Option<Fill> {
+    let n = native(v)?;
+    let ty: &str = &n.ty;
+    let member: &str = &n.member;
+    // Modifiers of styles: `.opacity`, `.secondary` of a color, `.gradient`.
+    if let Some(recv) = n.recv.as_ref() {
+        match member {
+            "opacity" => {
+                let base = fill(recv, cx, issues)?;
+                let o = n.args.first().and_then(|(_, a)| number(a)).unwrap_or(1.0);
+                return Some(base.with_opacity(o));
+            }
+            "secondary" | "tertiary" | "quaternary" | "quinary" => {
+                let base = fill(recv, cx, issues)?;
+                let o = match member {
+                    "secondary" => 0.6,
+                    "tertiary" => 0.3,
+                    "quaternary" => 0.18,
+                    _ => 0.1,
+                };
+                return Some(base.with_opacity(o));
+            }
+            "gradient" => {
+                let base = fill(recv, cx, issues)?.main_color();
+                let lighter = Color::rgba(
+                    base.r + (1.0 - base.r) * 0.12,
+                    base.g + (1.0 - base.g) * 0.12,
+                    base.b + (1.0 - base.b) * 0.12,
+                    base.a,
+                );
+                return Some(Fill::Linear {
+                    stops: vec![(0.0, lighter), (1.0, base)],
+                    start: UnitPoint::new(0.5, 0.0),
+                    end: UnitPoint::new(0.5, 1.0),
+                });
+            }
+            "mix" => {
+                let a = fill(recv, cx, issues)?.main_color();
+                let b = n
+                    .arg("color")
+                    .and_then(|c| color(c, cx, issues))
+                    .unwrap_or(a);
+                let t = arg_f(n, "fraction").unwrap_or(0.5).clamp(0.0, 1.0);
+                let l = |x: f32, y: f32| x + (y - x) * t;
+                return Some(Fill::Color(Color::rgba(
+                    l(a.r, b.r),
+                    l(a.g, b.g),
+                    l(a.b, b.b),
+                    l(a.a, b.a),
+                )));
+            }
+            "shadow" => return fill(recv, cx, issues),
+            _ => {}
+        }
+    }
+    match (ty, member) {
+        ("Color" | "UIColor", "init") => {
+            if let Some(Value::Str(name)) = n.arg("name") {
+                issues.push(StyleIssue::MissingColorAsset(name.to_string()));
+                return Some(Fill::Color(hex(0x8E8E93, 1.0)));
+            }
+            if let Some(ui) = n.arg("uiColor") {
+                return fill(ui, cx, issues);
+            }
+            let o = arg_f(n, "opacity").unwrap_or(1.0);
+            if let (Some(r), Some(g), Some(b)) =
+                (arg_f(n, "red"), arg_f(n, "green"), arg_f(n, "blue"))
+            {
+                return Some(Fill::Color(Color::rgba(r, g, b, o).clamped()));
+            }
+            if let Some(w) = arg_f(n, "white") {
+                return Some(Fill::Color(Color::rgba(w, w, w, o).clamped()));
+            }
+            if let (Some(h), Some(s), Some(b)) = (
+                arg_f(n, "hue"),
+                arg_f(n, "saturation"),
+                arg_f(n, "brightness"),
+            ) {
+                let (r, g, bl) = hsb(h, s.clamp(0.0, 1.0), b.clamp(0.0, 1.0));
+                return Some(Fill::Color(Color::rgba(r, g, bl, o).clamped()));
+            }
+            None
+        }
+        ("Color" | "UIColor", name) => system_color(name, cx.scheme).map(Fill::Color),
+        ("HierarchicalShapeStyle", level) => {
+            let base = cx.foreground.clone().unwrap_or_else(|| {
+                Fill::Color(system_color("primary", cx.scheme).unwrap_or(Color::BLACK))
+            });
+            let is_label = matches!(&base, Fill::Color(c) if *c == system_color("primary", cx.scheme).unwrap_or(Color::BLACK));
+            if level == "primary" {
+                return Some(base);
+            }
+            if is_label {
+                return system_color(level, cx.scheme).map(Fill::Color);
+            }
+            let o = match level {
+                "secondary" => 0.6,
+                "tertiary" => 0.3,
+                "quaternary" => 0.18,
+                _ => 0.1,
+            };
+            Some(base.with_opacity(o))
+        }
+        ("TintShapeStyle", _) => Some(Fill::Color(cx.tint)),
+        ("ForegroundStyle", _) => Some(cx.foreground.clone().unwrap_or_else(|| {
+            Fill::Color(system_color("primary", cx.scheme).unwrap_or(Color::BLACK))
+        })),
+        ("BackgroundStyle", _) => system_color("systemBackground", cx.scheme).map(Fill::Color),
+        ("SeparatorShapeStyle", _) => system_color("separator", cx.scheme).map(Fill::Color),
+        ("FillShapeStyle", _) => system_color("systemFill", cx.scheme).map(Fill::Color),
+        ("Material", name) => {
+            issues.push(StyleIssue::Approximated(format!("material `.{name}`")));
+            let a = match name {
+                "ultraThinMaterial" => 0.55,
+                "thinMaterial" => 0.7,
+                "regularMaterial" | "bar" => 0.8,
+                _ => 0.9,
+            };
+            Some(Fill::Color(match cx.scheme {
+                Scheme::Light => Color::rgba(0.97, 0.97, 0.97, a),
+                Scheme::Dark => Color::rgba(0.15, 0.15, 0.16, a),
+            }))
+        }
+        ("LinearGradient", "init") => {
+            let stops = gradient_stops(n, cx, issues);
+            let start = n
+                .arg("startPoint")
+                .and_then(unit_point)
+                .unwrap_or(UnitPoint::new(0.5, 0.0));
+            let end = n
+                .arg("endPoint")
+                .and_then(unit_point)
+                .unwrap_or(UnitPoint::new(0.5, 1.0));
+            Some(Fill::Linear { stops, start, end })
+        }
+        ("RadialGradient", "init") => {
+            let stops = gradient_stops(n, cx, issues);
+            Some(Fill::Radial {
+                stops,
+                center: n
+                    .arg("center")
+                    .and_then(unit_point)
+                    .unwrap_or(UnitPoint::new(0.5, 0.5)),
+                start_radius: arg_f(n, "startRadius").unwrap_or(0.0),
+                end_radius: arg_f(n, "endRadius").unwrap_or(100.0),
+            })
+        }
+        ("AngularGradient" | "EllipticalGradient", "init") => {
+            issues.push(StyleIssue::Approximated(format!("`{ty}`")));
+            let stops = gradient_stops(n, cx, issues);
+            Some(Fill::Linear {
+                stops,
+                start: UnitPoint::new(0.0, 0.5),
+                end: UnitPoint::new(1.0, 0.5),
+            })
+        }
+        ("AnyGradient" | "Gradient", _) => {
+            let stops = gradient_stops(n, cx, issues);
+            Some(Fill::Linear {
+                stops,
+                start: UnitPoint::new(0.5, 0.0),
+                end: UnitPoint::new(0.5, 1.0),
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Stops of a gradient from `colors:`, `stops:` or `gradient:`.
+fn gradient_stops(
+    n: &NativeValue,
+    cx: &StyleCtx,
+    issues: &mut Vec<StyleIssue>,
+) -> Vec<(f32, Color)> {
+    if let Some(Value::Native(g)) = n.arg("gradient") {
+        return gradient_stops(g, cx, issues);
+    }
+    if let Some(Value::Array(colors)) = n.arg("colors") {
+        let cs: Vec<Color> = colors.iter().filter_map(|c| color(c, cx, issues)).collect();
+        let last = cs.len().saturating_sub(1).max(1) as f32;
+        return cs
+            .into_iter()
+            .enumerate()
+            .map(|(i, c)| (i as f32 / last, c))
+            .collect();
+    }
+    if let Some(Value::Array(stops)) = n.arg("stops") {
+        return stops
+            .iter()
+            .filter_map(|s| {
+                let s = native(s)?;
+                let c = color(s.arg("color")?, cx, issues)?;
+                Some((s.arg("location").and_then(number).unwrap_or(0.0), c))
+            })
+            .collect();
+    }
+    Vec::new()
+}
+
+/// A `UnitPoint` value.
+pub(crate) fn unit_point(v: &Value) -> Option<UnitPoint> {
+    let n = native(v)?;
+    Some(match &*n.member {
+        "init" => UnitPoint::new(arg_f(n, "x")?, arg_f(n, "y")?),
+        "zero" | "topLeading" => UnitPoint::new(0.0, 0.0),
+        "center" => UnitPoint::new(0.5, 0.5),
+        "leading" => UnitPoint::new(0.0, 0.5),
+        "trailing" => UnitPoint::new(1.0, 0.5),
+        "top" => UnitPoint::new(0.5, 0.0),
+        "bottom" => UnitPoint::new(0.5, 1.0),
+        "topTrailing" => UnitPoint::new(1.0, 0.0),
+        "bottomLeading" => UnitPoint::new(0.0, 1.0),
+        "bottomTrailing" => UnitPoint::new(1.0, 1.0),
+        _ => return None,
+    })
+}
+
+/// An `Alignment`, `HorizontalAlignment` or `VerticalAlignment` value.
+pub(crate) fn alignment(v: &Value) -> Option<Alignment> {
+    let n = native(v)?;
+    let m: &str = &n.member;
+    let h = |a| Alignment::new(a, VAlign::Center);
+    let v_ = |a| Alignment::new(HAlign::Center, a);
+    Some(match (&*n.ty, m) {
+        ("HorizontalAlignment", "leading") => h(HAlign::Leading),
+        ("HorizontalAlignment", "trailing") => h(HAlign::Trailing),
+        ("HorizontalAlignment", _) => h(HAlign::Center),
+        ("VerticalAlignment", "top") => v_(VAlign::Top),
+        ("VerticalAlignment", "bottom") => v_(VAlign::Bottom),
+        ("VerticalAlignment", "firstTextBaseline") => v_(VAlign::FirstBaseline),
+        ("VerticalAlignment", "lastTextBaseline") => v_(VAlign::LastBaseline),
+        ("VerticalAlignment", _) => v_(VAlign::Center),
+        (_, "center") => Alignment::CENTER,
+        (_, "leading") => Alignment::new(HAlign::Leading, VAlign::Center),
+        (_, "trailing") => Alignment::new(HAlign::Trailing, VAlign::Center),
+        (_, "top") => Alignment::new(HAlign::Center, VAlign::Top),
+        (_, "bottom") => Alignment::new(HAlign::Center, VAlign::Bottom),
+        (_, "topLeading") => Alignment::new(HAlign::Leading, VAlign::Top),
+        (_, "topTrailing") => Alignment::new(HAlign::Trailing, VAlign::Top),
+        (_, "bottomLeading") => Alignment::new(HAlign::Leading, VAlign::Bottom),
+        (_, "bottomTrailing") => Alignment::new(HAlign::Trailing, VAlign::Bottom),
+        (_, "leadingFirstTextBaseline") => Alignment::new(HAlign::Leading, VAlign::FirstBaseline),
+        (_, "centerFirstTextBaseline") => Alignment::new(HAlign::Center, VAlign::FirstBaseline),
+        (_, "trailingFirstTextBaseline") => Alignment::new(HAlign::Trailing, VAlign::FirstBaseline),
+        (_, "leadingLastTextBaseline") => Alignment::new(HAlign::Leading, VAlign::LastBaseline),
+        (_, "centerLastTextBaseline") => Alignment::new(HAlign::Center, VAlign::LastBaseline),
+        (_, "trailingLastTextBaseline") => Alignment::new(HAlign::Trailing, VAlign::LastBaseline),
+        (_, "firstTextBaseline") => Alignment::new(HAlign::Center, VAlign::FirstBaseline),
+        (_, "lastTextBaseline") => Alignment::new(HAlign::Center, VAlign::LastBaseline),
+        _ => return None,
+    })
+}
+
+/// An `Edge.Set` value (a single member or an array of members).
+pub(crate) fn edges(v: &Value) -> Edges {
+    match v {
+        Value::Array(items) => items.iter().fold(Edges::NONE, |a, e| a.union(edges(e))),
+        Value::Native(n) => match &*n.member {
+            "all" => Edges::ALL,
+            "top" => Edges::TOP,
+            "bottom" => Edges::BOTTOM,
+            "leading" => Edges::LEADING,
+            "trailing" => Edges::TRAILING,
+            "horizontal" => Edges::HORIZONTAL,
+            "vertical" => Edges::VERTICAL,
+            _ => Edges::NONE,
+        },
+        _ => Edges::NONE,
+    }
+}
+
+/// `EdgeInsets(top:leading:bottom:trailing:)`.
+pub(crate) fn insets(v: &Value) -> Option<Insets> {
+    let n = native(v)?;
+    (&*n.ty == "EdgeInsets").then(|| {
+        Insets::new(
+            arg_f(n, "top").unwrap_or(0.0),
+            arg_f(n, "leading").unwrap_or(0.0),
+            arg_f(n, "bottom").unwrap_or(0.0),
+            arg_f(n, "trailing").unwrap_or(0.0),
+        )
+    })
+}
+
+/// A shape value (`Circle()`, `RoundedRectangle(cornerRadius: 12)`, `.capsule`).
+pub(crate) fn shape(v: &Value) -> Option<ShapeKind> {
+    let n = native(v)?;
+    // A styled shape (`Circle().fill(.red)`) used as a shape.
+    if let Some(recv) = n.recv.as_ref()
+        && n.member.as_ref() != "init"
+    {
+        return shape(recv);
+    }
+    let continuous = |n: &NativeValue| !matches!(n.arg("style"), Some(Value::Native(s)) if &*s.member == "circular");
+    Some(match (&*n.ty, &*n.member) {
+        (_, "rect") if n.arg("cornerRadius").is_some() => ShapeKind::RoundedRect {
+            radius: arg_f(n, "cornerRadius").unwrap_or(0.0),
+            continuous: continuous(n),
+        },
+        ("Rectangle", _) | (_, "rect") => ShapeKind::Rect,
+        ("RoundedRectangle", "init") => {
+            let radius = arg_f(n, "cornerRadius")
+                .or_else(|| {
+                    n.arg("cornerSize")
+                        .and_then(native)
+                        .and_then(|s| arg_f(s, "width"))
+                })
+                .unwrap_or(0.0);
+            ShapeKind::RoundedRect {
+                radius,
+                continuous: continuous(n),
+            }
+        }
+        ("UnevenRoundedRectangle", _) => {
+            let radius = [
+                "topLeadingRadius",
+                "topTrailingRadius",
+                "bottomLeadingRadius",
+                "bottomTrailingRadius",
+            ]
+            .iter()
+            .filter_map(|k| arg_f(n, k))
+            .fold(0.0f32, f32::max);
+            ShapeKind::RoundedRect {
+                radius,
+                continuous: continuous(n),
+            }
+        }
+        ("Circle", _) | (_, "circle") => ShapeKind::Circle,
+        ("Ellipse", _) | (_, "ellipse") => ShapeKind::Ellipse,
+        ("Capsule", _) | (_, "capsule") => ShapeKind::Capsule,
+        _ => return None,
+    })
+}
+
+/// A `Font` value, unresolved: a base and the modifiers applied to it.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub(crate) struct FontDesc {
+    /// Text style or explicit size.
+    pub(crate) base: Option<FontBase>,
+    /// Weight override.
+    pub(crate) weight: Option<f32>,
+    /// Design override.
+    pub(crate) design: Option<Design>,
+    /// Italic.
+    pub(crate) italic: bool,
+    /// Tabular digits.
+    pub(crate) monospaced_digits: bool,
+}
+
+/// The base of a font.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum FontBase {
+    /// A Dynamic Type style.
+    Style(TextStyle),
+    /// A fixed size.
+    Size(f32),
+}
+
+/// A `Font.Weight` value as 100…900.
+pub(crate) fn weight(v: &Value) -> Option<f32> {
+    let n = native(v)?;
+    Some(match &*n.member {
+        "ultraLight" => 100.0,
+        "thin" => 200.0,
+        "light" => 300.0,
+        "regular" => 400.0,
+        "medium" => 500.0,
+        "semibold" => 600.0,
+        "bold" => 700.0,
+        "heavy" => 800.0,
+        "black" => 900.0,
+        _ => return None,
+    })
+}
+
+/// A `Font.Design` value.
+pub(crate) fn design(v: &Value) -> Option<Design> {
+    let n = native(v)?;
+    Some(match &*n.member {
+        "default" => Design::Default,
+        "rounded" => Design::Rounded,
+        "serif" => Design::Serif,
+        "monospaced" => Design::Monospaced,
+        _ => return None,
+    })
+}
+
+/// Resolves a `Font` value (`.headline`, `.system(size:weight:design:)`, `.title.bold()`…).
+pub(crate) fn font(v: &Value) -> Option<FontDesc> {
+    let n = native(v)?;
+    if &*n.ty != "Font" {
+        return None;
+    }
+    if let Some(recv) = n.recv.as_ref() {
+        let mut base = font(recv)?;
+        match &*n.member {
+            "weight" => base.weight = n.args.first().and_then(|(_, a)| weight(a)).or(base.weight),
+            "bold" => base.weight = Some(700.0),
+            "italic" => base.italic = true,
+            "monospacedDigit" => base.monospaced_digits = true,
+            "monospaced" => base.design = Some(Design::Monospaced),
+            _ => {}
+        }
+        return Some(base);
+    }
+    let member: &str = &n.member;
+    if let Some(style) = TextStyle::from_name(member) {
+        return Some(FontDesc {
+            base: Some(FontBase::Style(style)),
+            ..FontDesc::default()
+        });
+    }
+    match member {
+        "system" => {
+            let base = if let Some(size) = arg_f(n, "size") {
+                FontBase::Size(size)
+            } else if let Some(Value::Native(s)) = n.arg("style") {
+                FontBase::Style(TextStyle::from_name(&s.member).unwrap_or(TextStyle::Body))
+            } else {
+                FontBase::Style(TextStyle::Body)
+            };
+            Some(FontDesc {
+                base: Some(base),
+                weight: n.arg("weight").and_then(weight),
+                design: n.arg("design").and_then(design),
+                ..FontDesc::default()
+            })
+        }
+        "custom" => {
+            let size = arg_f(n, "size")
+                .or_else(|| arg_f(n, "fixedSize"))
+                .unwrap_or(17.0);
+            Some(FontDesc {
+                base: Some(FontBase::Size(size)),
+                ..FontDesc::default()
+            })
+        }
+        _ => None,
+    }
+}
+
+impl FontDesc {
+    /// The resolved font (environment overrides already merged into `self`).
+    pub(crate) fn spec(&self) -> FontSpec {
+        let mut spec = match self.base {
+            Some(FontBase::Style(s)) => style_spec(s),
+            Some(FontBase::Size(size)) => {
+                let size = if size.is_finite() {
+                    size.clamp(1.0, 1000.0)
+                } else {
+                    17.0
+                };
+                FontSpec {
+                    size,
+                    weight: 400.0,
+                    design: Design::Default,
+                    italic: false,
+                    tracking: tracking_for_size(size),
+                    line_height: None,
+                    monospaced_digits: false,
+                }
+            }
+            None => style_spec(TextStyle::Body),
+        };
+        if let Some(w) = self.weight {
+            spec.weight = w;
+        }
+        if let Some(d) = self.design {
+            spec.design = d;
+        }
+        spec.italic |= self.italic;
+        spec.monospaced_digits |= self.monospaced_digits;
+        spec
+    }
+}

@@ -1,0 +1,34 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct VStackAlignmentView @3:1
+  (: View)
+  (var @4:5 body : some View
+    (get
+      (call VStack
+        (spacing: 24)
+        (trailing
+          (closure
+            (call
+              (.
+                (call VStack
+                  (alignment: .leading)
+                  (spacing: 8)
+                  (trailing (closure (call Text "Leading") (call Text "A longer line of text") (call Text "Short"))))
+                background)
+              (call (. (. Color yellow) opacity) 0.3))
+            (call
+              (.
+                (call VStack
+                  (alignment: .trailing)
+                  (spacing: 0)
+                  (trailing (closure (call Text "Trailing") (call Text "No spacing between lines"))))
+                background)
+              (call (. (. Color green) opacity) 0.3))
+            (call
+              (.
+                (call VStack (trailing (closure (call Text "Centered") (call Text "Default spacing"))))
+                background)
+              (call (. (. Color blue) opacity) 0.3))))))))
+(#Preview (trailing (closure (call VStackAlignmentView))))

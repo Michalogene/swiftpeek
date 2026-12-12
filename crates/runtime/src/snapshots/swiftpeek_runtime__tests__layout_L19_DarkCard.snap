@@ -1,0 +1,17 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+DarkCardView @ 0 252.5 375×182.5
+  .padding(16) @ 0 252.5 375×182.5
+    .background @ 16 268.5 343×150.5
+      .padding(16) @ 16 268.5 343×150.5
+        VStack(spacing: 8) @ 32 284.5 311×118.5
+          Text("Dark mode") @ 32 284.5 111.5×28
+          Text("System colors adapt to the color scheme.") @ 32 320.5 243×44
+          Divider @ 32 372.5 311×0.5
+          HStack @ 32 381 311×22
+            Text("Accent") @ 32 381 53.5×22
+            Spacer @ 93.5 392 208×0
+            Text("Blue") @ 309.5 381 33.5×22
+      Fill(cornerRadius: 16) @ 16 268.5 343×150.5

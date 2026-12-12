@@ -1,0 +1,24 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+CounterView @ 109 327.33 184×247.33
+  .padding(16) @ 109 327.33 184×247.33
+    VStack(spacing: 24) @ 125 343.33 152×215.33
+      Text("0") @ 177.67 343.33 47×87.33
+      HStack(spacing: 16) @ 125 454.67 152×58
+        Button(disabled: true) @ 125 454.67 68×58
+          .background @ 125 454.67 68×58
+            .padding @ 125 454.67 68×58
+              .frame(width: 44, height: 44) @ 137 461.67 44×44
+                Image(systemName: "minus") @ 149.67 474.33 18.67×18.67
+            ButtonBackground(cornerRadius: 8) @ 125 454.67 68×58
+        Button @ 209 454.67 68×58
+          .background @ 209 454.67 68×58
+            .padding @ 209 454.67 68×58
+              .frame(width: 44, height: 44) @ 221 461.67 44×44
+                Image(systemName: "plus") @ 233.67 474.33 18.67×18.67
+            ButtonBackground(cornerRadius: 8) @ 209 454.67 68×58
+      .opacity(0) @ 179.67 536.67 42.67×22
+        Button(role: destructive) @ 179.67 536.67 42.67×22
+          Text("Reset") @ 179.67 536.67 42.67×22

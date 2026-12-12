@@ -1,0 +1,382 @@
+//! The resolved view tree: one node per SwiftUI view or modifier that matters for layout or
+//! drawing, with its structural identity, its layout behaviour and what it draws. It is plain
+//! data (no interpreter value), so it can be laid out, painted, snapshotted and serialized.
+
+use swiftpeek_layout::{Edges, Kind};
+use swiftpeek_render::Color;
+use swiftpeek_text::{FontSpec, TextAlign};
+
+/// Index of a node in a [`ViewTree`].
+pub type NodeId = usize;
+
+/// A point in unit coordinates of a frame (`UnitPoint`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UnitPoint {
+    /// 0 = leading edge, 1 = trailing edge.
+    pub x: f32,
+    /// 0 = top edge, 1 = bottom edge.
+    pub y: f32,
+}
+
+impl UnitPoint {
+    /// A unit point.
+    #[must_use]
+    pub const fn new(x: f32, y: f32) -> Self {
+        Self { x, y }
+    }
+}
+
+/// A resolved `ShapeStyle`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Fill {
+    /// A color.
+    Color(Color),
+    /// `LinearGradient` in unit coordinates of the filled frame.
+    Linear {
+        /// Stops `(offset, color)`.
+        stops: Vec<(f32, Color)>,
+        /// Start point.
+        start: UnitPoint,
+        /// End point.
+        end: UnitPoint,
+    },
+    /// `RadialGradient`.
+    Radial {
+        /// Stops `(offset, color)`.
+        stops: Vec<(f32, Color)>,
+        /// Centre.
+        center: UnitPoint,
+        /// Start radius in points.
+        start_radius: f32,
+        /// End radius in points.
+        end_radius: f32,
+    },
+}
+
+impl Fill {
+    /// The fill with its opacity multiplied by `o`.
+    #[must_use]
+    pub fn with_opacity(&self, o: f32) -> Self {
+        match self {
+            Self::Color(c) => Self::Color(c.with_opacity(o)),
+            Self::Linear { stops, start, end } => Self::Linear {
+                stops: stops.iter().map(|(p, c)| (*p, c.with_opacity(o))).collect(),
+                start: *start,
+                end: *end,
+            },
+            Self::Radial {
+                stops,
+                center,
+                start_radius,
+                end_radius,
+            } => Self::Radial {
+                stops: stops.iter().map(|(p, c)| (*p, c.with_opacity(o))).collect(),
+                center: *center,
+                start_radius: *start_radius,
+                end_radius: *end_radius,
+            },
+        }
+    }
+
+    /// A representative color (the solid color, or the first stop).
+    #[must_use]
+    pub fn main_color(&self) -> Color {
+        match self {
+            Self::Color(c) => *c,
+            Self::Linear { stops, .. } | Self::Radial { stops, .. } => {
+                stops.first().map_or(Color::CLEAR, |s| s.1)
+            }
+        }
+    }
+
+    /// Short text for snapshots.
+    #[must_use]
+    pub fn describe(&self) -> String {
+        match self {
+            Self::Color(c) => c.hex(),
+            Self::Linear { stops, .. } => format!(
+                "linear({})",
+                stops
+                    .iter()
+                    .map(|s| s.1.hex())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            ),
+            Self::Radial { stops, .. } => format!(
+                "radial({})",
+                stops
+                    .iter()
+                    .map(|s| s.1.hex())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            ),
+        }
+    }
+}
+
+/// A shape, resolved against the frame of the view that draws it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ShapeKind {
+    /// `Rectangle`.
+    Rect,
+    /// `RoundedRectangle(cornerRadius:style:)`.
+    RoundedRect {
+        /// Radius.
+        radius: f32,
+        /// `.continuous` corners.
+        continuous: bool,
+    },
+    /// `Circle`: the largest circle centred in the frame.
+    Circle,
+    /// `Ellipse`.
+    Ellipse,
+    /// `Capsule`.
+    Capsule,
+}
+
+impl ShapeKind {
+    /// Short name for snapshots.
+    #[must_use]
+    pub fn describe(&self) -> String {
+        match self {
+            Self::Rect => "Rectangle".to_owned(),
+            Self::RoundedRect { radius, continuous } => format!(
+                "RoundedRectangle({}{})",
+                num(*radius),
+                if *continuous { ", continuous" } else { "" }
+            ),
+            Self::Circle => "Circle".to_owned(),
+            Self::Ellipse => "Ellipse".to_owned(),
+            Self::Capsule => "Capsule".to_owned(),
+        }
+    }
+}
+
+/// A paragraph to draw.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextDraw {
+    /// The string.
+    pub text: String,
+    /// Font.
+    pub font: FontSpec,
+    /// Color or gradient.
+    pub fill: Fill,
+    /// `multilineTextAlignment`.
+    pub align: TextAlign,
+    /// `lineLimit`.
+    pub line_limit: Option<usize>,
+    /// Underline.
+    pub underline: bool,
+    /// Strikethrough.
+    pub strikethrough: bool,
+}
+
+/// What a node draws (its children are drawn after, except decorations of a background).
+#[derive(Debug, Clone, PartialEq)]
+pub enum Draw {
+    /// Nothing (containers, layout modifiers).
+    None,
+    /// Text.
+    Text(TextDraw),
+    /// A filled and/or stroked shape.
+    Shape {
+        /// Geometry.
+        shape: ShapeKind,
+        /// Fill.
+        fill: Option<Fill>,
+        /// Stroke: style, width, inset inside the frame (`strokeBorder`).
+        stroke: Option<(Fill, f32, bool)>,
+    },
+    /// An image asset drawn into the frame.
+    Image {
+        /// Index into [`ViewTree::images`].
+        image: usize,
+    },
+    /// An SF Symbol (drawn with a neutral glyph until Stage 5 maps names).
+    Symbol {
+        /// Symbol name.
+        name: String,
+        /// Color.
+        fill: Fill,
+        /// Weight of the surrounding font.
+        weight: f32,
+    },
+    /// A hairline divider.
+    Divider(Color),
+    /// A toggle switch.
+    Switch {
+        /// On.
+        on: bool,
+        /// Track color when on.
+        tint: Color,
+        /// Track color when off.
+        off: Color,
+    },
+    /// A placeholder for something SwiftPeek cannot render.
+    Placeholder {
+        /// Short label.
+        label: String,
+        /// Color scheme is dark.
+        dark: bool,
+    },
+    /// Draw the children with an opacity.
+    Opacity(f32),
+    /// Clip the children to a shape.
+    Clip(ShapeKind),
+    /// A drop shadow under the children.
+    Shadow {
+        /// Color.
+        color: Color,
+        /// Blur radius.
+        radius: f32,
+        /// Offset x.
+        x: f32,
+        /// Offset y.
+        y: f32,
+    },
+    /// Not drawn (`hidden()`), still laid out.
+    Hidden,
+}
+
+/// A node of the view tree.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ViewNode {
+    /// Structural identity (path of builder positions, types and explicit ids).
+    pub id: String,
+    /// Display name (`Text`, `VStack`, `.padding`, `MyView`…).
+    pub name: String,
+    /// Arguments shown in snapshots and the UI tree.
+    pub props: Vec<(String, String)>,
+    /// Layout behaviour.
+    pub layout: Kind,
+    /// `layoutPriority`.
+    pub priority: f32,
+    /// `ignoresSafeArea` edges.
+    pub ignores_safe_area: Edges,
+    /// Drawing.
+    pub draw: Draw,
+    /// Children in order.
+    pub children: Vec<NodeId>,
+    /// The node can be tapped (a button action is registered for it).
+    pub tappable: bool,
+    /// Size of a leaf that is not text (symbols, images, switches); `None`: zero.
+    pub intrinsic: Option<swiftpeek_layout::Size>,
+}
+
+impl ViewNode {
+    /// A node.
+    #[must_use]
+    pub fn new(id: String, name: &str, layout: Kind, draw: Draw) -> Self {
+        Self {
+            id,
+            name: name.to_owned(),
+            props: Vec::new(),
+            layout,
+            priority: 0.0,
+            ignores_safe_area: Edges::NONE,
+            draw,
+            children: Vec::new(),
+            tappable: false,
+            intrinsic: None,
+        }
+    }
+}
+
+/// The view tree of a screen.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ViewTree {
+    /// Nodes.
+    pub nodes: Vec<ViewNode>,
+    /// The root.
+    pub root: Option<NodeId>,
+    /// Decoded image assets referenced by [`Draw::Image`].
+    pub images: Vec<std::sync::Arc<swiftpeek_render::Image>>,
+}
+
+impl ViewTree {
+    /// Adds a node.
+    pub fn push(&mut self, node: ViewNode) -> NodeId {
+        self.nodes.push(node);
+        self.nodes.len() - 1
+    }
+
+    /// The node `id`.
+    #[must_use]
+    pub fn get(&self, id: NodeId) -> Option<&ViewNode> {
+        self.nodes.get(id)
+    }
+
+    /// Indented text dump (snapshots and `--tree` debugging): name, props, then children.
+    #[must_use]
+    pub fn dump(&self, frames: Option<&[swiftpeek_layout::Rect]>) -> String {
+        let mut out = String::new();
+        if let Some(root) = self.root {
+            self.dump_node(root, 0, frames, &mut out);
+        }
+        out
+    }
+
+    fn dump_node(
+        &self,
+        id: NodeId,
+        depth: usize,
+        frames: Option<&[swiftpeek_layout::Rect]>,
+        out: &mut String,
+    ) {
+        let Some(n) = self.nodes.get(id) else {
+            return;
+        };
+        if depth > 200 {
+            return;
+        }
+        for _ in 0..depth {
+            out.push_str("  ");
+        }
+        out.push_str(&n.name);
+        if !n.props.is_empty() {
+            let p: Vec<String> = n
+                .props
+                .iter()
+                .map(|(k, v)| {
+                    if k.is_empty() {
+                        v.clone()
+                    } else {
+                        format!("{k}: {v}")
+                    }
+                })
+                .collect();
+            out.push('(');
+            out.push_str(&p.join(", "));
+            out.push(')');
+        }
+        if let Some(f) = frames.and_then(|f| f.get(id)) {
+            out.push_str(&format!(
+                " @ {} {} {}×{}",
+                num(f.x),
+                num(f.y),
+                num(f.width),
+                num(f.height)
+            ));
+        }
+        out.push('\n');
+        for &c in &n.children {
+            self.dump_node(c, depth + 1, frames, out);
+        }
+    }
+}
+
+/// A number with at most two decimals and no trailing zeros (deterministic text).
+#[must_use]
+pub fn num(v: f32) -> String {
+    if !v.is_finite() {
+        return "0".to_owned();
+    }
+    let r = (f64::from(v) * 100.0).round() / 100.0;
+    let s = format!("{r:.2}");
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s == "-0" {
+        "0".to_owned()
+    } else {
+        s.to_owned()
+    }
+}

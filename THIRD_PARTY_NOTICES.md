@@ -12,18 +12,29 @@ redistribution of the binary and any bundled assets.
 | [tree-sitter-swift](https://github.com/alex-pinkus/tree-sitter-swift) (grammar) | MIT | Swift grammar |
 | [windows-sys](https://github.com/microsoft/windows-rs) | MIT OR Apache-2.0 | Win32 bindings (`shell-win`) |
 
-Libraries selected by the Stage 1 spikes and added with the stages that use them:
-`parley` (Apache-2.0 OR MIT), `vello_cpu` (Apache-2.0 OR MIT), `png` (MIT OR Apache-2.0) and
-their Linebender dependencies (`skrifa`, `peniko`, `kurbo`, `fearless_simd`, all Apache-2.0 OR
-MIT) — see ADR-0003 and ADR-0004.
+## Code linked into `swiftpeek.exe` (Stage 4)
+| Component | License | Use |
+|---|---|---|
+| [parley](https://github.com/linebender/parley) 0.14 | Apache-2.0 OR MIT | text layout (ADR-0003) |
+| [vello_cpu](https://github.com/linebender/vello) 0.5 | Apache-2.0 OR MIT | CPU rasterizer (ADR-0004) |
+| [fearless_simd](https://github.com/linebender/fearless_simd) 1.3 | Apache-2.0 OR MIT | SIMD abstraction, pinned to the scalar level |
+| [png](https://github.com/image-rs/image-png) 0.18 | MIT OR Apache-2.0 | PNG encoding / decoding |
+
+Their transitive dependencies (Linebender `skrifa`, `read-fonts`, `peniko`, `kurbo`, `color`,
+`harfrust`, ICU4X segmentation data, `fdeflate`, `miniz_oxide`, `crc32fast`…) are permissive
+(MIT, Apache-2.0, Zlib, Unicode-3.0); `cargo deny check licenses` is the authority.
 
 ## Development-only
 `insta` (Apache-2.0) for snapshot tests.
 
+## Bundled fonts
+| Asset | License | Where |
+|---|---|---|
+| Inter 4.1 variable (`InterVariable.ttf`, Rasmus Andersson, from github.com/rsms/inter tag v4.1) | SIL Open Font License 1.1 | `assets/fonts/inter/` (license text in `LICENSE.txt`), embedded in `swiftpeek.exe` |
+
 ## Fonts and icons (planned, not yet bundled)
 | Asset | License |
 |---|---|
-| Inter 4 (Rasmus Andersson) | SIL Open Font License 1.1 |
 | Source Serif 4 (Adobe) | SIL Open Font License 1.1 |
 | JetBrains Mono | SIL Open Font License 1.1 |
 | Nunito | SIL Open Font License 1.1 |

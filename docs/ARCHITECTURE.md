@@ -174,6 +174,11 @@ returned to every client. A screenshot is always of a settled generation.
 - **System chrome as a theme**: navigation bar, large titles, tab bar, inset-grouped lists and
   control styles live in a theme module — `ios18` first, `ios26` (Liquid Glass) later — so the
   visual generation can evolve without touching layout or semantics.
+- **Status (Stage 4, ADR-0008)**: the headless pipeline is in place. `Session` (open / render
+  / tap / hit_test) builds a resolved `ViewTree` from interpreter values (environment resolved
+  while building, layout/drawing modifiers as wrapper nodes, `@State` kept by identity path),
+  lays it out, paints a display list and rasterizes it; `swiftpeek render` drives it. Observation
+  and partial re-evaluation, navigation state machines and presentation are later stages.
 
 ### 4.5 Layout (`crates/layout`)
 - Faithful re-implementation of SwiftUI's two-phase protocol: a parent proposes a
@@ -186,6 +191,10 @@ returned to every client. A screenshot is always of a settled generation.
   lazy grids, custom `Layout`.
 - Pixel rounding at `1/scale` like SwiftUI. Property tests guard invariants (no NaN, no negative
   sizes); differential tests against real SwiftUI guard fidelity (§6).
+- **Status (Stage 4)**: stacks (with the "finite flexibility before spacers" refinement of
+  ADR-0008), `Spacer`, `Divider`, padding, fixed and flexible frames, `fixedSize`,
+  background/overlay, offset, aspect ratio, `ZStack`, scroll (proposes `nil`), `GeometryReader`
+  (second pass), baselines, `layoutPriority`, safe areas and `ignoresSafeArea` are implemented.
 
 ### 4.6 Text & fonts (`crates/text`)
 - Shaping, bidi and line breaking with `parley` (HarfRust shaping, no system font backends;
@@ -197,6 +206,9 @@ returned to every client. A screenshot is always of a settled generation.
 - Emoji and CJK through system font fallback (Segoe UI Emoji, …), disabled in deterministic CI mode.
 - iOS Dynamic Type table (size, weight, leading, tracking per text style and size category) as data.
 - SF Pro is **never** bundled (Apple license). Users who own it may opt in with `--font-dir`.
+- **Status (Stage 4)**: Inter 4.1 variable is bundled uncompressed (880 KB, embedded); the other
+  faces, subsetting/compression and system fallback come later; `.rounded`/`.serif`/`.monospaced`
+  fall back to Inter.
 
 ### 4.7 SF Symbols equivalents (`crates/symbols`)
 - Apple's SF Symbols cannot be redistributed. We ship a **mapping table** from SF Symbol names
@@ -217,6 +229,9 @@ returned to every client. A screenshot is always of a settled generation.
   output across machines); frames are rendered only when something changed.
 - Screenshots are rendered offscreen at the device's native scale (@3x/@2x), independent of the
   monitor DPI, with or without device frame; PNG via the `png` crate.
+- **Cross-platform pixels (Stage 4, ADR-0008)**: no libm transcendental on the drawing path —
+  ellipses and corners are explicit Béziers, closed-shape strokes are even-odd rings, shadows use
+  our own closed-form Gaussian.
 
 ### 4.9 Windows shell (`crates/shell-win`) — the only crate allowed `unsafe`
 - Raw Win32 through `windows-sys` (no GUI framework): per-monitor-v2 DPI awareness, layered

@@ -1,0 +1,22 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+FixedSizeView @ 77.5 219.5 220×248
+  VStack(spacing: 16) @ 77.5 219.5 220×248
+    .background @ 77.5 219.5 160×88
+      .frame(width: 160) @ 77.5 219.5 160×88
+        Text("A sentence long enough to need wrapping in a narrow column.") @ 78.5 219.5 158.5×88
+      Fill @ 77.5 219.5 160×88
+    .background @ 77.5 323.5 160×40
+      .frame(width: 160, height: 40) @ 77.5 323.5 160×40
+        .fixedSize @ 78.5 299.5 158.5×88
+          Text("A sentence long enough to need wrapping in a narrow column.") @ 78.5 299.5 158.5×88
+      Fill @ 77.5 323.5 160×40
+    .background @ 77.5 379.5 220×88
+      .frame(width: 220) @ 77.5 379.5 220×88
+        HStack @ 84 379.5 207.5×88
+          .fixedSize @ 84 412.5 41×22
+            Text("Fixed") @ 84 412.5 41×22
+          Text("A sentence long enough to need wrapping in a narrow column.") @ 133 379.5 158.5×88
+      Fill @ 77.5 379.5 220×88

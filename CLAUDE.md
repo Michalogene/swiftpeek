@@ -36,14 +36,17 @@ cargo run -p swiftpeek -- parse <file.swift>        # CST summary (--sexp raw tr
 cargo run -p swiftpeek -- parse --ast <file.swift>  # typed AST + diagnostics
 cargo run -p swiftpeek -- index <path>              # project index: previews, imports, stubs
 cargo run -p swiftpeek -- eval <file.swift>         # evaluate the first preview → view tree (--preview N, --script)
+cargo run -p swiftpeek -- render <file.swift>       # PNG of the first preview (-o, --device, --dark, --no-chrome, --tree, --layout)
+SWIFTPEEK_BLESS=1 INSTA_UPDATE=always cargo test -p swiftpeek-runtime  # re-bless goldens + layout snapshots, then review
 cargo xtask parse-report [dir]                      # parse quality table over fixtures/
 cargo build --release -p swiftpeek                  # release (LTO); only when measuring
 cargo xtask size-report target/release/swiftpeek.exe --budget-mb 15
 ```
 Spikes (`spikes/`, separate workspace, not in CI): see `spikes/README.md`.
 Fuzzing (Stage 2): `cargo build --release -p xtask` then `target/release/xtask fuzz --seconds 600
---jobs 2 --target parse|eval|all` (stable); coverage-guided `cargo +nightly fuzz run parse_lower|eval` in `fuzz/` (see
-`fuzz/README.md`). Golden bless commands arrive with Stage 4.
+--jobs 2 --target parse|eval|render|all` (stable); coverage-guided `cargo +nightly fuzz run parse_lower|eval` in `fuzz/` (see
+`fuzz/README.md`). Golden images: `fixtures/goldens/` (pixel-exact; failures write the actual image
+to `target/golden-failures/`).
 
 ## Stage protocol
 

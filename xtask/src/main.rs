@@ -4,7 +4,7 @@
 //!   a Markdown table: lines, `ERROR` / `MISSING` nodes, clean-byte ratio, median parse time.
 //! - `size-report <exe> [--budget-mb N]` — print the size of a binary and fail above the budget
 //!   (default 15 MB, ARCHITECTURE §1).
-//! - `fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|all]` — stable mutation
+//! - `fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|render|all]` — stable mutation
 //!   fuzzer for parse + lower and evaluation (see `fuzz.rs`); `fuzz --replay <file>…` re-checks
 //!   saved inputs.
 
@@ -81,8 +81,8 @@ fn fuzz_options(args: &[&str]) -> Option<fuzz::FuzzOptions> {
 fn usage() -> ExitCode {
     eprintln!(
         "usage: cargo xtask parse-report [dir] | size-report <exe> [--budget-mb N]\n       \
-         | fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|all]\n       \
-         | fuzz [--target parse|eval|all] --replay <file>..."
+         | fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|render|all]\n       \
+         | fuzz [--target parse|eval|render|all] --replay <file>..."
     );
     ExitCode::from(2)
 }

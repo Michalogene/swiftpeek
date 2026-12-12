@@ -1,0 +1,49 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct ShapesView @3:1
+  (: View)
+  (var @4:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (spacing: 20)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call HStack
+                      (spacing: 12)
+                      (trailing
+                        (closure
+                          (call (. (call Rectangle) fill) (. Color red))
+                          (call (. (call RoundedRectangle (cornerRadius: 16)) fill) (. Color orange))
+                          (call (. (call RoundedRectangle (cornerRadius: 16) (style: .continuous)) fill) (. Color yellow)))))
+                    frame)
+                  (height: 80))
+                (call
+                  (.
+                    (call HStack
+                      (spacing: 12)
+                      (trailing
+                        (closure
+                          (call (. (call Circle) fill) (. Color green))
+                          (call (. (call Ellipse) fill) (. Color teal))
+                          (call (. (call Capsule) fill) (. Color blue)))))
+                    frame)
+                  (height: 80))
+                (call
+                  (.
+                    (call HStack
+                      (spacing: 12)
+                      (trailing
+                        (closure
+                          (call (. (call Circle) stroke) (. Color purple) (lineWidth: 4))
+                          (call (. (call RoundedRectangle (cornerRadius: 12)) strokeBorder) (. Color pink) (lineWidth: 6))
+                          (call (. (call Capsule) stroke) (lineWidth: 2)))))
+                    frame)
+                  (height: 80)))))
+          padding)))))
+(#Preview (trailing (closure (call ShapesView))))

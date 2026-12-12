@@ -1,0 +1,30 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+StoreView @ 0 62 402×778
+  .background @ 0 62 402×778
+    ScrollView @ 0 62 402×778
+      VStack @ 0 62 402×684
+        .padding(16) @ 0 62 402×684
+          VStack(spacing: 16) @ 16 78 370×652
+            .clipped(Rectangle) @ 16 78 370×200
+              .frame(height: 200) @ 16 78 370×200
+                .scaledToFill @ 16 -7 370×370
+                  Placeholder(label: "storefront") @ 16 -7 370×370
+            Text("Corner Café") @ 16 294 163.67×34
+            Text("12 Harbour Street, Portsmouth") @ 16 344 227.33×22
+            .clipShape(RoundedRectangle(12, continuous)) @ 16 382 370×220
+              .frame(height: 220) @ 16 382 370×220
+                Placeholder(label: "Map") @ 16 382 370×220
+            Button @ 16 618 169.33×36
+              .background @ 16 618 169.33×36
+                .padding @ 16 618 169.33×36
+                  Label("Add to favorites") @ 28 625 145.33×22
+                    Image(systemName: "heart.fill") @ 28 626.67 18.67×18.67
+                    Text("Add to favorites") @ 54.67 625 118.67×22
+                ButtonBackground(cornerRadius: 8) @ 16 618 169.33×36
+            Text("Favorited 0 times") @ 16 670 129.33×22
+            Button @ 16 708 105×22
+              Text("Copy address") @ 16 708 105×22
+    Fill @ 0 0 402×874

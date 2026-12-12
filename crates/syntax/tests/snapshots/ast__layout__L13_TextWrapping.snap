@@ -1,0 +1,23 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct TextWrappingView @3:1
+  (: View)
+  (let @4:5 paragraph = "SwiftPeek lays out text with the bundled Inter font. Long paragraphs wrap at word boundaries and respect the proposed width.")
+  (var @6:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (alignment: .leading)
+            (spacing: 20)
+            (trailing
+              (closure
+                (call Text paragraph)
+                (call (. (call Text paragraph) multilineTextAlignment) .center)
+                (call (. (call (. (call Text paragraph) multilineTextAlignment) .trailing) frame) (width: 220))
+                (call (. (call (. (call Text paragraph) lineLimit) 2) foregroundStyle) .secondary)
+                (call (. (call (. (call Text paragraph) lineLimit) 1) font) .footnote))))
+          padding)))))
+(#Preview (trailing (closure (call TextWrappingView))))

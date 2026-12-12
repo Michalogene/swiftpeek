@@ -2,7 +2,7 @@
 source: crates/interp/src/tests/corpus.rs
 expression: report(&results)
 ---
-=== DashboardView.swift preview 0 (117 steps)
+=== DashboardView.swift preview 0 (118 steps)
 DashboardView(sales: [DailySales(id: 1, day: "Mon", amount: 1240.0), DailySales(id: 2, day: "Tue", amount: 980.0), DailySales(id: 3, day: "Wed", amount: 1530.0), DailySales(id: 4, day: "Thu", amount: 1310.0), DailySales(id: 5, day: "Fri", amount: 2040.0), DailySales(id: 6, day: "Sat", amount: 2380.0), DailySales(id: 7, day: "Sun", amount: 1760.0)], goal: 12000.0)
   NavigationStack
     root:
@@ -23,6 +23,7 @@ DashboardView(sales: [DailySales(id: 1, day: "Mon", amount: 1240.0), DailySales(
               Text(11240.0, format: NumberFormatStyle.currency(code: "USD").precision(NumberFormatPrecision.fractionLength(length: 0)))
                 .font(Font.largeTitle.bold)
           Placeholder("`Chart` (Charts) is not supported; it renders as a placeholder.")
+            .frame(height: 220.0)
           ProgressView(value: 0.72)
             label:
               Text("Inventory synced")

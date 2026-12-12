@@ -19,6 +19,7 @@ mod eval;
 mod format;
 mod foundation;
 mod gc;
+mod host;
 mod ifconfig;
 mod interp;
 mod member;
@@ -43,6 +44,7 @@ use swiftpeek_syntax::ast::{Closure, DeclKind, Expr, ExprKind, MacroExpansion};
 use swiftpeek_syntax::visit::{self, Visitor};
 use swiftpeek_syntax::{ParsedFile, Span};
 
+pub use crate::host::StateCells;
 pub use crate::interp::{Config, Interp, Limits};
 pub use crate::program::{FileId, Program};
 pub use crate::value::Value;

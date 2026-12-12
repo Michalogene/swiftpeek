@@ -262,6 +262,11 @@ impl Interp {
         exp: Option<&Ty>,
     ) -> R<Value> {
         if recv.is_opaque() {
+            // A view modifier applied to something unsupported (`Map { … }.frame(height: 220)`)
+            // is kept: the placeholder gets the size, shape and decorations of the real view.
+            if !self.api.methods("View", name).is_empty() {
+                return self.native_call("View", name, Some(recv), args, span, ctx, exp);
+            }
             return Ok(recv);
         }
         if let Value::Type(t) = &recv {

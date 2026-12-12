@@ -1,0 +1,253 @@
+//! The interpreter services the SwiftUI runtime uses (Stage 4): expanding a user view's
+//! `body`, calling closures (button actions, row builders, `GeometryReader` content), reading
+//! and writing bindings, re-binding `@State` storage by view identity, enumerating `ForEach`
+//! data and describing values. Every entry point is total: faults become placeholders plus
+//! diagnostics, like the rest of the interpreter. Call [`Interp::refuel`] once per runtime
+//! event so one event cannot starve the next.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use swiftpeek_syntax::Span;
+
+use crate::Interp;
+use crate::value::{BindingValue, Func, NativeValue, PathComp, StructValue, Value};
+
+/// `@State`-like storage of a user view: one shared cell per wrapped property, by name.
+pub type StateCells = Vec<(Rc<str>, Rc<RefCell<Value>>)>;
+
+impl Interp {
+    /// `true` if `v` is a view (registry view, or a user type conforming to `View`).
+    #[must_use]
+    pub fn is_view_value(&self, v: &Value) -> bool {
+        crate::native::is_view(self, v)
+    }
+
+    /// The type name of a user view (`None` for registry values).
+    #[must_use]
+    pub fn user_view_name(&self, v: &Value) -> Option<Rc<str>> {
+        match v {
+            Value::Struct(s) if s.ty.is_view => Some(Rc::clone(&s.ty.name)),
+            Value::Object(o) if o.ty.is_view => Some(Rc::clone(&o.ty.name)),
+            Value::Enum(e) if e.ty.is_view => Some(Rc::clone(&e.ty.name)),
+            _ => None,
+        }
+    }
+
+    /// The `body` of a user view (a placeholder when it faults).
+    pub fn view_body(&mut self, v: &Value) -> Value {
+        let (file, span) = match v {
+            Value::Struct(s) => (s.ty.file, s.ty.span),
+            Value::Object(o) => (o.ty.file, o.ty.span),
+            Value::Enum(e) => (e.ty.file, e.ty.span),
+            _ => return Value::Void,
+        };
+        let ctx = self.file_ctx(file);
+        let r = self.get_member(v, "body", span, &ctx, None);
+        self.settle(r, file, span)
+    }
+
+    /// Calls a function value with positional arguments (a placeholder when it faults).
+    pub fn call_closure(&mut self, f: &Value, args: Vec<Value>) -> Value {
+        let file = closure_file(f);
+        let ctx = self.file_ctx(file);
+        let span = Span::default();
+        let r = self.call_func(f, args, span, &ctx);
+        self.settle(r, file, span)
+    }
+
+    /// `true` if `f` is a closure or function taking no parameter (a lazily evaluated
+    /// builder: modifier content, `label:`).
+    #[must_use]
+    pub fn is_lazy_builder(&self, f: &Value) -> bool {
+        match f {
+            Value::Func(func) => match &**func {
+                Func::Closure(c) => c.code.params.as_ref().is_none_or(Vec::is_empty),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// The number of declared parameters of a closure (`None` for other values).
+    #[must_use]
+    pub fn closure_arity(&self, f: &Value) -> Option<usize> {
+        match f {
+            Value::Func(func) => match &**func {
+                Func::Closure(c) => Some(c.code.params.as_ref().map_or(0, Vec::len)),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// The value behind a binding (`$x.wrappedValue`); other values are returned as is.
+    pub fn read_binding(&mut self, b: &Value) -> Value {
+        let r = self.binding_get(b, 0, Span::default());
+        self.settle(r, 0, Span::default())
+    }
+
+    /// Writes through a binding; `false` if `b` is not a binding or the write faulted.
+    pub fn write_binding(&mut self, b: &Value, value: Value) -> bool {
+        let Value::Binding(binding) = b else {
+            return false;
+        };
+        let ctx = self.file_ctx(0);
+        let mut value = Some(value);
+        let r = self.binding_modify(binding, &[], Span::default(), &ctx, &mut |_, slot| {
+            if let Some(v) = value.take() {
+                *slot = v;
+            }
+            Ok(Value::Void)
+        });
+        match r {
+            Ok(_) => true,
+            Err(e) => {
+                let _ = self.settle(Err(e), 0, Span::default());
+                false
+            }
+        }
+    }
+
+    /// The `@State`-like storage cells of a user view struct, by property name.
+    #[must_use]
+    pub fn state_cells(&self, v: &Value) -> StateCells {
+        let Value::Struct(s) = v else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for (p, f) in s.ty.stored.iter().zip(&s.fields) {
+            if matches!(p.wrapper, Some(w) if w.is_cell() && !matches!(w, crate::program::Wrapper::Binding))
+                && let Value::Binding(b) = f
+                && let BindingValue::Cell(cell) = &**b
+            {
+                out.push((Rc::clone(&p.name), Rc::clone(cell)));
+            }
+        }
+        out
+    }
+
+    /// A copy of user view `v` whose `@State`-like properties use the given cells (state kept
+    /// by the runtime across re-evaluations of the parent's `body`).
+    #[must_use]
+    pub fn with_state_cells(&self, v: &Value, cells: &StateCells) -> Value {
+        let Value::Struct(s) = v else {
+            return v.clone();
+        };
+        let mut fields = s.fields.clone();
+        for (p, f) in s.ty.stored.iter().zip(fields.iter_mut()) {
+            if let Some((_, cell)) = cells.iter().find(|(n, _)| *n == p.name)
+                && matches!(f, Value::Binding(b) if matches!(**b, BindingValue::Cell(_)))
+            {
+                *f = Value::Binding(Rc::new(BindingValue::Cell(Rc::clone(cell))));
+            }
+        }
+        Value::Struct(Rc::new(StructValue {
+            ty: Rc::clone(&s.ty),
+            fields,
+        }))
+    }
+
+    /// The elements of a collection, range or sequence; for a binding to an array, bindings
+    /// to each element (`ForEach($items) { $item in … }`).
+    pub fn for_each_items(&mut self, data: &Value) -> Vec<Value> {
+        let span = Span::default();
+        if let Value::Binding(b) = data {
+            let current = self.read_binding(data);
+            let count = match &current {
+                Value::Array(l) => l.len(),
+                _ => 0,
+            };
+            return (0..count)
+                .map(|i| {
+                    Value::Binding(Rc::new(BindingValue::Project {
+                        base: Rc::clone(b),
+                        path: vec![PathComp::Index(Value::Int(
+                            i64::try_from(i).unwrap_or(i64::MAX),
+                        ))],
+                    }))
+                })
+                .collect();
+        }
+        let ctx = self.file_ctx(0);
+        match crate::stdlib::elements(self, data, span, &ctx) {
+            Ok(v) => v,
+            Err(e) => {
+                let _ = self.settle(Err(e), 0, span);
+                Vec::new()
+            }
+        }
+    }
+
+    /// A stable identity for a `ForEach` row: the `id:` key path applied to the item, its
+    /// `id` property when it has one, else `None` (the caller uses the offset).
+    pub fn row_identity(&mut self, item: &Value, id: Option<&Value>) -> Option<String> {
+        let item = self.read_binding(item);
+        let key = match id {
+            Some(Value::KeyPath(kp)) => {
+                let f = Value::Func(Rc::new(Func::KeyPath(Rc::clone(kp))));
+                self.call_closure(&f, vec![item])
+            }
+            Some(_) => return None,
+            None => match &item {
+                Value::Struct(_) | Value::Object(_) | Value::Enum(_) => {
+                    let ctx = self.file_ctx(0);
+                    let r = self.get_member(&item, "id", Span::default(), &ctx, None);
+                    match r {
+                        Ok(v) if !matches!(v, Value::Opaque(_)) => v,
+                        _ => return None,
+                    }
+                }
+                Value::Str(_) | Value::Int(_) | Value::Uuid(_) => item,
+                _ => return None,
+            },
+        };
+        match key {
+            Value::Opaque(_) | Value::Void => None,
+            k => Some(self.value_text(&k, 0)),
+        }
+    }
+
+    /// A one-line description of a value (arguments in trees and diagnostics).
+    pub fn describe_value(&mut self, v: &Value) -> String {
+        self.value_text(v, 0)
+    }
+
+    /// `String(describing:)` of a value (the text a `Text` shows for it).
+    #[must_use]
+    pub fn display_string(&self, v: &Value) -> String {
+        crate::describe::description(v)
+    }
+
+    /// Formats `v` with a `FormatStyle` value (`Text(price, format: .currency(code: "EUR"))`).
+    #[must_use]
+    pub fn format_value(&self, v: &Value, style: &Value) -> String {
+        self.format_with_style(v, style)
+    }
+
+    /// Reads property `name` of a value (a placeholder when it has none).
+    pub fn read_member(&mut self, v: &Value, name: &str) -> Value {
+        let ctx = self.file_ctx(0);
+        let r = self.get_member(v, name, Span::default(), &ctx, None);
+        self.settle(r, 0, Span::default())
+    }
+}
+
+/// The file a closure was written in (0 for other values).
+fn closure_file(f: &Value) -> crate::program::FileId {
+    match f {
+        Value::Func(func) => match &**func {
+            Func::Closure(c) => c.file,
+            _ => 0,
+        },
+        _ => 0,
+    }
+}
+
+impl NativeValue {
+    /// `true` if this native is a modifier applied to a view (`recv` is the modified view).
+    #[must_use]
+    pub fn is_modifier_of(&self, interp: &Interp) -> bool {
+        self.recv.as_ref().is_some_and(|r| interp.is_view_value(r))
+    }
+}

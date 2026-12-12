@@ -1,0 +1,154 @@
+---
+source: crates/runtime/src/tests.rs
+expression: json
+---
+{
+  "device": "iphone-16-pro",
+  "colorScheme": "light",
+  "root": {
+    "id": "0:CounterView",
+    "type": "CounterView",
+    "frame": [109, 327.33, 184, 247.33],
+    "children": [
+      {
+        "id": "0:CounterView:VStack|.padding",
+        "type": ".padding",
+        "frame": [109, 327.33, 184, 247.33],
+        "props": {"value": "16"},
+        "children": [
+          {
+            "id": "0:CounterView:VStack",
+            "type": "VStack",
+            "frame": [125, 343.33, 152, 215.33],
+            "props": {"spacing": "24"},
+            "children": [
+              {
+                "id": "0:CounterView:VStack/0:Text",
+                "type": "Text",
+                "frame": [177.67, 343.33, 47, 87.33],
+                "text": "0",
+                "props": {"value": "\"0\""}
+              },
+              {
+                "id": "0:CounterView:VStack/1:HStack",
+                "type": "HStack",
+                "frame": [125, 454.67, 152, 58],
+                "props": {"spacing": "16"},
+                "children": [
+                  {
+                    "id": "0:CounterView:VStack/1:HStack/0:Button",
+                    "type": "Button",
+                    "frame": [125, 454.67, 68, 58],
+                    "props": {"disabled": "true"},
+                    "children": [
+                      {
+                        "id": "0:CounterView:VStack/1:HStack/0:Button/label:Image|.frame|.padding|.background",
+                        "type": ".background",
+                        "frame": [125, 454.67, 68, 58],
+                        "children": [
+                          {
+                            "id": "0:CounterView:VStack/1:HStack/0:Button/label:Image|.frame|.padding",
+                            "type": ".padding",
+                            "frame": [125, 454.67, 68, 58],
+                            "children": [
+                              {
+                                "id": "0:CounterView:VStack/1:HStack/0:Button/label:Image|.frame",
+                                "type": ".frame",
+                                "frame": [137, 461.67, 44, 44],
+                                "props": {"width": "44", "height": "44"},
+                                "children": [
+                                  {
+                                    "id": "0:CounterView:VStack/1:HStack/0:Button/label:Image",
+                                    "type": "Image",
+                                    "frame": [149.67, 474.33, 18.67, 18.67],
+                                    "props": {"systemName": "\"minus\""}
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "id": "0:CounterView:VStack/1:HStack/0:Button/background:ButtonBackground",
+                            "type": "ButtonBackground",
+                            "frame": [125, 454.67, 68, 58],
+                            "props": {"cornerRadius": "8"}
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  {
+                    "id": "0:CounterView:VStack/1:HStack/1:Button",
+                    "type": "Button",
+                    "frame": [209, 454.67, 68, 58],
+                    "tappable": true,
+                    "children": [
+                      {
+                        "id": "0:CounterView:VStack/1:HStack/1:Button/label:Image|.frame|.padding|.background",
+                        "type": ".background",
+                        "frame": [209, 454.67, 68, 58],
+                        "children": [
+                          {
+                            "id": "0:CounterView:VStack/1:HStack/1:Button/label:Image|.frame|.padding",
+                            "type": ".padding",
+                            "frame": [209, 454.67, 68, 58],
+                            "children": [
+                              {
+                                "id": "0:CounterView:VStack/1:HStack/1:Button/label:Image|.frame",
+                                "type": ".frame",
+                                "frame": [221, 461.67, 44, 44],
+                                "props": {"width": "44", "height": "44"},
+                                "children": [
+                                  {
+                                    "id": "0:CounterView:VStack/1:HStack/1:Button/label:Image",
+                                    "type": "Image",
+                                    "frame": [233.67, 474.33, 18.67, 18.67],
+                                    "props": {"systemName": "\"plus\""}
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          {
+                            "id": "0:CounterView:VStack/1:HStack/1:Button/background:ButtonBackground",
+                            "type": "ButtonBackground",
+                            "frame": [209, 454.67, 68, 58],
+                            "props": {"cornerRadius": "8"}
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "id": "0:CounterView:VStack/2:Button|.opacity",
+                "type": ".opacity",
+                "frame": [179.67, 536.67, 42.67, 22],
+                "props": {"value": "0"},
+                "children": [
+                  {
+                    "id": "0:CounterView:VStack/2:Button",
+                    "type": "Button",
+                    "frame": [179.67, 536.67, 42.67, 22],
+                    "props": {"role": "destructive"},
+                    "tappable": true,
+                    "children": [
+                      {
+                        "id": "0:CounterView:VStack/2:Button/title:Text",
+                        "type": "Text",
+                        "frame": [179.67, 536.67, 42.67, 22],
+                        "text": "Reset",
+                        "props": {"value": "\"Reset\""}
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

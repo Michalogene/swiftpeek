@@ -1,0 +1,47 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct GradientsView @3:1
+  (: View)
+  (var @4:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (spacing: 16)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call LinearGradient (colors: (array .blue .purple)) (startPoint: .leading) (endPoint: .trailing))
+                    frame)
+                  (height: 100))
+                (call
+                  (.
+                    (call
+                      (.
+                        (call LinearGradient (colors: (array .orange .red .pink)) (startPoint: .top) (endPoint: .bottom))
+                        frame)
+                      (height: 100))
+                    clipShape)
+                  (call RoundedRectangle (cornerRadius: 20) (style: .continuous)))
+                (call
+                  (.
+                    (call
+                      (.
+                        (call RadialGradient
+                          (colors: (array .yellow .orange))
+                          (center: .center)
+                          (startRadius: 0)
+                          (endRadius: 80))
+                        frame)
+                      (width: 160)
+                      (height: 160))
+                    clipShape)
+                  (call Circle))
+                (call
+                  (. (call (. (call Text "Gradient text") font) (call (. .largeTitle bold))) foregroundStyle)
+                  (call LinearGradient (colors: (array .green .blue)) (startPoint: .leading) (endPoint: .trailing))))))
+          padding)))))
+(#Preview (trailing (closure (call GradientsView))))

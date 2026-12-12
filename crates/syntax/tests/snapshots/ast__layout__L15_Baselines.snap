@@ -1,0 +1,54 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct BaselinesView @3:1
+  (: View)
+  (var @4:5 body : some View
+    (get
+      (call VStack
+        (spacing: 24)
+        (trailing
+          (closure
+            (call
+              (.
+                (call HStack
+                  (alignment: .firstTextBaseline)
+                  (trailing
+                    (closure
+                      (call (. (call Text "42") font) (call .system (size: 56) (weight: .bold)))
+                      (call (. (call Text "points") font) .title3)
+                      (call (. (call Text "today") font) .caption))))
+                background)
+              (call (. (. Color yellow) opacity) 0.3))
+            (call
+              (.
+                (call HStack
+                  (alignment: .top)
+                  (trailing
+                    (closure
+                      (call (. (call Text "Top") font) .largeTitle)
+                      (call (. (call Text "aligned") font) .footnote))))
+                background)
+              (call (. (. Color green) opacity) 0.3))
+            (call
+              (.
+                (call HStack
+                  (alignment: .bottom)
+                  (trailing
+                    (closure
+                      (call (. (call Text "Bottom") font) .largeTitle)
+                      (call (. (call Text "aligned") font) .footnote))))
+                background)
+              (call (. (. Color blue) opacity) 0.3))
+            (call
+              (.
+                (call HStack
+                  (alignment: .lastTextBaseline)
+                  (trailing
+                    (closure
+                      (call (. (call Text "Two lines\nof text") font) .title)
+                      (call (. (call Text "last") font) .caption))))
+                background)
+              (call (. (. Color pink) opacity) 0.3))))))))
+(#Preview (trailing (closure (call BaselinesView))))

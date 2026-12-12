@@ -271,3 +271,85 @@ fn eval_never_crashes_on_the_corpus() {
         }
     }
 }
+
+fn temp_dir(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("swiftpeek-cli-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn render_writes_a_png_and_the_ui_tree() {
+    let dir = temp_dir("render");
+    let png = dir.join("counter.png");
+    let out = swiftpeek()
+        .args(["render", "--tree", "-o"])
+        .arg(&png)
+        .arg(fixture("corpus/01_counter/CounterView.swift"))
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(out.status.success(), "{stderr}");
+    assert!(
+        stdout.starts_with("{\n  \"device\": \"iphone-16-pro\""),
+        "{stdout}"
+    );
+    assert!(stdout.contains("\"type\": \"Button\""));
+    assert!(stderr.contains("1206×2622 px"), "{stderr}");
+    let bytes = std::fs::read(&png).unwrap();
+    assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
+}
+
+#[test]
+fn render_options_select_device_scheme_and_layout_dump() {
+    let dir = temp_dir("render-se");
+    let png = dir.join("se.png");
+    let out = swiftpeek()
+        .args([
+            "render",
+            "--device",
+            "iphone-se-3",
+            "--dark",
+            "--no-chrome",
+            "--layout",
+            "-o",
+        ])
+        .arg(&png)
+        .arg(fixture("layout/L09_Shapes.swift"))
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(out.status.success(), "{stderr}");
+    assert!(stdout.starts_with("ShapesView @ "), "{stdout}");
+    assert!(
+        stderr.contains("iPhone SE (3rd generation) (dark)"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("750×1334 px"), "{stderr}");
+}
+
+#[test]
+fn render_rejects_bad_arguments() {
+    for args in [
+        vec!["render"],
+        vec!["render", "--device", "pixel-9", "x.swift"],
+        vec!["render", "--preview", "abc", "x.swift"],
+        vec!["render", "--bogus", "x.swift"],
+    ] {
+        let out = swiftpeek().args(&args).output().unwrap();
+        assert_eq!(out.status.code(), Some(2), "{args:?}");
+    }
+    let out = swiftpeek()
+        .args(["render", "--preview", "7"])
+        .arg(fixture("corpus/01_counter/CounterView.swift"))
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(
+        String::from_utf8(out.stderr)
+            .unwrap()
+            .contains("no preview 7")
+    );
+}

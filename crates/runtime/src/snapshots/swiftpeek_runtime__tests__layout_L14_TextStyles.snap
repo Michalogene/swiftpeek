@@ -1,0 +1,21 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+TextStylesView @ 78 120.5 219.5×446.5
+  VStack(spacing: 6) @ 78 120.5 219.5×446.5
+    Text("Large Title") @ 78 120.5 161×41
+    Text("Title") @ 78 167.5 56×34
+    Text("Title 2") @ 78 207.5 60.5×28
+    Text("Title 3") @ 78 241.5 54.5×25
+    Text("Headline") @ 78 272.5 68.5×22
+    Text("Body") @ 78 300.5 39.5×22
+    Text("Callout") @ 78 328.5 50.5×21
+    Text("Subheadline") @ 78 355.5 85.5×20
+    Text("Footnote") @ 78 381.5 54×18
+    Text("Caption") @ 78 405.5 44×16
+    Text("Caption 2") @ 78 427.5 51×13
+    Text("Bold italic 20") @ 78 446.5 118×24.5
+    Text("Ultralight 28") @ 78 477 141×34
+    Text("Underlined and struck") @ 78 517 166.5×22
+    Text("UPPERCASE TRACKING") @ 78 545 219.5×22

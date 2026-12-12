@@ -1,0 +1,40 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct PaddingView @3:1
+  (: View)
+  (var @4:5 body : some View
+    (get
+      (call VStack
+        (spacing: 12)
+        (trailing
+          (closure
+            (call
+              (. (call (. (call Text "Default padding") padding)) background)
+              (call (. (. Color blue) opacity) 0.2))
+            (call
+              (. (call (. (call Text "Horizontal 32") padding) .horizontal 32) background)
+              (call (. (. Color green) opacity) 0.2))
+            (call
+              (.
+                (call (. (call (. (call Text "Top 40, leading 8") padding) .top 40) padding) .leading 8)
+                background)
+              (call (. (. Color orange) opacity) 0.2))
+            (call
+              (.
+                (call
+                  (. (call Text "Edge insets") padding)
+                  (call EdgeInsets (top: 4) (leading: 24) (bottom: 16) (trailing: 2)))
+                background)
+              (call (. (. Color purple) opacity) 0.2))
+            (call
+              (.
+                (call
+                  (.
+                    (call (. (call (. (call Text "Nested") padding) 4) background) (call (. (. Color red) opacity) 0.3))
+                    padding)
+                  12)
+                background)
+              (call (. (. Color red) opacity) 0.15))))))))
+(#Preview (trailing (closure (call PaddingView))))

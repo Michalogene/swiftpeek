@@ -1,0 +1,13 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+TextWrappingView @ 0.5 135.5 374×416
+  .padding(16) @ 0.5 135.5 374×416
+    VStack(spacing: 20) @ 16.5 151.5 342×384
+      Text("SwiftPeek lays out text with the bundled Inter font. Long paragraphs wrap at word boundaries and respect the proposed width.") @ 16.5 151.5 337.5×66
+      Text("SwiftPeek lays out text with the bundled Inter font. Long paragraphs wrap at word boundaries and respect the proposed width.") @ 16.5 237.5 337.5×66
+      .frame(width: 220) @ 16.5 323.5 220×110
+        Text("SwiftPeek lays out text with the bundled Inter font. Long paragraphs wrap at word boundaries and respect the proposed width.") @ 22.5 323.5 208×110
+      Text("SwiftPeek lays out text with the bundled Inter font. Long paragraphs wrap at word boundaries and respect the proposed width.") @ 16.5 453.5 337.5×44
+      Text("SwiftPeek lays out text with the bundled Inter font. Long paragraphs wrap at word boundaries and respect the proposed width.") @ 16.5 517.5 342×18

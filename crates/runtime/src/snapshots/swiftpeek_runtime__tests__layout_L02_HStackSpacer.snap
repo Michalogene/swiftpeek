@@ -1,0 +1,30 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+HStackSpacerView @ 0 20 375×647
+  .padding(16) @ 0 20 375×647
+    VStack(spacing: 16) @ 16 36 343×615
+      .background @ 16 36 343×22
+        HStack @ 16 36 343×22
+          Text("Left") @ 16 36 29×22
+          Spacer @ 53 47 259×0
+          Text("Right") @ 320 36 39×22
+        Fill @ 16 36 343×22
+      .background @ 16 74 343×22
+        HStack @ 16 74 343×22
+          Spacer @ 16 85 69×0
+          Text("Centered by two spacers") @ 93 74 189.5×22
+          Spacer @ 290.5 85 68.5×0
+        Fill @ 16 74 343×22
+      .background @ 87.5 112 200×40
+        .frame(width: 200) @ 87.5 112 200×40
+          HStack(spacing: 0) @ 87.5 112 200×40
+            .frame(width: 40, height: 40) @ 87.5 112 40×40
+              Color(#ff3b30ff) @ 87.5 112 40×40
+            Spacer(minLength: 100) @ 127.5 132 120×0
+            .frame(width: 40, height: 40) @ 247.5 112 40×40
+              Color(#007affff) @ 247.5 112 40×40
+        Fill @ 87.5 112 200×40
+      Spacer @ 187.5 168 0×445
+      Text("Pushed to the bottom") @ 106.5 629 162×22

@@ -1,0 +1,12 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 531  lines: 22
+nodes: 185 (125 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     2  import MapKit
+     4  struct PlaceholderView
+    20  #Preview
+diagnostics: none

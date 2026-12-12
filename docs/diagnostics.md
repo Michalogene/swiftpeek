@@ -44,3 +44,18 @@ Placeholders absorb further member accesses, calls and operators silently (no ca
 | `runtime.unknown-member` | warning / error | A property, method or initializer that the value's type does not have (or that SwiftPeek does not implement yet), e.g. ``Value of type `Int` has no member `foo`.`` |
 | `runtime.unknown-modifier` | warning | A view modifier that is not in the API registry; the view is kept without it. |
 | `runtime.unsupported` | warning / error | Valid Swift that the interpreter does not evaluate yet: regex literals, some macros (`#{name}`), local types and local computed variables, set operators, an environment value that is not modelled, a custom `@propertyWrapper` (the property keeps its initial value), a preview whose body was not found. |
+
+## Rendering (`crates/runtime`)
+Rendering diagnostics have no source range yet (Stage 7 maps view identities back to source).
+| Code | Severity | Category | Meaning |
+|---|---|---|---|
+| `view.unsupported` | info | layout | A SwiftUI view SwiftPeek does not draw yet; it renders as a placeholder that keeps its modifiers. |
+| `view.partial` | info | layout | A container rendered in part (`TabView` shows its first tab). |
+| `view.unsupported-modifier` | info | layout | A view modifier with no visual effect in SwiftPeek yet; the view is drawn without it. |
+| `view.unsupported-style` | info | layout | A style (button style, shape style, mask…) that is not modelled; a default is used. |
+| `view.approximated` | info | layout | Drawn with an approximation (materials, angular gradients, blend modes…). |
+| `view.not-a-view` | warning | layout | A value that is not a view in view position (a number, a string…); it renders as a placeholder. |
+| `view.too-large` | warning | layout | The view tree is deeper than 96 levels or larger than 50 000 nodes; the rest is not rendered. |
+| `view.too-many-rows` | info | layout | A `ForEach` / `List` with more than 500 rows; only the first 500 are rendered. |
+| `asset.missing` | warning | asset | An image asset that is not in the project's asset catalogs (`*.imageset`), or a color asset (not supported before Stage 14); it renders as a placeholder / gray. |
+| `symbol.unmapped` | info | asset | An SF Symbol without an open-source equivalent yet (mapping arrives in Stage 5); a neutral glyph is drawn. |

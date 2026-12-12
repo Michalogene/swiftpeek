@@ -1,0 +1,22 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+VStackAlignmentView @ 90.5 230.5 194.5×226
+  VStack(spacing: 24) @ 90.5 230.5 194.5×226
+    .background @ 115 230.5 145.5×82
+      VStack(spacing: 8) @ 115 230.5 145.5×82
+        Text("Leading") @ 115 230.5 60.5×22
+        Text("A longer line of text") @ 115 260.5 145.5×22
+        Text("Short") @ 115 290.5 41×22
+      Fill @ 115 230.5 145.5×82
+    .background @ 90.5 336.5 194.5×44
+      VStack(spacing: 0) @ 90.5 336.5 194.5×44
+        Text("Trailing") @ 230.5 336.5 54.5×22
+        Text("No spacing between lines") @ 90.5 358.5 194.5×22
+      Fill @ 90.5 336.5 194.5×44
+    .background @ 128.5 404.5 118×52
+      VStack @ 128.5 404.5 118×52
+        Text("Centered") @ 152.5 404.5 70×22
+        Text("Default spacing") @ 128.5 434.5 118×22
+      Fill @ 128.5 404.5 118×52

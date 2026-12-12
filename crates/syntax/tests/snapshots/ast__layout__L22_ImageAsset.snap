@@ -1,0 +1,23 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct ImageAssetView @3:1
+  (: View)
+  (var @4:5 body : some View
+    (get
+      (call VStack
+        (spacing: 20)
+        (trailing
+          (closure
+            (call Image "checker")
+            (call (. (call (. (call Image "checker") resizable)) frame) (width: 160) (height: 160))
+            (call
+              (.
+                (call
+                  (. (call (. (call (. (call Image "checker") resizable)) scaledToFit)) frame)
+                  (width: 200)
+                  (height: 80))
+                background)
+              (call (. (. Color gray) opacity) 0.2))))))))
+(#Preview (trailing (closure (call ImageAssetView))))

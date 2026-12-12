@@ -1,0 +1,22 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+ShapesView @ 0 187.5 375×312
+  .padding(16) @ 0 187.5 375×312
+    VStack(spacing: 20) @ 16 203.5 343×280
+      .frame(height: 80) @ 16 203.5 343×80
+        HStack(spacing: 12) @ 16 203.5 343×80
+          Rectangle(fill: #ff3b30ff) @ 16 203.5 106.5×80
+          RoundedRectangle(cornerRadius: 16, fill: #ff9500ff) @ 134.5 203.5 106×80
+          RoundedRectangle(cornerRadius: 16, fill: #ffcc00ff) @ 252.5 203.5 106.5×80
+      .frame(height: 80) @ 16 303.5 343×80
+        HStack(spacing: 12) @ 16 303.5 343×80
+          Circle(fill: #34c759ff) @ 16 303.5 106.5×80
+          Ellipse(fill: #30b0c7ff) @ 134.5 303.5 106×80
+          Capsule(fill: #007affff) @ 252.5 303.5 106.5×80
+      .frame(height: 80) @ 16 403.5 343×80
+        HStack(spacing: 12) @ 16 403.5 343×80
+          Circle(stroke: #af52deff) @ 16 403.5 106.5×80
+          RoundedRectangle(cornerRadius: 12, strokeBorder: #ff2d55ff) @ 134.5 403.5 106×80
+          Capsule(stroke: #000000ff) @ 252.5 403.5 106.5×80

@@ -1,0 +1,35 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct AspectRatioView @3:1
+  (: View)
+  (var @4:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (spacing: 16)
+            (trailing
+              (closure
+                (call (. (. Color orange) aspectRatio) (/ 16 9) (contentMode: .fit))
+                (call (. (call (. (. Color teal) aspectRatio) 1 (contentMode: .fit)) frame) (height: 120))
+                (call
+                  (.
+                    (call
+                      (. (call (. (call (. (call Circle) fill) (. Color purple)) scaledToFit)) frame)
+                      (width: 200)
+                      (height: 80))
+                    background)
+                  (call (. (. Color gray) opacity) 0.2))
+                (call
+                  (.
+                    (call
+                      (.
+                        (call (. (call (. (call Rectangle) fill) (. Color green)) aspectRatio) 2 (contentMode: .fill))
+                        frame)
+                      (width: 100)
+                      (height: 100))
+                    clipped)))))
+          padding)))))
+(#Preview (trailing (closure (call AspectRatioView))))

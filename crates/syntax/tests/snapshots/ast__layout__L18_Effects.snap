@@ -1,0 +1,37 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct EffectsView @3:1
+  (: View)
+  (var @4:5 body : some View
+    (get
+      (call VStack
+        (spacing: 28)
+        (trailing
+          (closure
+            (call HStack
+              (spacing: 16)
+              (trailing
+                (closure
+                  (call (. (call (. (. Color red) frame) (width: 60) (height: 60)) opacity) 1)
+                  (call (. (call (. (. Color red) frame) (width: 60) (height: 60)) opacity) 0.6)
+                  (call (. (call (. (. Color red) frame) (width: 60) (height: 60)) opacity) 0.25))))
+            (call (. (call (. (. Color blue) frame) (width: 120) (height: 120)) clipShape) (call Circle))
+            (call (. (call (. (. Color green) frame) (width: 160) (height: 80)) cornerRadius) 20)
+            (call
+              (.
+                (call
+                  (.
+                    (call (. (call RoundedRectangle (cornerRadius: 16) (style: .continuous)) fill) (. Color white))
+                    frame)
+                  (width: 200)
+                  (height: 80))
+                shadow)
+              (color: (call (. .black opacity) 0.25))
+              (radius: 10)
+              (x: 0)
+              (y: 6))
+            (call (. (call Text "Hidden") hidden))
+            (call (. (call Text "Offset") offset) (x: 40) (y: (prefix- 10)))))))))
+(#Preview (trailing (closure (call EffectsView))))

@@ -1,0 +1,16 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+GradientsView @ 0 103 375×481
+  .padding(16) @ 0 103 375×481
+    VStack(spacing: 16) @ 16 119 343×449
+      .frame(height: 100) @ 16 119 343×100
+        LinearGradient(linear(#007affff #af52deff)) @ 16 119 343×100
+      .clipShape(RoundedRectangle(20, continuous)) @ 16 235 343×100
+        .frame(height: 100) @ 16 235 343×100
+          LinearGradient(linear(#ff9500ff #ff3b30ff #ff2d55ff)) @ 16 235 343×100
+      .clipShape(Circle) @ 107.5 351 160×160
+        .frame(width: 160, height: 160) @ 107.5 351 160×160
+          RadialGradient(radial(#ffcc00ff #ff9500ff)) @ 107.5 351 160×160
+      Text("Gradient text") @ 82 527 211×41

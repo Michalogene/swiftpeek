@@ -1,7 +1,7 @@
 //! `swiftpeek` — the single SwiftPeek binary (CLI dispatch).
 //!
-//! Stage 1 commands: `--version` and `parse <file>`. The other roles of ARCHITECTURE §3
-//! (`mcp`, `render`, `setup`, `doctor`, the window) arrive in later stages.
+//! Commands: `--version`, `parse`, `index`, `eval` and `render`. The other roles of
+//! ARCHITECTURE §3 (`mcp`, `setup`, `doctor`, the window) arrive in later stages.
 
 #![forbid(unsafe_code)]
 // The CLI talks to the terminal by design.
@@ -27,6 +27,17 @@ Usage:
                                     output) when it has no preview
   swiftpeek eval --preview <N> <file>   Evaluate preview N (from 0)
   swiftpeek eval --script <file>    Run <file> alone as a script
+  swiftpeek render [options] <file.swift>
+                                    Render the first preview of <file> to a PNG
+      -o, --output <out.png>        Output file (default: <file name>.png in the current
+                                    directory)
+      --preview <N>                 Render preview N (from 0)
+      --device <id>                 Device profile: iphone-16-pro (default), iphone-se-3
+      --dark                        Dark color scheme
+      --no-chrome                   Do not draw the status bar, Dynamic Island and home
+                                    indicator
+      --tree                        Print the UI tree (frames in points) as JSON
+      --layout                      Print the view tree with frames as indented text
   swiftpeek --help                  Print this help
 
 Exit codes: 0 = success, 1 = errors found (syntax or runtime errors), 2 = usage or I/O error.";
@@ -102,6 +113,7 @@ fn run(args: &[String]) -> ExitCode {
                 ExitCode::from(2)
             }
         },
+        ["render", rest @ ..] => render_command(rest),
         _ => {
             eprintln!(
                 "error: unrecognized arguments: {}\n\n{USAGE}",
@@ -154,6 +166,162 @@ fn index_command(path: &Path) -> ExitCode {
     }
 }
 
+/// The project index of the directory of `path` and the index key of `path`.
+fn index_for(path: &Path) -> (swiftpeek_index::ProjectIndex, Option<String>) {
+    // The file and its siblings: fixtures live in one directory each, and a project root may
+    // hold several unrelated sample apps.
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut index = swiftpeek_index::ProjectIndex::new(dir);
+    index.refresh();
+    let key = std::fs::canonicalize(path)
+        .ok()
+        .and_then(|p| {
+            let root = std::fs::canonicalize(index.root()).ok()?;
+            p.strip_prefix(root)
+                .ok()
+                .map(|r| r.to_string_lossy().replace('\\', "/"))
+        })
+        .or_else(|| index.key_of(path));
+    (index, key)
+}
+
+/// Options of `swiftpeek render`.
+struct RenderArgs<'a> {
+    file: &'a str,
+    output: Option<&'a str>,
+    preview: usize,
+    options: swiftpeek_runtime::RenderOptions,
+    tree: bool,
+    layout: bool,
+}
+
+fn parse_render_args<'a>(args: &[&'a str]) -> Result<RenderArgs<'a>, String> {
+    let mut r = RenderArgs {
+        file: "",
+        output: None,
+        preview: 0,
+        options: swiftpeek_runtime::RenderOptions::default(),
+        tree: false,
+        layout: false,
+    };
+    let mut file = None;
+    let mut it = args.iter();
+    while let Some(&a) = it.next() {
+        match a {
+            "-o" | "--output" => {
+                r.output = Some(it.next().ok_or("-o expects a file name")?);
+            }
+            "--preview" => {
+                let n = it.next().ok_or("--preview expects a number")?;
+                r.preview = n
+                    .parse()
+                    .map_err(|_| format!("--preview expects a number, got `{n}`"))?;
+            }
+            "--device" => {
+                let id = it.next().ok_or("--device expects a device id")?;
+                r.options.device = swiftpeek_devices::by_id(id).ok_or_else(|| {
+                    let ids: Vec<&str> = swiftpeek_devices::ALL.iter().map(|d| d.id).collect();
+                    format!("unknown device `{id}` (known: {})", ids.join(", "))
+                })?;
+            }
+            "--dark" => r.options.scheme = swiftpeek_runtime::Scheme::Dark,
+            "--light" => r.options.scheme = swiftpeek_runtime::Scheme::Light,
+            "--no-chrome" => r.options.chrome = false,
+            "--tree" => r.tree = true,
+            "--layout" => r.layout = true,
+            f if !f.starts_with('-') && file.is_none() => file = Some(f),
+            other => return Err(format!("unexpected argument `{other}`")),
+        }
+    }
+    r.file = file.ok_or("render expects a .swift file")?;
+    Ok(r)
+}
+
+fn render_command(args: &[&str]) -> ExitCode {
+    let r = match parse_render_args(args) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("error: {e}\n\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    let path = Path::new(r.file);
+    if !path.is_file() {
+        eprintln!("error: {} is not a file", path.display());
+        return ExitCode::from(2);
+    }
+    let (index, key) = index_for(path);
+    let count = key.as_deref().map_or(0, |k| index.previews_in(k).count());
+    let Some(key) = key.filter(|_| r.preview < count) else {
+        eprintln!(
+            "error: {} has {count} preview(s); there is no preview {}",
+            path.display(),
+            r.preview
+        );
+        return ExitCode::from(2);
+    };
+    let assets = swiftpeek_runtime::Assets::scan(index.root());
+    let start = std::time::Instant::now();
+    let Some(rendered) =
+        swiftpeek_runtime::render_preview(&index, &key, r.preview, r.options, assets)
+    else {
+        eprintln!("error: cannot evaluate preview {} of {key}", r.preview);
+        return ExitCode::from(2);
+    };
+    let elapsed = start.elapsed();
+    let png = match swiftpeek_render::encode_png(&rendered.frame) {
+        Ok(png) => png,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let out = r.output.map_or_else(
+        || {
+            let stem = path
+                .file_stem()
+                .map_or_else(|| "preview".into(), |s| s.to_string_lossy().into_owned());
+            std::path::PathBuf::from(format!("{stem}.png"))
+        },
+        std::path::PathBuf::from,
+    );
+    if let Err(e) = std::fs::write(&out, &png) {
+        eprintln!("error: cannot write {}: {e}", out.display());
+        return ExitCode::from(2);
+    }
+    if r.tree {
+        print!("{}", rendered.ui_tree_json(&r.options));
+    }
+    if r.layout {
+        print!("{}", rendered.layout_dump());
+    }
+    for d in &rendered.diagnostics {
+        eprintln!("// {d}");
+    }
+    eprintln!(
+        "rendered preview {} of {key} on {} ({}) to {} ({}×{} px) in {:.1} ms",
+        r.preview,
+        r.options.device.name,
+        r.options.scheme.as_str(),
+        out.display(),
+        rendered.frame.width,
+        rendered.frame.height,
+        elapsed.as_secs_f64() * 1000.0
+    );
+    let failed = rendered
+        .diagnostics
+        .iter()
+        .any(|d| d.severity == swiftpeek_index::Severity::Error);
+    if failed {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
 fn eval_command(path: &Path, preview: Option<usize>, script: bool) -> ExitCode {
     let source = match read_source(path) {
         Ok(s) => s,
@@ -163,23 +331,7 @@ fn eval_command(path: &Path, preview: Option<usize>, script: bool) -> ExitCode {
     let evaluation = if script {
         None
     } else {
-        // The file and its siblings: fixtures live in one directory each, and the project
-        // root (Stage 4 runtime) may hold several unrelated sample apps.
-        let dir = path
-            .parent()
-            .filter(|p| !p.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        let mut index = swiftpeek_index::ProjectIndex::new(dir);
-        index.refresh();
-        let key = std::fs::canonicalize(path)
-            .ok()
-            .and_then(|p| {
-                let root = std::fs::canonicalize(index.root()).ok()?;
-                p.strip_prefix(root)
-                    .ok()
-                    .map(|r| r.to_string_lossy().replace('\\', "/"))
-            })
-            .or_else(|| index.key_of(path));
+        let (index, key) = index_for(path);
         let count = key.as_deref().map_or(0, |k| index.previews_in(k).count());
         match (key, preview) {
             (Some(key), Some(n)) if n < count => {

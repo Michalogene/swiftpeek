@@ -8,7 +8,10 @@
 //! (parse + lower + span invariants + printing) and, for one input in four,
 //! `check_incremental`; with `--target eval` (or `all`) through
 //! `swiftpeek_interp::check::check_eval` (script mode and previews: no panic, bounded steps,
-//! valid diagnostics; one input in eight is evaluated twice for determinism). A panic, an
+//! valid diagnostics; one input in eight is evaluated twice for determinism); with `--target
+//! render` (or `all`) through `swiftpeek_runtime::check::check_render` (view tree, layout,
+//! paint and raster on iPhone SE: finite frames, image size, determinism and taps on the
+//! inputs evaluated twice). A panic, an
 //! invariant violation or an input that takes more than 10 s is saved under
 //! `target/fuzz-artifacts/` and fails the run.
 //!
@@ -36,7 +39,9 @@ pub(crate) enum Target {
     Parse,
     /// Evaluation invariants.
     Eval,
-    /// Both.
+    /// Rendering invariants (build, layout, paint, raster, taps).
+    Render,
+    /// All of them.
     All,
 }
 
@@ -45,6 +50,7 @@ impl Target {
         match s {
             "parse" => Some(Self::Parse),
             "eval" => Some(Self::Eval),
+            "render" => Some(Self::Render),
             "all" => Some(Self::All),
             _ => None,
         }
@@ -56,6 +62,10 @@ impl Target {
 
     fn eval(self) -> bool {
         matches!(self, Self::Eval | Self::All)
+    }
+
+    fn render(self) -> bool {
+        matches!(self, Self::Render | Self::All)
     }
 }
 
@@ -351,6 +361,10 @@ fn run_one(source: &str, checks: Checks) -> Result<(), String> {
         if checks.target.eval() {
             swiftpeek_interp::check::check_eval(source, checks.twice)
                 .map_err(|e| format!("eval: {e}"))?;
+        }
+        if checks.target.render() {
+            swiftpeek_runtime::check::check_render(source, checks.twice)
+                .map_err(|e| format!("render: {e}"))?;
         }
         Ok::<(), String>(())
     }));

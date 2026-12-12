@@ -18,7 +18,8 @@ dictionary, splices, deep nesting). Reproducible with `--seed`.
 cargo build --release -p xtask
 target/release/xtask fuzz --seconds 600 --jobs 2 --target parse   # the Stage 2 gate
 target/release/xtask fuzz --seconds 600 --jobs 2 --target eval    # the Stage 3 gate
-target/release/xtask fuzz --seconds 600 --jobs 2                  # both (default `all`)
+target/release/xtask fuzz --seconds 600 --jobs 2 --target render  # the Stage 4 gate (layout, paint, raster)
+target/release/xtask fuzz --seconds 600 --jobs 2                  # all of them (default `all`)
 target/release/xtask fuzz --replay target/fuzz-artifacts/failure-*.swift
 ```
 

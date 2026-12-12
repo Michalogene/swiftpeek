@@ -2,7 +2,7 @@
 source: crates/interp/src/tests/corpus.rs
 expression: report(&results)
 ---
-=== StoreView.swift preview 0 (66 steps)
+=== StoreView.swift preview 0 (69 steps)
 StoreView(@State favorites: 0, @State copied: false, store: Store(name: "Corner Café", address: "12 Harbour Street, Portsmouth", coordinate: <`CLLocationCoordinate2D` (MapKit) is not supported; it renders as a placeholder.>))
   ScrollView
     VStack(alignment: HorizontalAlignment.leading, spacing: 16.0)
@@ -16,6 +16,10 @@ StoreView(@State favorites: 0, @State copied: false, store: Store(name: "Corner 
       Text("12 Harbour Street, Portsmouth")
         .foregroundStyle(HierarchicalShapeStyle.secondary)
       Placeholder("`Map` (MapKit) is not supported; it renders as a placeholder.")
+        .frame(height: 220.0)
+        .clipShape()
+          shape:
+            RoundedRectangle(cornerRadius: 12.0)
       Button(action: { … })
         label:
           Label("Add to favorites", systemImage: "heart.fill")

@@ -1,0 +1,31 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct DarkCardView @3:1
+  (: View)
+  (var @4:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call VStack
+                    (alignment: .leading)
+                    (spacing: 8)
+                    (trailing
+                      (closure
+                        (call (. (call Text "Dark mode") font) (call (. .title2 bold)))
+                        (call (. (call Text "System colors adapt to the color scheme.") foregroundStyle) .secondary)
+                        (call Divider)
+                        (call HStack
+                          (trailing
+                            (closure (call Text "Accent") (call Spacer) (call (. (call Text "Blue") foregroundStyle) .blue)))))))
+                  padding))
+              background)
+            (call Color (uiColor: .secondarySystemBackground))
+            (in: (call RoundedRectangle (cornerRadius: 16))))
+          padding)))))
+(#Preview (trailing (closure (call DarkCardView))))

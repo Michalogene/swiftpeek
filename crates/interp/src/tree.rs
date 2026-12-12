@@ -171,11 +171,13 @@ impl Interp {
             return;
         }
         // A modifier chain: render the base view, then the modifiers in source order.
-        if let Some(base) = n.recv.as_ref().filter(|r| is_view(self, r)) {
+        // A placeholder (`Opaque`) can be the base of a chain (`Map { … }.frame(height: 220)`).
+        let view_base = |r: &&Value| r.is_opaque() || is_view(self, r);
+        if let Some(base) = n.recv.as_ref().filter(view_base) {
             let mut chain: Vec<&NativeValue> = vec![n];
             let mut cur = base;
             while let Value::Native(m) = cur
-                && let Some(r) = m.recv.as_ref().filter(|r| is_view(self, r))
+                && let Some(r) = m.recv.as_ref().filter(view_base)
             {
                 chain.push(m);
                 cur = r;

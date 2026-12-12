@@ -1,0 +1,35 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct SystemColorsView @3:1
+  (: View)
+  (let @4:5 colors : [Color] =
+    (array .red .orange .yellow .green .mint .teal .cyan .blue .indigo .purple .pink .brown .gray .black))
+  (var @7:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (spacing: 4)
+            (trailing
+              (closure
+                (call ForEach
+                  (..< 0 (. colors count))
+                  (id: \.self)
+                  (trailing
+                    (closure
+                      (params (i))
+                      (call
+                        (. (call (. (subscript colors i) frame) (height: 24)) overlay)
+                        (alignment: .leading)
+                        (trailing
+                          (closure
+                            (call
+                              (. (call (. (call (. (call Text (str (\ i))) font) .caption) foregroundStyle) .white) padding)
+                              .leading
+                              8)))))))
+                (call (. (. Color primary) frame) (height: 12))
+                (call (. (. Color secondary) frame) (height: 12)))))
+          padding)))))
+(#Preview (trailing (closure (call SystemColorsView))))
