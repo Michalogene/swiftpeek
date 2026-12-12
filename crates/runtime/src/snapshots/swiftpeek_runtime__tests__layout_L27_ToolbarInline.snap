@@ -18,14 +18,15 @@ ToolbarView @ 0 20 375×647
                   Text("Done") @ 318 31 41×22
         .padding @ 84.5 31 206×22
           Text("Notes") @ 164.5 31 46×22
-      .padding @ 0 64 375×46
-        .background(prompt: "Find a note") @ 16 64 343×36
-          SearchField @ 16 64 343×36
-            .padding @ 16 71 122×22
-              HStack @ 24 71 106×22
-                Image(systemName: "magnifyingglass") @ 24 74 16.5×16.5
-                Text("Find a note") @ 46.5 71 83.5×22
-          SearchFieldBackground(cornerRadius: 10) @ 16 64 343×36
+      SearchField(text: "") @ 0 64 375×46
+        .padding @ 0 64 375×46
+          .background(prompt: "Find a note") @ 16 64 343×36
+            SearchField @ 16 64 343×36
+              .padding @ 16 71 122×22
+                HStack @ 24 71 106×22
+                  Image(systemName: "magnifyingglass") @ 24 74 16.5×16.5
+                  Text("Find a note") @ 46.5 71 83.5×22
+            SearchFieldBackground(cornerRadius: 10) @ 16 64 343×36
       Content @ 0 110 375×508
         ScrollView @ 0 110 375×508
           VStack @ 0 110 375×394

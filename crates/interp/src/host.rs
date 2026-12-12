@@ -14,9 +14,231 @@ use crate::Interp;
 use crate::value::{BindingValue, Func, NativeValue, PathComp, StructValue, Value};
 
 /// `@State`-like storage of a user view: one shared cell per wrapped property, by name.
+/// `@StateObject` properties are kept too: their cell holds the object.
 pub type StateCells = Vec<(Rc<str>, Rc<RefCell<Value>>)>;
 
+/// Work deferred to the runtime: the closure of a `Task { }`, `DispatchQueue.main.async`
+/// or `asyncAfter`, due at a virtual time (seconds since the session started).
+#[derive(Debug, Clone)]
+pub struct Job {
+    /// Virtual time at which the work runs.
+    pub due: f64,
+    /// Order of scheduling (ties of `due` run in this order).
+    pub seq: u64,
+    /// The closure.
+    pub work: Value,
+}
+
+/// What evaluated code asks of the runtime.
+#[derive(Debug, Clone, PartialEq)]
+pub enum HostRequest {
+    /// `dismiss()` of `@Environment(\.dismiss)`: close the presentation or pop the screen of
+    /// the view that registered the running action.
+    Dismiss,
+    /// `openURL(url)`.
+    OpenUrl(String),
+}
+
+/// Most jobs waiting at once (a runaway loop of `Task { }` stops there).
+const MAX_JOBS: usize = 1_000;
+
 impl Interp {
+    /// Queues `work` at virtual time `due`.
+    pub(crate) fn schedule(&mut self, due: f64, work: Value) {
+        if self.jobs.len() >= MAX_JOBS {
+            return;
+        }
+        let seq = self.next_object;
+        self.next_object += 1;
+        self.jobs.push(Job { due, seq, work });
+    }
+
+    /// `Task.sleep`: advances the virtual clock inside a task; a sleep past the task's
+    /// deadline cancels it (throws `CancellationError`). Outside a task it does nothing.
+    pub(crate) fn sleep(&mut self, secs: f64) -> crate::interp::R<Value> {
+        let Some(deadline) = self.task_deadline else {
+            return Ok(Value::Void);
+        };
+        if self.cancelled {
+            return Err(crate::interp::Flow::Throw(
+                crate::foundation::cancellation_error(),
+            ));
+        }
+        let target = self.clock + secs.max(0.0);
+        if target > deadline {
+            self.cancelled = true;
+            self.clock = self.clock.max(deadline);
+            return Err(crate::interp::Flow::Throw(
+                crate::foundation::cancellation_error(),
+            ));
+        }
+        self.clock = target;
+        Ok(Value::Void)
+    }
+
+    /// Virtual time elapsed since the session started, in seconds.
+    #[must_use]
+    pub fn clock(&self) -> f64 {
+        self.clock
+    }
+
+    /// Moves the virtual clock forward to `t` (never backwards).
+    pub fn advance_clock_to(&mut self, t: f64) {
+        if t.is_finite() && t > self.clock {
+            self.clock = t;
+        }
+    }
+
+    /// The deferred work due at virtual time `t` (seconds) or earlier, by due time then
+    /// scheduling order; later work stays queued.
+    pub fn take_due_jobs(&mut self, t: f64) -> Vec<Job> {
+        let (mut due, later): (Vec<Job>, Vec<Job>) = std::mem::take(&mut self.jobs)
+            .into_iter()
+            .partition(|j| j.due <= t);
+        self.jobs = later;
+        due.sort_by(|a, b| a.due.total_cmp(&b.due).then(a.seq.cmp(&b.seq)));
+        due
+    }
+
+    /// When the next deferred work is due, if any.
+    #[must_use]
+    pub fn next_due(&self) -> Option<f64> {
+        self.jobs.iter().map(|j| j.due).min_by(f64::total_cmp)
+    }
+
+    /// `true` if deferred work is waiting.
+    #[must_use]
+    pub fn has_jobs(&self) -> bool {
+        !self.jobs.is_empty()
+    }
+
+    /// The requests (`dismiss()`, `openURL`) made since the last call.
+    pub fn take_requests(&mut self) -> Vec<HostRequest> {
+        std::mem::take(&mut self.requests)
+    }
+
+    /// Runs `work` as a task: `Task.sleep` advances the virtual clock, and a task that would
+    /// sleep past `horizon` seconds from now is cancelled. Errors thrown out of the task end
+    /// it silently (like an unobserved `Task`); faults become diagnostics.
+    pub fn run_task(&mut self, work: &Value, horizon: f64) {
+        let file = closure_file(work);
+        let ctx = self.file_ctx(file);
+        let span = Span::default();
+        self.task_deadline = Some(self.clock + horizon.max(0.0));
+        self.cancelled = false;
+        let r = self.call_func(work, Vec::new(), span, &ctx);
+        self.task_deadline = None;
+        self.cancelled = false;
+        match r {
+            Err(crate::interp::Flow::Throw(_)) => {}
+            r => {
+                let _ = self.settle(r, file, span);
+            }
+        }
+    }
+
+    /// The color scheme `@Environment(\.colorScheme)` reads (`light` or `dark`).
+    pub fn set_color_scheme(&mut self, scheme: &str) {
+        scheme.clone_into(&mut self.config.color_scheme);
+    }
+
+    /// Properties of user view `v` waiting for an object from the environment
+    /// (`@EnvironmentObject var session: SessionStore`, `@Environment(Model.self) var model`):
+    /// `(field index, type name)`.
+    #[must_use]
+    pub fn pending_injections(&self, v: &Value) -> Vec<(usize, Rc<str>)> {
+        let Value::Struct(s) = v else {
+            return Vec::new();
+        };
+        s.fields
+            .iter()
+            .enumerate()
+            .filter_map(|(i, f)| match f {
+                Value::Opaque(o) => o
+                    .reason
+                    .strip_suffix(ENV_OBJECT_SUFFIX)
+                    .and_then(|r| r.strip_prefix('`'))
+                    .and_then(|r| r.strip_suffix('`'))
+                    .map(|t| (i, Rc::from(t))),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A copy of user view `v` with the given stored fields replaced.
+    #[must_use]
+    pub fn with_fields(&self, v: &Value, values: Vec<(usize, Value)>) -> Value {
+        let Value::Struct(s) = v else {
+            return v.clone();
+        };
+        let mut fields = s.fields.clone();
+        for (i, value) in values {
+            if let Some(f) = fields.get_mut(i) {
+                *f = value;
+            }
+        }
+        Value::Struct(Rc::new(StructValue {
+            ty: Rc::clone(&s.ty),
+            fields,
+        }))
+    }
+
+    /// The type name of a user value (`Model` for an instance of `class Model`).
+    #[must_use]
+    pub fn type_name_of(&self, v: &Value) -> Option<Rc<str>> {
+        match v {
+            Value::Struct(s) => Some(Rc::clone(&s.ty.name)),
+            Value::Object(o) => Some(Rc::clone(&o.ty.name)),
+            Value::Enum(e) => Some(Rc::clone(&e.ty.name)),
+            Value::Type(crate::value::TypeRef::User(t)) => Some(Rc::clone(&t.name)),
+            _ => None,
+        }
+    }
+
+    /// The keys of the `@AppStorage("key")` properties of user view `v`: `(name, key)`.
+    pub fn app_storage_keys(&mut self, v: &Value) -> Vec<(Rc<str>, String)> {
+        let Value::Struct(s) = v else {
+            return Vec::new();
+        };
+        let ty = Rc::clone(&s.ty);
+        let mut out = Vec::new();
+        for p in &ty.stored {
+            if p.wrapper != Some(crate::program::Wrapper::AppStorage) {
+                continue;
+            }
+            let Some(expr) = p
+                .wrapper_attr
+                .as_ref()
+                .and_then(|a| a.args.as_ref())
+                .and_then(|args| args.first())
+                .map(|a| a.value.clone())
+            else {
+                continue;
+            };
+            let ctx = self.file_ctx(p.file);
+            if let Ok(Value::Str(key)) = self.eval(&expr, &ctx, None) {
+                out.push((Rc::clone(&p.name), key.to_string()));
+            }
+        }
+        out
+    }
+
+    /// An opaque value (a placeholder) without a diagnostic: the runtime reports the cause.
+    #[must_use]
+    pub fn opaque_value(&self, reason: String) -> Value {
+        Value::Opaque(Rc::new(crate::value::OpaqueValue {
+            reason,
+            file: 0,
+            span: Span::default(),
+        }))
+    }
+
+    /// `true` if `v` is a value of a user class (an observable object).
+    #[must_use]
+    pub fn is_object(&self, v: &Value) -> bool {
+        matches!(v, Value::Object(_))
+    }
+
     /// `true` if `v` is a view (registry view, or a user type conforming to `View`).
     #[must_use]
     pub fn is_view_value(&self, v: &Value) -> bool {
@@ -122,6 +344,10 @@ impl Interp {
                 && let BindingValue::Cell(cell) = &**b
             {
                 out.push((Rc::clone(&p.name), Rc::clone(cell)));
+            } else if p.wrapper == Some(crate::program::Wrapper::StateObject)
+                && matches!(f, Value::Object(_))
+            {
+                out.push((Rc::clone(&p.name), Rc::new(RefCell::new(f.clone()))));
             }
         }
         out
@@ -136,9 +362,14 @@ impl Interp {
         };
         let mut fields = s.fields.clone();
         for (p, f) in s.ty.stored.iter().zip(fields.iter_mut()) {
-            if let Some((_, cell)) = cells.iter().find(|(n, _)| *n == p.name)
-                && matches!(f, Value::Binding(b) if matches!(**b, BindingValue::Cell(_)))
-            {
+            let Some((_, cell)) = cells.iter().find(|(n, _)| *n == p.name) else {
+                continue;
+            };
+            if p.wrapper == Some(crate::program::Wrapper::StateObject) {
+                if matches!(&*cell.borrow(), Value::Object(_)) {
+                    *f = cell.borrow().clone();
+                }
+            } else if matches!(f, Value::Binding(b) if matches!(**b, BindingValue::Cell(_))) {
                 *f = Value::Binding(Rc::new(BindingValue::Cell(Rc::clone(cell))));
             }
         }
@@ -285,6 +516,21 @@ impl Interp {
         let r = self.get_member(v, name, Span::default(), &ctx, None);
         self.settle(r, 0, Span::default())
     }
+}
+
+/// End of the reason of the placeholder an environment-injected property holds until the
+/// runtime injects the object (`` `SessionStore` `` + this).
+const ENV_OBJECT_SUFFIX: &str = " is injected from the environment by the runtime.";
+
+/// The placeholder of a property waiting for an environment object of type `ty`
+/// (`@EnvironmentObject`, `@Environment(Model.self)`): it absorbs member accesses silently
+/// when the interpreter evaluates a body on its own; the runtime replaces it.
+pub(crate) fn env_object_marker(ty: &str) -> Value {
+    Value::Opaque(Rc::new(crate::value::OpaqueValue {
+        reason: format!("`{ty}`{ENV_OBJECT_SUFFIX}"),
+        file: 0,
+        span: Span::default(),
+    }))
 }
 
 /// The file a closure was written in (0 for other values).

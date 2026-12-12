@@ -59,3 +59,5 @@ Rendering diagnostics have no source range yet (Stage 7 maps view identities bac
 | `asset.missing` | warning | asset | An image asset that is not in the project's asset catalogs (`*.imageset`), or a color asset (not supported before Stage 14); it renders as a placeholder / gray. |
 | `symbol.unmapped` | info | asset | An SF Symbol with no open-source equivalent in the mapping and no related mapped name; a neutral glyph is drawn (mapped names: `docs/symbols.md`). |
 | `symbol.approximated` | info | asset | An SF Symbol that is not mapped itself, drawn with the closest mapped name (`.fill` dropped or a shorter dotted prefix, e.g. `bell.badge.waveform` → `bell.badge`). |
+| `runtime.missing-environment-object` | warning | runtime | A view reads an `@EnvironmentObject` / `@Environment(Model.self)` that no ancestor provides with `.environmentObject(_:)` / `.environment(_:)`; the property stays a placeholder. |
+| `navigation.no-destination` | warning | runtime | A value was pushed on a `NavigationStack` (`NavigationLink(value:)`, the `path` binding) but no `navigationDestination(for:)` of the stack matches its type; the screen shows a placeholder. |

@@ -2,7 +2,7 @@
 //! toggles, labels, text fields, pickers (menu, segmented, inline, wheel), sliders, steppers,
 //! progress views, gauges, date and color pickers, links and menus, `ContentUnavailableView`,
 //! text editors, disclosure groups, group boxes and lazy grids. Metrics come from the theme
-//! (`theme.rs`); interaction beyond taps on buttons and toggles is Stage 6.
+//! (`theme.rs`). Interactive controls register an [`Action`] or a [`Field`] (Stage 6).
 
 use std::rc::Rc;
 
@@ -18,6 +18,7 @@ use crate::build::{
     Builder, ButtonStyle, Env, LabelStyle, PickerStyle, ProgressStyle, ToggleStyle, is_closure,
     member_name, quote, text_content, text_of_value,
 };
+use crate::interact::{Action, Field};
 use crate::style::{self, FontBase, FontDesc, native, number};
 use crate::tree::{Draw, Fill, NodeId, ShapeKind, ViewNode, num};
 
@@ -199,10 +200,26 @@ impl Builder<'_> {
             node.props.push(("disabled".to_owned(), "true".to_owned()));
         }
         let id = self.push(node);
-        if let Some(action) = n.arg("action").filter(|a| is_closure(a)).cloned() {
-            self.actions.insert(p.to_owned(), action);
-        }
+        self.register_button(n, env, p);
         id
+    }
+
+    /// Registers the action of a button (and the presentation it closes, in alerts, dialogs
+    /// and menus).
+    fn register_button(&mut self, n: &NativeValue, env: &Env, p: &str) {
+        if env.disabled {
+            return;
+        }
+        let action = n.arg("action").filter(|a| is_closure(a)).cloned();
+        if action.is_some() || env.close.is_some() {
+            self.register(
+                p,
+                Action::Run {
+                    closure: action,
+                    close: env.close.clone(),
+                },
+            );
+        }
     }
 
     /// A button drawn by a custom `ButtonStyle`: `style.makeBody(configuration:)` with the
@@ -266,9 +283,7 @@ impl Builder<'_> {
         node.children = kids;
         node.tappable = !env.disabled;
         let id = self.push(node);
-        if let Some(action) = n.arg("action").filter(|a| is_closure(a)).cloned() {
-            self.actions.insert(p.to_owned(), action);
-        }
+        self.register_button(n, env, p);
         id
     }
 
@@ -332,8 +347,10 @@ impl Builder<'_> {
         node.props.push(("isOn".to_owned(), on.to_string()));
         node.tappable = !env.disabled && binding.is_some();
         let id = self.push(node);
-        if let Some(b) = binding {
-            self.toggles.insert(p.to_owned(), b);
+        if let Some(b) = binding
+            && !env.disabled
+        {
+            self.register(p, Action::Toggle(b));
         }
         id
     }
@@ -419,8 +436,122 @@ impl Builder<'_> {
         id
     }
 
-    /// `TextField` / `SecureField`: the text or the prompt (placeholder color), filling the
-    /// width; `.textFieldStyle(.roundedBorder)` adds the bordered box.
+    /// `true` if field `id` has the focus. A `focused(_:)` binding drives the focus both
+    /// ways: the session focus follows it, and tapping the field writes it.
+    pub(crate) fn field_focused(&mut self, id: &str, env: &Env) -> bool {
+        let bound = env.focus.clone().map(|(b, eq)| {
+            let v = self.interp.read_binding(&b);
+            match eq {
+                Some(eq) => {
+                    !matches!(v, Value::Nil)
+                        && self.interp.describe_value(&v) == self.interp.describe_value(&eq)
+                }
+                None => matches!(v, Value::Bool(true)),
+            }
+        });
+        match bound {
+            Some(true) => {
+                if self.ui.focus.as_deref() != Some(id) {
+                    self.ui.focus = Some(id.to_owned());
+                    self.ui.carets.remove(id);
+                }
+                true
+            }
+            Some(false) => {
+                if self.ui.focus.as_deref() == Some(id) {
+                    self.ui.focus = None;
+                }
+                false
+            }
+            None => self.ui.focus.as_deref() == Some(id),
+        }
+    }
+
+    /// Registers an editable field (typing writes `binding`).
+    pub(crate) fn register_field(&mut self, id: &str, binding: Value, env: &Env, multiline: bool) {
+        if self.hidden_tab > 0 {
+            return;
+        }
+        self.fields.insert(
+            id.to_owned(),
+            Field {
+                binding,
+                on_submit: env.on_submit.clone(),
+                focus: env.focus.clone(),
+                multiline,
+                scope: self.scope.clone(),
+            },
+        );
+    }
+
+    /// The text of an editable field: the value, with the caret when focused, or the prompt
+    /// in the placeholder color.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn field_text(
+        &mut self,
+        id: &str,
+        value: &str,
+        prompt: &str,
+        secure: bool,
+        focused: bool,
+        env: &Env,
+        prompt_color: Fill,
+        path: &str,
+    ) -> NodeId {
+        let shown: String = if secure {
+            "•".repeat(value.chars().count().min(64))
+        } else {
+            value.to_owned()
+        };
+        let len = shown.chars().count();
+        let caret_at = if focused {
+            Some(self.ui.carets.get(id).copied().unwrap_or(len).min(len))
+        } else {
+            None
+        };
+        let Some(at) = caret_at else {
+            if shown.is_empty() {
+                let mut e = env.clone();
+                e.foreground = Some(prompt_color);
+                return self.text_node(prompt, &e, path);
+            }
+            return self.text_node(&shown, env, path);
+        };
+        let spec = env.font_spec();
+        let h = ((spec.size * 1.3) * self.scale).round() / self.scale;
+        let caret = self.fixed_leaf(
+            &format!("{path}/caret"),
+            "Caret",
+            Size::new(2.0, h),
+            Draw::Shape {
+                shape: ShapeKind::Rect,
+                fill: Some(Fill::Color(env.accent())),
+                stroke: None,
+            },
+        );
+        let mut kids = Vec::new();
+        if shown.is_empty() {
+            kids.push(caret);
+            let mut e = env.clone();
+            e.foreground = Some(prompt_color);
+            kids.push(self.text_node(prompt, &e, path));
+        } else {
+            let before: String = shown.chars().take(at).collect();
+            let after: String = shown.chars().skip(at).collect();
+            if !before.is_empty() {
+                kids.push(self.text_node(&before, env, path));
+            }
+            kids.push(caret);
+            if !after.is_empty() {
+                kids.push(self.text_node(&after, env, &format!("{path}/after")));
+            }
+        }
+        self.hstack(&format!("{path}/edit"), kids, Some(0.0), VAlign::Center)
+    }
+
+    /// `TextField` / `SecureField`: the text (with a caret when focused) or the prompt,
+    /// filling the width; `.textFieldStyle(.roundedBorder)` adds the bordered box. Tapping
+    /// focuses it; typing writes its binding.
     pub(crate) fn text_field(
         &mut self,
         n: &NativeValue,
@@ -428,31 +559,27 @@ impl Builder<'_> {
         p: &str,
         secure: bool,
     ) -> NodeId {
-        let value = n
+        let binding = n
             .arg("text")
-            .map(|b| self.interp.read_binding(b))
-            .and_then(|v| match v {
-                Value::Str(s) if !s.is_empty() => Some(s.to_string()),
-                _ => None,
-            });
+            .filter(|b| matches!(b, Value::Binding(_)))
+            .cloned();
+        let value = match binding.as_ref().map(|b| self.interp.read_binding(b)) {
+            Some(Value::Str(s)) => s.to_string(),
+            _ => String::new(),
+        };
         let prompt = match (n.arg("prompt"), n.arg("title")) {
             (Some(Value::Native(t)), _) if &*t.ty == "Text" => text_content(self.interp, t),
             (_, Some(Value::Str(s))) => s.to_string(),
+            (_, Some(Value::Native(t))) if &*t.ty == "Text" => text_content(self.interp, t),
             _ => String::new(),
         };
-        let mut e = env.clone();
-        let text = match value {
-            Some(v) if secure => "•".repeat(v.chars().count().min(64)),
-            Some(v) => v,
-            None => {
-                e.foreground = Some(Fill::Color(env.color("placeholderText")));
-                prompt
-            }
-        };
-        let t = self.text_node(&text, &e, p);
+        let focused = binding.is_some() && self.field_focused(p, env);
+        let multiline = member_name(n.arg("axis")).as_deref() == Some("vertical");
+        let placeholder = Fill::Color(env.color("placeholderText"));
+        let t = self.field_text(p, &value, &prompt, secure, focused, env, placeholder, p);
         let mut w = self.wrap(
             t,
-            if secure { "SecureField" } else { "TextField" },
+            ".frame",
             Kind::FlexFrame(FlexFrame {
                 max_width: Some(f32::INFINITY),
                 alignment: Alignment::new(HAlign::Leading, VAlign::Center),
@@ -460,7 +587,6 @@ impl Builder<'_> {
             }),
             Draw::None,
         );
-        self.prop(w, "text", quote(&text));
         if env.rounded_fields && !env.in_list {
             let c = self.theme.control;
             let padded = self.padded(w, c.rounded_field_insets);
@@ -484,7 +610,36 @@ impl Builder<'_> {
             }
             w = self.overlaid(w, border, Alignment::CENTER);
         }
-        w
+        let shown = if secure {
+            "•".repeat(value.chars().count().min(64))
+        } else {
+            value.clone()
+        };
+        let mut node = ViewNode::new(
+            p.to_owned(),
+            if secure { "SecureField" } else { "TextField" },
+            Kind::Passthrough,
+            Draw::None,
+        );
+        node.children.push(w);
+        node.props.push((
+            "text".to_owned(),
+            quote(if shown.is_empty() { &prompt } else { &shown }),
+        ));
+        if focused {
+            node.props.push(("focused".to_owned(), "true".to_owned()));
+        }
+        if env.disabled {
+            node.props.push(("disabled".to_owned(), "true".to_owned()));
+        }
+        let id = self.push(node);
+        if let Some(b) = binding
+            && !env.disabled
+        {
+            self.register_field(p, b, env, multiline);
+            self.make_tappable(id, Action::Focus(p.to_owned()));
+        }
+        id
     }
 
     /// The options of a picker's content: label value and `.tag`.
@@ -536,6 +691,10 @@ impl Builder<'_> {
     /// `Picker` in its iOS styles. Inline pickers in a list return one row per option.
     pub(crate) fn picker(&mut self, n: &NativeValue, env: &Env, p: &str) -> Vec<NodeId> {
         let options = self.picker_options(n, p);
+        let binding = n
+            .arg("selection")
+            .filter(|b| matches!(b, Value::Binding(_)) && !env.disabled)
+            .cloned();
         let selected = n.arg("selection").map(|b| self.interp.read_binding(b));
         let selected_key = selected.as_ref().map(|s| self.interp.describe_value(s));
         let mut selected_index = None;
@@ -553,7 +712,7 @@ impl Builder<'_> {
             .unwrap_or_default();
         match env.picker_style {
             PickerStyle::Segmented => {
-                vec![self.segmented(&options, selected_index, env, p)]
+                vec![self.segmented(&options, selected_index, binding.as_ref(), env, p)]
             }
             PickerStyle::Inline => {
                 let mut rows = Vec::new();
@@ -569,7 +728,18 @@ impl Builder<'_> {
                             Some(Fill::Color(env.accent())),
                         ));
                     }
-                    rows.push(self.hstack(&format!("{}/row", o.path), kids, None, VAlign::Center));
+                    let row = self.hstack(&format!("{}/row", o.path), kids, None, VAlign::Center);
+                    if let (Some(b), Some(tag)) = (&binding, &o.tag) {
+                        self.make_tappable(
+                            row,
+                            Action::Set {
+                                binding: b.clone(),
+                                value: tag.clone(),
+                                close: None,
+                            },
+                        );
+                    }
+                    rows.push(row);
                 }
                 if env.in_list {
                     rows
@@ -577,7 +747,9 @@ impl Builder<'_> {
                     vec![self.vstack(p, rows, Some(12.0), HAlign::Leading)]
                 }
             }
-            PickerStyle::Wheel => vec![self.wheel(&options, selected_index, env, p)],
+            PickerStyle::Wheel => {
+                vec![self.wheel(&options, selected_index, binding.as_ref(), env, p)]
+            }
             PickerStyle::Menu | PickerStyle::Navigation => {
                 let nav = env.picker_style == PickerStyle::Navigation;
                 let secondary = Fill::Color(env.color("secondaryLabel"));
@@ -622,7 +794,29 @@ impl Builder<'_> {
                 picker
                     .props
                     .push(("selection".to_owned(), quote(&value_text)));
-                vec![self.push(picker)]
+                let id = self.push(picker);
+                if let Some(b) = &binding {
+                    self.make_tappable(id, Action::OpenMenu(p.to_owned()));
+                    if self.ui.menus.contains(p) {
+                        let items: Vec<crate::present::MenuItem> = options
+                            .iter()
+                            .enumerate()
+                            .map(|(i, o)| crate::present::MenuItem {
+                                title: self.option_text(&o.label.clone()),
+                                icon: None,
+                                checked: Some(i) == selected_index,
+                                destructive: false,
+                                action: o.tag.clone().map(|tag| Action::Set {
+                                    binding: b.clone(),
+                                    value: tag,
+                                    close: Some(p.to_owned()),
+                                }),
+                            })
+                            .collect();
+                        self.open_menu(p, items, env);
+                    }
+                }
+                vec![id]
             }
         }
     }
@@ -633,6 +827,7 @@ impl Builder<'_> {
         &mut self,
         options: &[PickerOption],
         selected: Option<usize>,
+        binding: Option<&Value>,
         env: &Env,
         p: &str,
     ) -> NodeId {
@@ -709,6 +904,18 @@ impl Builder<'_> {
                 self.add_child(w, shadowed);
                 seg = w;
             }
+            if let (Some(b), Some(tag)) = (binding, &o.tag) {
+                let tappable = self.wrap(seg, "SegmentButton", Kind::Passthrough, Draw::None);
+                self.make_tappable(
+                    tappable,
+                    Action::Set {
+                        binding: b.clone(),
+                        value: tag.clone(),
+                        close: None,
+                    },
+                );
+                seg = tappable;
+            }
             segments.push(seg);
         }
         let row = self.hstack(
@@ -747,6 +954,7 @@ impl Builder<'_> {
         &mut self,
         options: &[PickerOption],
         selected: Option<usize>,
+        binding: Option<&Value>,
         env: &Env,
         p: &str,
     ) -> NodeId {
@@ -782,6 +990,16 @@ impl Builder<'_> {
                 let o = if offset.abs() == 1 { 0.45 } else { 0.2 };
                 self.wrap(t, ".opacity", Kind::Passthrough, Draw::Opacity(o))
             };
+            if let (Some(b), Some(tag)) = (binding, &o.tag) {
+                self.make_tappable(
+                    t,
+                    Action::Set {
+                        binding: b.clone(),
+                        value: tag.clone(),
+                        close: None,
+                    },
+                );
+            }
             rows.push(t);
         }
         let column = self.vstack(&format!("{p}/wheel"), rows, Some(2.0), HAlign::Center);
@@ -848,7 +1066,26 @@ impl Builder<'_> {
         let mut node = ViewNode::new(p.to_owned(), "Slider", Kind::Passthrough, Draw::None);
         node.children.push(content);
         node.props.push(("value".to_owned(), num(value as f32)));
-        self.push(node)
+        let id = self.push(node);
+        if let Some(b) = n.arg("value").filter(|b| matches!(b, Value::Binding(_)))
+            && !env.disabled
+        {
+            let b = b.clone();
+            let integer = matches!(self.interp.read_binding(&b), Value::Int(_));
+            let step = n.arg("step").and_then(f64_of).filter(|s| *s > 0.0);
+            self.make_tappable(
+                id,
+                Action::Slide {
+                    binding: b,
+                    lo,
+                    hi,
+                    step,
+                    integer,
+                    track: self.node_id(bar),
+                },
+            );
+        }
+        id
     }
 
     /// `Stepper`: the label and the −/+ control.
@@ -881,6 +1118,30 @@ impl Builder<'_> {
             let e = Self::symbol_env(env, 17.0, Some(500.0));
             let s = self.symbol_node(sym, &e, &format!("{p}/{key}"), Some(Fill::Color(color)));
             let s = self.sized(s, Some(half), Some(c.stepper_size.height));
+            if !env.disabled && !dim {
+                let up = key == "increment";
+                let step = n.arg("step").and_then(f64_of).unwrap_or(1.0);
+                let binding = n
+                    .arg("value")
+                    .filter(|b| matches!(b, Value::Binding(_)))
+                    .cloned();
+                let closure = n
+                    .arg(if up { "onIncrement" } else { "onDecrement" })
+                    .filter(|a| is_closure(a))
+                    .cloned();
+                if binding.is_some() || closure.is_some() {
+                    self.make_tappable(
+                        s,
+                        Action::Step {
+                            binding,
+                            delta: if up { step } else { -step },
+                            lo,
+                            hi,
+                            closure,
+                        },
+                    );
+                }
+            }
             parts.push(s);
             if key == "decrement" {
                 // A vertical hairline between the two halves.
@@ -1258,12 +1519,24 @@ impl Builder<'_> {
 
     /// `TextEditor`: its text at the top leading corner of a flexible area.
     pub(crate) fn text_editor(&mut self, n: &NativeValue, env: &Env, p: &str) -> NodeId {
+        let binding = n
+            .arg("text")
+            .filter(|b| matches!(b, Value::Binding(_)))
+            .cloned();
         let text = n
             .arg("text")
             .map(|b| self.interp.read_binding(b))
             .map(|v| text_of_value(self.interp, &v))
             .unwrap_or_default();
-        let t = self.text_node(&text, env, p);
+        let focused = binding.is_some() && self.field_focused(p, env);
+        let placeholder = Fill::Color(env.color("placeholderText"));
+        let t = self.field_text(p, &text, "", false, focused, env, placeholder, p);
+        if let Some(b) = binding
+            && !env.disabled
+        {
+            self.register_field(p, b, env, true);
+            self.make_tappable(t, Action::Focus(p.to_owned()));
+        }
         self.wrap(
             t,
             "TextEditor",
@@ -1280,10 +1553,14 @@ impl Builder<'_> {
 
     /// `DisclosureGroup`: the label with a tinted chevron, and the content when expanded.
     pub(crate) fn disclosure(&mut self, n: &NativeValue, env: &Env, p: &str) -> Vec<NodeId> {
-        let expanded = n
+        let binding = n
             .arg("isExpanded")
-            .map(|b| self.interp.read_binding(b))
-            .is_some_and(|v| matches!(v, Value::Bool(true)));
+            .filter(|b| matches!(b, Value::Binding(_)))
+            .cloned();
+        let expanded = match &binding {
+            Some(b) => matches!(self.interp.read_binding(b), Value::Bool(true)),
+            None => self.ui.expanded.get(p).copied().unwrap_or(false),
+        };
         let mut row = self.control_label(n, env, p);
         row.push(self.spacer(p));
         let e = Self::symbol_env(env, 14.0, Some(600.0));
@@ -1299,6 +1576,15 @@ impl Builder<'_> {
             Some(Fill::Color(env.accent())),
         ));
         let header = self.hstack(&format!("{p}/header"), row, None, VAlign::Center);
+        if !env.disabled {
+            self.make_tappable(
+                header,
+                Action::Expand {
+                    key: p.to_owned(),
+                    binding,
+                },
+            );
+        }
         let mut out = vec![header];
         if expanded && let Some(c) = n.arg("content").cloned() {
             let kids = self.build_arg(&c, env, &format!("{p}/content"));

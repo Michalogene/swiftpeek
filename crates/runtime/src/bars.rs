@@ -9,9 +9,28 @@ use swiftpeek_layout::{Alignment, Edges, FlexFrame, HAlign, Insets, Kind, VAlign
 use swiftpeek_render::Color;
 use swiftpeek_text::TextStyle;
 
-use crate::build::{Builder, Env, ToolbarEntry, member_name, quote, text_of_value};
+use crate::build::{
+    Builder, Env, NavCtx, Search, ToolbarEntry, member_name, quote, text_of_value, type_key,
+};
+use crate::interact::{Action, Dest, Registered, Scope, ScreenSource, TransitionKind};
 use crate::style::{FontBase, FontDesc};
 use crate::tree::{Draw, Fill, NodeId, ShapeKind, ViewNode};
+use swiftpeek_index::{Category, Severity};
+
+/// Most screens of one navigation stack.
+const MAX_SCREENS: usize = 32;
+
+/// What building one screen of a navigation stack collected.
+struct ScreenParts {
+    kids: Vec<NodeId>,
+    title: Option<String>,
+    inline: bool,
+    toolbar: Vec<ToolbarEntry>,
+    search: Option<Search>,
+    back_hidden: bool,
+    appear_mark: usize,
+    disappear_mark: usize,
+}
 
 /// One tab of a `TabView`.
 struct TabItem {
@@ -24,59 +43,209 @@ struct TabItem {
 }
 
 impl Builder<'_> {
-    /// `NavigationStack`: navigation bar (toolbar items, inline or large title, search field)
-    /// above the root content, which fills the rest of the screen; a bottom toolbar if any.
+    /// `NavigationStack`: the navigation state machine (ARCHITECTURE §4.4). The root and every
+    /// pushed screen (`path` binding values through `navigationDestination(for:)`, links
+    /// pushed by taps, presented `navigationDestination(isPresented:)`) are built, so their
+    /// state stays alive; the top screen is shown under its navigation bar (back button with
+    /// the previous screen's title, toolbar items, inline or large title, search field), its
+    /// content filling the rest of the screen; a bottom toolbar if any.
     pub(crate) fn navigation(&mut self, n: &NativeValue, env: &Env, p: &str) -> NodeId {
         let outer_title = self.nav_title.take();
         let outer_inline = self.nav_inline.take();
         let outer_toolbar = std::mem::take(&mut self.toolbar);
-        let outer_search = self.search_prompt.take();
-        let content = n.arg("root").or_else(|| n.arg("content")).cloned();
-        let kids = match content {
-            Some(c) => self.build_arg(&c, env, &format!("{p}/root")),
+        let outer_search = self.search.take();
+        let outer_back = std::mem::take(&mut self.back_hidden);
+        self.nav_ctx.push(NavCtx {
+            path: p.to_owned(),
+            ..NavCtx::default()
+        });
+        let content = n
+            .arg("root")
+            .or_else(|| n.arg("content"))
+            .cloned()
+            .unwrap_or(Value::Void);
+        let root_scope = self.scope.clone();
+        let mut screens = vec![self.screen(&content, env, &format!("{p}/root"), root_scope)];
+        let mut sources = Vec::new();
+
+        // Values of the `path` binding, each through its `navigationDestination(for:)`.
+        let path_binding = n
+            .arg("path")
+            .filter(|b| matches!(b, Value::Binding(_)))
+            .cloned();
+        let bound_values = match &path_binding {
+            Some(b) => self.path_elements(b),
             None => Vec::new(),
         };
-        let title = self.nav_title.take();
-        let inline = self.nav_inline.take().unwrap_or(false);
-        let toolbar = std::mem::replace(&mut self.toolbar, outer_toolbar);
-        let search = self.search_prompt.take();
+        let mut state = self.ui.nav.remove(p).unwrap_or_default();
+        let mut keep = true;
+        let mut bound = Vec::new();
+        for (i, v) in bound_values.iter().enumerate().take(MAX_SCREENS) {
+            let desc = self.interp.describe_value(v);
+            let serial = match state.bound.get(i) {
+                Some((d, s)) if keep && *d == desc => *s,
+                _ => {
+                    keep = false;
+                    self.ui.next_serial()
+                }
+            };
+            bound.push((desc, serial));
+            let view = self.destination_view(v);
+            let scope = Scope::Screen {
+                stack: p.to_owned(),
+                depth: screens.len(),
+            };
+            screens.push(self.screen(&view, env, &format!("{p}/screen{serial}"), scope));
+            sources.push(ScreenSource::Bound(i));
+        }
+        state.bound = bound;
+
+        // Destinations pushed by links (refreshed from the link when it was rebuilt).
+        let mut entries = std::mem::take(&mut state.entries);
+        entries.truncate(MAX_SCREENS);
+        for (i, e) in entries.iter_mut().enumerate() {
+            if let Some(Registered {
+                action: Action::Push { dest, .. },
+                ..
+            }) = self.actions.get(&e.origin)
+            {
+                e.dest = dest.clone();
+            }
+            let view = match &e.dest {
+                Dest::View(v) => v.clone(),
+                Dest::Value(v) => self.destination_view(v),
+            };
+            let scope = Scope::Screen {
+                stack: p.to_owned(),
+                depth: screens.len(),
+            };
+            let serial = e.serial;
+            screens.push(self.screen(&view, env, &format!("{p}/screen{serial}"), scope));
+            sources.push(ScreenSource::Entry(i));
+        }
+        state.entries = entries;
+
+        // `navigationDestination(isPresented:)` / `(item:)` that are presenting.
+        let mut k = 0;
+        while screens.len() <= MAX_SCREENS {
+            let Some(pd) = self
+                .nav_ctx
+                .last()
+                .and_then(|c| c.presented.get(k))
+                .cloned()
+            else {
+                break;
+            };
+            k += 1;
+            let view = match &pd.item {
+                Some(item) => self.interp.call_closure(&pd.content, vec![item.clone()]),
+                None => pd.content.clone(),
+            };
+            let scope = Scope::Screen {
+                stack: p.to_owned(),
+                depth: screens.len(),
+            };
+            screens.push(self.screen(&view, env, &format!("{}|screen", pd.origin), scope));
+            sources.push(ScreenSource::Presented {
+                binding: pd.binding,
+                item: pd.item.is_some(),
+            });
+        }
+        state.path = path_binding;
+        state.screens = sources;
+        self.ui.nav.insert(p.to_owned(), state);
+        self.nav_ctx.pop();
         self.nav_title = outer_title;
         self.nav_inline = outer_inline;
-        self.search_prompt = outer_search;
-        let is_list = kids.len() == 1
-            && kids
-                .first()
-                .and_then(|&k| self.tree.get(k))
-                .is_some_and(|node| {
-                    node.id.ends_with(":List")
-                        || node.id.ends_with(":Form")
-                        || node.name == ".background"
-                });
-        let content = self.vstack_or_single(&format!("{p}/content"), kids);
-        let content = match content.first() {
-            Some(&c) => c,
-            None => self.push(ViewNode::new(
+        self.toolbar = outer_toolbar;
+        self.search = outer_search;
+        self.back_hidden = outer_back;
+
+        // Screens below the top are kept alive but are not on screen: no `onAppear` for them.
+        let depth = screens.len() - 1;
+        if let (Some(first), Some(top)) = (screens.first(), screens.last()) {
+            let (a0, a1) = (first.appear_mark, top.appear_mark);
+            let (d0, d1) = (first.disappear_mark, top.disappear_mark);
+            if a1 > a0 && a1 <= self.appear.len() {
+                self.appear.drain(a0..a1);
+            }
+            if d1 > d0 && d1 <= self.disappear.len() {
+                self.disappear.drain(d0..d1);
+            }
+        }
+        let back = if depth >= 1 {
+            screens
+                .get(depth - 1)
+                .map(|s| s.title.clone().unwrap_or_else(|| "Back".to_owned()))
+        } else {
+            None
+        };
+        let Some(top) = screens.pop() else {
+            return self.push(ViewNode::new(
                 format!("{p}/empty"),
                 "EmptyView",
                 Kind::Passthrough,
                 Draw::None,
-            )),
+            ));
         };
-        let filled = self.wrap(
-            content,
-            "Content",
-            Kind::FlexFrame(FlexFrame {
-                max_width: Some(f32::INFINITY),
-                max_height: Some(f32::INFINITY),
-                ..FlexFrame::default()
-            }),
-            Draw::None,
-        );
-        let (top, bottom): (Vec<ToolbarEntry>, Vec<ToolbarEntry>) = toolbar
+        let back = back.filter(|_| !top.back_hidden);
+        let is_list = self.is_list_content(&top.kids);
+        let mut filled = self.screen_content(top.kids, &format!("{p}/content"));
+        // A push in progress: the previous screen slides away under the new one.
+        if let Some((key, TransitionKind::Push, e)) = self.transition.clone()
+            && key == p
+            && let Some(prev) = screens.pop()
+        {
+            let w = self.screen.size.width;
+            let prev_list = self.is_list_content(&prev.kids);
+            let prev_content = self.screen_content(prev.kids, &format!("{p}/previous"));
+            let prev_bg = Self::screen_bg(env, prev_list);
+            let prev_content =
+                self.behind_extended(prev_content, prev_bg, Edges::ALL, "ScreenBackground");
+            let prev_content = self.wrap(
+                prev_content,
+                ".offset",
+                Kind::Offset {
+                    x: -0.3 * w * e,
+                    y: 0.0,
+                },
+                Draw::None,
+            );
+            let top_bg = Self::screen_bg(env, is_list);
+            let top_content = self.behind_extended(filled, top_bg, Edges::ALL, "ScreenBackground");
+            let top_content = self.wrap(
+                top_content,
+                ".offset",
+                Kind::Offset {
+                    x: w * (1.0 - e),
+                    y: 0.0,
+                },
+                Draw::None,
+            );
+            filled = self.container(
+                &format!("{p}/transition"),
+                "ZStack",
+                Kind::ZStack {
+                    alignment: Alignment::CENTER,
+                },
+                vec![prev_content, top_content],
+            );
+        }
+        let title = top.title;
+        let inline = top.inline;
+        let (top_items, bottom): (Vec<ToolbarEntry>, Vec<ToolbarEntry>) = top
+            .toolbar
             .into_iter()
             .filter(|t| t.placement != "keyboard")
             .partition(|t| !matches!(t.placement.as_str(), "bottomBar" | "status"));
-        let bar = self.nav_bar(title.as_deref(), inline, &top, env, p);
+        let bar = self.nav_bar(
+            title.as_deref(),
+            inline,
+            &top_items,
+            back.as_deref(),
+            env,
+            p,
+        );
         let mut column = vec![bar];
         let b = self.theme.bar;
         if let Some(t) = title.as_deref().filter(|_| !inline) {
@@ -102,8 +271,8 @@ impl Builder<'_> {
             );
             column.push(full);
         }
-        if let Some(prompt) = &search {
-            column.push(self.search_field(prompt, env, p));
+        if let Some(search) = &top.search {
+            column.push(self.search_field(search, env, p));
         }
         column.push(filled);
         if !bottom.is_empty() {
@@ -125,17 +294,127 @@ impl Builder<'_> {
         if inline {
             self.prop(stack, "titleDisplayMode", "inline".to_owned());
         }
-        let bg_color = if is_list {
-            env.color("systemGroupedBackground")
-        } else {
-            env.color("systemBackground")
-        };
+        if depth > 0 {
+            self.prop(stack, "depth", depth.to_string());
+        }
         self.behind_extended(
             stack,
-            Fill::Color(bg_color),
+            Self::screen_bg(env, is_list),
             Edges::ALL,
             "NavigationBackground",
         )
+    }
+
+    /// Builds one screen of a navigation stack in `scope`, collecting its title, toolbar,
+    /// search field and back-button option.
+    fn screen(&mut self, content: &Value, env: &Env, path: &str, scope: Scope) -> ScreenParts {
+        let outer_scope = std::mem::replace(&mut self.scope, scope);
+        let appear_mark = self.appear.len();
+        let disappear_mark = self.disappear.len();
+        self.nav_title = None;
+        self.nav_inline = None;
+        self.toolbar.clear();
+        self.search = None;
+        self.back_hidden = false;
+        let kids = self.build_arg(content, env, path);
+        let parts = ScreenParts {
+            kids,
+            title: self.nav_title.take(),
+            inline: self.nav_inline.take().unwrap_or(false),
+            toolbar: std::mem::take(&mut self.toolbar),
+            search: self.search.take(),
+            back_hidden: std::mem::take(&mut self.back_hidden),
+            appear_mark,
+            disappear_mark,
+        };
+        self.scope = outer_scope;
+        parts
+    }
+
+    /// The elements of a `path` binding: an array, or a `NavigationPath`.
+    fn path_elements(&mut self, b: &Value) -> Vec<Value> {
+        let v = self.interp.read_binding(b);
+        let v = match &v {
+            Value::Array(_) => v,
+            Value::Struct(_) => self.interp.read_member(&v, "elements"),
+            _ => return Vec::new(),
+        };
+        match v {
+            Value::Array(items) => items.iter().cloned().collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// The view `navigationDestination(for:)` builds for a pushed value (a placeholder and a
+    /// warning when no destination matches its type).
+    fn destination_view(&mut self, v: &Value) -> Value {
+        let key = type_key(self.interp, v);
+        let dest = self
+            .nav_ctx
+            .last()
+            .and_then(|c| c.destinations.iter().rev().find(|(k, _)| *k == key))
+            .map(|(_, f)| f.clone());
+        match dest {
+            Some(f) => self.interp.call_closure(&f, vec![v.clone()]),
+            None => {
+                self.diag(
+                    "navigation.no-destination",
+                    Severity::Warning,
+                    Category::Runtime,
+                    format!(
+                        "A value of type `{key}` was pushed but no `navigationDestination(for: {key}.self)` is declared in the stack; the screen shows a placeholder."
+                    ),
+                );
+                self.interp
+                    .opaque_value(format!("No destination for `{key}`"))
+            }
+        }
+    }
+
+    /// `true` if the content of a screen is a list or form (grouped background).
+    fn is_list_content(&self, kids: &[NodeId]) -> bool {
+        kids.len() == 1
+            && kids
+                .first()
+                .and_then(|&k| self.tree.get(k))
+                .is_some_and(|node| {
+                    node.id.ends_with(":List")
+                        || node.id.ends_with(":Form")
+                        || node.name == ".background"
+                })
+    }
+
+    /// The content of a screen, filling the space under the bars.
+    fn screen_content(&mut self, kids: Vec<NodeId>, path: &str) -> NodeId {
+        let content = self.vstack_or_single(path, kids);
+        let content = match content.first() {
+            Some(&c) => c,
+            None => self.push(ViewNode::new(
+                format!("{path}/empty"),
+                "EmptyView",
+                Kind::Passthrough,
+                Draw::None,
+            )),
+        };
+        self.wrap(
+            content,
+            "Content",
+            Kind::FlexFrame(FlexFrame {
+                max_width: Some(f32::INFINITY),
+                max_height: Some(f32::INFINITY),
+                ..FlexFrame::default()
+            }),
+            Draw::None,
+        )
+    }
+
+    /// The background of a screen: grouped for lists and forms.
+    fn screen_bg(env: &Env, is_list: bool) -> Fill {
+        Fill::Color(if is_list {
+            env.color("systemGroupedBackground")
+        } else {
+            env.color("systemBackground")
+        })
     }
 
     /// The 44 pt bar: leading and trailing toolbar items, and the inline title or the
@@ -145,6 +424,7 @@ impl Builder<'_> {
         title: Option<&str>,
         inline: bool,
         items: &[ToolbarEntry],
+        back: Option<&str>,
         env: &Env,
         p: &str,
     ) -> NodeId {
@@ -157,6 +437,9 @@ impl Builder<'_> {
         let mut leading = Vec::new();
         let mut trailing = Vec::new();
         let mut principal = Vec::new();
+        if let Some(back) = back {
+            leading.push(self.back_button(back, env, p));
+        }
         for it in items {
             let mut e = bar_env.clone();
             if it.placement == "confirmationAction" {
@@ -234,8 +517,53 @@ impl Builder<'_> {
         }
     }
 
-    /// The search field of `.searchable` (static).
-    fn search_field(&mut self, prompt: &str, env: &Env, p: &str) -> NodeId {
+    /// The back button: a chevron and the previous screen's title, in the tint color.
+    fn back_button(&mut self, title: &str, env: &Env, p: &str) -> NodeId {
+        let tint = Fill::Color(env.accent());
+        let e = Self::symbol_env(env, 17.0, Some(600.0));
+        let chevron = self.symbol_node(
+            "chevron.left",
+            &e,
+            &format!("{p}/back/chevron"),
+            Some(tint.clone()),
+        );
+        let mut te = env.clone();
+        te.line_limit = Some(1);
+        let text = self.styled_text(
+            title,
+            &te,
+            &format!("{p}/back/title"),
+            Some(TextStyle::Body),
+            None,
+            Some(tint),
+        );
+        let row = self.hstack(
+            &format!("{p}/back/row"),
+            vec![chevron, text],
+            Some(3.0),
+            VAlign::Center,
+        );
+        let mut node = ViewNode::new(
+            format!("{p}/back"),
+            "BackButton",
+            Kind::Passthrough,
+            Draw::None,
+        );
+        node.children.push(row);
+        node.props.push((String::new(), quote(title)));
+        let id = self.push(node);
+        self.make_tappable(
+            id,
+            Action::Pop {
+                stack: p.to_owned(),
+            },
+        );
+        id
+    }
+
+    /// The search field of `.searchable`: the bound text (or the prompt), editable.
+    fn search_field(&mut self, search: &Search, env: &Env, p: &str) -> NodeId {
+        let prompt = search.prompt.as_str();
         let secondary = Fill::Color(env.color("secondaryLabel"));
         let e = Self::symbol_env(env, 15.0, Some(500.0));
         let icon = self.symbol_node(
@@ -244,15 +572,31 @@ impl Builder<'_> {
             &format!("{p}/search/icon"),
             Some(secondary.clone()),
         );
+        let id = format!("{p}/search");
+        let value = match &search.binding {
+            Some(b) => match self.interp.read_binding(b) {
+                Value::Str(s) => s.to_string(),
+                _ => String::new(),
+            },
+            None => String::new(),
+        };
+        let focused = search.binding.is_some() && self.field_focused(&id, env);
         let mut te = env.clone();
         te.line_limit = Some(1);
-        let text = self.styled_text(
+        te.font = FontDesc {
+            base: Some(FontBase::Style(TextStyle::Body)),
+            ..FontDesc::default()
+        };
+        te.foreground = None;
+        let text = self.field_text(
+            &id,
+            &value,
             prompt,
+            false,
+            focused,
             &te,
+            secondary,
             &format!("{p}/search/prompt"),
-            Some(TextStyle::Body),
-            None,
-            Some(secondary),
         );
         let row = self.hstack(
             &format!("{p}/search/row"),
@@ -283,7 +627,16 @@ impl Builder<'_> {
             "SearchFieldBackground",
         );
         self.prop(field, "prompt", quote(prompt));
-        self.padded(field, Insets::new(0.0, 16.0, 10.0, 16.0))
+        let padded = self.padded(field, Insets::new(0.0, 16.0, 10.0, 16.0));
+        let mut node = ViewNode::new(id.clone(), "SearchField", Kind::Passthrough, Draw::None);
+        node.children.push(padded);
+        node.props.push(("text".to_owned(), quote(&value)));
+        let node = self.push(node);
+        if let Some(b) = &search.binding {
+            self.register_field(&id, b.clone(), env, false);
+            self.make_tappable(node, Action::Focus(id.clone()));
+        }
+        node
     }
 
     /// The bottom toolbar: its items spread across a translucent bar.
@@ -515,24 +868,43 @@ impl Builder<'_> {
     /// `TabView`: the selected tab above a tab bar, or the selected page with index dots.
     pub(crate) fn tab_view(&mut self, n: &NativeValue, env: &Env, p: &str) -> NodeId {
         let items = self.tab_items(n, p);
-        let selected = n.arg("selection").map(|b| self.interp.read_binding(b));
-        let key = selected.as_ref().map(|s| self.interp.describe_value(s));
+        let binding = n
+            .arg("selection")
+            .filter(|b| matches!(b, Value::Binding(_)))
+            .cloned();
         let mut index = 0;
+        if let Some(b) = &binding {
+            let selected = self.interp.read_binding(b);
+            let key = self.interp.describe_value(&selected);
+            for (i, it) in items.iter().enumerate() {
+                let k = it.tag.as_ref().map(|t| self.interp.describe_value(t));
+                if k.as_deref() == Some(key.as_str()) {
+                    index = i;
+                    break;
+                }
+            }
+        } else {
+            index = self.ui.tabs.get(p).copied().unwrap_or(0);
+        }
+        let index = index.min(items.len().saturating_sub(1));
+        // Every tab is built so that its state lives on; only the selected one is shown, and
+        // the others present nothing and run no `onAppear`.
+        let mut content = Vec::new();
         for (i, it) in items.iter().enumerate() {
-            let k = it.tag.as_ref().map(|t| self.interp.describe_value(t));
-            if k.is_some() && k == key {
-                index = i;
-                break;
+            let c = it.content.clone();
+            let path = it.path.clone();
+            if i == index {
+                content = self.build_arg(&c, env, &path);
+            } else {
+                // Its nodes are dropped: only its state matters.
+                let mark = self.tree.nodes.len();
+                self.hidden_tab += 1;
+                let _ = self.build_arg(&c, env, &path);
+                self.hidden_tab -= 1;
+                self.tree.nodes.truncate(mark);
+                self.deferred.retain(|d| d.node < mark);
             }
         }
-        let content = match items.get(index) {
-            Some(it) => {
-                let c = it.content.clone();
-                let path = it.path.clone();
-                self.build_arg(&c, env, &path)
-            }
-            None => Vec::new(),
-        };
         let content = match self
             .vstack_or_single(&format!("{p}/selected"), content)
             .first()
@@ -559,7 +931,7 @@ impl Builder<'_> {
             let dots = self.page_dots(items.len(), index, env, p);
             self.overlaid(filled, dots, Alignment::new(HAlign::Center, VAlign::Bottom))
         } else {
-            let bar = self.tab_bar(&items, index, env, p);
+            let bar = self.tab_bar(&items, index, binding.as_ref(), env, p);
             self.vstack(p, vec![filled, bar], Some(0.0), HAlign::Center)
         };
         if let Some(node) = self.tree.nodes.get_mut(id) {
@@ -570,7 +942,14 @@ impl Builder<'_> {
     }
 
     /// The tab bar: one icon (the `.fill` variant when mapped) and title per tab.
-    fn tab_bar(&mut self, items: &[TabItem], selected: usize, env: &Env, p: &str) -> NodeId {
+    fn tab_bar(
+        &mut self,
+        items: &[TabItem],
+        selected: usize,
+        binding: Option<&Value>,
+        env: &Env,
+        p: &str,
+    ) -> NodeId {
         let b = self.theme.bar;
         let mut cells = Vec::new();
         for (i, it) in items.iter().enumerate() {
@@ -637,9 +1016,27 @@ impl Builder<'_> {
             kids.push(self.text_node(&it.title, &te, &format!("{}/tabTitle", it.path)));
             let cell = self.vstack(&format!("{}/tab", it.path), kids, Some(2.0), HAlign::Center);
             let cell = self.full_width(cell, HAlign::Center);
-            if let Some(node) = self.tree.nodes.get_mut(cell) {
-                node.tappable = false;
+            let mut node = ViewNode::new(
+                format!("{}/tabItem", it.path),
+                "TabItem",
+                Kind::Passthrough,
+                Draw::None,
+            );
+            node.children.push(cell);
+            node.props.push((String::new(), quote(&it.title)));
+            if i == selected {
+                node.props.push(("selected".to_owned(), "true".to_owned()));
             }
+            let cell = self.push(node);
+            self.make_tappable(
+                cell,
+                Action::SelectTab {
+                    key: p.to_owned(),
+                    binding: binding.cloned(),
+                    tag: it.tag.clone(),
+                    index: i,
+                },
+            );
             cells.push(cell);
         }
         let row = self.hstack(&format!("{p}/tabBar"), cells, Some(0.0), VAlign::Top);

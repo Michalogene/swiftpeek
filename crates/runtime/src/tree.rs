@@ -295,6 +295,8 @@ pub struct ViewNode {
     pub tappable: bool,
     /// Size of a leaf that is not text (symbols, images, switches); `None`: zero.
     pub intrinsic: Option<swiftpeek_layout::Size>,
+    /// `accessibilityIdentifier` (MCP targets `{ "id": … }`).
+    pub identifier: Option<String>,
 }
 
 impl ViewNode {
@@ -312,6 +314,7 @@ impl ViewNode {
             children: Vec::new(),
             tappable: false,
             intrinsic: None,
+            identifier: None,
         }
     }
 }
@@ -384,6 +387,10 @@ impl ViewTree {
             out.push('(');
             out.push_str(&p.join(", "));
             out.push(')');
+        }
+        if let Some(ident) = &n.identifier {
+            out.push_str(" #");
+            out.push_str(ident);
         }
         if let Some(f) = frames.and_then(|f| f.get(id)) {
             out.push_str(&format!(

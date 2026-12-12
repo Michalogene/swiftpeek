@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use swiftpeek_syntax::Span;
 
-use crate::interp::{Ctx, Interp, R};
+use crate::interp::{Ctx, Flow, Interp, R};
 use crate::ops::{as_f64, to_f64};
 use crate::stdlib::Args;
 use crate::value::Value;
@@ -70,7 +70,8 @@ pub(crate) fn is_method(ty: &str, name: &str) -> bool {
                 | "removeObject"
         ),
         "DispatchQueue" => matches!(name, "async" | "asyncAfter" | "sync"),
-        "Task" => matches!(name, "cancel" | "sleep"),
+        "DispatchTime" | "DispatchWallTime" => name == "now",
+        "Task" => matches!(name, "cancel" | "sleep" | "checkCancellation" | "detached"),
         _ => false,
     }
 }
@@ -97,7 +98,7 @@ const REFERENCE_DATE: f64 = 978_307_200.0;
 pub(crate) fn property(interp: &Interp, v: &Value, name: &str) -> Option<Value> {
     Some(match (v, name) {
         (Value::Date(t), "timeIntervalSince1970") => Value::Double(*t),
-        (Value::Date(t), "timeIntervalSinceNow") => Value::Double(t - interp.config.now),
+        (Value::Date(t), "timeIntervalSinceNow") => Value::Double(t - interp.now()),
         (Value::Date(t), "timeIntervalSinceReferenceDate") => Value::Double(t - REFERENCE_DATE),
         (Value::Date(t), "description") => Value::str(&iso_date(*t)),
         (Value::Uuid(n), "uuidString" | "description") => Value::str(&uuid_string(*n)),
@@ -114,8 +115,12 @@ pub(crate) fn static_exists(ty: &str, name: &str) -> bool {
             | ("Locale", "current" | "autoupdatingCurrent")
             | ("TimeZone", "current" | "autoupdatingCurrent" | "gmt")
             | ("DispatchQueue", "main" | "global")
+            | ("DispatchTime" | "DispatchWallTime", "now")
             | ("UserDefaults", "standard")
-            | ("Task", "sleep" | "detached")
+            | (
+                "Task",
+                "sleep" | "detached" | "isCancelled" | "checkCancellation" | "yield"
+            )
             | ("UUID", "init")
     )
 }
@@ -123,16 +128,19 @@ pub(crate) fn static_exists(ty: &str, name: &str) -> bool {
 /// Foundation statics.
 pub(crate) fn static_member(interp: &Interp, ty: &str, name: &str) -> Option<Value> {
     Some(match (ty, name) {
-        ("Date", "now") => Value::Date(interp.config.now),
+        ("Date", "now") => Value::Date(interp.now()),
         ("Date", "distantPast") => Value::Date(-62_135_769_600.0),
         ("Date", "distantFuture") => Value::Date(64_092_211_200.0),
         ("Calendar" | "Locale" | "TimeZone" | "UserDefaults", _) | ("DispatchQueue", "main") => {
             Value::native(ty, name, None, Vec::new())
         }
-        ("DispatchQueue" | "Task", _) => Value::Func(Rc::new(crate::value::Func::Builtin {
-            name: Rc::from(format!("{ty}.{name}").as_str()),
-            recv: None,
-        })),
+        ("Task", "isCancelled") => Value::Bool(interp.cancelled),
+        ("DispatchQueue" | "Task" | "DispatchTime" | "DispatchWallTime", _) => {
+            Value::Func(Rc::new(crate::value::Func::Builtin {
+                name: Rc::from(format!("{ty}.{name}").as_str()),
+                recv: None,
+            }))
+        }
         _ => return None,
     })
 }
@@ -160,7 +168,7 @@ pub(crate) fn construct(
     };
     Ok(match name {
         "Date" => {
-            let now = interp.config.now;
+            let now = interp.now();
             let secs = |v: Option<Value>| v.as_ref().and_then(as_f64).unwrap_or(0.0);
             if let Some(v) = get("timeIntervalSinceNow") {
                 Value::Date(now + secs(Some(v)))
@@ -187,7 +195,13 @@ pub(crate) fn construct(
             Value::Uuid(n)
         }
         "DateComponents" => Value::tuple(args.into_iter().filter(|(l, _)| l.is_some()).collect()),
-        "Task" => Value::native("Task", "init", None, Vec::new()),
+        "Task" => {
+            // `Task { … }`: the closure runs when the runtime settles (virtual clock).
+            if let Some(work) = args.iter().rev().find(|(_, v)| matches!(v, Value::Func(_))) {
+                interp.schedule(interp.clock, work.1.clone());
+            }
+            Value::native("Task", "init", None, Vec::new())
+        }
         "Calendar" | "Locale" | "TimeZone" => Value::native(name, "current", None, Vec::new()),
         _ => {
             let _ = (span, ctx);
@@ -255,7 +269,7 @@ pub(crate) fn call(
                     let base = get("to")
                         .as_ref()
                         .and_then(date_arg)
-                        .unwrap_or(interp.config.now);
+                        .unwrap_or(interp.now());
                     match (component(&c), n) {
                         (Some(comp), Some(n)) => {
                             add_component(base, &comp, n).map_or(Value::Nil, Value::Date)
@@ -266,7 +280,7 @@ pub(crate) fn call(
                     let base = get("of")
                         .as_ref()
                         .and_then(date_arg)
-                        .unwrap_or(interp.config.now);
+                        .unwrap_or(interp.now());
                     let num = |v: Option<Value>| match v {
                         Some(Value::Int(i)) => i,
                         _ => 0,
@@ -309,13 +323,13 @@ pub(crate) fn call(
                 let d = get("for")
                     .as_ref()
                     .and_then(date_arg)
-                    .unwrap_or(interp.config.now);
+                    .unwrap_or(interp.now());
                 Value::Date((d / 86_400.0).floor() * 86_400.0)
             }
             "isDateInToday" | "isDateInYesterday" | "isDateInTomorrow" | "isDateInWeekend" => {
                 let d = date_arg(&first).unwrap_or(0.0);
                 let day = |x: f64| (x / 86_400.0).floor();
-                let today = day(interp.config.now);
+                let today = day(interp.now());
                 Value::Bool(match method {
                     "isDateInToday" => day(d) == today,
                     "isDateInYesterday" => day(d) == today - 1.0,
@@ -377,12 +391,51 @@ pub(crate) fn call(
             "string" | "object" | "array" | "dictionary" | "data" | "url" => Value::Nil,
             _ => Value::Void,
         }),
-        // Deferred work (`DispatchQueue.main.async`, `Task { }`) does not run at evaluation time.
-        (
-            "DispatchQueue" | "Task" | "FileManager" | "Bundle" | "ProcessInfo"
-            | "NotificationCenter",
-            _,
-        ) => Ok(Value::Void),
+        // `DispatchTime.now()`: the virtual clock, in seconds (`.now() + 1.5`).
+        ("DispatchTime" | "DispatchWallTime", _) if method == "now" => {
+            Ok(Value::Double(interp.clock))
+        }
+        ("Task", _) => match method {
+            "sleep" => {
+                let secs = sleep_seconds(&args);
+                interp.sleep(secs)
+            }
+            "checkCancellation" if interp.cancelled => Err(Flow::Throw(cancellation_error())),
+            "detached" => {
+                if let Some(work) = args.iter().rev().find(|(_, v)| matches!(v, Value::Func(_))) {
+                    interp.schedule(interp.clock, work.1.clone());
+                }
+                Ok(Value::native("Task", "init", None, Vec::new()))
+            }
+            _ => Ok(Value::Void),
+        },
+        ("DispatchQueue", _) => {
+            let work = args
+                .iter()
+                .rev()
+                .find(|(_, v)| matches!(v, Value::Func(_)))
+                .map(|(_, v)| v.clone());
+            match (method, work) {
+                ("sync", Some(w)) => interp.call_func(&w, Vec::new(), span, ctx),
+                ("async", Some(w)) => {
+                    interp.schedule(interp.clock, w);
+                    Ok(Value::Void)
+                }
+                ("asyncAfter", Some(w)) => {
+                    // `deadline: .now() + 1.5` evaluates to a virtual time in seconds.
+                    let due = get("deadline")
+                        .or_else(|| get("wallDeadline"))
+                        .as_ref()
+                        .and_then(as_f64)
+                        .filter(|d| d.is_finite())
+                        .map_or(interp.clock, |d| d.max(interp.clock));
+                    interp.schedule(due, w);
+                    Ok(Value::Void)
+                }
+                _ => Ok(Value::Void),
+            }
+        }
+        ("FileManager" | "Bundle" | "ProcessInfo" | "NotificationCenter", _) => Ok(Value::Void),
         _ => Ok(interp.opaque(
             ctx.file,
             span,
@@ -956,6 +1009,45 @@ fn format_fields(t: f64, fields: &[(String, Option<String>)]) -> String {
         (false, true) => date_part,
         _ => time_part,
     }
+}
+
+/// The duration of a `Task.sleep` call in seconds: `nanoseconds:`, `for: .seconds(2)` /
+/// `.milliseconds(500)`, `seconds:`; 0 when it cannot be read.
+fn sleep_seconds(args: &Args) -> f64 {
+    let mut secs = 0.0;
+    for (label, v) in args {
+        let s = match (label.as_deref(), v) {
+            (Some("nanoseconds"), v) => as_f64(v).map(|n| n / 1e9),
+            (Some("seconds"), v) => as_f64(v),
+            (Some("for") | None, v) => duration_seconds(v),
+            _ => None,
+        };
+        if let Some(s) = s.filter(|s| s.is_finite() && *s > 0.0) {
+            secs = s;
+        }
+    }
+    secs
+}
+
+/// Seconds of a `Duration` value (`.seconds(2)`, `.milliseconds(500)`) or a number.
+pub(crate) fn duration_seconds(v: &Value) -> Option<f64> {
+    if let Some(n) = as_f64(v) {
+        return Some(n);
+    }
+    let Value::Native(n) = v else { return None };
+    let x = n.args.first().and_then(|(_, a)| as_f64(a))?;
+    Some(match &*n.member {
+        "seconds" => x,
+        "milliseconds" => x / 1e3,
+        "microseconds" => x / 1e6,
+        "nanoseconds" => x / 1e9,
+        _ => return None,
+    })
+}
+
+/// The error `Task.sleep` throws when its task is cancelled.
+pub(crate) fn cancellation_error() -> Value {
+    Value::native("CancellationError", "init", None, Vec::new())
 }
 
 #[cfg(test)]

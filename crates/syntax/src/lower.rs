@@ -29,6 +29,41 @@ type Node<'t> = tree_sitter::Node<'t>;
 type Kid<'t> = (Option<&'t str>, Node<'t>);
 
 /// All children of `node` with their field names, comments excluded.
+/// `(a ? x : b) ? y : z` → `a ? x : (b ? y : z)`, following the chain of false branches.
+fn reassociate_ternary(cond: Expr, then: Expr, otherwise: Expr, span: Span) -> Expr {
+    match cond.kind {
+        ExprKind::Ternary {
+            cond: c,
+            then: t,
+            otherwise: o,
+        } => {
+            let inner = reassociate_ternary(*o, then, otherwise, span);
+            Expr {
+                kind: ExprKind::Ternary {
+                    cond: c,
+                    then: t,
+                    otherwise: Box::new(inner),
+                },
+                span: Span::new(cond.span.start as usize, span.end as usize),
+            }
+        }
+        kind => {
+            let start = cond.span.start;
+            Expr {
+                kind: ExprKind::Ternary {
+                    cond: Box::new(Expr {
+                        kind,
+                        span: cond.span,
+                    }),
+                    then: Box::new(then),
+                    otherwise: Box::new(otherwise),
+                },
+                span: Span::new(start as usize, span.end as usize),
+            }
+        }
+    }
+}
+
 fn kids(node: Node<'_>) -> Vec<Kid<'_>> {
     let mut out = Vec::with_capacity(node.child_count() as usize);
     let mut cursor = node.walk();
@@ -1468,6 +1503,15 @@ impl<'s> Lowerer<'s> {
         let cond = self.field_expr(&ks, "condition", span);
         let then = self.field_expr(&ks, "if_true", span);
         let otherwise = self.field_expr(&ks, "if_false", span);
+        // `a ? x : b ? y : z` is read by the grammar as `(a ? x : b) ? y : z`; Swift's
+        // ternary is right-associative: the last operand of the condition becomes the
+        // condition of a ternary in the false branch.
+        let nested = ks
+            .iter()
+            .any(|(f, c)| *f == Some("condition") && c.kind() == "ternary_expression");
+        if nested && matches!(cond.kind, ExprKind::Ternary { .. }) {
+            return reassociate_ternary(cond, then, otherwise, span).kind;
+        }
         ExprKind::Ternary {
             cond: Box::new(cond),
             then: Box::new(then),
@@ -1847,6 +1891,38 @@ impl<'s> Lowerer<'s> {
             && inner.trailing.is_empty()
         {
             inner.trailing = trailing;
+            callee.span = span;
+            return callee;
+        }
+        // `c ? a : b.f { … }` read by the grammar as `(c ? a : b.f) { … }`: the trailing
+        // closure belongs to the last operand.
+        if !has_parens
+            && !trailing.is_empty()
+            && callee_node.is_some_and(|c| c.kind() == "ternary_expression")
+            && let ExprKind::Ternary { otherwise, .. } = &mut callee.kind
+        {
+            let last = std::mem::replace(otherwise.as_mut(), Expr::error(span));
+            let last_span = Span::new(last.span.start as usize, span.end as usize);
+            **otherwise = match last.kind {
+                ExprKind::Call(mut inner) if inner.trailing.is_empty() => {
+                    inner.trailing = trailing;
+                    Expr {
+                        kind: ExprKind::Call(inner),
+                        span: last_span,
+                    }
+                }
+                kind => Expr {
+                    kind: ExprKind::Call(Box::new(Call {
+                        callee: Expr {
+                            kind,
+                            span: last.span,
+                        },
+                        args,
+                        trailing,
+                    })),
+                    span: last_span,
+                },
+            };
             callee.span = span;
             return callee;
         }

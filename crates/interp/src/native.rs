@@ -303,6 +303,13 @@ impl Interp {
             _ => None,
         };
         let Some(name) = name else {
+            // `@Environment(Model.self)`: an object injected by `.environment(model)`.
+            if let Some(e) = key
+                && let Ok(v) = self.eval(e, ctx, None)
+                && let Some(ty) = self.type_name_of(&v)
+            {
+                return crate::host::env_object_marker(&ty);
+            }
             return self.opaque(
                 prop.file,
                 prop.span,

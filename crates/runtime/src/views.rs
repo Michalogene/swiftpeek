@@ -13,6 +13,7 @@ use std::rc::Rc;
 use crate::build::{
     Builder, Deferred, Env, children_of, member_name, quote, stack_alignment, text_content,
 };
+use crate::interact::{Action, Dest};
 use crate::style::{self, number};
 use crate::tree::{Draw, Fill, NodeId, ShapeKind, ViewNode, num};
 
@@ -108,7 +109,7 @@ impl Builder<'_> {
             ("Link" | "ShareLink" | "EditButton" | "PasteButton" | "RenameButton", _) => {
                 vec![self.link_like(n, env, &p, ty)]
             }
-            ("Menu", _) => vec![self.button(n, env, &p, "Menu")],
+            ("Menu", _) => vec![self.menu(n, env, &p)],
             ("Toggle", "init") => vec![self.toggle(n, env, &p)],
             ("Label", "init") => vec![self.label(n, env, &p)],
             ("List" | "Form", "init") => vec![self.list(n, env, &p, ty)],
@@ -372,8 +373,11 @@ impl Builder<'_> {
                 Draw::None,
             );
             node.children = content;
-            node.tappable = !env.disabled;
-            return self.push(node);
+            let id = self.push(node);
+            if let Some(a) = self.link_action(n, env, p) {
+                self.make_tappable(id, a);
+            }
+            return id;
         }
         // The label takes the row's width, the chevron sits at the trailing edge.
         let label = match self.vstack_or_single(&format!("{p}/label"), kids).first() {
@@ -399,10 +403,33 @@ impl Builder<'_> {
             },
             row,
         );
-        if let Some(node) = self.tree.nodes.get_mut(id) {
-            node.tappable = !env.disabled;
+        if let Some(a) = self.link_action(n, env, p) {
+            self.make_tappable(id, a);
         }
         id
+    }
+
+    /// What tapping a `NavigationLink` does: push its destination (a view, or a value shown
+    /// by `navigationDestination(for:)`) on the enclosing navigation stack.
+    fn link_action(&mut self, n: &NativeValue, env: &Env, p: &str) -> Option<Action> {
+        if env.disabled {
+            return None;
+        }
+        let stack = self.nav_ctx.last()?.path.clone();
+        let dest = if let Some(d) = n.arg("destination") {
+            Dest::View(d.clone())
+        } else {
+            let v = n.arg("value")?;
+            if matches!(v, Value::Nil | Value::Void) {
+                return None;
+            }
+            Dest::Value(v.clone())
+        };
+        Some(Action::Push {
+            stack,
+            dest,
+            origin: p.to_owned(),
+        })
     }
 
     /// `ScrollView`: a clipped viewport over its stacked content, scrolled by the offset the
@@ -441,7 +468,7 @@ impl Builder<'_> {
             },
             kids,
         );
-        let offset = self.scroll_offsets.get(p).copied().unwrap_or((0.0, 0.0));
+        let offset = self.ui.scroll_offsets.get(p).copied().unwrap_or((0.0, 0.0));
         let id = self.container(
             p,
             "ScrollView",

@@ -8,6 +8,7 @@ use swiftpeek_interp::value::NativeValue;
 use swiftpeek_layout::{Alignment, Axis, Edges, FlexFrame, HAlign, Insets, Kind, VAlign};
 
 use crate::build::{Builder, Env, ListStyle};
+use crate::interact::Action;
 use crate::style::{FontBase, FontDesc};
 use crate::tree::{Draw, Fill, NodeId, ShapeKind, ViewNode};
 
@@ -95,7 +96,7 @@ impl Builder<'_> {
             built,
         );
         let padded = self.padded(column, Insets::new(inset, 0.0, inset, 0.0));
-        let offset = self.scroll_offsets.get(p).copied().unwrap_or((0.0, 0.0));
+        let offset = self.ui.scroll_offsets.get(p).copied().unwrap_or((0.0, 0.0));
         let scroll = self.container(
             p,
             ty,
@@ -207,6 +208,10 @@ impl Builder<'_> {
                     }),
                     Draw::None,
                 );
+                // A row holding a link or a button reacts to taps on its whole width.
+                if let Some(action) = self.row_action(node) {
+                    self.make_tappable(cell, action);
+                }
                 if let Some(bg) = &opts.background {
                     cell = self.behind(cell, ShapeKind::Rect, bg.clone(), "RowBackground");
                 }
@@ -305,6 +310,26 @@ impl Builder<'_> {
     }
 
     /// A section header or footer: a string or a view.
+    /// The action of a row whose content is a navigation link or a button (through
+    /// single-child wrappers).
+    fn row_action(&self, mut node: NodeId) -> Option<Action> {
+        for _ in 0..16 {
+            let n = self.tree.get(node)?;
+            if n.tappable {
+                let r = self.actions.get(&n.id)?;
+                return match &r.action {
+                    a @ (Action::Push { .. } | Action::Run { .. }) => Some(a.clone()),
+                    _ => None,
+                };
+            }
+            match n.children.as_slice() {
+                [only] => node = *only,
+                _ => return None,
+            }
+        }
+        None
+    }
+
     pub(crate) fn section_part(&mut self, v: &Value, env: &Env, p: &str) -> Vec<NodeId> {
         match v {
             Value::Str(s) => vec![self.text_node(&s.clone(), env, p)],

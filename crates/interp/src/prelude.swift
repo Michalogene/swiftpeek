@@ -34,3 +34,29 @@ enum Result<Success, Failure> {
         }
     }
 }
+
+// `NavigationPath`: a type-erased list of pushed values; the runtime reads `elements`.
+struct NavigationPath: Hashable {
+    var elements: [Any] = []
+
+    init() {}
+
+    init(_ elements: [Any]) {
+        self.elements = elements
+    }
+
+    var count: Int { elements.count }
+    var isEmpty: Bool { elements.isEmpty }
+
+    mutating func append(_ value: Any) {
+        elements.append(value)
+    }
+
+    mutating func removeLast(_ k: Int = 1) {
+        elements.removeLast(k)
+    }
+
+    mutating func removeAll() {
+        elements.removeAll()
+    }
+}

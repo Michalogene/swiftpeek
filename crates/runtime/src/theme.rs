@@ -108,6 +108,10 @@ pub(crate) struct BarMetrics {
     pub(crate) bottom_bar_height: f32,
     /// Size and spacing of the page indicator dots.
     pub(crate) page_dot: f32,
+    /// Gap between the top of the safe area and a page sheet.
+    pub(crate) sheet_top: f32,
+    /// Corner radius of a page sheet.
+    pub(crate) sheet_radius: f32,
 }
 
 /// A chrome theme.
@@ -181,5 +185,7 @@ pub(crate) const IOS18: Theme = Theme {
         tab_title_size: 10.0,
         bottom_bar_height: 49.0,
         page_dot: 8.0,
+        sheet_top: 10.0,
+        sheet_radius: 10.0,
     },
 };

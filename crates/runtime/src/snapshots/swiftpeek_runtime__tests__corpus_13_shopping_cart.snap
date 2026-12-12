@@ -118,7 +118,8 @@ CartView @ 0 62 402×778
                           Row @ 20 566 362×44
                             .padding @ 20 566 362×44
                               TextField(text: "Promo code") @ 36 577 330×22
-                                Text("Promo code") @ 36 577 92×22
+                                .frame @ 36 577 330×22
+                                  Text("Promo code") @ 36 577 92×22
                         SectionBackground(cornerRadius: 10) @ 20 566 362×44
                 .padding @ 0 645 402×132.67
                   Section @ 20 645 362×132.67

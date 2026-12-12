@@ -437,3 +437,21 @@ fn fallthrough_catch_patterns_and_class_members() {
         assert!(dump.contains(needle), "missing {needle} in\n{dump}");
     }
 }
+
+#[test]
+fn nested_ternaries_are_right_associative() {
+    let dump = ast("let s = a ? x : b ? y : c ? z : w\n").dump_ast();
+    assert!(dump.contains("(?: a x (?: b y (?: c z w)))"), "{dump}");
+    // Explicit parentheses keep their grouping.
+    let dump = ast("let s = (a ? x : b) ? y : z\n").dump_ast();
+    assert!(dump.contains("(?: (?: a x b) y z)"), "{dump}");
+}
+
+#[test]
+fn trailing_closure_after_a_ternary_belongs_to_its_last_operand() {
+    let dump = ast("let v = q.isEmpty ? names : names.filter { $0 > 1 }\n").dump_ast();
+    assert!(
+        dump.contains("(?: (. q isEmpty) names (call (. names filter) (trailing"),
+        "{dump}"
+    );
+}

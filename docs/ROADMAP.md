@@ -14,8 +14,8 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | 3 | Interpreter core | v0.1 | ✅ done |
 | 4 | Runtime core, layout, text, render (headless) | v0.1 | ✅ done (Linux unverified) |
 | 5 | Containers, lists, symbols & visual fidelity | v0.1 | ✅ done (Linux unverified) |
-| 6 | Interactivity, state & navigation | v0.1 | ⬜ next |
-| 7 | Engine, MCP server & graceful degradation | v0.1 | ⬜ |
+| 6 | Interactivity, state & navigation | v0.1 | ✅ done (Linux unverified) |
+| 7 | Engine, MCP server & graceful degradation | v0.1 | ⬜ next |
 | 8 | Windows app: floating iPhone, hot reload, IPC | v0.1 | ⬜ |
 | 9 | Hardening & v0.1.0 release | v0.1 | ⬜ |
 | 10 | HIG checks & richer diagnostics | v0.2 | ⬜ |
@@ -125,6 +125,9 @@ already drawn statically; Stage 6 gives them behaviour.
 - Virtual clock (`Task.sleep`, `.task`, `Task { }` run on it), basic transitions (push, sheet),
   `withAnimation`; settle semantics.
 **Done when**: acceptance scenario 1 passes as a headless Rust integration test.
+*Delivered (ADR-0010)*: `crates/runtime/tests/acceptance_01.rs` (light, dark, appearance
+switch). Animation interpolation beyond push / sheet transitions, swipe actions and page-style
+`TabView` swiping are left for later stages (see `docs/handoff/STAGE-06.md`).
 
 ## Stage 7 — Engine, MCP server & graceful degradation
 **Goal**: an agent can drive SwiftPeek reliably.

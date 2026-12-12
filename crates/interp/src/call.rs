@@ -506,9 +506,20 @@ impl Interp {
             }
             Value::Type(t) => self.construct(t, args, span, ctx, exp),
             Value::Native(n) => {
-                let _ = self.eval_plain_args(args, ctx)?;
-                let _ = n;
-                Ok(Value::Void) // `dismiss()`, `openURL(url)`: actions are no-ops at evaluation time.
+                // `dismiss()`, `openURL(url)`: requests the runtime handles after the action.
+                let values = self.eval_plain_args(args, ctx)?;
+                match &*n.ty {
+                    "DismissAction" => self.requests.push(crate::host::HostRequest::Dismiss),
+                    "OpenURLAction" => {
+                        let url = values
+                            .first()
+                            .map(crate::describe::description)
+                            .unwrap_or_default();
+                        self.requests.push(crate::host::HostRequest::OpenUrl(url));
+                    }
+                    _ => {}
+                }
+                Ok(Value::Void)
             }
             Value::Opaque(_) => Ok(f.clone()),
             Value::Struct(_) | Value::Object(_) | Value::Enum(_)
@@ -1256,15 +1267,19 @@ impl Interp {
             let ctx = self.type_ctx(prop.file, owner);
             let initial = match prop.wrapper {
                 Some(Wrapper::Environment) => self.environment_value(prop, &ctx),
-                Some(Wrapper::EnvironmentObject) => self.opaque(
-                    prop.file,
-                    prop.span,
-                    "runtime.unsupported",
-                    format!(
-                        "`@EnvironmentObject var {}` is injected by the runtime (later stage); it renders as a placeholder.",
-                        prop.name
+                // Injected by the runtime from `.environmentObject(_:)` when the view is built.
+                Some(Wrapper::EnvironmentObject) => match prop.ty.as_ref().and_then(Ty::name) {
+                    Some(name) => crate::host::env_object_marker(name),
+                    None => self.opaque(
+                        prop.file,
+                        prop.span,
+                        "runtime.unsupported",
+                        format!(
+                            "`@EnvironmentObject var {}` has no declared type; it renders as a placeholder.",
+                            prop.name
+                        ),
                     ),
-                ),
+                },
                 Some(Wrapper::Namespace) => Value::native("Namespace.ID", "init", None, Vec::new()),
                 _ => match &prop.init {
                     Some(e) => {

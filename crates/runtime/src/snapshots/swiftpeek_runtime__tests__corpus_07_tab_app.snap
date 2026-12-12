@@ -132,28 +132,32 @@ MainTabView @ 0 62 402×778
         TabBar @ 0 791 402×49
           .padding @ 0 791 402×45.67
             HStack @ 0 797 402×39.67
-              .frame @ 0 797 100.67×39.67
-                VStack @ 35.67 797 29×39.67
-                  Image(systemName: "house.fill") @ 37.67 797 25.33×25.33
-                  Text("Home") @ 35.67 824.33 29×12.33
-              .frame @ 100.67 797 100.33×39.67
-                VStack @ 133.67 797 34.33×39.67
-                  Image(systemName: "magnifyingglass.fill") @ 138 797 25.33×25.33
-                  Text("Search") @ 133.67 824.33 34.33×12.33
-              .frame @ 201 797 100.67×39.67
-                VStack @ 237.67 797 27×39.67
-                  .overlay @ 238.67 797 25.33×25.33
-                    Image(systemName: "tray.fill") @ 238.67 797 25.33×25.33
-                    .offset @ 243.67 797 20.33×18
-                      .background @ 255.67 793 20.33×18
-                        .frame @ 255.67 793 20.33×18
-                          .padding @ 255.67 793 20.33×18
-                            Text("3") @ 261.67 794 8.33×16
-                        Badge @ 255.67 793 20.33×18
-                  Text("Inbox") @ 237.67 824.33 27×12.33
-              .frame @ 301.67 797 100.33×39.67
-                VStack @ 335.67 797 32×39.67
-                  Image(systemName: "person.crop.circle.fill") @ 339 797 25.33×25.33
-                  Text("Profile") @ 335.67 824.33 32×12.33
+              TabItem("Home", selected: true) @ 0 797 100.67×39.67
+                .frame @ 0 797 100.67×39.67
+                  VStack @ 35.67 797 29×39.67
+                    Image(systemName: "house.fill") @ 37.67 797 25.33×25.33
+                    Text("Home") @ 35.67 824.33 29×12.33
+              TabItem("Search") @ 100.67 797 100.33×39.67
+                .frame @ 100.67 797 100.33×39.67
+                  VStack @ 133.67 797 34.33×39.67
+                    Image(systemName: "magnifyingglass.fill") @ 138 797 25.33×25.33
+                    Text("Search") @ 133.67 824.33 34.33×12.33
+              TabItem("Inbox") @ 201 797 100.67×39.67
+                .frame @ 201 797 100.67×39.67
+                  VStack @ 237.67 797 27×39.67
+                    .overlay @ 238.67 797 25.33×25.33
+                      Image(systemName: "tray.fill") @ 238.67 797 25.33×25.33
+                      .offset @ 243.67 797 20.33×18
+                        .background @ 255.67 793 20.33×18
+                          .frame @ 255.67 793 20.33×18
+                            .padding @ 255.67 793 20.33×18
+                              Text("3") @ 261.67 794 8.33×16
+                          Badge @ 255.67 793 20.33×18
+                    Text("Inbox") @ 237.67 824.33 27×12.33
+              TabItem("Profile") @ 301.67 797 100.33×39.67
+                .frame @ 301.67 797 100.33×39.67
+                  VStack @ 335.67 797 32×39.67
+                    Image(systemName: "person.crop.circle.fill") @ 339 797 25.33×25.33
+                    Text("Profile") @ 335.67 824.33 32×12.33
         BarBackground @ 0 791 402×83
       Divider @ 0 791 402×0.33

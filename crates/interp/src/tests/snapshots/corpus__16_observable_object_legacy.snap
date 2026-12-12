@@ -26,7 +26,6 @@ LegacyAccountView(model: AccountViewModel#1)
       .navigationBarTitle("Account")
     .navigationViewStyle(StackNavigationViewStyle())
   .environmentObject(SessionStore#2)
-// LegacyAccountView.swift:26:28-26:49  warning runtime.unsupported [runtime]  `@EnvironmentObject var session` is injected by the runtime (later stage); it renders as a placeholder.
 === LegacyAccountView.swift preview 1 (74 steps)
 LegacyAccountView(model: AccountViewModel#1)
   NavigationView
@@ -53,4 +52,3 @@ LegacyAccountView(model: AccountViewModel#1)
   .environmentObject(SessionStore#2)
   .preferredColorScheme(ColorScheme.dark)
   .previewDisplayName("Dark")
-// LegacyAccountView.swift:26:28-26:49  warning runtime.unsupported [runtime]  `@EnvironmentObject var session` is injected by the runtime (later stage); it renders as a placeholder.

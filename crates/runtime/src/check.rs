@@ -10,8 +10,9 @@ const MAX_PREVIEWS: usize = 2;
 
 /// Renders each preview of `source` (as `main.swift`, iPhone SE, no chrome) and checks the
 /// invariants: frames are finite and non-negative, the image has the device size, the node and
-/// frame counts match; with `twice`, a second session gives the same pixels and UI tree, and a
-/// tap on every tappable node never panics. `Err` describes the first violation.
+/// frame counts match; with `twice`, a second session gives the same pixels and UI tree, and the
+/// same interaction (taps, typing, keys, back, drag, fling, virtual time) on both sessions never
+/// panics and gives the same pixels. `Err` describes the first violation.
 ///
 /// Call it on a large stack ([`swiftpeek_interp::on_large_stack`]).
 pub fn check_render(source: &str, twice: bool) -> Result<(), String> {
@@ -73,6 +74,8 @@ pub fn check_render(source: &str, twice: bool) -> Result<(), String> {
             if b.frame != r.frame || b.ui_tree_json(&options) != r.ui_tree_json(&options) {
                 return Err(format!("preview {n}: two renders differ"));
             }
+            // The same interaction (taps, typing, back, drag, fling, time) on both sessions
+            // never panics and gives the same pixels.
             let tappable: Vec<String> = r
                 .tree
                 .nodes
@@ -81,9 +84,28 @@ pub fn check_render(source: &str, twice: bool) -> Result<(), String> {
                 .map(|n| n.id.clone())
                 .take(8)
                 .collect();
-            for id in tappable {
-                let _ = session.tap(&id);
-                let _ = session.render();
+            let mid = swiftpeek_layout::Point::new(187.0, 400.0);
+            let mut last = Vec::new();
+            for s in [&mut session, &mut again] {
+                for id in &tappable {
+                    let _ = s.tap(id);
+                    let _ = s.type_text(None, "fuzz é\n", false, false);
+                    let _ = s.key(crate::Key::Backspace);
+                    let _ = s.render();
+                }
+                let _ = s.tap_at(mid);
+                let _ = s.drag(mid, swiftpeek_layout::Point::new(187.0, 200.0));
+                let _ = s.fling(mid, 0.0, 2000.0);
+                s.advance(500.0);
+                let _ = s.key(crate::Key::Return);
+                let _ = s.navigate_back();
+                s.settle();
+                last.push(s.render().frame);
+            }
+            if last.first() != last.get(1) {
+                return Err(format!(
+                    "preview {n}: the same interaction gave different pixels"
+                ));
             }
         }
     }

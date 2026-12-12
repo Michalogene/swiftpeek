@@ -30,24 +30,27 @@ TabsView @ 0 20 375×647
         TabBar @ 0 618 375×49
           .padding @ 0 618 375×46
             HStack @ 0 624 375×40
-              .frame @ 0 624 125×40
-                VStack @ 48 624 29×40
-                  Image(systemName: "house.fill") @ 50 624 25.5×25.5
-                  Text("Home") @ 48 651.5 29×12.5
-              .frame @ 125 624 125×40
-                VStack @ 170.5 624 34.5×40
-                  Image(systemName: "magnifyingglass.fill") @ 175 624 25.5×25.5
-                  Text("Search") @ 170.5 651.5 34.5×12.5
-              .frame @ 250 624 125×40
-                VStack @ 296.5 624 32×40
-                  .overlay @ 300 624 25.5×25.5
-                    Image(systemName: "person.crop.circle.fill") @ 300 624 25.5×25.5
-                    .offset @ 305.5 624 20×18
-                      .background @ 317.5 620 20×18
-                        .frame @ 317.5 620 20×18
-                          .padding @ 317.5 620 20×18
-                            Text("2") @ 323.5 621 8×16
-                        Badge @ 317.5 620 20×18
-                  Text("Profile") @ 296.5 651.5 32×12.5
+              TabItem("Home") @ 0 624 125×40
+                .frame @ 0 624 125×40
+                  VStack @ 48 624 29×40
+                    Image(systemName: "house.fill") @ 50 624 25.5×25.5
+                    Text("Home") @ 48 651.5 29×12.5
+              TabItem("Search", selected: true) @ 125 624 125×40
+                .frame @ 125 624 125×40
+                  VStack @ 170.5 624 34.5×40
+                    Image(systemName: "magnifyingglass.fill") @ 175 624 25.5×25.5
+                    Text("Search") @ 170.5 651.5 34.5×12.5
+              TabItem("Profile") @ 250 624 125×40
+                .frame @ 250 624 125×40
+                  VStack @ 296.5 624 32×40
+                    .overlay @ 300 624 25.5×25.5
+                      Image(systemName: "person.crop.circle.fill") @ 300 624 25.5×25.5
+                      .offset @ 305.5 624 20×18
+                        .background @ 317.5 620 20×18
+                          .frame @ 317.5 620 20×18
+                            .padding @ 317.5 620 20×18
+                              Text("2") @ 323.5 621 8×16
+                          Badge @ 317.5 620 20×18
+                    Text("Profile") @ 296.5 651.5 32×12.5
         BarBackground @ 0 618 375×49
       Divider @ 0 618 375×0.5

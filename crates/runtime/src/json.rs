@@ -72,6 +72,12 @@ fn node(tree: &ViewTree, frames: &[Rect], id: NodeId, depth: usize, out: &mut St
         num(f.width),
         num(f.height)
     ));
+    if let Some(ident) = &n.identifier {
+        out.push_str(",\n");
+        indent(depth + 1, out);
+        out.push_str("\"identifier\": ");
+        string(ident, out);
+    }
     if let Draw::Text(t) = &n.draw {
         out.push_str(",\n");
         indent(depth + 1, out);

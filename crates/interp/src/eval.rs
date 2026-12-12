@@ -86,6 +86,8 @@ pub(crate) const STD_TYPES: &[&str] = &[
     "Binding",
     "Double.pi",
     "DispatchQueue",
+    "DispatchTime",
+    "DispatchWallTime",
     "UserDefaults",
     "NumberFormatter",
     "DateFormatter",
@@ -923,6 +925,14 @@ impl Interp {
                 name: Rc::from("Optional.some"),
                 recv: None,
             })));
+        }
+        // `.now()` of `asyncAfter(deadline:)`: the call of a Foundation method gives no
+        // contextual type.
+        if name == "now"
+            && let Some(v) = self.std_static("DispatchTime", name, span, ctx)?
+            && exp.is_none()
+        {
+            return Ok(v);
         }
         // No usable context: a project enum or type with that static member, then the registry.
         let candidate = self

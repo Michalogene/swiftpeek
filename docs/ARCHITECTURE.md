@@ -187,6 +187,16 @@ returned to every client. A screenshot is always of a settled generation.
   bottom toolbar, tab bar for `Tab` and `.tabItem`, page-style `TabView`) are drawn; scroll
   offsets are session state (`Session::scroll`). Their behaviour (navigation, tab switching,
   editing) is Stage 6.
+- **Status (Stage 6, ADR-0010)**: interactive nodes register actions (with the scope that
+  `dismiss()` applies to) while the tree is built; hit testing walks the tree (clips, hidden
+  and opaque views); the session keeps navigation stacks, tab selections, focus and carets,
+  open menus, appearance and `onChange` state, scroll momentum and `@AppStorage`.
+  `NavigationStack` builds every pushed screen (state kept while covered, fresh when pushed
+  again) and shows the top one with a back button; tabs switch on tap; sheets, covers,
+  alerts, confirmation dialogs and menus are layers above the screen; text fields edit with a
+  caret and `@FocusState`. Effects (`onAppear`, `task`, `onChange`, `onDisappear`, jobs) run
+  after each build on a virtual clock (`Session::advance` / `settle`); push and sheet
+  transitions are optional. Partial re-evaluation is still not done (full rebuild per render).
 
 ### 4.5 Layout (`crates/layout`)
 - Faithful re-implementation of SwiftUI's two-phase protocol: a parent proposes a

@@ -131,6 +131,16 @@ pub struct Interp {
     pub(crate) root: Rc<Scope>,
     /// Steps consumed since the interpreter was created (statistics).
     pub(crate) steps: u64,
+    /// Virtual time elapsed since the session started, in seconds (`Task.sleep` advances it).
+    pub(crate) clock: f64,
+    /// Deferred work (`Task { }`, `DispatchQueue.main.async`) waiting for the runtime.
+    pub(crate) jobs: Vec<crate::host::Job>,
+    /// Requests to the runtime (`dismiss()`, `openURL(_:)`).
+    pub(crate) requests: Vec<crate::host::HostRequest>,
+    /// Virtual time after which the running task is cancelled (`None` outside tasks).
+    pub(crate) task_deadline: Option<f64>,
+    /// The running task was cancelled (`Task.isCancelled`).
+    pub(crate) cancelled: bool,
 }
 
 impl Interp {
@@ -159,6 +169,11 @@ impl Interp {
             rng,
             root: Scope::root(),
             steps: 0,
+            clock: 0.0,
+            jobs: Vec::new(),
+            requests: Vec::new(),
+            task_deadline: None,
+            cancelled: false,
         }
     }
 
@@ -166,6 +181,11 @@ impl Interp {
     #[must_use]
     pub fn program(&self) -> &Rc<Program> {
         &self.prog
+    }
+
+    /// The current date: the configured `now` plus the virtual time elapsed.
+    pub(crate) fn now(&self) -> f64 {
+        self.config.now + self.clock
     }
 
     /// Gives a new fuel budget (the runtime calls this before each body evaluation).

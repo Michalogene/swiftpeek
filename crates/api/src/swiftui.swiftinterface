@@ -651,13 +651,6 @@ struct NavigationLink: View {
     init(@ViewBuilder destination: () -> View, @ViewBuilder label: () -> View) {}
     init(destination: View, @ViewBuilder label: () -> View) {}
 }
-struct NavigationPath: Hashable {
-    init() {}
-    var count: Int
-    var isEmpty: Bool
-    mutating func append(_ value: Any) {}
-    mutating func removeLast(_ k: Int = 1) {}
-}
 struct TabView: View {
     init(@ViewBuilder content: () -> View) {}
     init(selection: Binding<Any>?, @ViewBuilder content: () -> View) {}
@@ -1467,6 +1460,13 @@ struct SymbolEffectOptions: Hashable {
     static var nonRepeating: SymbolEffectOptions
     static func `repeat`(_ count: Int) -> SymbolEffectOptions {}
     static func speed(_ speed: Double) -> SymbolEffectOptions {}
+}
+struct Duration: Hashable {
+    static func seconds(_ seconds: Double) -> Duration {}
+    static func milliseconds(_ milliseconds: Int) -> Duration {}
+    static func microseconds(_ microseconds: Int) -> Duration {}
+    static func nanoseconds(_ nanoseconds: Int) -> Duration {}
+    static var zero: Duration
 }
 struct TaskPriority: Hashable {
     static var high: TaskPriority

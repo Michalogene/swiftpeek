@@ -9,18 +9,21 @@ ControlsView @ 0 177 375×333
         .background @ 16 193 343×32
           .padding @ 16 193 343×32
             HStack @ 18 195 339×28
-              Segment @ 18 195 113×28
-                .padding @ 56.5 201 36×16
-                  Text("Day") @ 62.5 201 24×16
-              .background @ 131 195 113×28
-                Segment @ 131 195 113×28
-                  .padding @ 164 201 47.5×16
-                    Text("Week") @ 170 201 35.5×16
-                .shadow @ 131 195 113×28
-                  SelectedSegment(cornerRadius: 7) @ 131 195 113×28
-              Segment @ 244 195 113×28
-                .padding @ 275 201 51.5×16
-                  Text("Month") @ 281 201 39.5×16
+              SegmentButton @ 18 195 113×28
+                Segment @ 18 195 113×28
+                  .padding @ 56.5 201 36×16
+                    Text("Day") @ 62.5 201 24×16
+              SegmentButton @ 131 195 113×28
+                .background @ 131 195 113×28
+                  Segment @ 131 195 113×28
+                    .padding @ 164 201 47.5×16
+                      Text("Week") @ 170 201 35.5×16
+                  .shadow @ 131 195 113×28
+                    SelectedSegment(cornerRadius: 7) @ 131 195 113×28
+              SegmentButton @ 244 195 113×28
+                Segment @ 244 195 113×28
+                  .padding @ 275 201 51.5×16
+                    Text("Month") @ 281 201 39.5×16
           SegmentedBackground(cornerRadius: 9) @ 16 193 343×32
       Slider(value: 0.6) @ 16 241 343×28
         HStack @ 16 241 343×28

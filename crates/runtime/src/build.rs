@@ -13,6 +13,8 @@ use swiftpeek_render::Color;
 use swiftpeek_text::{Design, TextAlign};
 
 use crate::assets::Assets;
+use crate::interact::{Action, Field, Registered, Scope, UiState};
+use crate::present::Presentation;
 use crate::style::{self, FontDesc, Scheme, StyleCtx, StyleIssue, native, number, system_color};
 use crate::theme::{IOS18, Theme};
 use crate::tree::{Draw, Fill, NodeId, ShapeKind, TextDraw, ViewNode, ViewTree, num};
@@ -154,6 +156,14 @@ pub(crate) struct Env {
     pub(crate) labels_hidden: bool,
     /// The second style of `foregroundStyle(_:_:)`.
     pub(crate) secondary_style: Option<Fill>,
+    /// `onSubmit` action for the text fields below.
+    pub(crate) on_submit: Option<Value>,
+    /// `focused($binding)` / `focused($binding, equals: value)`.
+    pub(crate) focus: Option<(Value, Option<Value>)>,
+    /// Buttons below close this presentation after their action (alerts, dialogs, menus).
+    pub(crate) close: Option<String>,
+    /// Objects from `.environmentObject(_:)` / `.environment(_:)`, by type name.
+    pub(crate) objects: Vec<(std::rc::Rc<str>, Value)>,
 }
 
 impl Env {
@@ -189,6 +199,10 @@ impl Env {
             in_bar: false,
             labels_hidden: false,
             secondary_style: None,
+            on_submit: None,
+            focus: None,
+            close: None,
+            objects: Vec::new(),
         }
     }
 
@@ -232,6 +246,60 @@ pub(crate) struct Deferred {
 /// State storage of user views by identity.
 pub type StateStore = BTreeMap<String, StateCells>;
 
+/// A `navigationDestination(isPresented:)` / `(item:)` that is presenting.
+#[derive(Debug, Clone)]
+pub(crate) struct PresentedDestination {
+    /// Identity of the modifier.
+    pub(crate) origin: String,
+    /// The destination builder (called with the item for `item:`).
+    pub(crate) content: Value,
+    /// `isPresented` or `item` binding (popping writes `false` / `nil`).
+    pub(crate) binding: Value,
+    /// The item, for `item:`.
+    pub(crate) item: Option<Value>,
+}
+
+/// The navigation stack being built: destinations registered by `navigationDestination`.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct NavCtx {
+    /// Identity of the `NavigationStack`.
+    pub(crate) path: String,
+    /// `navigationDestination(for:)`: type name and builder.
+    pub(crate) destinations: Vec<(String, Value)>,
+    /// `navigationDestination(isPresented:)` / `(item:)` currently presenting.
+    pub(crate) presented: Vec<PresentedDestination>,
+}
+
+/// An `onAppear` / `task` of a view built on screen.
+#[derive(Debug, Clone)]
+pub(crate) struct AppearEvent {
+    /// Identity (view path and modifier).
+    pub(crate) key: String,
+    /// The action.
+    pub(crate) action: Value,
+    /// Scope of the action.
+    pub(crate) scope: Scope,
+    /// `task` (runs as a task on the virtual clock) rather than `onAppear`.
+    pub(crate) task: bool,
+}
+
+/// An `onChange(of:)` seen while building.
+#[derive(Debug, Clone)]
+pub(crate) struct ChangeEvent {
+    pub(crate) key: String,
+    pub(crate) value: Value,
+    pub(crate) action: Value,
+    pub(crate) initial: bool,
+    pub(crate) scope: Scope,
+}
+
+/// The `searchable` modifier of a screen.
+#[derive(Debug, Clone)]
+pub(crate) struct Search {
+    pub(crate) prompt: String,
+    pub(crate) binding: Option<Value>,
+}
+
 /// Builds a [`ViewTree`].
 pub(crate) struct Builder<'a> {
     pub(crate) interp: &'a mut Interp,
@@ -239,17 +307,42 @@ pub(crate) struct Builder<'a> {
     pub(crate) store: &'a mut StateStore,
     pub(crate) assets: &'a Assets,
     pub(crate) diags: Vec<Diagnostic>,
-    pub(crate) actions: BTreeMap<String, Value>,
-    pub(crate) toggles: BTreeMap<String, Value>,
+    /// Actions of the interactive nodes, by node identity.
+    pub(crate) actions: BTreeMap<String, Registered>,
+    /// Editable text fields, by node identity.
+    pub(crate) fields: BTreeMap<String, Field>,
     pub(crate) deferred: Vec<Deferred>,
     pub(crate) nav_title: Option<String>,
     pub(crate) nav_inline: Option<bool>,
     pub(crate) toolbar: Vec<ToolbarEntry>,
-    pub(crate) search_prompt: Option<String>,
+    pub(crate) search: Option<Search>,
+    /// `navigationBarBackButtonHidden` on the screen being built.
+    pub(crate) back_hidden: bool,
     pub(crate) row: RowOpts,
     pub(crate) theme: &'static Theme,
-    pub(crate) scroll_offsets: &'a BTreeMap<String, (f32, f32)>,
+    /// View state kept by the session (navigation, tabs, focus, scroll offsets…).
+    pub(crate) ui: &'a mut UiState,
     pub(crate) scale: f32,
+    /// The screen (presentations are placed in screen coordinates).
+    pub(crate) screen: swiftpeek_layout::Screen,
+    /// Where `dismiss()` applies for the actions registered now.
+    pub(crate) scope: Scope,
+    /// Enclosing navigation stacks, innermost last.
+    pub(crate) nav_ctx: Vec<NavCtx>,
+    /// Presentations shown (sheets, alerts, dialogs, menus), in build order.
+    pub(crate) presentations: Vec<Presentation>,
+    /// `onAppear` / `task` of the views on screen.
+    pub(crate) appear: Vec<AppearEvent>,
+    /// `onDisappear` of the views on screen.
+    pub(crate) disappear: Vec<(String, Value, Scope)>,
+    /// A transition in progress: the stack or presentation it moves, and its eased progress.
+    pub(crate) transition: Option<(String, crate::interact::TransitionKind, f32)>,
+    /// `onChange(of:)` of the views built.
+    pub(crate) changes: Vec<ChangeEvent>,
+    /// Building tabs that are not selected (kept alive, nothing presented).
+    pub(crate) hidden_tab: usize,
+    /// Presentation modifiers per view path (distinct keys).
+    pub(crate) pres_seq: crate::present::PresentationSeq,
     seen: BTreeSet<(&'static str, String)>,
     depth: usize,
     live_states: BTreeSet<String>,
@@ -260,8 +353,8 @@ impl<'a> Builder<'a> {
         interp: &'a mut Interp,
         store: &'a mut StateStore,
         assets: &'a Assets,
-        scroll_offsets: &'a BTreeMap<String, (f32, f32)>,
-        scale: f32,
+        ui: &'a mut UiState,
+        screen: swiftpeek_layout::Screen,
     ) -> Self {
         Self {
             interp,
@@ -270,20 +363,54 @@ impl<'a> Builder<'a> {
             assets,
             diags: Vec::new(),
             actions: BTreeMap::new(),
-            toggles: BTreeMap::new(),
+            fields: BTreeMap::new(),
             deferred: Vec::new(),
             nav_title: None,
             nav_inline: None,
             toolbar: Vec::new(),
-            search_prompt: None,
+            search: None,
+            back_hidden: false,
             row: RowOpts::default(),
             theme: &IOS18,
-            scroll_offsets,
-            scale,
+            ui,
+            scale: screen.scale,
+            screen,
+            scope: Scope::Root,
+            nav_ctx: Vec::new(),
+            presentations: Vec::new(),
+            appear: Vec::new(),
+            disappear: Vec::new(),
+            transition: None,
+            changes: Vec::new(),
+            hidden_tab: 0,
+            pres_seq: BTreeMap::new(),
             seen: BTreeSet::new(),
             depth: 0,
             live_states: BTreeSet::new(),
         }
+    }
+
+    /// Registers what tapping node `id` does, in the current scope.
+    pub(crate) fn register(&mut self, id: &str, action: Action) {
+        if self.hidden_tab > 0 {
+            return;
+        }
+        self.actions.insert(
+            id.to_owned(),
+            Registered {
+                action,
+                scope: self.scope.clone(),
+            },
+        );
+    }
+
+    /// Marks node `node` tappable with `action`.
+    pub(crate) fn make_tappable(&mut self, node: NodeId, action: Action) {
+        let id = self.node_id(node);
+        if let Some(n) = self.tree.nodes.get_mut(node) {
+            n.tappable = true;
+        }
+        self.register(&id, action);
     }
 
     /// Drops the state of user views that are no longer in the tree.
@@ -576,14 +703,29 @@ impl<'a> Builder<'a> {
             .user_view_name(v)
             .map_or_else(|| "View".to_owned(), |n| n.to_string());
         let path = format!("{path}:{name}");
+        let v = self.inject(v, env);
         let v = match self.store.get(&path) {
-            Some(cells) => self.interp.with_state_cells(v, cells),
+            Some(cells) => self.interp.with_state_cells(&v, cells),
             None => {
-                let cells = self.interp.state_cells(v);
-                if !cells.is_empty() {
-                    self.store.insert(path.clone(), cells);
+                let mut cells = self.interp.state_cells(&v);
+                // `@AppStorage("key")`: one cell per key, shared by every view.
+                for (name, key) in self.interp.app_storage_keys(&v) {
+                    if let Some(slot) = cells.iter_mut().find(|(n, _)| *n == name) {
+                        match self.ui.app_storage.get(&key) {
+                            Some(shared) => slot.1 = std::rc::Rc::clone(shared),
+                            None => {
+                                self.ui.app_storage.insert(key, std::rc::Rc::clone(&slot.1));
+                            }
+                        }
+                    }
                 }
-                v.clone()
+                if cells.is_empty() {
+                    v
+                } else {
+                    let bound = self.interp.with_state_cells(&v, &cells);
+                    self.store.insert(path.clone(), cells);
+                    bound
+                }
             }
         };
         self.live_states.insert(path.clone());
@@ -597,6 +739,41 @@ impl<'a> Builder<'a> {
             return vec![self.push(n)];
         }
         kids
+    }
+
+    /// User view `v` with its environment objects injected (`@EnvironmentObject`,
+    /// `@Environment(Model.self)`); a missing object stays a placeholder, with a warning.
+    fn inject(&mut self, v: &Value, env: &Env) -> Value {
+        let pending = self.interp.pending_injections(v);
+        if pending.is_empty() {
+            return v.clone();
+        }
+        let mut values = Vec::new();
+        for (i, ty) in pending {
+            match env.objects.iter().rev().find(|(t, _)| *t == ty) {
+                Some((_, obj)) => values.push((i, obj.clone())),
+                None => {
+                    let view = self
+                        .interp
+                        .user_view_name(v)
+                        .map_or_else(String::new, |n| n.to_string());
+                    self.diag(
+                        "runtime.missing-environment-object",
+                        Severity::Warning,
+                        Category::Runtime,
+                        format!(
+                            "`{view}` reads an environment object of type `{ty}` that no ancestor provides with `.environmentObject(_:)` / `.environment(_:)`; it renders as a placeholder."
+                        ),
+                    );
+                    values.push((
+                        i,
+                        self.interp
+                            .opaque_value(format!("Missing environment object `{ty}`")),
+                    ));
+                }
+            }
+        }
+        self.interp.with_fields(v, values)
     }
 
     /// A placeholder node (flexible, light gray, with a label).
@@ -696,6 +873,9 @@ impl<'a> Builder<'a> {
     fn modifier(&mut self, n: &NativeValue, base: &Value, env: &Env, path: &str) -> Vec<NodeId> {
         let member: &str = &n.member;
         let first = n.args.first().map(|(_, a)| a.clone());
+        if let Some(kids) = self.interactive_modifier(n, member, base, env, path) {
+            return kids;
+        }
         // Environment modifiers.
         let mut e = env.clone();
         let env_change = match member {
@@ -975,7 +1155,11 @@ impl<'a> Builder<'a> {
                     Some(Value::Native(t)) if &*t.ty == "Text" => text_content(self.interp, t),
                     _ => "Search".to_owned(),
                 };
-                self.search_prompt.get_or_insert(prompt);
+                let binding = n
+                    .arg("text")
+                    .filter(|b| matches!(b, Value::Binding(_)))
+                    .cloned();
+                self.search.get_or_insert(Search { prompt, binding });
                 true
             }
             "buttonBorderShape" => {
@@ -1133,6 +1317,194 @@ impl<'a> Builder<'a> {
             out.push(self.wrapper(n, member, k, env, path));
         }
         out
+    }
+
+    /// Modifiers with behaviour (Stage 6): identifiers, focus and submit, taps, appearance,
+    /// changes, presentations, navigation destinations and environment objects. `None` for
+    /// the other modifiers.
+    #[allow(clippy::too_many_lines)]
+    fn interactive_modifier(
+        &mut self,
+        n: &NativeValue,
+        member: &str,
+        base: &Value,
+        env: &Env,
+        path: &str,
+    ) -> Option<Vec<NodeId>> {
+        let first = n.args.first().map(|(_, a)| a.clone());
+        let closure = |key: &str| n.arg(key).filter(|a| matches!(a, Value::Func(_))).cloned();
+        let out = match member {
+            "accessibilityIdentifier" => {
+                let kids = self.build(base, env, path);
+                if let Some(Value::Str(ident)) = first.as_ref()
+                    && let Some(node) = kids.first().and_then(|&k| self.tree.nodes.get_mut(k))
+                {
+                    node.identifier = Some(ident.to_string());
+                }
+                kids
+            }
+            "onSubmit" => {
+                let mut e = env.clone();
+                e.on_submit = closure("action").or_else(|| {
+                    n.args
+                        .iter()
+                        .rev()
+                        .find(|(_, a)| matches!(a, Value::Func(_)))
+                        .map(|(_, a)| a.clone())
+                });
+                self.build(base, &e, path)
+            }
+            "focused" => {
+                let mut e = env.clone();
+                let binding = n
+                    .arg("condition")
+                    .or_else(|| n.arg("binding"))
+                    .or(first.as_ref())
+                    .filter(|b| matches!(b, Value::Binding(_)))
+                    .cloned();
+                if let Some(b) = binding {
+                    e.focus = Some((b, n.arg("value").cloned()));
+                }
+                self.build(base, &e, path)
+            }
+            "onTapGesture" => {
+                let kids = self.build(base, env, path);
+                let action = closure("action");
+                let mut out = Vec::with_capacity(kids.len());
+                for k in kids {
+                    let w = self.wrap(k, ".onTapGesture", Kind::Passthrough, Draw::None);
+                    self.make_tappable(
+                        w,
+                        Action::Run {
+                            closure: action.clone(),
+                            close: None,
+                        },
+                    );
+                    out.push(w);
+                }
+                out
+            }
+            "onAppear" | "task" => {
+                let kids = self.build(base, env, path);
+                if let Some(action) = closure("action")
+                    && self.hidden_tab == 0
+                {
+                    // `task(id:)` restarts when its id changes: the id is part of the key.
+                    let id = match n.arg("value") {
+                        Some(v) if member == "task" => {
+                            let v = v.clone();
+                            format!("={}", self.interp.describe_value(&v))
+                        }
+                        _ => String::new(),
+                    };
+                    self.appear.push(AppearEvent {
+                        key: format!("{path}|{member}{id}"),
+                        action,
+                        scope: self.scope.clone(),
+                        task: member == "task",
+                    });
+                }
+                kids
+            }
+            "onDisappear" => {
+                let kids = self.build(base, env, path);
+                if let Some(action) = closure("action")
+                    && self.hidden_tab == 0
+                {
+                    self.disappear.push((
+                        format!("{path}|onDisappear"),
+                        action,
+                        self.scope.clone(),
+                    ));
+                }
+                kids
+            }
+            "onChange" => {
+                let kids = self.build(base, env, path);
+                if let (Some(value), Some(action)) = (n.arg("value").cloned(), closure("action")) {
+                    let value = self.interp.read_binding(&value);
+                    self.changes.push(ChangeEvent {
+                        key: format!("{path}|onChange{}", self.changes.len()),
+                        value,
+                        action,
+                        initial: matches!(n.arg("initial"), Some(Value::Bool(true))),
+                        scope: self.scope.clone(),
+                    });
+                }
+                kids
+            }
+            "sheet" | "fullScreenCover" | "popover" | "alert" | "confirmationDialog" => {
+                let kids = self.build(base, env, path);
+                if self.hidden_tab == 0 {
+                    self.collect_presentation(n, member, env, path);
+                }
+                kids
+            }
+            "navigationDestination" => {
+                let content = closure("destination");
+                if let Some(content) = content
+                    && let Some(ctx) = self.nav_ctx.len().checked_sub(1)
+                {
+                    if let Some(data) = n.arg("data") {
+                        let data = data.clone();
+                        let key = type_key(self.interp, &data);
+                        if let Some(c) = self.nav_ctx.get_mut(ctx) {
+                            c.destinations.push((key, content));
+                        }
+                    } else if let Some(b) = n.arg("isPresented").cloned() {
+                        if matches!(self.interp.read_binding(&b), Value::Bool(true))
+                            && let Some(c) = self.nav_ctx.get_mut(ctx)
+                        {
+                            c.presented.push(PresentedDestination {
+                                origin: format!("{path}|navigationDestination"),
+                                content,
+                                binding: b,
+                                item: None,
+                            });
+                        }
+                    } else if let Some(b) = n.arg("item").cloned() {
+                        let item = self.interp.read_binding(&b);
+                        if !matches!(item, Value::Nil | Value::Void | Value::Opaque(_))
+                            && let Some(c) = self.nav_ctx.get_mut(ctx)
+                        {
+                            c.presented.push(PresentedDestination {
+                                origin: format!("{path}|navigationDestination"),
+                                content,
+                                binding: b,
+                                item: Some(item),
+                            });
+                        }
+                    }
+                }
+                self.build(base, env, path)
+            }
+            "navigationBarBackButtonHidden" => {
+                if !matches!(first, Some(Value::Bool(false))) {
+                    self.back_hidden = true;
+                }
+                self.build(base, env, path)
+            }
+            "environmentObject" => {
+                let mut e = env.clone();
+                if let Some(obj) = first.as_ref()
+                    && let Some(ty) = self.interp.type_name_of(obj)
+                {
+                    e.objects.push((ty, obj.clone()));
+                }
+                self.build(base, &e, path)
+            }
+            "environment" if n.arg("object").is_some() => {
+                let mut e = env.clone();
+                if let Some(obj) = n.arg("object")
+                    && let Some(ty) = self.interp.type_name_of(obj)
+                {
+                    e.objects.push((ty, obj.clone()));
+                }
+                self.build(base, &e, path)
+            }
+            _ => return None,
+        };
+        Some(out)
     }
 
     /// Wraps node `k` in the node of a layout or drawing modifier.
@@ -1489,6 +1861,19 @@ impl<'a> Builder<'a> {
             self.add_child(w, d);
         }
         w
+    }
+}
+
+/// The type name `navigationDestination(for:)` matches pushed values against: user types by
+/// name (`Route`), standard types by their Swift name (`Int`, `String`).
+pub(crate) fn type_key(interp: &mut Interp, v: &Value) -> String {
+    match v {
+        Value::Type(_) => interp
+            .type_name_of(v)
+            .map_or_else(|| interp.describe_value(v), |n| n.to_string()),
+        other => interp
+            .type_name_of(other)
+            .map_or_else(|| other.type_name(), |n| n.to_string()),
     }
 }
 

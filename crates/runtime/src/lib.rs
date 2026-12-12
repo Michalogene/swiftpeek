@@ -19,9 +19,11 @@ pub mod check;
 mod chrome;
 mod compose;
 mod controls;
+mod interact;
 mod json;
 mod list;
 mod paint;
+mod present;
 mod style;
 mod theme;
 mod tree;
@@ -30,17 +32,25 @@ mod views;
 #[cfg(test)]
 mod tests;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use swiftpeek_devices::DeviceProfile;
 use swiftpeek_index::{Diagnostic, ProjectIndex};
-use swiftpeek_interp::{Config, Interp, Program, Value};
+use swiftpeek_interp::value::List;
+use swiftpeek_interp::{Config, HostRequest, Interp, Program, Value};
 use swiftpeek_layout::{Kind, Point, Rect, Screen, Size};
 use swiftpeek_render::{Color, DisplayList, Frame};
 use swiftpeek_text::TextSystem;
 
+use crate::interact::{
+    Action, Dest, Field, Momentum, NavEntry, Registered, Scope, ScreenSource, Transition,
+    TransitionKind, UiState,
+};
+
 pub use crate::assets::Assets;
 pub use crate::build::StateStore;
+pub use crate::interact::Key;
 pub use crate::json::ui_tree;
 pub use crate::style::{Scheme, system_color};
 pub use crate::tree::{
@@ -107,27 +117,137 @@ impl Rendered {
         )
     }
 
-    /// The deepest tappable node containing `p` (points), if any.
+    /// The tappable node that receives a tap at `p` (points), if any: hidden views, clipped
+    /// content outside its clip and controls covered by opaque content never receive it.
     #[must_use]
     pub fn hit_test(&self, p: Point) -> Option<&ViewNode> {
-        let mut best: Option<&ViewNode> = None;
-        for (i, n) in self.tree.nodes.iter().enumerate() {
-            let Some(f) = self.frames.get(i) else {
+        interact::hit_test(&self.tree, &self.frames, p).and_then(|id| self.tree.get(id))
+    }
+
+    /// The nodes on screen (reachable from the root, not hidden), in tree order.
+    #[must_use]
+    pub fn visible(&self) -> Vec<NodeId> {
+        interact::visible(&self.tree)
+    }
+
+    /// Finds a node on screen: `#ident` (or a bare identifier) matches an
+    /// `accessibilityIdentifier`, then a node identity, then the text a node draws (exact,
+    /// then the first visible text containing it), then an SF Symbol name, then a node name
+    /// (`BackButton`).
+    #[must_use]
+    pub fn find(&self, locator: &str) -> Option<NodeId> {
+        find_node(&self.tree, locator)
+    }
+
+    /// The text drawn by node `id` and its visible descendants, joined by spaces.
+    #[must_use]
+    pub fn text_of(&self, id: NodeId) -> String {
+        let mut out: Vec<&str> = Vec::new();
+        let mut stack = vec![(id, 0usize)];
+        while let Some((i, depth)) = stack.pop() {
+            let Some(n) = self.tree.get(i) else { continue };
+            if depth > 400 || matches!(n.draw, Draw::Hidden) {
                 continue;
-            };
-            if n.tappable && p.x >= f.x && p.y >= f.y && p.x < f.max_x() && p.y < f.max_y() {
-                // Nodes are pushed children first, so a later hit is an ancestor; keep the
-                // first (innermost) one.
-                if best.is_none() {
-                    best = Some(n);
-                }
+            }
+            if let Draw::Text(t) = &n.draw {
+                out.push(&t.text);
+            }
+            for &c in n.children.iter().rev() {
+                stack.push((c, depth + 1));
             }
         }
-        best
+        out.join(" ")
+    }
+
+    /// The text of the node found by `locator` ([`Self::find`]).
+    #[must_use]
+    pub fn text(&self, locator: &str) -> Option<String> {
+        self.find(locator).map(|i| self.text_of(i))
+    }
+
+    /// Property `key` of the node found by `locator` (as shown in snapshots).
+    #[must_use]
+    pub fn prop(&self, locator: &str, key: &str) -> Option<String> {
+        let n = self.tree.get(self.find(locator)?)?;
+        n.props
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| v.clone())
+    }
+
+    /// The absolute frame of the node found by `locator`.
+    #[must_use]
+    pub fn frame_of(&self, locator: &str) -> Option<Rect> {
+        self.find(locator).and_then(|i| self.frames.get(i).copied())
+    }
+
+    /// `true` if some visible node draws exactly `text`.
+    #[must_use]
+    pub fn shows_text(&self, text: &str) -> bool {
+        self.visible().into_iter().any(|i| {
+            self.tree
+                .get(i)
+                .is_some_and(|n| matches!(&n.draw, Draw::Text(t) if t.text == text))
+        })
     }
 }
 
-/// An interactive preview: the interpreter, the preview value and the view state.
+/// Finds a node of `tree` on screen (see [`Rendered::find`]).
+fn find_node(tree: &ViewTree, locator: &str) -> Option<NodeId> {
+    let visible = interact::visible(tree);
+    let key = locator.strip_prefix('#').unwrap_or(locator);
+    let by = |f: &dyn Fn(&ViewNode) -> bool| {
+        visible
+            .iter()
+            .copied()
+            .find(|&i| tree.get(i).is_some_and(f))
+    };
+    if let Some(i) = by(&|n| n.identifier.as_deref() == Some(key)) {
+        return Some(i);
+    }
+    if locator.starts_with('#') {
+        return None;
+    }
+    by(&|n| n.id == locator)
+        .or_else(|| by(&|n| matches!(&n.draw, Draw::Text(t) if t.text == locator)))
+        .or_else(|| by(&|n| matches!(&n.draw, Draw::Text(t) if t.text.contains(locator))))
+        .or_else(|| by(&|n| matches!(&n.draw, Draw::Symbol { name, .. } if name == locator)))
+        .or_else(|| by(&|n| n.name == locator))
+}
+
+/// Most build rounds of one render: `onAppear`, `task` and `onChange` can change state,
+/// which is shown by building again.
+const MAX_SETTLE_ROUNDS: usize = 6;
+/// Virtual time a `task` or deferred job may sleep before it is cancelled (seconds).
+const TASK_HORIZON: f64 = 10.0;
+/// Most deferred jobs run by one step of the clock.
+const MAX_JOBS_PER_STEP: usize = 1000;
+/// Most momentum frames simulated by [`Session::settle`] (10 s).
+const MAX_SETTLE_FRAMES: usize = 600;
+
+/// A presentation of the last render (closing it writes its binding).
+#[derive(Debug, Clone)]
+struct PresentedInfo {
+    key: String,
+    kind: present::PresentKind,
+    binding: Option<Value>,
+    on_dismiss: Option<Value>,
+    scope: Scope,
+}
+
+/// What one build produced besides the tree.
+struct Effects {
+    appear: Vec<build::AppearEvent>,
+    disappear: Vec<(String, Value, Scope)>,
+    changes: Vec<build::ChangeEvent>,
+}
+
+/// One build: the tree, its frames, the builder's diagnostics and effects.
+type Build = (ViewTree, Vec<Rect>, Vec<Diagnostic>, Effects);
+
+/// An interactive preview: the interpreter, the preview value and the view state. Taps,
+/// drags, typing and keys change the state; [`Self::render`] shows it. Time is virtual:
+/// [`Self::advance`] moves it (tasks, `asyncAfter`, scroll momentum, transitions).
 #[allow(missing_debug_implementations)] // `Interp` holds closures and environments.
 pub struct Session {
     interp: Interp,
@@ -136,12 +256,14 @@ pub struct Session {
     assets: Assets,
     options: RenderOptions,
     text: TextSystem,
-    actions: std::collections::BTreeMap<String, Value>,
-    toggles: std::collections::BTreeMap<String, Value>,
-    /// Scroll offsets by scroll view identity, clamped at each render.
-    scroll_offsets: std::collections::BTreeMap<String, (f32, f32)>,
-    /// Largest offset of each scroll view of the last render.
-    scroll_limits: std::collections::BTreeMap<String, (f32, f32)>,
+    ui: UiState,
+    actions: BTreeMap<String, Registered>,
+    fields: BTreeMap<String, Field>,
+    presented: Vec<PresentedInfo>,
+    /// Tree and frames of the last render (taps by point and by locator).
+    last: Option<(ViewTree, Vec<Rect>)>,
+    animations: bool,
+    opened_urls: Vec<String>,
 }
 
 impl Session {
@@ -184,10 +306,13 @@ impl Session {
             assets,
             options,
             text: TextSystem::new(),
-            actions: std::collections::BTreeMap::new(),
-            toggles: std::collections::BTreeMap::new(),
-            scroll_offsets: std::collections::BTreeMap::new(),
-            scroll_limits: std::collections::BTreeMap::new(),
+            ui: UiState::default(),
+            actions: BTreeMap::new(),
+            fields: BTreeMap::new(),
+            presented: Vec::new(),
+            last: None,
+            animations: false,
+            opened_urls: Vec::new(),
         })
     }
 
@@ -203,6 +328,50 @@ impl Session {
         self.interp.output()
     }
 
+    /// Switches the color scheme (also what `@Environment(\.colorScheme)` reads); state is
+    /// kept.
+    pub fn set_scheme(&mut self, scheme: Scheme) {
+        self.options.scheme = scheme;
+        self.interp.set_color_scheme(scheme.as_str());
+    }
+
+    /// Turns screen transitions on or off (off by default: every change shows at once).
+    pub fn set_animations(&mut self, on: bool) {
+        self.animations = on;
+        if !on {
+            self.ui.transition = None;
+        }
+    }
+
+    /// Forgets all view state (`@State`, navigation, focus, scroll offsets…), as a fresh
+    /// launch of the preview would.
+    pub fn reset_state(&mut self) {
+        self.store.clear();
+        self.ui = UiState::default();
+        self.actions.clear();
+        self.fields.clear();
+        self.presented.clear();
+        self.last = None;
+    }
+
+    /// Identity of the focused text field, if any.
+    #[must_use]
+    pub fn focused(&self) -> Option<&str> {
+        self.ui.focus.as_deref()
+    }
+
+    /// URLs opened with `openURL` so far.
+    #[must_use]
+    pub fn opened_urls(&self) -> &[String] {
+        &self.opened_urls
+    }
+
+    /// Virtual time since the session started, in milliseconds.
+    #[must_use]
+    pub fn clock_ms(&self) -> f64 {
+        self.interp.clock() * 1000.0
+    }
+
     fn screen(&self) -> Screen {
         let d = self.options.device;
         let safe = d.safe_rect_portrait();
@@ -213,26 +382,35 @@ impl Session {
         }
     }
 
-    /// Builds, lays out, paints and rasterizes the current state.
-    pub fn render(&mut self) -> Rendered {
-        self.interp.refuel();
-        let screen = self.screen();
+    /// Builds and lays out the current state; records actions, fields and presentations.
+    fn build_once(&mut self, screen: &Screen) -> Build {
         let scheme = self.options.scheme;
+        // A running transition: its eased progress, or its end.
+        let now = self.clock_ms();
+        let transition = self.ui.transition.as_ref().and_then(|t| {
+            let e = interact::ease((now - t.start) / t.duration.max(1.0));
+            (e < 1.0).then(|| (t.key.clone(), t.kind, e))
+        });
+        if transition.is_none() {
+            self.ui.transition = None;
+        }
         let mut builder = build::Builder::new(
             &mut self.interp,
             &mut self.store,
             &self.assets,
-            &self.scroll_offsets,
-            screen.scale,
+            &mut self.ui,
+            *screen,
         );
+        builder.transition = transition;
         let env = build::Env::new(scheme);
         let nodes = builder.build(&self.root, &env, "0");
         let root = match builder.vstack_or_single("root", nodes).first() {
             Some(&r) => r,
             None => builder.container("root", "EmptyView", Kind::Leaf, Vec::new()),
         };
+        let root = builder.present_layers(root);
         builder.tree.root = Some(root);
-        let mut frames = laid_out(&builder.tree, root, &screen, &mut self.text);
+        let mut frames = laid_out(&builder.tree, root, screen, &mut self.text);
         for _ in 0..MAX_GEOMETRY_ROUNDS {
             let pending = std::mem::take(&mut builder.deferred);
             if pending.is_empty() {
@@ -247,31 +425,164 @@ impl Session {
                     n.children = kids;
                 }
             }
-            frames = laid_out(&builder.tree, root, &screen, &mut self.text);
+            frames = laid_out(&builder.tree, root, screen, &mut self.text);
         }
         builder.prune_state();
         let tree = std::mem::take(&mut builder.tree);
-        let mut diagnostics = std::mem::take(&mut builder.diags);
+        let diagnostics = std::mem::take(&mut builder.diags);
         self.actions = std::mem::take(&mut builder.actions);
-        self.toggles = std::mem::take(&mut builder.toggles);
-        drop(builder);
-        self.update_scroll_limits(&tree, &frames);
-
-        let mut painter = paint::Painter {
-            tree: &tree,
-            frames: &frames,
-            text: &mut self.text,
-            scale: screen.scale,
-            items: Vec::new(),
-            unmapped_symbols: Vec::new(),
-            approximated_symbols: Vec::new(),
-            safe_bottom: screen.safe_area.max_y(),
-            screen_bottom: screen.size.height,
+        self.fields = std::mem::take(&mut builder.fields);
+        self.presented = builder
+            .presentations
+            .iter()
+            .map(|p| PresentedInfo {
+                key: p.key.clone(),
+                kind: p.kind,
+                binding: p.binding.clone(),
+                on_dismiss: p.on_dismiss.clone(),
+                scope: p.scope.clone(),
+            })
+            .collect();
+        let effects = Effects {
+            appear: std::mem::take(&mut builder.appear),
+            disappear: std::mem::take(&mut builder.disappear),
+            changes: std::mem::take(&mut builder.changes),
         };
-        painter.paint(root, 0);
-        let mut items = painter.items;
-        let unmapped = painter.unmapped_symbols;
-        let approximated = painter.approximated_symbols;
+        drop(builder);
+        // The focused field went away: nothing is focused.
+        if let Some(f) = &self.ui.focus
+            && !self.fields.contains_key(f)
+        {
+            self.ui.focus = None;
+        }
+        let presented = &self.presented;
+        self.ui
+            .menus
+            .retain(|m| presented.iter().any(|p| &p.key == m));
+        (tree, frames, diagnostics, effects)
+    }
+
+    /// Runs what the last build asks for: `onAppear` / `task` of views that appeared,
+    /// `onDisappear` of views that went away, `onChange` of values that changed, deferred
+    /// work that is due. `true` if any user code ran (the state may have changed).
+    fn run_effects(&mut self, effects: Effects, new_sheets: bool) -> bool {
+        let mut ran = new_sheets;
+        // onAppear / task, once per appearance.
+        let keys: BTreeSet<String> = effects.appear.iter().map(|e| e.key.clone()).collect();
+        self.ui.appeared.retain(|k| keys.contains(k));
+        for e in effects.appear {
+            if self.ui.appeared.insert(e.key.clone()) {
+                if e.task {
+                    self.interp.run_task(&e.action, TASK_HORIZON);
+                    self.handle_requests(&e.scope);
+                } else {
+                    self.call_in(&e.scope, &e.action, Vec::new());
+                }
+                ran = true;
+            }
+        }
+        // onDisappear.
+        let mut next = BTreeMap::new();
+        for (k, a, s) in effects.disappear {
+            next.insert(k, (a, s));
+        }
+        let old = std::mem::replace(&mut self.ui.disappear, next);
+        for (k, (a, s)) in old {
+            if !self.ui.disappear.contains_key(&k) {
+                self.call_in(&s, &a, Vec::new());
+                ran = true;
+            }
+        }
+        // onChange.
+        let keys: BTreeSet<String> = effects.changes.iter().map(|c| c.key.clone()).collect();
+        self.ui.changes.retain(|k, _| keys.contains(k));
+        for c in effects.changes {
+            let desc = self.interp.describe_value(&c.value);
+            let old = self
+                .ui
+                .changes
+                .insert(c.key.clone(), (desc.clone(), c.value.clone()));
+            let old_value = match old {
+                Some((d, _)) if d == desc => continue,
+                Some((_, v)) => v,
+                None if c.initial => c.value.clone(),
+                None => continue,
+            };
+            let args = match self.interp.closure_arity(&c.action) {
+                Some(0) => Vec::new(),
+                Some(1) => vec![c.value.clone()],
+                _ => vec![old_value, c.value.clone()],
+            };
+            self.call_in(&c.scope, &c.action, args);
+            ran = true;
+        }
+        // Work due now (`DispatchQueue.main.async`, a `Task {}` started by an action).
+        ran |= self.run_due_jobs(self.interp.clock());
+        ran
+    }
+
+    /// Runs the deferred jobs due at `t` (seconds) or earlier; `true` if any ran.
+    fn run_due_jobs(&mut self, t: f64) -> bool {
+        let mut ran = false;
+        for _ in 0..MAX_JOBS_PER_STEP {
+            let jobs = self.interp.take_due_jobs(t);
+            if jobs.is_empty() {
+                break;
+            }
+            for job in jobs {
+                self.interp.advance_clock_to(job.due);
+                self.interp.run_task(&job.work, TASK_HORIZON);
+                self.handle_requests(&Scope::Root);
+                ran = true;
+            }
+        }
+        self.interp.advance_clock_to(t);
+        ran
+    }
+
+    /// Builds, lays out, paints and rasterizes the current state (after running the
+    /// `onAppear` / `task` / `onChange` effects it triggers).
+    pub fn render(&mut self) -> Rendered {
+        self.interp.refuel();
+        let screen = self.screen();
+        let sheets_before = self.sheet_keys();
+        let (mut tree, mut frames, mut diagnostics, mut effects) = self.build_once(&screen);
+        for _ in 0..MAX_SETTLE_ROUNDS {
+            let new_sheets = self.start_sheet_transitions(&sheets_before);
+            if !self.run_effects(effects, new_sheets) {
+                break;
+            }
+            self.interp.refuel();
+            (tree, frames, diagnostics, effects) = self.build_once(&screen);
+        }
+        self.update_scroll_limits(&tree, &frames);
+        self.ui.anchors.clear();
+        for i in interact::visible(&tree) {
+            if let (Some(n), Some(f)) = (tree.get(i), frames.get(i)) {
+                self.ui.anchors.insert(n.id.clone(), *f);
+            }
+        }
+        let scheme = self.options.scheme;
+        let mut items = Vec::new();
+        let mut unmapped = Vec::new();
+        let mut approximated = Vec::new();
+        if let Some(root) = tree.root {
+            let mut painter = paint::Painter {
+                tree: &tree,
+                frames: &frames,
+                text: &mut self.text,
+                scale: screen.scale,
+                items: Vec::new(),
+                unmapped_symbols: Vec::new(),
+                approximated_symbols: Vec::new(),
+                safe_bottom: screen.safe_area.max_y(),
+                screen_bottom: screen.size.height,
+            };
+            painter.paint(root, 0);
+            items = painter.items;
+            unmapped = painter.unmapped_symbols;
+            approximated = painter.approximated_symbols;
+        }
         if self.options.chrome {
             chrome::draw(self.options.device, scheme, &mut self.text, &mut items);
         }
@@ -308,6 +619,7 @@ impl Session {
                 hint: None,
             });
         }
+        self.last = Some((tree.clone(), frames.clone()));
         Rendered {
             tree,
             frames,
@@ -317,9 +629,41 @@ impl Session {
         }
     }
 
+    /// Keys of the sheets and covers of the last build.
+    fn sheet_keys(&self) -> BTreeSet<String> {
+        self.presented
+            .iter()
+            .filter(|p| {
+                matches!(
+                    p.kind,
+                    present::PresentKind::Sheet | present::PresentKind::Cover
+                )
+            })
+            .map(|p| p.key.clone())
+            .collect()
+    }
+
+    /// Starts the slide-up transition of a sheet that just appeared (animations on); `true`
+    /// if one started (the tree is built again to show its first frame).
+    fn start_sheet_transitions(&mut self, before: &BTreeSet<String>) -> bool {
+        if !self.animations || self.ui.transition.is_some() {
+            return false;
+        }
+        let Some(key) = self.sheet_keys().into_iter().find(|k| !before.contains(k)) else {
+            return false;
+        };
+        self.ui.transition = Some(Transition {
+            kind: TransitionKind::Present,
+            key,
+            start: self.clock_ms(),
+            duration: interact::SHEET_MS,
+        });
+        true
+    }
+
     /// Records how far each scroll view of `tree` can scroll and clamps the stored offsets.
     fn update_scroll_limits(&mut self, tree: &ViewTree, frames: &[Rect]) {
-        self.scroll_limits.clear();
+        self.ui.scroll_limits.clear();
         for (i, node) in tree.nodes.iter().enumerate() {
             let Kind::Scroll {
                 horizontal,
@@ -345,11 +689,15 @@ impl Session {
             } else {
                 0.0
             };
-            self.scroll_limits.insert(node.id.clone(), (max_x, max_y));
+            self.ui
+                .scroll_limits
+                .insert(node.id.clone(), (max_x, max_y));
         }
-        let limits = &self.scroll_limits;
-        self.scroll_offsets.retain(|id, _| limits.contains_key(id));
-        for (id, off) in &mut self.scroll_offsets {
+        let ui = &mut self.ui;
+        let limits = &ui.scroll_limits;
+        ui.scroll_offsets.retain(|id, _| limits.contains_key(id));
+        ui.momentum.retain(|id, _| limits.contains_key(id));
+        for (id, off) in &mut ui.scroll_offsets {
             if let Some(&(mx, my)) = limits.get(id) {
                 off.0 = off.0.clamp(0.0, mx);
                 off.1 = off.1.clamp(0.0, my);
@@ -361,39 +709,637 @@ impl Session {
     /// `(dx, dy)` points, clamped to its content. `false` if there is no such scroll view or
     /// it cannot move in that direction; the next [`Self::render`] shows the new offset.
     pub fn scroll(&mut self, id: &str, dx: f32, dy: f32) -> bool {
-        let Some(&(mx, my)) = self.scroll_limits.get(id) else {
+        let Some(&(mx, my)) = self.ui.scroll_limits.get(id) else {
             return false;
         };
         let dx = if dx.is_finite() { dx } else { 0.0 };
         let dy = if dy.is_finite() { dy } else { 0.0 };
-        let cur = self.scroll_offsets.get(id).copied().unwrap_or((0.0, 0.0));
+        let cur = self
+            .ui
+            .scroll_offsets
+            .get(id)
+            .copied()
+            .unwrap_or((0.0, 0.0));
         let next = ((cur.0 + dx).clamp(0.0, mx), (cur.1 + dy).clamp(0.0, my));
         if next == cur {
             return false;
         }
-        self.scroll_offsets.insert(id.to_owned(), next);
+        self.ui.scroll_offsets.insert(id.to_owned(), next);
         true
     }
 
     /// The current offset of the scroll view with identity `id`.
     #[must_use]
     pub fn scroll_offset(&self, id: &str) -> (f32, f32) {
-        self.scroll_offsets.get(id).copied().unwrap_or((0.0, 0.0))
+        self.ui
+            .scroll_offsets
+            .get(id)
+            .copied()
+            .unwrap_or((0.0, 0.0))
     }
 
-    /// Taps the node with identity `id` (from the last render): runs its button action or
-    /// flips its toggle. `false` if nothing there reacts to a tap.
-    pub fn tap(&mut self, id: &str) -> bool {
-        self.interp.refuel();
-        if let Some(action) = self.actions.get(id).cloned() {
-            let _ = self.interp.call_closure(&action, Vec::new());
-            return true;
+    /// The innermost scroll view of the last render under `p`.
+    fn scroll_view_at(&self, p: Point) -> Option<String> {
+        let (tree, frames) = self.last.as_ref()?;
+        interact::visible(tree)
+            .into_iter()
+            .rev()
+            .find(|&i| {
+                tree.get(i)
+                    .is_some_and(|n| matches!(n.layout, Kind::Scroll { .. }))
+                    && frames.get(i).is_some_and(|f| {
+                        p.x >= f.x && p.y >= f.y && p.x < f.max_x() && p.y < f.max_y()
+                    })
+            })
+            .and_then(|i| tree.get(i).map(|n| n.id.clone()))
+    }
+
+    /// Drags a finger from `from` to `to` (points): scrolls the scroll view under `from`
+    /// (stopping its momentum); a swipe from the leading edge of the screen goes back.
+    /// `false` if nothing moved.
+    pub fn drag(&mut self, from: Point, to: Point) -> bool {
+        if let Some(id) = self.scroll_view_at(from) {
+            self.ui.momentum.remove(&id);
+            return self.scroll(&id, from.x - to.x, from.y - to.y);
         }
-        if let Some(binding) = self.toggles.get(id).cloned() {
-            let on = matches!(self.interp.read_binding(&binding), Value::Bool(true));
-            return self.interp.write_binding(&binding, Value::Bool(!on));
+        let dx = to.x - from.x;
+        if from.x < 20.0 && dx > 80.0 && (to.y - from.y).abs() < dx {
+            return self.navigate_back();
         }
         false
+    }
+
+    /// Flings the scroll view under `at` with a velocity in points per second (positive `vy`
+    /// moves the content up, as a finger moving up does); it decelerates as
+    /// [`Self::advance`] moves the virtual clock. `false` if there is no scroll view there.
+    pub fn fling(&mut self, at: Point, vx: f32, vy: f32) -> bool {
+        let Some(id) = self.scroll_view_at(at) else {
+            return false;
+        };
+        let vx = if vx.is_finite() { vx } else { 0.0 };
+        let vy = if vy.is_finite() { vy } else { 0.0 };
+        self.ui.momentum.insert(id, Momentum { vx, vy });
+        true
+    }
+
+    /// Moves every flung scroll view by one frame of `dt` seconds.
+    fn step_momentum(&mut self, dt: f32) {
+        let ids: Vec<String> = self.ui.momentum.keys().cloned().collect();
+        for id in ids {
+            let Some(m) = self.ui.momentum.get(&id).copied() else {
+                continue;
+            };
+            // A step too small to move (a partial frame) does not end the fling; reaching an
+            // edge does.
+            let tiny = (m.vx * dt).abs() < 0.01 && (m.vy * dt).abs() < 0.01;
+            let moved = self.scroll(&id, m.vx * dt, m.vy * dt) || tiny;
+            let next = Momentum {
+                vx: m.vx * interact::MOMENTUM_DECAY,
+                vy: m.vy * interact::MOMENTUM_DECAY,
+            };
+            if !moved || next.vx.hypot(next.vy) < interact::MOMENTUM_STOP {
+                self.ui.momentum.remove(&id);
+            } else {
+                self.ui.momentum.insert(id, next);
+            }
+        }
+    }
+
+    /// Moves the virtual clock forward by `ms` milliseconds: deferred work that falls due
+    /// runs, flung scroll views decelerate, transitions progress.
+    pub fn advance(&mut self, ms: f64) {
+        if !ms.is_finite() || ms <= 0.0 {
+            return;
+        }
+        self.interp.refuel();
+        let end = self.interp.clock() + ms / 1000.0;
+        let frame = interact::FRAME_MS / 1000.0;
+        let mut t = self.interp.clock();
+        while end - t > 1e-9 {
+            let next = (t + frame).min(end);
+            self.run_due_jobs(next);
+            #[allow(clippy::cast_possible_truncation)]
+            let dt = (next - t) as f32;
+            self.step_momentum(dt);
+            t = next;
+        }
+        self.interp.advance_clock_to(end);
+    }
+
+    /// Runs everything pending to completion: deferred work (the clock jumps to each due
+    /// time), scroll momentum, transitions.
+    pub fn settle(&mut self) {
+        self.interp.refuel();
+        #[allow(clippy::cast_possible_truncation)]
+        let dt = (interact::FRAME_MS / 1000.0) as f32;
+        for _ in 0..MAX_SETTLE_FRAMES {
+            if self.ui.momentum.is_empty() {
+                break;
+            }
+            self.step_momentum(dt);
+        }
+        self.ui.momentum.clear();
+        for _ in 0..MAX_JOBS_PER_STEP {
+            let Some(due) = self.interp.next_due() else {
+                break;
+            };
+            self.run_due_jobs(due);
+        }
+        self.ui.transition = None;
+    }
+
+    /// Calls `f` with `args` for code registered in `scope`, then handles the requests it
+    /// made (`dismiss()`, `openURL`).
+    fn call_in(&mut self, scope: &Scope, f: &Value, args: Vec<Value>) {
+        let _ = self.interp.call_closure(f, args);
+        self.handle_requests(scope);
+    }
+
+    fn handle_requests(&mut self, scope: &Scope) {
+        for r in self.interp.take_requests() {
+            match r {
+                HostRequest::Dismiss => {
+                    self.dismiss(scope);
+                }
+                HostRequest::OpenUrl(u) => {
+                    if self.opened_urls.len() < 100 {
+                        self.opened_urls.push(u);
+                    }
+                }
+            }
+        }
+    }
+
+    /// `dismiss()` for code registered in `scope`: closes its presentation or pops its
+    /// screen.
+    fn dismiss(&mut self, scope: &Scope) -> bool {
+        match scope {
+            Scope::Root => false,
+            Scope::Screen { stack, depth } => {
+                let stack = stack.clone();
+                self.pop_to(&stack, depth.saturating_sub(1))
+            }
+            Scope::Presentation(key) => {
+                let key = key.clone();
+                self.close_presentation(&key)
+            }
+        }
+    }
+
+    /// Closes presentation `key`: a menu closes; a sheet, alert or dialog writes `false` /
+    /// `nil` to its binding and runs its `onDismiss`.
+    fn close_presentation(&mut self, key: &str) -> bool {
+        if self.ui.menus.remove(key) {
+            return true;
+        }
+        let Some(info) = self.presented.iter().find(|p| p.key == key).cloned() else {
+            return false;
+        };
+        self.presented.retain(|p| p.key != key);
+        if let Some(b) = &info.binding {
+            let closed = match self.interp.read_binding(b) {
+                Value::Bool(_) => Value::Bool(false),
+                _ => Value::Nil,
+            };
+            self.interp.write_binding(b, closed);
+        }
+        if let Some(f) = &info.on_dismiss {
+            self.call_in(&info.scope, f, Vec::new());
+        }
+        if self.ui.transition.as_ref().is_some_and(|t| t.key == key) {
+            self.ui.transition = None;
+        }
+        true
+    }
+
+    /// Pops the navigation stack `stack` back to `keep` pushed screens.
+    fn pop_to(&mut self, stack: &str, keep: usize) -> bool {
+        let Some(st) = self.ui.nav.get(stack).cloned() else {
+            return false;
+        };
+        if st.screens.len() <= keep {
+            return false;
+        }
+        let mut bound: Option<usize> = None;
+        let mut entry: Option<usize> = None;
+        for src in st.screens.iter().skip(keep).rev() {
+            match src {
+                ScreenSource::Bound(i) => bound = Some(bound.map_or(*i, |b| b.min(*i))),
+                ScreenSource::Entry(i) => entry = Some(entry.map_or(*i, |e| e.min(*i))),
+                ScreenSource::Presented { binding, item } => {
+                    let v = if *item {
+                        Value::Nil
+                    } else {
+                        Value::Bool(false)
+                    };
+                    self.interp.write_binding(binding, v);
+                }
+            }
+        }
+        if let (Some(i), Some(b)) = (bound, &st.path) {
+            self.edit_path(b, |items| items.truncate(i));
+        }
+        if let (Some(i), Some(s)) = (entry, self.ui.nav.get_mut(stack)) {
+            s.entries.truncate(i);
+        }
+        if self.ui.transition.as_ref().is_some_and(|t| t.key == stack) {
+            self.ui.transition = None;
+        }
+        true
+    }
+
+    /// Changes the elements of a `path` binding (an array or a `NavigationPath`).
+    fn edit_path(&mut self, b: &Value, f: impl FnOnce(&mut Vec<Value>)) -> bool {
+        let cur = self.interp.read_binding(b);
+        let next = match &cur {
+            Value::Array(items) => {
+                let mut v = items.0.clone();
+                f(&mut v);
+                Value::Array(Rc::new(List(v)))
+            }
+            Value::Struct(_) => {
+                let Value::Array(items) = self.interp.read_member(&cur, "elements") else {
+                    return false;
+                };
+                let mut v = items.0.clone();
+                f(&mut v);
+                self.interp
+                    .with_fields(&cur, vec![(0, Value::Array(Rc::new(List(v))))])
+            }
+            _ => return false,
+        };
+        self.interp.write_binding(b, next)
+    }
+
+    /// Goes back: closes the open menu or the top presentation, else pops the innermost
+    /// navigation stack on screen. `false` if there is nothing to go back from.
+    pub fn navigate_back(&mut self) -> bool {
+        self.interp.refuel();
+        if let Some(m) = self.ui.menus.iter().next_back().cloned() {
+            return self.close_presentation(&m);
+        }
+        if let Some(p) = self.presented.last().map(|p| p.key.clone()) {
+            return self.close_presentation(&p);
+        }
+        let Some((tree, _)) = &self.last else {
+            return false;
+        };
+        let stack = interact::visible(tree)
+            .into_iter()
+            .rev()
+            .filter_map(|i| tree.get(i))
+            .find(|n| {
+                self.ui
+                    .nav
+                    .get(&n.id)
+                    .is_some_and(|s| !s.screens.is_empty())
+            })
+            .map(|n| n.id.clone());
+        match stack {
+            Some(s) => {
+                let len = self.ui.nav.get(&s).map_or(0, |st| st.screens.len());
+                self.pop_to(&s, len.saturating_sub(1))
+            }
+            None => false,
+        }
+    }
+
+    /// The node identity a locator designates in the last render (an action identity, or
+    /// the nearest tappable node at or above the node [`Rendered::find`] finds) and the
+    /// center of that node.
+    fn resolve(&self, locator: &str) -> Option<(String, Option<Point>)> {
+        let (tree, frames) = self.last.as_ref()?;
+        let center = |i: NodeId| {
+            frames
+                .get(i)
+                .map(|f| Point::new(f.x + f.width / 2.0, f.y + f.height / 2.0))
+        };
+        let found = find_node(tree, locator)?;
+        let parents = interact::parents(tree);
+        let mut cur = Some(found);
+        while let Some(i) = cur {
+            let n = tree.get(i)?;
+            if n.tappable && self.actions.contains_key(&n.id) {
+                return Some((n.id.clone(), center(i)));
+            }
+            cur = parents.get(i).copied().flatten();
+        }
+        None
+    }
+
+    /// Taps the node found by `locator` (an `accessibilityIdentifier` as `#id`, a node
+    /// identity, or a text on screen; see [`Rendered::find`]) in the last render: runs the
+    /// action of the nearest tappable node. `false` if nothing there reacts to a tap.
+    pub fn tap(&mut self, locator: &str) -> bool {
+        let Some((id, at)) = self.resolve(locator) else {
+            return false;
+        };
+        self.perform(&id, at)
+    }
+
+    /// Taps the screen at `p` (points) in the last render.
+    pub fn tap_at(&mut self, p: Point) -> bool {
+        let Some((tree, frames)) = &self.last else {
+            return false;
+        };
+        let Some(id) = interact::hit_test(tree, frames, p)
+            .and_then(|i| tree.get(i))
+            .map(|n| n.id.clone())
+        else {
+            return false;
+        };
+        self.perform(&id, Some(p))
+    }
+
+    /// Runs the action registered for node `id`.
+    fn perform(&mut self, id: &str, at: Option<Point>) -> bool {
+        self.interp.refuel();
+        let Some(reg) = self.actions.get(id).cloned() else {
+            return false;
+        };
+        let scope = reg.scope;
+        match reg.action {
+            Action::Run { closure, close } => {
+                if let Some(c) = &close {
+                    self.close_presentation(c);
+                }
+                if let Some(f) = &closure {
+                    self.call_in(&scope, f, Vec::new());
+                }
+                true
+            }
+            Action::Toggle(b) => {
+                let on = matches!(self.interp.read_binding(&b), Value::Bool(true));
+                self.interp.write_binding(&b, Value::Bool(!on))
+            }
+            Action::Set {
+                binding,
+                value,
+                close,
+            } => {
+                let ok = self.interp.write_binding(&binding, value);
+                if let Some(c) = &close {
+                    self.close_presentation(c);
+                }
+                ok
+            }
+            Action::Step {
+                binding,
+                delta,
+                lo,
+                hi,
+                closure,
+            } => {
+                if let Some(f) = &closure {
+                    self.call_in(&scope, f, Vec::new());
+                    return true;
+                }
+                let Some(b) = binding else { return false };
+                let clamp = |x: f64| {
+                    let x = lo.map_or(x, |l| x.max(l));
+                    hi.map_or(x, |h| x.min(h))
+                };
+                let next = match self.interp.read_binding(&b) {
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+                    Value::Int(i) => Value::Int(clamp(i as f64 + delta).round() as i64),
+                    Value::Double(d) => Value::Double(clamp(d + delta)),
+                    _ => return false,
+                };
+                self.interp.write_binding(&b, next)
+            }
+            Action::Slide {
+                binding,
+                lo,
+                hi,
+                step,
+                integer,
+                track,
+            } => {
+                let frac = match (at, self.ui.anchors.get(&track)) {
+                    (Some(p), Some(f)) if f.width > 0.0 => {
+                        f64::from(((p.x - f.x) / f.width).clamp(0.0, 1.0))
+                    }
+                    _ => 0.5,
+                };
+                let mut v = lo + frac * (hi - lo);
+                if let Some(s) = step {
+                    v = lo + ((v - lo) / s).round() * s;
+                }
+                let v = v.clamp(lo.min(hi), hi.max(lo));
+                #[allow(clippy::cast_possible_truncation)]
+                let value = if integer {
+                    Value::Int(v.round() as i64)
+                } else {
+                    Value::Double(v)
+                };
+                self.interp.write_binding(&binding, value)
+            }
+            Action::Push {
+                stack,
+                dest,
+                origin,
+            } => self.push(&stack, dest, &origin),
+            Action::Pop { stack } => {
+                let len = self.ui.nav.get(&stack).map_or(0, |s| s.screens.len());
+                self.pop_to(&stack, len.saturating_sub(1))
+            }
+            Action::SelectTab {
+                key,
+                binding,
+                tag,
+                index,
+            } => match (binding, tag) {
+                (Some(b), Some(t)) => self.interp.write_binding(&b, t),
+                _ => {
+                    self.ui.tabs.insert(key, index);
+                    true
+                }
+            },
+            Action::Focus(field) => {
+                self.focus(Some(&field));
+                true
+            }
+            Action::Expand { key, binding } => match binding {
+                Some(b) => {
+                    let on = matches!(self.interp.read_binding(&b), Value::Bool(true));
+                    self.interp.write_binding(&b, Value::Bool(!on))
+                }
+                None => {
+                    let e = self.ui.expanded.entry(key).or_insert(false);
+                    *e = !*e;
+                    true
+                }
+            },
+            Action::OpenMenu(key) => self.ui.menus.insert(key),
+            Action::Close(key) => self.close_presentation(&key),
+        }
+    }
+
+    /// Pushes `dest` on navigation stack `stack` (a value is appended to the stack's `path`
+    /// binding when it has one).
+    fn push(&mut self, stack: &str, dest: Dest, origin: &str) -> bool {
+        let path = self.ui.nav.get(stack).and_then(|s| s.path.clone());
+        let ok = match (&dest, path) {
+            (Dest::Value(v), Some(b)) => {
+                let v = v.clone();
+                self.edit_path(&b, |items| items.push(v))
+            }
+            _ => {
+                let serial = self.ui.next_serial();
+                let st = self.ui.nav.entry(stack.to_owned()).or_default();
+                st.entries.push(NavEntry {
+                    serial,
+                    dest,
+                    origin: origin.to_owned(),
+                });
+                true
+            }
+        };
+        if ok && self.animations {
+            self.ui.transition = Some(Transition {
+                kind: TransitionKind::Push,
+                key: stack.to_owned(),
+                start: self.clock_ms(),
+                duration: interact::PUSH_MS,
+            });
+        }
+        ok
+    }
+
+    /// Moves the focus to field `to` (or nowhere), writing `@FocusState` bindings.
+    fn focus(&mut self, to: Option<&str>) {
+        if self.ui.focus.as_deref() == to {
+            return;
+        }
+        if let Some(old) = self.ui.focus.take()
+            && let Some((b, eq)) = self.fields.get(&old).and_then(|f| f.focus.clone())
+        {
+            let v = if eq.is_some() {
+                Value::Nil
+            } else {
+                Value::Bool(false)
+            };
+            self.interp.write_binding(&b, v);
+        }
+        if let Some(id) = to {
+            self.ui.focus = Some(id.to_owned());
+            self.ui.carets.remove(id);
+            if let Some((b, eq)) = self.fields.get(id).and_then(|f| f.focus.clone()) {
+                self.interp
+                    .write_binding(&b, eq.unwrap_or(Value::Bool(true)));
+            }
+        }
+    }
+
+    /// The field `target` designates (or the focused one when `None`), focusing it.
+    fn target_field(&mut self, target: Option<&str>) -> Option<String> {
+        match target {
+            Some(t) => {
+                let (id, _) = self.resolve(t)?;
+                let id = match self.actions.get(&id).map(|r| &r.action) {
+                    Some(Action::Focus(f)) => f.clone(),
+                    _ => id,
+                };
+                if !self.fields.contains_key(&id) {
+                    return None;
+                }
+                self.focus(Some(&id));
+                Some(id)
+            }
+            None => self.ui.focus.clone(),
+        }
+    }
+
+    /// Types `text` into the field `target` designates (see [`Self::tap`]; the focused field
+    /// when `None`) at its caret; `replace` clears it first, `submit` presses return after.
+    /// `false` if there is no such editable field.
+    pub fn type_text(
+        &mut self,
+        target: Option<&str>,
+        text: &str,
+        replace: bool,
+        submit: bool,
+    ) -> bool {
+        self.interp.refuel();
+        let Some(id) = self.target_field(target) else {
+            return false;
+        };
+        let Some(field) = self.fields.get(&id).cloned() else {
+            return false;
+        };
+        let cur = match self.interp.read_binding(&field.binding) {
+            Value::Str(s) => s.to_string(),
+            _ => String::new(),
+        };
+        let (cur, caret) = if replace {
+            (String::new(), 0)
+        } else {
+            let len = cur.chars().count();
+            let c = self.ui.carets.get(&id).copied().unwrap_or(len);
+            (cur, c)
+        };
+        let typed: String = if field.multiline {
+            text.to_owned()
+        } else {
+            text.chars().filter(|c| *c != '\n' && *c != '\r').collect()
+        };
+        let (next, caret) = interact::insert(&cur, caret, &typed);
+        self.interp
+            .write_binding(&field.binding, Value::Str(next.as_str().into()));
+        self.ui.carets.insert(id.clone(), caret);
+        if submit {
+            self.submit(&id);
+        }
+        true
+    }
+
+    /// Presses `key` in the focused field (`Escape` without a focused field goes back).
+    /// `false` if nothing reacted.
+    pub fn key(&mut self, key: Key) -> bool {
+        self.interp.refuel();
+        let Some(id) = self.ui.focus.clone() else {
+            return key == Key::Escape && self.navigate_back();
+        };
+        let Some(field) = self.fields.get(&id).cloned() else {
+            return false;
+        };
+        match key {
+            Key::Escape => {
+                self.focus(None);
+                true
+            }
+            Key::Return if field.multiline => self.type_text(None, "\n", false, false),
+            Key::Return => {
+                self.submit(&id);
+                true
+            }
+            _ => {
+                let cur = match self.interp.read_binding(&field.binding) {
+                    Value::Str(s) => s.to_string(),
+                    _ => String::new(),
+                };
+                let len = cur.chars().count();
+                let caret = self.ui.carets.get(&id).copied().unwrap_or(len);
+                let (next, caret) = interact::edit(&cur, caret, key);
+                if next != cur {
+                    self.interp
+                        .write_binding(&field.binding, Value::Str(next.as_str().into()));
+                }
+                self.ui.carets.insert(id, caret);
+                true
+            }
+        }
+    }
+
+    /// Return in single-line field `id`: editing ends, then its `onSubmit` runs.
+    fn submit(&mut self, id: &str) {
+        let Some(field) = self.fields.get(id).cloned() else {
+            return;
+        };
+        self.focus(None);
+        if let Some(f) = &field.on_submit {
+            self.call_in(&field.scope, f, Vec::new());
+        }
     }
 }
 
