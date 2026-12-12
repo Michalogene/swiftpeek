@@ -1,6 +1,6 @@
 [package]
 name = "swiftpeek-mcp"
-description = "SwiftPeek: mCP stdio server (synchronous JSON-RPC, no async runtime)."
+description = "SwiftPeek: MCP stdio server (synchronous JSON-RPC, no async runtime)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,3 +10,7 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+swiftpeek-protocol.workspace = true
+serde_json.workspace = true

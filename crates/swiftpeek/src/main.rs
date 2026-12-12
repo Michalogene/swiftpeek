@@ -1,7 +1,8 @@
 //! `swiftpeek` — the single SwiftPeek binary (CLI dispatch).
 //!
-//! Commands: `--version`, `parse`, `index`, `eval` and `render`. The other roles of
-//! ARCHITECTURE §3 (`mcp`, `setup`, `doctor`, the window) arrive in later stages.
+//! Commands: `--version`, `parse`, `index`, `eval`, `render` and `mcp --headless`. The other
+//! roles of ARCHITECTURE §3 (`setup`, `doctor`, the window and the `mcp` bridge to it) arrive
+//! in Stage 8.
 
 #![forbid(unsafe_code)]
 // The CLI talks to the terminal by design.
@@ -38,6 +39,10 @@ Usage:
                                     indicator
       --tree                        Print the UI tree (frames in points) as JSON
       --layout                      Print the view tree with frames as indented text
+  swiftpeek mcp --headless          Run the MCP server on stdin / stdout with the engine
+                                    in-process (no window); stdout carries only protocol
+                                    messages, logs go to stderr
+  swiftpeek mcp                     Same until the window app exists (Stage 8)
   swiftpeek --help                  Print this help
 
 Exit codes: 0 = success, 1 = errors found (syntax or runtime errors), 2 = usage or I/O error.";
@@ -114,11 +119,39 @@ fn run(args: &[String]) -> ExitCode {
             }
         },
         ["render", rest @ ..] => render_command(rest),
+        ["mcp"] => mcp_command(false),
+        ["mcp", "--headless"] => mcp_command(true),
         _ => {
             eprintln!(
                 "error: unrecognized arguments: {}\n\n{USAGE}",
                 args.join(" ")
             );
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// `swiftpeek mcp [--headless]`: the MCP stdio server with an in-process engine.
+fn mcp_command(headless: bool) -> ExitCode {
+    if !headless {
+        eprintln!(
+            "swiftpeek: the preview window arrives in Stage 8; serving MCP headless (engine in-process)"
+        );
+    }
+    let engine = match swiftpeek_engine::EngineHandle::spawn() {
+        Ok(e) => e,
+        Err(e) => {
+            eprintln!("error: cannot start the engine: {e}");
+            return ExitCode::from(2);
+        }
+    };
+    let stdin = std::io::stdin().lock();
+    let stdout = std::io::stdout().lock();
+    let backend = |req| engine.call(req);
+    match swiftpeek_mcp::serve(stdin, stdout, backend, env!("CARGO_PKG_VERSION")) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: MCP transport: {e}");
             ExitCode::from(2)
         }
     }

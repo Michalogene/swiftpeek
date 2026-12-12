@@ -219,6 +219,14 @@ impl Interp {
         out
     }
 
+    /// The file key and line / column range of `span` in `file`.
+    #[must_use]
+    pub fn location(&self, file: FileId, span: Span) -> Option<(String, swiftpeek_syntax::Range)> {
+        self.prog
+            .file(file)
+            .map(|unit| (unit.key.clone(), unit.parsed.range(span)))
+    }
+
     /// Records a diagnostic once per (code, place).
     pub(crate) fn diag(
         &mut self,

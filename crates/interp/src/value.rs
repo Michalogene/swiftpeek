@@ -277,6 +277,9 @@ pub struct NativeValue {
     pub recv: Option<Value>,
     /// Arguments by parameter name (only those written at the call site).
     pub args: Vec<(Str, Value)>,
+    /// The call that produced the value (views and modifiers written in the program), so
+    /// rendering diagnostics and UI elements can point back to the source.
+    pub site: Option<(FileId, Span)>,
 }
 
 impl NativeValue {
@@ -569,6 +572,25 @@ impl Value {
             member: Rc::from(member),
             recv,
             args,
+            site: None,
+        }))
+    }
+
+    /// A registry value produced by the call at `site`.
+    #[must_use]
+    pub fn native_at(
+        ty: &str,
+        member: &str,
+        recv: Option<Value>,
+        args: Vec<(Str, Value)>,
+        site: (FileId, Span),
+    ) -> Self {
+        Self::Native(Rc::new(NativeValue {
+            ty: Rc::from(ty),
+            member: Rc::from(member),
+            recv,
+            args,
+            site: Some(site),
         }))
     }
 

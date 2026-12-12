@@ -2,7 +2,8 @@
 
 Diagnostics follow the shape of ARCHITECTURE §4.11 (`code`, `severity`, `category`, `message`,
 `file`, `range`, `hint`). Codes are stable: tools and agents may match on them. This list grows
-with each stage.
+with each stage. Errors of the MCP tools themselves (`target.not-found`…) are listed in
+`docs/mcp.md`.
 
 ## Syntax (`crates/syntax`)
 | Code | Severity | Meaning |
@@ -40,13 +41,14 @@ Placeholders absorb further member accesses, calls and operators silently (no ca
 | `runtime.limit` | error | A collection over `Limits::max_elements` (2²⁰) elements or a string over `Limits::max_string` (16 MiB). |
 | `runtime.type-mismatch` | error / warning | An operation on values of the wrong kind (`"a" - 1`, calling a non-function, a pattern or cast that cannot apply, an argument the registry rejects). |
 | `runtime.unknown-symbol` | warning | A name that is neither a local, a declaration of the project, a standard-library / Foundation name nor a registry type. |
-| `runtime.stubbed` | warning | A symbol of an unsupported imported module (`Map` from MapKit, `Chart` from Charts…, see the stub registry); it renders as a placeholder. |
+| `runtime.stubbed` | warning / info | A symbol of an unsupported imported module (`Map` from MapKit, `Chart` from Charts…, see the stub registry); it renders as a placeholder (warning). A modifier of such a module (`.modelContainer` from SwiftData…) is ignored (info). `@Query` properties start as an empty array. |
 | `runtime.unknown-member` | warning / error | A property, method or initializer that the value's type does not have (or that SwiftPeek does not implement yet), e.g. ``Value of type `Int` has no member `foo`.`` |
 | `runtime.unknown-modifier` | warning | A view modifier that is not in the API registry; the view is kept without it. |
 | `runtime.unsupported` | warning / error | Valid Swift that the interpreter does not evaluate yet: regex literals, some macros (`#{name}`), local types and local computed variables, set operators, an environment value that is not modelled, a custom `@propertyWrapper` (the property keeps its initial value), a preview whose body was not found. |
 
 ## Rendering (`crates/runtime`)
-Rendering diagnostics have no source range yet (Stage 7 maps view identities back to source).
+Since Stage 7, rendering diagnostics carry the file and range of the call that built the view
+(`NativeValue::site`); over MCP they also name the element (`e12`) built there.
 | Code | Severity | Category | Meaning |
 |---|---|---|---|
 | `view.unsupported` | info | layout | A SwiftUI view SwiftPeek does not draw yet; it renders as a placeholder that keeps its modifiers. |
@@ -61,3 +63,8 @@ Rendering diagnostics have no source range yet (Stage 7 maps view identities bac
 | `symbol.approximated` | info | asset | An SF Symbol that is not mapped itself, drawn with the closest mapped name (`.fill` dropped or a shorter dotted prefix, e.g. `bell.badge.waveform` → `bell.badge`). |
 | `runtime.missing-environment-object` | warning | runtime | A view reads an `@EnvironmentObject` / `@Environment(Model.self)` that no ancestor provides with `.environmentObject(_:)` / `.environment(_:)`; the property stays a placeholder. |
 | `navigation.no-destination` | warning | runtime | A value was pushed on a `NavigationStack` (`NavigationLink(value:)`, the `path` binding) but no `navigationDestination(for:)` of the stack matches its type; the screen shows a placeholder. |
+
+## Last good render (`crates/engine`)
+When a file that is already previewed is reopened with syntax errors, the engine keeps the
+previous session and its last good render: the result says `stale: true`, and the syntax
+diagnostics of the new text are reported with the rest. A clean edit replaces the session.

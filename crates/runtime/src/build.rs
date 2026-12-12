@@ -17,7 +17,7 @@ use crate::interact::{Action, Field, Registered, Scope, UiState};
 use crate::present::Presentation;
 use crate::style::{self, FontDesc, Scheme, StyleCtx, StyleIssue, native, number, system_color};
 use crate::theme::{IOS18, Theme};
-use crate::tree::{Draw, Fill, NodeId, ShapeKind, TextDraw, ViewNode, ViewTree, num};
+use crate::tree::{Draw, Fill, NodeId, ShapeKind, SourceLoc, TextDraw, ViewNode, ViewTree, num};
 
 /// Deepest nesting of user views / builder values followed.
 const MAX_BUILD_DEPTH: usize = 96;
@@ -346,6 +346,8 @@ pub(crate) struct Builder<'a> {
     seen: BTreeSet<(&'static str, String)>,
     depth: usize,
     live_states: BTreeSet<String>,
+    /// The program call being built (nodes and diagnostics point to it).
+    site: Option<SourceLoc>,
 }
 
 impl<'a> Builder<'a> {
@@ -387,6 +389,7 @@ impl<'a> Builder<'a> {
             seen: BTreeSet::new(),
             depth: 0,
             live_states: BTreeSet::new(),
+            site: None,
         }
     }
 
@@ -430,13 +433,17 @@ impl<'a> Builder<'a> {
         if !self.seen.insert((code, message.clone())) {
             return;
         }
+        let (file, range) = match &self.site {
+            Some(s) => (s.file.clone(), Some(s.range)),
+            None => (String::new(), None),
+        };
         self.diags.push(Diagnostic {
             code,
             severity,
             category,
             message,
-            file: String::new(),
-            range: None,
+            file,
+            range,
             hint: None,
         });
     }
@@ -476,8 +483,32 @@ impl<'a> Builder<'a> {
         c
     }
 
-    pub(crate) fn push(&mut self, node: ViewNode) -> NodeId {
+    pub(crate) fn push(&mut self, mut node: ViewNode) -> NodeId {
+        if node.source.is_none() {
+            node.source.clone_from(&self.site);
+        }
         self.tree.push(node)
+    }
+
+    /// Runs `f` with the program call `site` as the current source location (`None` keeps
+    /// the current one).
+    fn at_site<T>(
+        &mut self,
+        site: Option<(swiftpeek_interp::FileId, swiftpeek_syntax::Span)>,
+        f: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let loc = site.and_then(|(file, span)| {
+            self.interp
+                .location(file, span)
+                .map(|(file, range)| SourceLoc { file, range })
+        });
+        let Some(loc) = loc else {
+            return f(self);
+        };
+        let saved = self.site.replace(loc);
+        let out = f(self);
+        self.site = saved;
+        out
     }
 
     /// A wrapper node around `child`.
@@ -547,18 +578,18 @@ impl<'a> Builder<'a> {
 
     fn build_inner(&mut self, v: &Value, env: &Env, path: &str) -> Vec<NodeId> {
         match v {
-            Value::Native(n) => {
+            Value::Native(n) => self.at_site(n.site, |b| {
                 if let Some(base) = n
                     .recv
                     .as_ref()
-                    .filter(|r| r.is_opaque() || self.interp.is_view_value(r))
+                    .filter(|r| r.is_opaque() || b.interp.is_view_value(r))
                     && !(&*n.ty == "Text" && &*n.member == "+")
                 {
                     let base = base.clone();
-                    return self.modifier(n, &base, env, path);
+                    return b.modifier(n, &base, env, path);
                 }
-                self.native_view(n, v, env, path)
-            }
+                b.native_view(n, v, env, path)
+            }),
             Value::Struct(_) | Value::Object(_) | Value::Enum(_)
                 if self.interp.is_view_value(v) =>
             {
@@ -572,7 +603,9 @@ impl<'a> Builder<'a> {
                 let items: Vec<Value> = items.iter().cloned().collect();
                 self.children(&items, env, path)
             }
-            Value::Opaque(o) => vec![self.placeholder(&short_reason(&o.reason), env, path)],
+            Value::Opaque(o) => self.at_site(Some((o.file, o.span)), |b| {
+                vec![b.placeholder(&short_reason(&o.reason), env, path)]
+            }),
             Value::Void | Value::Nil => Vec::new(),
             Value::Binding(_) => {
                 let inner = self.interp.read_binding(v);

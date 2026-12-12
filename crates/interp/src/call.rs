@@ -1281,6 +1281,8 @@ impl Interp {
                     ),
                 },
                 Some(Wrapper::Namespace) => Value::native("Namespace.ID", "init", None, Vec::new()),
+                // SwiftData is not simulated: a query finds no stored model.
+                Some(Wrapper::Query) => Value::array(Vec::new()),
                 _ => match &prop.init {
                     Some(e) => {
                         let v = self.eval(e, &ctx, prop.ty.as_ref())?;

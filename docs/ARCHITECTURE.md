@@ -303,6 +303,12 @@ returned to every client. A screenshot is always of a settled generation.
 - Every action response contains the new `generation`, a compact UI diff (screen title, pushed /
   presented screens, changed values) and new diagnostics. `screenshot: true` on any action inlines
   the resulting PNG to save a round trip. Element refs are stable while identity is stable.
+- **Status (Stage 7, ADR-0011)**: `crates/protocol` (typed commands, strict argument parsing,
+  tool schemas), `crates/engine` (actor thread with `catch_unwind` recovery, semantic UI tree,
+  refs, diffs, `generation`, settle, last-good-render) and `crates/mcp` (synchronous JSON-RPC,
+  handshake versions `2024-11-05`…`2025-11-25` and stateless `2026-07-28`; `rmcp` rejected:
+  it needs `tokio`). An extra `press_key` tool covers return / escape / editing keys. The device
+  `frame` of `screenshot` waits for Stage 8; default scale is 2. Reference: `docs/mcp.md`.
 
 ### 4.11 Diagnostics
 ```json

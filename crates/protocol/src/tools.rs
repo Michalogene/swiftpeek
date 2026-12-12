@@ -1,0 +1,178 @@
+//! The MCP tools: names, descriptions and input schemas (ARCHITECTURE §4.10). The order is
+//! the order of `tools/list` (deterministic).
+
+use serde_json::{Value as Json, json};
+
+/// Tool names, in `tools/list` order.
+pub const TOOL_NAMES: &[&str] = &[
+    "open_preview",
+    "screenshot",
+    "get_ui_tree",
+    "tap",
+    "type_text",
+    "press_key",
+    "scroll",
+    "navigate_back",
+    "set_environment",
+    "get_diagnostics",
+    "reset_state",
+    "capabilities",
+];
+
+fn target_schema(what: &str) -> Json {
+    json!({
+        "description": format!(
+            "{what}: an element ref from get_ui_tree (\"e12\"), {{\"id\": accessibilityIdentifier}}, {{\"text\": visible text}}, {{\"role\": \"button\", \"name\": label}} or {{\"point\": {{\"x\": 120, \"y\": 300}}}} in points. A plain string other than a ref is a text. Several matches are an error listing the candidates."
+        ),
+        "anyOf": [{ "type": "string" }, { "type": "object" }]
+    })
+}
+
+fn shot() -> Json {
+    json!({
+        "type": "boolean",
+        "description": "Also return a PNG screenshot of the resulting state (saves a round trip)."
+    })
+}
+
+fn tool(name: &str, title: &str, description: &str, properties: Json, required: &[&str]) -> Json {
+    json!({
+        "name": name,
+        "title": title,
+        "description": description,
+        "inputSchema": {
+            "type": "object",
+            "properties": properties,
+            "required": required,
+            "additionalProperties": false
+        }
+    })
+}
+
+/// The tool definitions of `tools/list`.
+#[must_use]
+pub fn tool_specs() -> Vec<Json> {
+    vec![
+        tool(
+            "open_preview",
+            "Open preview",
+            "Open a SwiftUI preview (#Preview / PreviewProvider) of a .swift file and render it on a simulated iPhone. Returns the file's previews, the active one, a diagnostics summary and the generation number. Call it again after editing the file to reload (a file that no longer parses keeps the last good render, with stale: true). Typical loop: open_preview → screenshot {appearance: both} → get_ui_tree → tap / type_text → get_diagnostics.",
+            json!({
+                "path": { "type": "string", "description": "The .swift file (absolute, or relative to the server's working directory)." },
+                "preview": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "string" }], "description": "Preview index (from 0) or name. Default: the first preview." },
+                "view": { "type": "string", "description": "A View type to show when the file has no preview (e.g. ContentView)." },
+                "root": { "type": "string", "description": "Project root (default: the nearest directory with Package.swift, *.xcodeproj or .git)." },
+                "screenshot": shot()
+            }),
+            &["path"],
+        ),
+        tool(
+            "screenshot",
+            "Screenshot",
+            "PNG screenshot of the current state of the preview (status bar and home indicator included). appearance: both returns a light and a dark image of the same state.",
+            json!({
+                "appearance": { "type": "string", "enum": ["current", "light", "dark", "both"], "description": "Default: current." },
+                "scale": { "type": "number", "minimum": 0.5, "maximum": 3, "description": "Pixels per point. Default 2 (the device is 3x)." }
+            }),
+            &[],
+        ),
+        tool(
+            "get_ui_tree",
+            "Get UI tree",
+            "The semantic UI tree of the screen: elements with a stable ref (e12), role (button, link, text, textField, toggle, image, list, navigation…), label, value, accessibility id, frame in points [x, y, width, height] and enabled state; plus the navigation stacks and presentations (sheets, alerts, menus). Refs stay stable while the view's identity is stable.",
+            json!({
+                "root": target_schema("Only the subtree of this element"),
+                "depth": { "type": "integer", "minimum": 0, "description": "Most levels below the root." },
+                "include": { "type": "array", "items": { "type": "string", "enum": ["frames", "hidden", "state", "source", "nodes"] }, "description": "Optional parts (default [\"frames\"]): frames, hidden elements, raw view properties (state), source locations, the raw layout nodes." }
+            }),
+            &[],
+        ),
+        tool(
+            "tap",
+            "Tap",
+            "Tap an element (button, link, toggle, tab, row, text field…) or a point. The action runs and the preview settles (tasks, timers and scrolling finish on a virtual clock) before the answer: a compact UI diff, new diagnostics and the new generation.",
+            json!({ "target": target_schema("What to tap"), "screenshot": shot() }),
+            &["target"],
+        ),
+        tool(
+            "type_text",
+            "Type text",
+            "Type into a TextField / SecureField / TextEditor / search field (focusing it), at its caret. replace clears it first; submit presses return after typing (runs onSubmit).",
+            json!({
+                "target": target_schema("The field (default: the focused one)"),
+                "text": { "type": "string" },
+                "replace": { "type": "boolean", "description": "Clear the field first." },
+                "submit": { "type": "boolean", "description": "Press return after typing." },
+                "screenshot": shot()
+            }),
+            &["text"],
+        ),
+        tool(
+            "press_key",
+            "Press key",
+            "Press a key in the focused text field. escape ends editing (and goes back when no field is focused); return submits.",
+            json!({
+                "key": { "type": "string", "enum": ["return", "escape", "backspace", "delete", "left", "right", "home", "end"] },
+                "screenshot": shot()
+            }),
+            &["key"],
+        ),
+        tool(
+            "scroll",
+            "Scroll",
+            "Scroll a ScrollView or List: by direction (down reveals content below) and amount in points, or until the element `to` is fully visible.",
+            json!({
+                "target": target_schema("The scroll view or an element inside it (default: the largest scroll view on screen)"),
+                "direction": { "type": "string", "enum": ["up", "down", "left", "right"] },
+                "amount": { "type": "number", "exclusiveMinimum": 0, "description": "Points (default: 80% of the scroll view)." },
+                "to": target_schema("Scroll until this element is visible"),
+                "screenshot": shot()
+            }),
+            &[],
+        ),
+        tool(
+            "navigate_back",
+            "Navigate back",
+            "Close the open menu or the top presentation (sheet, alert, dialog), else pop the visible navigation stack.",
+            json!({ "screenshot": shot() }),
+            &[],
+        ),
+        tool(
+            "set_environment",
+            "Set environment",
+            "Change the device, the appearance (light / dark), the Dynamic Type size or the locale. View state is kept.",
+            json!({
+                "device": { "type": "string", "description": "Device id, see capabilities (iphone-16-pro, iphone-se-3)." },
+                "appearance": { "type": "string", "enum": ["light", "dark"] },
+                "dynamic_type": { "type": "string", "description": "Only `large` before v0.3." },
+                "locale": { "type": "string", "description": "Only `en_US` before v0.3." },
+                "screenshot": shot()
+            }),
+            &[],
+        ),
+        tool(
+            "get_diagnostics",
+            "Get diagnostics",
+            "Structured diagnostics of the project and the current render: code, severity, category, message, file, range (1-based lines and columns), hint, and the ref of the element they concern. Unsupported APIs (UIKit, MapKit…), missing assets and runtime faults are reported here while the rest of the screen keeps rendering.",
+            json!({
+                "severity": { "type": "string", "enum": ["error", "warning", "info"], "description": "Minimum severity." },
+                "category": { "type": "string", "enum": ["syntax", "semantic", "runtime", "layout", "asset", "hig"] }
+            }),
+            &[],
+        ),
+        tool(
+            "reset_state",
+            "Reset state",
+            "Forget all view state (@State, navigation, focus, scroll offsets), as a fresh launch of the preview.",
+            json!({ "screenshot": shot() }),
+            &[],
+        ),
+        tool(
+            "capabilities",
+            "Capabilities",
+            "What this SwiftPeek build supports: version, devices, appearances, supported and stubbed modules, SwiftUI views and modifiers, SF Symbol coverage.",
+            json!({}),
+            &[],
+        ),
+    ]
+}

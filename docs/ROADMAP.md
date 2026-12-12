@@ -15,8 +15,8 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | 4 | Runtime core, layout, text, render (headless) | v0.1 | ✅ done (Linux unverified) |
 | 5 | Containers, lists, symbols & visual fidelity | v0.1 | ✅ done (Linux unverified) |
 | 6 | Interactivity, state & navigation | v0.1 | ✅ done (Linux unverified) |
-| 7 | Engine, MCP server & graceful degradation | v0.1 | ⬜ next |
-| 8 | Windows app: floating iPhone, hot reload, IPC | v0.1 | ⬜ |
+| 7 | Engine, MCP server & graceful degradation | v0.1 | ✅ done (MCP Inspector check pending) |
+| 8 | Windows app: floating iPhone, hot reload, IPC | v0.1 | ⬜ next |
 | 9 | Hardening & v0.1.0 release | v0.1 | ⬜ |
 | 10 | HIG checks & richer diagnostics | v0.2 | ⬜ |
 | 11 | Differential conformance vs real SwiftUI | v0.2 | ⬜ |
@@ -137,6 +137,11 @@ switch). Animation interpolation beyond push / sheet transitions, swipe actions 
 - Degradation: module stubs (`Map`, `UIImage`, `@Model`…), unknown views/modifiers, missing assets,
   runtime faults, last-good-render; `docs/diagnostics.md`.
 **Done when**: both acceptance scenarios pass as scripted MCP e2e tests; MCP Inspector checked.
+*Delivered (ADR-0011)*: `crates/protocol`, `crates/engine`, `crates/mcp`, `swiftpeek mcp
+--headless`, `crates/swiftpeek/tests/mcp_e2e.rs` (both scenarios over stdio), `docs/mcp.md`,
+`fixtures/degradation/`. The MCP Inspector check was not run (download needs the maintainer's
+OK) and moves to Stage 8; the screenshot device `frame` comes with the Stage 8 chrome (see
+`docs/handoff/STAGE-07.md`).
 
 ## Stage 8 — Windows app: floating iPhone, hot reload, IPC
 **Goal**: the human experience.
@@ -144,6 +149,7 @@ switch). Animation interpolation beyond push / sheet transitions, swipe actions 
 - File watcher + hot reload with state preservation; last-good-render banner.
 - Single instance + named-pipe IPC; `swiftpeek mcp` bridge auto-launching the app.
 - `swiftpeek setup claude|cursor|codex`, `swiftpeek doctor`.
+- MCP Inspector check of `swiftpeek mcp` and `--headless` (moved from Stage 7).
 **Done when**: manual checklist passes; startup < 300 ms; idle CPU 0 %; e2e via bridge green.
 
 ## Stage 9 — Hardening & v0.1.0 release

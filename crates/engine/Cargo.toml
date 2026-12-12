@@ -10,3 +10,16 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+swiftpeek-syntax.workspace = true
+swiftpeek-index.workspace = true
+swiftpeek-api.workspace = true
+swiftpeek-interp.workspace = true
+swiftpeek-runtime.workspace = true
+swiftpeek-layout.workspace = true
+swiftpeek-render.workspace = true
+swiftpeek-devices.workspace = true
+swiftpeek-symbols.workspace = true
+swiftpeek-protocol.workspace = true
+serde_json.workspace = true

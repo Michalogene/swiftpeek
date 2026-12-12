@@ -54,7 +54,7 @@ pub use crate::interact::Key;
 pub use crate::json::ui_tree;
 pub use crate::style::{Scheme, system_color};
 pub use crate::tree::{
-    Draw, Fill, NodeId, ShapeKind, TextDraw, UnitPoint, ViewNode, ViewTree, num,
+    Draw, Fill, NodeId, ShapeKind, SourceLoc, TextDraw, UnitPoint, ViewNode, ViewTree, num,
 };
 
 /// Name of this crate, used by `swiftpeek --version --verbose` and diagnostics.
@@ -335,6 +335,20 @@ impl Session {
         self.interp.set_color_scheme(scheme.as_str());
     }
 
+    /// Switches the device profile; state is kept (scroll offsets are clamped to the new
+    /// layout at the next render).
+    pub fn set_device(&mut self, device: &'static DeviceProfile) {
+        self.options.device = device;
+    }
+
+    /// `true` when nothing is pending: no deferred work queued, no flung scroll view moving,
+    /// no transition running. [`Self::settle`] makes a session idle unless the program keeps
+    /// scheduling work (a repeating timer).
+    #[must_use]
+    pub fn is_idle(&self) -> bool {
+        !self.interp.has_jobs() && self.ui.momentum.is_empty() && self.ui.transition.is_none()
+    }
+
     /// Turns screen transitions on or off (off by default: every change shows at once).
     pub fn set_animations(&mut self, on: bool) {
         self.animations = on;
@@ -358,6 +372,33 @@ impl Session {
     #[must_use]
     pub fn focused(&self) -> Option<&str> {
         self.ui.focus.as_deref()
+    }
+
+    /// The editable field that node `id` of the last render edits (the node itself or the
+    /// field its tap focuses).
+    fn field_of(&self, id: &str) -> Option<&Field> {
+        if let Some(f) = self.fields.get(id) {
+            return Some(f);
+        }
+        match self.actions.get(id).map(|r| &r.action) {
+            Some(Action::Focus(f)) => self.fields.get(f),
+            _ => None,
+        }
+    }
+
+    /// `true` if node `id` of the last render is (or focuses) an editable text field.
+    #[must_use]
+    pub fn is_field(&self, id: &str) -> bool {
+        self.field_of(id).is_some()
+    }
+
+    /// The text of the field node `id` edits (`None` if it is not a text field).
+    pub fn field_value(&mut self, id: &str) -> Option<String> {
+        let binding = self.field_of(id)?.binding.clone();
+        match self.interp.read_binding(&binding) {
+            Value::Str(s) => Some(s.to_string()),
+            _ => Some(String::new()),
+        }
     }
 
     /// URLs opened with `openURL` so far.
@@ -595,7 +636,16 @@ impl Session {
 
         let mut all = self.interp.diagnostics();
         all.append(&mut diagnostics);
+        // Where a symbol is drawn: the program call of its first node.
+        let symbol_site = |name: &str| {
+            tree.nodes
+                .iter()
+                .find(|n| matches!(&n.draw, Draw::Symbol { name: s, .. } if s == name))
+                .and_then(|n| n.source.as_ref())
+                .map_or((String::new(), None), |s| (s.file.clone(), Some(s.range)))
+        };
         for name in unmapped {
+            let (file, range) = symbol_site(&name);
             all.push(Diagnostic {
                 code: "symbol.unmapped",
                 severity: swiftpeek_index::Severity::Info,
@@ -603,19 +653,20 @@ impl Session {
                 message: format!(
                     "SF Symbol `{name}` has no open-source equivalent in SwiftPeek's mapping; a neutral glyph is drawn."
                 ),
-                file: String::new(),
-                range: None,
+                file,
+                range,
                 hint: Some("See docs/symbols.md for the mapped names.".to_owned()),
             });
         }
         for (name, used) in approximated {
+            let (file, range) = symbol_site(&name);
             all.push(Diagnostic {
                 code: "symbol.approximated",
                 severity: swiftpeek_index::Severity::Info,
                 category: swiftpeek_index::Category::Asset,
                 message: format!("SF Symbol `{name}` is not mapped; it is drawn as `{used}`."),
-                file: String::new(),
-                range: None,
+                file,
+                range,
                 hint: None,
             });
         }

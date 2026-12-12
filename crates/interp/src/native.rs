@@ -153,7 +153,13 @@ impl Interp {
                 },
             }
         };
-        Ok(Value::native(&result, member, recv, out))
+        Ok(Value::native_at(
+            &result,
+            member,
+            recv,
+            out,
+            (ctx.file, span),
+        ))
     }
 
     fn unknown_native(
@@ -166,12 +172,35 @@ impl Interp {
         ctx: &Ctx,
     ) -> Value {
         if recv_is_view {
-            self.warn(
-                ctx.file,
-                span,
-                "runtime.unknown-modifier",
-                format!("Modifier `.{member}` is not supported yet; it is ignored."),
-            );
+            // A modifier of an unsupported module the file imports (`.modelContainer` of
+            // SwiftData): known, harmless, ignored.
+            let imports = self
+                .prog
+                .file(ctx.file)
+                .map(|u| u.imports.clone())
+                .unwrap_or_default();
+            let stub = imports.iter().find(|m| {
+                swiftpeek_index::modules::stub_in(m, member)
+                    .is_some_and(|s| s.kind == swiftpeek_index::modules::StubKind::Modifier)
+            });
+            if let Some(module) = stub {
+                self.diag(
+                    ctx.file,
+                    span,
+                    "runtime.stubbed",
+                    swiftpeek_index::Severity::Info,
+                    format!(
+                        "Modifier `.{member}` ({module}) has no effect in SwiftPeek; it is ignored."
+                    ),
+                );
+            } else {
+                self.warn(
+                    ctx.file,
+                    span,
+                    "runtime.unknown-modifier",
+                    format!("Modifier `.{member}` is not supported yet; it is ignored."),
+                );
+            }
             return recv.unwrap_or(Value::Void);
         }
         let what = if member == "init" {

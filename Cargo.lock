@@ -814,6 +814,7 @@ checksum = "2b2231b7c3057d5e4ad0156fb3dc807d900806020c5ffa3ee6ff2c8c76fb8520"
 name = "swiftpeek"
 version = "0.0.1"
 dependencies = [
+ "serde_json",
  "swiftpeek-api",
  "swiftpeek-devices",
  "swiftpeek-engine",
@@ -845,6 +846,19 @@ version = "0.0.1"
 [[package]]
 name = "swiftpeek-engine"
 version = "0.0.1"
+dependencies = [
+ "serde_json",
+ "swiftpeek-api",
+ "swiftpeek-devices",
+ "swiftpeek-index",
+ "swiftpeek-interp",
+ "swiftpeek-layout",
+ "swiftpeek-protocol",
+ "swiftpeek-render",
+ "swiftpeek-runtime",
+ "swiftpeek-symbols",
+ "swiftpeek-syntax",
+]
 
 [[package]]
 name = "swiftpeek-index"
@@ -875,10 +889,17 @@ version = "0.0.1"
 [[package]]
 name = "swiftpeek-mcp"
 version = "0.0.1"
+dependencies = [
+ "serde_json",
+ "swiftpeek-protocol",
+]
 
 [[package]]
 name = "swiftpeek-protocol"
 version = "0.0.1"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "swiftpeek-render"

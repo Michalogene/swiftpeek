@@ -1,0 +1,1503 @@
+//! The engine: one open preview at a time, its session, its last render and its elements;
+//! commands are executed to a settled state and answered with structured data.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use serde_json::{Map, Value as Json, json};
+use swiftpeek_devices::DeviceProfile;
+use swiftpeek_index::{Category, Diagnostic, ProjectIndex, Severity};
+use swiftpeek_layout::{Kind, Point, Rect};
+use swiftpeek_protocol::{
+    Appearance, Command, Direction, Include, KeyName, Outcome, Png, PreviewSel, Request, Target,
+};
+use swiftpeek_runtime::{Assets, Key, NodeId, RenderOptions, Rendered, Scheme, Session};
+
+use crate::ui::{self, Refs, Snapshot};
+
+/// Most render + settle rounds after one action (a program that keeps scheduling work, such
+/// as a repeating timer, never becomes idle).
+const MAX_SETTLE_ROUNDS: usize = 4;
+/// Most scroll steps of `scroll {to}`.
+const MAX_SCROLL_STEPS: usize = 30;
+/// Default screenshot scale (pixels per point).
+const DEFAULT_SCALE: f32 = 2.0;
+/// Key of the in-memory preview made for `open_preview {view}`.
+const VIEW_PREVIEW_KEY: &str = ".swiftpeek/ViewPreview.swift";
+
+/// The open preview.
+struct Active {
+    index: ProjectIndex,
+    /// The file, canonical.
+    path: PathBuf,
+    /// Its index key.
+    key: String,
+    /// Index key of the preview's file (the file, or the in-memory view preview).
+    preview_key: String,
+    /// Preview number in `preview_key`.
+    preview: usize,
+    /// The view shown when there is no preview.
+    view: Option<String>,
+    /// The command that opened it (re-run after an internal failure).
+    open: Command,
+    session: Session,
+    rendered: Rendered,
+    snap: Snapshot,
+    /// Diagnostics of a newer version of the file that could not replace this render.
+    stale: Vec<Diagnostic>,
+}
+
+/// The engine. It is single-threaded (the interpreter holds `Rc`s and recurses deeply): run
+/// it on a large stack through [`crate::EngineHandle`].
+#[allow(missing_debug_implementations)]
+pub struct Engine {
+    cwd: PathBuf,
+    active: Option<Active>,
+    refs: Refs,
+    generation: u64,
+    device: &'static DeviceProfile,
+    scheme: Scheme,
+    /// Diagnostics already reported (the next action reports only new ones).
+    reported: BTreeSet<String>,
+}
+
+impl Engine {
+    /// An engine resolving relative paths against `cwd`.
+    #[must_use]
+    pub fn new(cwd: PathBuf) -> Self {
+        Self {
+            cwd,
+            active: None,
+            refs: Refs::default(),
+            generation: 0,
+            device: swiftpeek_devices::default_device(),
+            scheme: Scheme::Light,
+            reported: BTreeSet::new(),
+        }
+    }
+
+    /// The current generation (increases with every settled state that differs from the
+    /// previous one).
+    #[must_use]
+    pub fn generation(&self) -> u64 {
+        self.generation
+    }
+
+    /// Executes a request.
+    pub fn execute(&mut self, req: Request) -> Outcome {
+        let mut out = match req.command {
+            Command::Capabilities => capabilities(),
+            Command::OpenPreview {
+                path,
+                preview,
+                view,
+                root,
+            } => self.open_preview(&path, preview, view, root),
+            cmd => {
+                if self.active.is_none() {
+                    return Outcome::error(
+                        "preview.none",
+                        "No preview is open: call open_preview first.",
+                        json!({}),
+                    );
+                }
+                self.run(cmd)
+            }
+        };
+        if req.screenshot && !out.is_error && self.active.is_some() {
+            match self.screenshot(Appearance::Current, None) {
+                Ok(mut shot) => out.images.append(&mut shot.images),
+                Err(e) => return e,
+            }
+        }
+        out
+    }
+
+    /// After an internal failure: the session may be inconsistent; reopen the preview from
+    /// scratch (view state is lost).
+    pub fn recover(&mut self) {
+        let Some(active) = self.active.take() else {
+            return;
+        };
+        let open = active.open.clone();
+        drop(active);
+        if let Command::OpenPreview {
+            path,
+            preview,
+            view,
+            root,
+        } = open
+        {
+            let _ = self.open_preview(&path, preview, view, root);
+        }
+    }
+
+    fn run(&mut self, cmd: Command) -> Outcome {
+        match cmd {
+            Command::Screenshot { appearance, scale } => {
+                self.screenshot(appearance, scale).unwrap_or_else(|e| e)
+            }
+            Command::GetUiTree {
+                root,
+                depth,
+                include,
+            } => self.ui_tree(root.as_ref(), depth, include),
+            Command::GetDiagnostics { severity, category } => {
+                self.diagnostics(severity.as_deref(), category.as_deref())
+            }
+            Command::Tap { target } => self.tap(&target),
+            Command::TypeText {
+                target,
+                text,
+                replace,
+                submit,
+            } => self.type_text(target.as_ref(), &text, replace, submit),
+            Command::PressKey { key } => {
+                let k = match key {
+                    KeyName::Return => Key::Return,
+                    KeyName::Escape => Key::Escape,
+                    KeyName::Backspace => Key::Backspace,
+                    KeyName::Delete => Key::Delete,
+                    KeyName::Left => Key::Left,
+                    KeyName::Right => Key::Right,
+                    KeyName::Home => Key::Home,
+                    KeyName::End => Key::End,
+                };
+                self.act(None, |a| Ok(a.session.key(k)))
+            }
+            Command::Scroll {
+                target,
+                direction,
+                amount,
+                to,
+            } => self.scroll(target.as_ref(), direction, amount, to.as_ref()),
+            Command::NavigateBack => self.act(None, |a| Ok(a.session.navigate_back())),
+            Command::SetEnvironment {
+                device,
+                appearance,
+                dynamic_type,
+                locale,
+            } => self.set_environment(device.as_deref(), appearance, dynamic_type, locale),
+            Command::ResetState => self.act(None, |a| {
+                a.session.reset_state();
+                Ok(true)
+            }),
+            // Handled by `execute`.
+            Command::Capabilities | Command::OpenPreview { .. } => capabilities(),
+        }
+    }
+
+    // ---- open / reload ----------------------------------------------------------------
+
+    fn resolve_path(&self, p: &str) -> PathBuf {
+        let p = Path::new(p);
+        let p = if p.is_absolute() {
+            p.to_path_buf()
+        } else {
+            self.cwd.join(p)
+        };
+        std::fs::canonicalize(&p).unwrap_or(p)
+    }
+
+    fn open_preview(
+        &mut self,
+        path: &str,
+        preview: Option<PreviewSel>,
+        view: Option<String>,
+        root: Option<String>,
+    ) -> Outcome {
+        let open_cmd = Command::OpenPreview {
+            path: path.to_owned(),
+            preview: preview.clone(),
+            view: view.clone(),
+            root: root.clone(),
+        };
+        let file = self.resolve_path(path);
+        if !file.is_file() {
+            return Outcome::error(
+                "file.not-found",
+                format!("{} is not a file.", file.display()),
+                json!({ "path": path }),
+            );
+        }
+        let mut index = match &root {
+            Some(r) => {
+                let r = self.resolve_path(r);
+                if !r.is_dir() {
+                    return Outcome::error(
+                        "file.not-found",
+                        format!("The root {} is not a directory.", r.display()),
+                        json!({ "root": r.display().to_string() }),
+                    );
+                }
+                let mut i = ProjectIndex::new(r);
+                i.refresh();
+                i
+            }
+            None => ProjectIndex::open(&file),
+        };
+        let Some(key) = key_in(&index, &file) else {
+            return Outcome::error(
+                "file.outside-root",
+                format!(
+                    "{} is not under the project root {}.",
+                    file.display(),
+                    index.root().display()
+                ),
+                json!({}),
+            );
+        };
+        let previews: Vec<String> = index
+            .previews_in(&key)
+            .map(|p| p.preview.label.clone())
+            .collect();
+        let mut note = None;
+        // Which preview: a view by name, a preview by index or name, or the first one.
+        let view = match view {
+            Some(v) => Some(v),
+            None if previews.is_empty() && preview.is_none() => {
+                let views: Vec<String> = index
+                    .view_types()
+                    .into_iter()
+                    .filter(|s| s.file == key)
+                    .map(|s| s.symbol.name.clone())
+                    .collect();
+                let Some(first) = views.first().cloned() else {
+                    return Outcome::error(
+                        "preview.not-found",
+                        format!(
+                            "{key} has no preview (#Preview, PreviewProvider) and declares no View."
+                        ),
+                        json!({ "file": key }),
+                    );
+                };
+                note = Some(format!(
+                    "{key} has no preview; showing `{first}` (pass `view` to choose among: {})",
+                    views.join(", ")
+                ));
+                Some(first)
+            }
+            None => None,
+        };
+        let (preview_key, n) = match &view {
+            Some(v) => {
+                index.set_file(
+                    VIEW_PREVIEW_KEY,
+                    &format!("import SwiftUI\n\n#Preview {{\n    {v}()\n}}\n"),
+                );
+                (VIEW_PREVIEW_KEY.to_owned(), 0)
+            }
+            None => {
+                let n = match &preview {
+                    None => 0,
+                    Some(PreviewSel::Index(i)) => *i,
+                    Some(PreviewSel::Name(name)) => match previews.iter().position(|l| l == name) {
+                        Some(i) => i,
+                        None => {
+                            return Outcome::error(
+                                "preview.not-found",
+                                format!("{key} has no preview named \"{name}\"."),
+                                json!({ "previews": previews }),
+                            );
+                        }
+                    },
+                };
+                if n >= previews.len() {
+                    return Outcome::error(
+                        "preview.not-found",
+                        format!(
+                            "{key} has {} preview(s); there is no preview {n}.",
+                            previews.len()
+                        ),
+                        json!({ "previews": previews }),
+                    );
+                }
+                (key.clone(), n)
+            }
+        };
+        let same = self.active.as_ref().is_some_and(|a| {
+            a.path == file && a.preview_key == preview_key && a.preview == n && a.view == view
+        });
+        // Last-good-render: a reload that breaks the file keeps the previous render.
+        let broken: Vec<Diagnostic> = index
+            .diagnostics()
+            .into_iter()
+            .filter(|d| {
+                d.file == key && d.category == Category::Syntax && d.severity == Severity::Error
+            })
+            .collect();
+        if same && !broken.is_empty() {
+            let file_diags: Vec<Diagnostic> = index
+                .diagnostics()
+                .into_iter()
+                .filter(|d| d.file == key)
+                .collect();
+            if let Some(a) = self.active.as_mut() {
+                a.stale = file_diags;
+            }
+            let first = broken.first().map(|d| d.to_string()).unwrap_or_default();
+            let mut data = self.status_json();
+            if let Json::Object(m) = &mut data {
+                m.insert("reloaded".into(), Json::Bool(false));
+                m.insert(
+                    "errors".into(),
+                    Json::Array(broken.iter().map(|d| diag_json(d, None)).collect()),
+                );
+            }
+            return Outcome::ok(
+                format!(
+                    "{key} has syntax errors; keeping the last good render (stale). First error: {first}"
+                ),
+                data,
+            );
+        }
+        let options = RenderOptions {
+            device: self.device,
+            scheme: self.scheme,
+            chrome: true,
+        };
+        let assets = Assets::scan(index.root());
+        let Some(mut session) = Session::open(&index, &preview_key, n, options, assets) else {
+            return Outcome::error(
+                "preview.not-found",
+                format!("Preview {n} of {preview_key} cannot be evaluated."),
+                json!({ "previews": previews }),
+            );
+        };
+        if !same {
+            self.refs.clear();
+        }
+        let rendered = settle(&mut session);
+        let snap = ui::snapshot(&rendered, &mut session, &mut self.refs);
+        self.active = Some(Active {
+            index,
+            path: file,
+            key: key.clone(),
+            preview_key,
+            preview: n,
+            view: view.clone(),
+            open: open_cmd,
+            session,
+            rendered,
+            snap,
+            stale: Vec::new(),
+        });
+        self.generation += 1;
+        let all = self.all_diagnostics();
+        self.reported = all.iter().map(diag_key).collect();
+        let mut data = self.status_json();
+        let counts = severity_counts(&all);
+        if let Json::Object(m) = &mut data {
+            m.insert("reloaded".into(), Json::Bool(same));
+            m.insert(
+                "previews".into(),
+                Json::Array(
+                    previews
+                        .iter()
+                        .enumerate()
+                        .map(|(i, l)| json!({ "index": i, "name": l }))
+                        .collect(),
+                ),
+            );
+            let active_preview = match &view {
+                Some(v) => json!({ "view": v }),
+                None => json!({ "index": n, "name": previews.get(n) }),
+            };
+            m.insert("active".into(), active_preview);
+            m.insert("diagnostics".into(), counts.clone());
+            let notable: Vec<Json> = all
+                .iter()
+                .filter(|d| d.severity != Severity::Info)
+                .take(10)
+                .map(|d| self.diag_with_element(d))
+                .collect();
+            if !notable.is_empty() {
+                m.insert("warnings".into(), Json::Array(notable));
+            }
+            if let Some(n) = &note {
+                m.insert("note".into(), Json::from(n.as_str()));
+            }
+        }
+        let shown = match &view {
+            Some(v) => format!("view {v}"),
+            None => format!(
+                "preview {n} ({})",
+                previews.get(n).map_or("?", String::as_str)
+            ),
+        };
+        let title = self
+            .active
+            .as_ref()
+            .and_then(|a| a.snap.title())
+            .map(|t| format!(", title \"{t}\""))
+            .unwrap_or_default();
+        Outcome::ok(
+            format!(
+                "Opened {shown} of {key} on {} ({}){title}; generation {}; {} error(s), {} warning(s).",
+                self.device.name,
+                self.scheme.as_str(),
+                self.generation,
+                counts.get("error").unwrap_or(&Json::Null),
+                counts.get("warning").unwrap_or(&Json::Null)
+            ),
+            data,
+        )
+    }
+
+    /// `generation`, `stale`, file, device, appearance, title, navigation.
+    fn status_json(&self) -> Json {
+        let mut m = Map::new();
+        m.insert("generation".into(), Json::from(self.generation));
+        if let Some(a) = &self.active {
+            m.insert("stale".into(), Json::Bool(!a.stale.is_empty()));
+            m.insert("file".into(), Json::from(a.key.as_str()));
+            m.insert("root".into(), Json::from(display_path(a.index.root())));
+            if let Some(t) = a.snap.title() {
+                m.insert("title".into(), Json::from(t));
+            }
+        }
+        m.insert("device".into(), Json::from(self.device.id));
+        m.insert("appearance".into(), Json::from(self.scheme.as_str()));
+        Json::Object(m)
+    }
+
+    // ---- actions ------------------------------------------------------------------------
+
+    /// Runs `f` on the active preview, settles, and answers the UI diff, the new diagnostics
+    /// and the generation. `f` answers whether anything reacted, or a failed outcome.
+    fn act(
+        &mut self,
+        target: Option<Json>,
+        f: impl FnOnce(&mut Active) -> Result<bool, Outcome>,
+    ) -> Outcome {
+        let Some(a) = self.active.as_mut() else {
+            return Outcome::error("preview.none", "No preview is open.", json!({}));
+        };
+        let reacted = match f(a) {
+            Ok(r) => r,
+            Err(o) => return o,
+        };
+        let rendered = settle(&mut a.session);
+        let snap = ui::snapshot(&rendered, &mut a.session, &mut self.refs);
+        let diff = ui::diff(&a.snap, &snap);
+        let changed =
+            rendered.tree != a.rendered.tree || rendered.frame.rgba != a.rendered.frame.rgba;
+        a.rendered = rendered;
+        a.snap = snap;
+        if changed {
+            self.generation += 1;
+        }
+        let fresh: Vec<Diagnostic> = self
+            .all_diagnostics()
+            .into_iter()
+            .filter(|d| !self.reported.contains(&diag_key(d)))
+            .collect();
+        for d in &fresh {
+            self.reported.insert(diag_key(d));
+        }
+        let mut data = self.status_json();
+        let summary = summarize(reacted, changed, &diff, &fresh, self.generation);
+        if let Json::Object(m) = &mut data {
+            m.insert("reacted".into(), Json::Bool(reacted));
+            m.insert("changed".into(), Json::Bool(changed));
+            if let Some(t) = target {
+                m.insert("target".into(), t);
+            }
+            m.insert("diff".into(), diff);
+            if !fresh.is_empty() {
+                m.insert(
+                    "diagnostics".into(),
+                    Json::Array(fresh.iter().map(|d| self.diag_with_element(d)).collect()),
+                );
+            }
+        }
+        Outcome::ok(summary, data)
+    }
+
+    fn tap(&mut self, target: &Target) -> Outcome {
+        if let Target::Point { x, y } = *target {
+            return self.act(Some(json!({ "point": { "x": x, "y": y } })), |a| {
+                Ok(a.session.tap_at(Point::new(x, y)))
+            });
+        }
+        let a = match self.active.as_ref() {
+            Some(a) => a,
+            None => return Outcome::error("preview.none", "No preview is open.", json!({})),
+        };
+        let nodes = match candidates(a, target) {
+            Ok(n) => n,
+            Err(e) => return e,
+        };
+        let tree = &a.rendered.tree;
+        let mut tappable: Vec<NodeId> = Vec::new();
+        for n in &nodes {
+            let t = tappable_for(a, *n);
+            if let Some(t) = t
+                && !tappable.contains(&t)
+            {
+                tappable.push(t);
+            }
+        }
+        if tappable.is_empty() {
+            // A disabled control does not react; that is a fact about the screen, not an error.
+            let disabled = nodes.iter().find_map(|&n| {
+                a.snap
+                    .element_of(n)
+                    .and_then(|i| a.snap.elements.get(i))
+                    .filter(|e| !e.enabled)
+            });
+            if let Some(e) = disabled {
+                let brief = ui::brief(e);
+                return self.act(Some(brief), |_| Ok(false));
+            }
+        }
+        let node = match one(a, target, &tappable, &nodes, "tappable") {
+            Ok(n) => n,
+            Err(e) => return e,
+        };
+        let identity = tree.get(node).map(|n| n.id.clone()).unwrap_or_default();
+        let brief = a
+            .snap
+            .element_of(node)
+            .and_then(|i| a.snap.elements.get(i))
+            .map(ui::brief);
+        self.act(brief, move |a| Ok(a.session.tap(&identity)))
+    }
+
+    fn type_text(
+        &mut self,
+        target: Option<&Target>,
+        text: &str,
+        replace: bool,
+        submit: bool,
+    ) -> Outcome {
+        let Some(a) = self.active.as_ref() else {
+            return Outcome::error("preview.none", "No preview is open.", json!({}));
+        };
+        let (identity, brief) = match target {
+            None => {
+                if a.session.focused().is_none() {
+                    return Outcome::error(
+                        "target.no-focus",
+                        "No text field is focused: pass a `target`.",
+                        json!({ "fields": fields_json(a) }),
+                    );
+                }
+                (None, None)
+            }
+            Some(t) => {
+                let nodes = match candidates(a, t) {
+                    Ok(n) => n,
+                    Err(e) => return e,
+                };
+                let mut fields: Vec<NodeId> = Vec::new();
+                for &n in &nodes {
+                    if let Some(f) = field_for(a, n)
+                        && !fields.contains(&f)
+                    {
+                        fields.push(f);
+                    }
+                }
+                let node = match one(a, t, &fields, &nodes, "a text field") {
+                    Ok(n) => n,
+                    Err(e) => return e,
+                };
+                let brief = a
+                    .snap
+                    .element_of(node)
+                    .and_then(|i| a.snap.elements.get(i))
+                    .map(ui::brief);
+                (a.rendered.tree.get(node).map(|n| n.id.clone()), brief)
+            }
+        };
+        let text = text.to_owned();
+        self.act(brief, move |a| {
+            Ok(a.session
+                .type_text(identity.as_deref(), &text, replace, submit))
+        })
+    }
+
+    fn scroll(
+        &mut self,
+        target: Option<&Target>,
+        direction: Option<Direction>,
+        amount: Option<f32>,
+        to: Option<&Target>,
+    ) -> Outcome {
+        let Some(a) = self.active.as_ref() else {
+            return Outcome::error("preview.none", "No preview is open.", json!({}));
+        };
+        // The scroll view.
+        let scroll_node = match target {
+            Some(t) => {
+                let nodes = match candidates(a, t) {
+                    Ok(n) => n,
+                    Err(e) => return e,
+                };
+                let mut views: Vec<NodeId> = Vec::new();
+                for &n in &nodes {
+                    if let Some(s) = scroll_ancestor(a, n)
+                        && !views.contains(&s)
+                    {
+                        views.push(s);
+                    }
+                }
+                match one(a, t, &views, &nodes, "inside a scroll view") {
+                    Ok(n) => Some(n),
+                    Err(e) => return e,
+                }
+            }
+            None => None,
+        };
+        if let Some(to) = to {
+            return self.scroll_to(to, scroll_node);
+        }
+        let scroll_node = match scroll_node.or_else(|| largest_scroll_view(a)) {
+            Some(n) => n,
+            None => {
+                return Outcome::error(
+                    "target.no-scroll-view",
+                    "There is no scroll view or list on screen.",
+                    json!({}),
+                );
+            }
+        };
+        let frame = a
+            .rendered
+            .frames
+            .get(scroll_node)
+            .copied()
+            .unwrap_or_default();
+        let identity = a
+            .rendered
+            .tree
+            .get(scroll_node)
+            .map(|n| n.id.clone())
+            .unwrap_or_default();
+        let brief = a
+            .snap
+            .element_of(scroll_node)
+            .and_then(|i| a.snap.elements.get(i))
+            .map(ui::brief);
+        let dir = direction.unwrap_or(Direction::Down);
+        let amount = amount.unwrap_or(
+            0.8 * match dir {
+                Direction::Up | Direction::Down => frame.height,
+                Direction::Left | Direction::Right => frame.width,
+            },
+        );
+        let (dx, dy) = match dir {
+            Direction::Down => (0.0, amount),
+            Direction::Up => (0.0, -amount),
+            Direction::Right => (amount, 0.0),
+            Direction::Left => (-amount, 0.0),
+        };
+        self.act(brief, move |a| Ok(a.session.scroll(&identity, dx, dy)))
+    }
+
+    /// Scrolls until the element `to` is fully visible in its scroll view.
+    fn scroll_to(&mut self, to: &Target, within: Option<NodeId>) -> Outcome {
+        let Some(a) = self.active.as_ref() else {
+            return Outcome::error("preview.none", "No preview is open.", json!({}));
+        };
+        let nodes = match candidates(a, to) {
+            Ok(n) => n,
+            Err(e) => return e,
+        };
+        let elements: Vec<NodeId> = {
+            let mut v = Vec::new();
+            for &n in &nodes {
+                if !v.contains(&n) {
+                    v.push(n);
+                }
+            }
+            v
+        };
+        let node = match one(a, to, &elements, &nodes, "on screen") {
+            Ok(n) => n,
+            Err(e) => return e,
+        };
+        let Some(identity) = a.rendered.tree.get(node).map(|n| n.id.clone()) else {
+            return Outcome::error("target.not-found", "The element went away.", json!({}));
+        };
+        let Some(scroll) = within.or_else(|| scroll_ancestor(a, node)) else {
+            return Outcome::error(
+                "target.no-scroll-view",
+                format!("{} is not inside a scroll view.", to.describe()),
+                json!({}),
+            );
+        };
+        let Some(scroll_id) = a.rendered.tree.get(scroll).map(|n| n.id.clone()) else {
+            return Outcome::error("target.not-found", "The scroll view went away.", json!({}));
+        };
+        let brief = a
+            .snap
+            .element_of(node)
+            .and_then(|i| a.snap.elements.get(i))
+            .map(ui::brief);
+        self.act(brief, move |a| {
+            let mut moved = false;
+            for _ in 0..MAX_SCROLL_STEPS {
+                let find = |r: &Rendered, id: &str| r.tree.nodes.iter().position(|n| n.id == id);
+                let (Some(t), Some(s)) =
+                    (find(&a.rendered, &identity), find(&a.rendered, &scroll_id))
+                else {
+                    break;
+                };
+                let (Some(tf), Some(sf)) = (a.rendered.frames.get(t), a.rendered.frames.get(s))
+                else {
+                    break;
+                };
+                let (dx, dy) = (
+                    delta(tf.x, tf.width, sf.x, sf.width),
+                    delta(tf.y, tf.height, sf.y, sf.height),
+                );
+                if dx.abs() < 0.5 && dy.abs() < 0.5 {
+                    break;
+                }
+                if !a.session.scroll(&scroll_id, dx, dy) {
+                    break;
+                }
+                moved = true;
+                a.rendered = a.session.render();
+            }
+            Ok(moved)
+        })
+    }
+
+    fn set_environment(
+        &mut self,
+        device: Option<&str>,
+        appearance: Option<Appearance>,
+        dynamic_type: Option<String>,
+        locale: Option<String>,
+    ) -> Outcome {
+        let device = match device {
+            None => None,
+            Some(id) => match swiftpeek_devices::by_id(id) {
+                Some(d) => Some(d),
+                None => {
+                    let ids: Vec<&str> = swiftpeek_devices::ALL.iter().map(|d| d.id).collect();
+                    return Outcome::error(
+                        "environment.unknown-device",
+                        format!("Unknown device `{id}`."),
+                        json!({ "devices": ids }),
+                    );
+                }
+            },
+        };
+        let mut ignored = Vec::new();
+        if let Some(d) = dynamic_type.filter(|d| d != "large") {
+            ignored.push(format!(
+                "dynamic_type `{d}` is not supported before v0.3; the `large` size is used"
+            ));
+        }
+        if let Some(l) = locale.filter(|l| l != "en_US") {
+            ignored.push(format!(
+                "locale `{l}` is not supported before v0.3; `en_US` is used"
+            ));
+        }
+        if let Some(d) = device {
+            self.device = d;
+        }
+        if let Some(ap) = appearance {
+            self.scheme = if ap == Appearance::Dark {
+                Scheme::Dark
+            } else {
+                Scheme::Light
+            };
+        }
+        let (dev, scheme) = (self.device, self.scheme);
+        let mut out = self.act(None, move |a| {
+            let before = (a.session.options().device.id, a.session.options().scheme);
+            a.session.set_device(dev);
+            a.session.set_scheme(scheme);
+            Ok(before != (dev.id, scheme))
+        });
+        if !ignored.is_empty()
+            && let Json::Object(m) = &mut out.data
+        {
+            out.summary
+                .push_str(&format!(" Note: {}.", ignored.join("; ")));
+            m.insert("ignored".into(), json!(ignored));
+        }
+        out
+    }
+
+    // ---- observation --------------------------------------------------------------------
+
+    fn screenshot(
+        &mut self,
+        appearance: Appearance,
+        scale: Option<f32>,
+    ) -> Result<Outcome, Outcome> {
+        let current = self.scheme;
+        let scale = scale.unwrap_or(DEFAULT_SCALE);
+        let Some(a) = self.active.as_mut() else {
+            return Err(Outcome::error(
+                "preview.none",
+                "No preview is open.",
+                json!({}),
+            ));
+        };
+        let schemes: Vec<Scheme> = match appearance {
+            Appearance::Current => vec![current],
+            Appearance::Light => vec![Scheme::Light],
+            Appearance::Dark => vec![Scheme::Dark],
+            Appearance::Both => vec![Scheme::Light, Scheme::Dark],
+        };
+        let device_scale = f32::from(a.session.options().device.scale);
+        let mut images = Vec::new();
+        let mut sizes = Vec::new();
+        let mut switched = false;
+        for s in schemes {
+            let frame = if s == current {
+                raster(&a.rendered, scale, device_scale)
+            } else {
+                a.session.set_scheme(s);
+                switched = true;
+                let r = settle(&mut a.session);
+                raster(&r, scale, device_scale)
+            };
+            let png = swiftpeek_render::encode_png(&frame).map_err(|e| {
+                Outcome::error("engine.png", format!("PNG encoding failed: {e}"), json!({}))
+            })?;
+            sizes.push(json!({ "appearance": s.as_str(), "width": frame.width, "height": frame.height, "bytes": png.len() }));
+            images.push(Png {
+                label: s.as_str().to_owned(),
+                bytes: png,
+            });
+        }
+        if switched {
+            a.session.set_scheme(current);
+            a.rendered = settle(&mut a.session);
+            a.snap = ui::snapshot(&a.rendered, &mut a.session, &mut self.refs);
+        }
+        let mut data = self.status_json();
+        if let Json::Object(m) = &mut data {
+            m.insert("images".into(), Json::Array(sizes));
+            m.insert("scale".into(), json!(scale));
+        }
+        let labels: Vec<&str> = images.iter().map(|i| i.label.as_str()).collect();
+        let mut out = Outcome::ok(
+            format!(
+                "Screenshot ({}) at {scale}x, generation {}{}.",
+                labels.join(" + "),
+                self.generation,
+                if self.active.as_ref().is_some_and(|a| !a.stale.is_empty()) {
+                    ", stale (the file has errors; last good render)"
+                } else {
+                    ""
+                }
+            ),
+            data,
+        );
+        out.images = images;
+        Ok(out)
+    }
+
+    fn ui_tree(
+        &mut self,
+        root: Option<&Target>,
+        depth: Option<usize>,
+        include: Include,
+    ) -> Outcome {
+        let Some(a) = self.active.as_ref() else {
+            return Outcome::error("preview.none", "No preview is open.", json!({}));
+        };
+        let root_el = match root {
+            None => None,
+            Some(t) => {
+                let nodes = match candidates(a, t) {
+                    Ok(n) => n,
+                    Err(e) => return e,
+                };
+                let mut els: Vec<usize> = Vec::new();
+                for &n in &nodes {
+                    if let Some(e) = a.snap.element_of(n)
+                        && !els.contains(&e)
+                    {
+                        els.push(e);
+                    }
+                }
+                match els.as_slice() {
+                    [e] => Some(*e),
+                    [] => {
+                        return Outcome::error(
+                            "target.not-found",
+                            format!("No element matches {}.", t.describe()),
+                            json!({}),
+                        );
+                    }
+                    _ => {
+                        return Outcome::error(
+                            "target.ambiguous",
+                            format!("{} matches {} elements.", t.describe(), els.len()),
+                            json!({ "candidates": els.iter().filter_map(|&e| a.snap.elements.get(e)).map(ui::brief).collect::<Vec<_>>() }),
+                        );
+                    }
+                }
+            }
+        };
+        let mut data = self.status_json();
+        let count = a
+            .snap
+            .elements
+            .iter()
+            .filter(|e| include.hidden || !e.hidden)
+            .count();
+        if let Json::Object(m) = &mut data {
+            m.insert("navigation".into(), a.snap.navigation_json());
+            let pres: Vec<Json> = a.snap.presentations().into_iter().map(ui::brief).collect();
+            m.insert("presentations".into(), Json::Array(pres));
+            if let Some(f) = a.session.focused().and_then(|f| {
+                a.rendered
+                    .tree
+                    .nodes
+                    .iter()
+                    .position(|n| n.id == f)
+                    .and_then(|i| a.snap.element_of(i))
+                    .and_then(|e| a.snap.elements.get(e))
+            }) {
+                m.insert("focused".into(), Json::from(f.r#ref.as_str()));
+            }
+            m.insert("elements".into(), a.snap.to_json(root_el, depth, include));
+            if include.nodes {
+                let raw = a.rendered.ui_tree_json(a.session.options());
+                m.insert(
+                    "nodes".into(),
+                    serde_json::from_str(&raw).unwrap_or(Json::Null),
+                );
+            }
+        }
+        let title = a
+            .snap
+            .title()
+            .map(|t| format!(" \"{t}\""))
+            .unwrap_or_default();
+        Outcome::ok(
+            format!(
+                "UI tree of screen{title}: {count} element(s), generation {}.",
+                self.generation
+            ),
+            data,
+        )
+    }
+
+    /// Project diagnostics, then those of the last render (deduplicated, sorted).
+    fn all_diagnostics(&self) -> Vec<Diagnostic> {
+        let Some(a) = &self.active else {
+            return Vec::new();
+        };
+        let mut out: Vec<Diagnostic> = Vec::new();
+        let mut seen = BTreeSet::new();
+        let stale_files: BTreeSet<&str> = a.stale.iter().map(|d| d.file.as_str()).collect();
+        let index_diags = a
+            .index
+            .diagnostics()
+            .into_iter()
+            .filter(|d| !stale_files.contains(d.file.as_str()));
+        for d in index_diags
+            .chain(a.stale.iter().cloned())
+            .chain(a.rendered.diagnostics.iter().cloned())
+        {
+            if seen.insert(diag_key(&d)) {
+                out.push(d);
+            }
+        }
+        out.sort_by(|x, y| {
+            (&x.file, x.range, x.code, &x.message).cmp(&(&y.file, y.range, y.code, &y.message))
+        });
+        out
+    }
+
+    fn diag_with_element(&self, d: &Diagnostic) -> Json {
+        let element = self.active.as_ref().and_then(|a| {
+            let r = d.range?;
+            let at = format!("{}:{}:{}", d.file, r.start.line, r.start.column);
+            a.snap
+                .elements
+                .iter()
+                .find(|e| e.source.as_deref() == Some(at.as_str()))
+                .map(|e| e.r#ref.clone())
+        });
+        diag_json(d, element.as_deref())
+    }
+
+    fn diagnostics(&self, severity: Option<&str>, category: Option<&str>) -> Outcome {
+        let min = severity.map_or(2, rank_of);
+        let all = self.all_diagnostics();
+        let list: Vec<Json> = all
+            .iter()
+            .filter(|d| rank(d.severity) <= min)
+            .filter(|d| category.is_none_or(|c| d.category.as_str() == c))
+            .map(|d| self.diag_with_element(d))
+            .collect();
+        let mut data = self.status_json();
+        let counts = severity_counts(&all);
+        if let Json::Object(m) = &mut data {
+            m.insert("counts".into(), counts.clone());
+            m.insert("diagnostics".into(), Json::Array(list.clone()));
+        }
+        Outcome::ok(
+            format!(
+                "{} diagnostic(s) shown; project total: {} error(s), {} warning(s), {} info.",
+                list.len(),
+                counts.get("error").unwrap_or(&Json::Null),
+                counts.get("warning").unwrap_or(&Json::Null),
+                counts.get("info").unwrap_or(&Json::Null)
+            ),
+            data,
+        )
+    }
+}
+
+/// Renders, then lets pending work finish (bounded).
+fn settle(session: &mut Session) -> Rendered {
+    let mut r = session.render();
+    for _ in 0..MAX_SETTLE_ROUNDS {
+        if session.is_idle() {
+            break;
+        }
+        session.settle();
+        r = session.render();
+    }
+    r
+}
+
+/// The frame of `r` at `scale` (the rendered one when the scale is the device's).
+fn raster(r: &Rendered, scale: f32, device_scale: f32) -> swiftpeek_render::Frame {
+    if (scale - device_scale).abs() < f32::EPSILON {
+        r.frame.clone()
+    } else {
+        swiftpeek_render::rasterize(&r.list, scale)
+    }
+}
+
+/// How far to scroll so that `[t, t + tl]` fits in `[s, s + sl]` (with an 8 pt margin).
+fn delta(t: f32, tl: f32, s: f32, sl: f32) -> f32 {
+    const MARGIN: f32 = 8.0;
+    if t < s {
+        t - s - MARGIN
+    } else if t + tl > s + sl {
+        if tl > sl {
+            t - s - MARGIN
+        } else {
+            t + tl - (s + sl) + MARGIN
+        }
+    } else {
+        0.0
+    }
+}
+
+/// A path for people: without the `\\?\` prefix of canonical Windows paths.
+fn display_path(p: &Path) -> String {
+    let s = p.display().to_string();
+    match s.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with("UNC") => rest.to_owned(),
+        _ => s,
+    }
+}
+
+/// The index key of `file`.
+fn key_in(index: &ProjectIndex, file: &Path) -> Option<String> {
+    let root = std::fs::canonicalize(index.root()).ok()?;
+    let canon = std::fs::canonicalize(file).ok()?;
+    canon
+        .strip_prefix(root)
+        .ok()
+        .map(|r| r.to_string_lossy().replace('\\', "/"))
+        .or_else(|| index.key_of(file))
+}
+
+/// Nodes on screen that `target` designates.
+fn candidates(a: &Active, target: &Target) -> Result<Vec<NodeId>, Outcome> {
+    let r = &a.rendered;
+    let visible = r.visible();
+    let shown = |pred: &dyn Fn(&swiftpeek_runtime::ViewNode) -> bool| -> Vec<NodeId> {
+        visible
+            .iter()
+            .copied()
+            .filter(|&i| r.tree.get(i).is_some_and(pred))
+            .collect()
+    };
+    let found = match target {
+        Target::Ref(re) => match a.snap.by_ref(re) {
+            Some(e) => vec![e.node],
+            None => {
+                return Err(Outcome::error(
+                    "target.stale-ref",
+                    format!("{re} is not on screen any more; call get_ui_tree for fresh refs."),
+                    json!({ "ref": re }),
+                ));
+            }
+        },
+        Target::Id(id) => shown(&|n| n.identifier.as_deref() == Some(id.as_str())),
+        Target::Text(t) => {
+            let is_text = |n: &swiftpeek_runtime::ViewNode, exact: bool| matches!(&n.draw, swiftpeek_runtime::Draw::Text(d) if if exact { d.text == *t } else { d.text.contains(t.as_str()) });
+            let mut v = shown(&|n| is_text(n, true));
+            if v.is_empty() {
+                v = elements_where(a, |e| e.label == *t);
+            }
+            if v.is_empty() {
+                v = shown(&|n| is_text(n, false));
+            }
+            if v.is_empty() {
+                v = elements_where(a, |e| !t.is_empty() && e.label.contains(t.as_str()));
+            }
+            v
+        }
+        Target::Role { role, name } => {
+            let exact = elements_where(a, |e| {
+                e.role == role && name.as_ref().is_none_or(|n| e.label == *n)
+            });
+            if exact.is_empty()
+                && let Some(n) = name
+            {
+                elements_where(a, |e| e.role == role && e.label.contains(n.as_str()))
+            } else {
+                exact
+            }
+        }
+        Target::Point { x, y } => r
+            .hit_test(Point::new(*x, *y))
+            .and_then(|n| r.tree.nodes.iter().position(|m| m.id == n.id))
+            .into_iter()
+            .collect(),
+    };
+    if found.is_empty() {
+        return Err(Outcome::error(
+            "target.not-found",
+            format!("Nothing on screen matches {}.", target.describe()),
+            json!({ "hint": "Call get_ui_tree to see the elements, their refs, labels and ids." }),
+        ));
+    }
+    Ok(found)
+}
+
+fn elements_where(a: &Active, f: impl Fn(&ui::Element) -> bool) -> Vec<NodeId> {
+    a.snap
+        .elements
+        .iter()
+        .filter(|e| !e.hidden && f(e))
+        .map(|e| e.node)
+        .collect()
+}
+
+/// Exactly one of `nodes` (mapped from `found`), or a structured error.
+fn one(
+    a: &Active,
+    target: &Target,
+    nodes: &[NodeId],
+    found: &[NodeId],
+    what: &str,
+) -> Result<NodeId, Outcome> {
+    let brief_of = |n: NodeId| -> Json {
+        let el = a.snap.element_of(n).and_then(|i| a.snap.elements.get(i));
+        let mut j = el.map_or_else(|| json!({}), ui::brief);
+        if let (Json::Object(m), Some(f)) = (&mut j, a.rendered.frames.get(n)) {
+            m.insert("frame".into(), ui::frame_json(*f));
+        }
+        j
+    };
+    match nodes {
+        [n] => Ok(*n),
+        [] => Err(Outcome::error(
+            "target.not-actionable",
+            format!(
+                "{} matches {} element(s), none of them {what}.",
+                target.describe(),
+                found.len()
+            ),
+            json!({ "matches": found.iter().take(10).map(|&n| brief_of(n)).collect::<Vec<_>>() }),
+        )),
+        many => Err(Outcome::error(
+            "target.ambiguous",
+            format!(
+                "{} matches {} different elements; use a ref or an id.",
+                target.describe(),
+                many.len()
+            ),
+            json!({ "candidates": many.iter().take(20).map(|&n| brief_of(n)).collect::<Vec<_>>() }),
+        )),
+    }
+}
+
+/// The tappable node that receives a tap on `node`: itself or its nearest tappable
+/// ancestor, else its first tappable descendant (a toggle's switch).
+fn tappable_for(a: &Active, node: NodeId) -> Option<NodeId> {
+    let tree = &a.rendered.tree;
+    let mut cur = Some(node);
+    let mut guard = 0;
+    while let Some(i) = cur {
+        if tree.get(i).is_some_and(|n| n.tappable) {
+            return Some(i);
+        }
+        cur = a.snap.parents.get(i).copied().flatten();
+        guard += 1;
+        if guard > 10_000 {
+            break;
+        }
+    }
+    descendant(a, node, |n| n.tappable)
+}
+
+/// The text field `node` designates (itself, an ancestor or a descendant).
+fn field_for(a: &Active, node: NodeId) -> Option<NodeId> {
+    let tree = &a.rendered.tree;
+    let mut cur = Some(node);
+    let mut guard = 0;
+    while let Some(i) = cur {
+        if tree.get(i).is_some_and(|n| a.session.is_field(&n.id)) {
+            return Some(i);
+        }
+        cur = a.snap.parents.get(i).copied().flatten();
+        guard += 1;
+        if guard > 10_000 {
+            break;
+        }
+    }
+    descendant(a, node, |n| a.session.is_field(&n.id))
+}
+
+fn descendant(
+    a: &Active,
+    node: NodeId,
+    f: impl Fn(&swiftpeek_runtime::ViewNode) -> bool,
+) -> Option<NodeId> {
+    let tree = &a.rendered.tree;
+    let mut stack = vec![node];
+    let mut steps = 0;
+    while let Some(i) = stack.pop() {
+        steps += 1;
+        if steps > 50_000 {
+            break;
+        }
+        let n = tree.get(i)?;
+        if i != node && f(n) && !matches!(n.draw, swiftpeek_runtime::Draw::Hidden) {
+            return Some(i);
+        }
+        stack.extend(n.children.iter().rev().copied());
+    }
+    None
+}
+
+/// The innermost scroll view containing `node` (or `node` itself).
+fn scroll_ancestor(a: &Active, node: NodeId) -> Option<NodeId> {
+    let tree = &a.rendered.tree;
+    let mut cur = Some(node);
+    let mut guard = 0;
+    while let Some(i) = cur {
+        if tree
+            .get(i)
+            .is_some_and(|n| matches!(n.layout, Kind::Scroll { .. }))
+        {
+            return Some(i);
+        }
+        cur = a.snap.parents.get(i).copied().flatten();
+        guard += 1;
+        if guard > 10_000 {
+            break;
+        }
+    }
+    None
+}
+
+/// The largest scroll view on screen.
+fn largest_scroll_view(a: &Active) -> Option<NodeId> {
+    let r = &a.rendered;
+    r.visible()
+        .into_iter()
+        .filter(|&i| {
+            r.tree
+                .get(i)
+                .is_some_and(|n| matches!(n.layout, Kind::Scroll { .. }))
+        })
+        .max_by(|&x, &y| {
+            let area = |i: NodeId| r.frames.get(i).map_or(0.0, |f: &Rect| f.width * f.height);
+            area(x).total_cmp(&area(y)).then(y.cmp(&x))
+        })
+}
+
+/// The text fields on screen (for an error message).
+fn fields_json(a: &Active) -> Json {
+    Json::Array(
+        a.snap
+            .elements
+            .iter()
+            .filter(|e| e.role == "textField" && !e.hidden)
+            .map(ui::brief)
+            .collect(),
+    )
+}
+
+fn rank(s: Severity) -> u8 {
+    match s {
+        Severity::Error => 0,
+        Severity::Warning => 1,
+        Severity::Info => 2,
+    }
+}
+
+fn rank_of(s: &str) -> u8 {
+    match s {
+        "error" => 0,
+        "warning" => 1,
+        _ => 2,
+    }
+}
+
+fn severity_counts(all: &[Diagnostic]) -> Json {
+    let count = |s: Severity| all.iter().filter(|d| d.severity == s).count();
+    json!({
+        "error": count(Severity::Error),
+        "warning": count(Severity::Warning),
+        "info": count(Severity::Info),
+    })
+}
+
+/// Identity of a diagnostic (to report each one once).
+fn diag_key(d: &Diagnostic) -> String {
+    format!("{}|{}|{:?}|{}", d.code, d.file, d.range, d.message)
+}
+
+/// A diagnostic in the shape of ARCHITECTURE §4.11.
+pub(crate) fn diag_json(d: &Diagnostic, element: Option<&str>) -> Json {
+    let mut m = Map::new();
+    m.insert("code".into(), Json::from(d.code));
+    m.insert("severity".into(), Json::from(d.severity.as_str()));
+    m.insert("category".into(), Json::from(d.category.as_str()));
+    m.insert("message".into(), Json::from(d.message.as_str()));
+    if !d.file.is_empty() {
+        m.insert("file".into(), Json::from(d.file.as_str()));
+    }
+    if let Some(r) = d.range {
+        m.insert(
+            "range".into(),
+            json!({
+                "start": { "line": r.start.line, "column": r.start.column },
+                "end": { "line": r.end.line, "column": r.end.column }
+            }),
+        );
+    }
+    if let Some(e) = element {
+        m.insert("element".into(), Json::from(e));
+    }
+    if let Some(h) = &d.hint {
+        m.insert("hint".into(), Json::from(h.as_str()));
+    }
+    Json::Object(m)
+}
+
+/// One-line summary of an action.
+fn summarize(
+    reacted: bool,
+    changed: bool,
+    diff: &Json,
+    fresh: &[Diagnostic],
+    generation: u64,
+) -> String {
+    let mut parts = Vec::new();
+    if !reacted {
+        parts.push("Nothing reacted (disabled, already at the edge, or nothing to do).".to_owned());
+    }
+    if changed {
+        parts.push(format!("Generation {generation}."));
+    } else {
+        parts.push(format!("No visible change (generation {generation})."));
+    }
+    if let Some(t) = diff
+        .get("title")
+        .and_then(|t| t.get("to"))
+        .and_then(Json::as_str)
+    {
+        parts.push(format!("Screen: \"{t}\"."));
+    }
+    let count = |k: &str| diff.get(k).and_then(Json::as_array).map_or(0, Vec::len);
+    let mut changes = Vec::new();
+    for (k, word) in [
+        ("presented", "presented"),
+        ("dismissed", "dismissed"),
+        ("added", "added"),
+        ("removed", "removed"),
+        ("changed", "changed"),
+    ] {
+        let n = count(k);
+        if n > 0 {
+            changes.push(format!("{n} {word}"));
+        }
+    }
+    if !changes.is_empty() {
+        parts.push(format!("Elements: {}.", changes.join(", ")));
+    }
+    if !fresh.is_empty() {
+        parts.push(format!("{} new diagnostic(s).", fresh.len()));
+    }
+    parts.join(" ")
+}
+
+/// The `capabilities` answer.
+fn capabilities() -> Outcome {
+    let api = swiftpeek_api::api();
+    let mut views: Vec<String> = api
+        .types()
+        .filter(|t| api.is_view(&t.name) && !t.name.starts_with('_'))
+        .map(|t| t.name.clone())
+        .collect();
+    views.sort();
+    views.dedup();
+    let mut modifiers: Vec<String> = api
+        .get("View")
+        .map(|t| t.methods.keys().cloned().collect())
+        .unwrap_or_default();
+    modifiers.sort();
+    let modules: Vec<Json> = swiftpeek_index::modules::MODULES
+        .iter()
+        .map(|m| {
+            json!({
+                "name": m.name,
+                "support": format!("{:?}", m.support).to_lowercase(),
+                "note": m.note,
+                "stubs": m.stubs.iter().map(|s| s.name).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let devices: Vec<Json> = swiftpeek_devices::ALL
+        .iter()
+        .map(|d| {
+            json!({
+                "id": d.id,
+                "name": d.name,
+                "points": [d.screen.width, d.screen.height],
+                "scale": d.scale,
+                "default": d.id == swiftpeek_devices::default_device().id,
+            })
+        })
+        .collect();
+    let data = json!({
+        "name": "SwiftPeek",
+        "version": env!("CARGO_PKG_VERSION"),
+        "theme": "ios18",
+        "devices": devices,
+        "appearances": ["light", "dark"],
+        "dynamicType": ["large"],
+        "locales": ["en_US"],
+        "modules": modules,
+        "views": views,
+        "modifiers": modifiers,
+        "symbols": { "mapped": swiftpeek_symbols::count(), "list": "docs/symbols.md" },
+        "deterministic": true,
+        "virtualClock": true,
+    });
+    Outcome::ok(
+        format!(
+            "SwiftPeek {}: {} devices, {} views, {} modifiers, {} SF Symbols mapped.",
+            env!("CARGO_PKG_VERSION"),
+            swiftpeek_devices::ALL.len(),
+            views.len(),
+            modifiers.len(),
+            swiftpeek_symbols::count()
+        ),
+        data,
+    )
+}

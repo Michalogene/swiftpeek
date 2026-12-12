@@ -297,6 +297,29 @@ pub struct ViewNode {
     pub intrinsic: Option<swiftpeek_layout::Size>,
     /// `accessibilityIdentifier` (MCP targets `{ "id": … }`).
     pub identifier: Option<String>,
+    /// The call in the program that produced the node (the view or modifier expression);
+    /// `None` for nodes made by the runtime alone (bars, list chrome) or by user views.
+    pub source: Option<SourceLoc>,
+}
+
+/// A place in the program: file key (relative to the project root) and line / column range.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceLoc {
+    /// File key.
+    pub file: String,
+    /// Range of the expression.
+    pub range: swiftpeek_syntax::Range,
+}
+
+impl SourceLoc {
+    /// `File.swift:24:17` (start position).
+    #[must_use]
+    pub fn short(&self) -> String {
+        format!(
+            "{}:{}:{}",
+            self.file, self.range.start.line, self.range.start.column
+        )
+    }
 }
 
 impl ViewNode {
@@ -315,6 +338,7 @@ impl ViewNode {
             tappable: false,
             intrinsic: None,
             identifier: None,
+            source: None,
         }
     }
 }

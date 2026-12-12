@@ -1,0 +1,78 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(import SwiftData @2:1)
+(import Charts @3:1)
+(import PhotosUI @4:1)
+(import AVKit @5:1)
+(import UIKit @6:1)
+(class Trip @8:1 @Model final
+  (var @10:5 name : String)
+  (var @11:5 days : Int)
+  (init @12:5
+    (params (name : String) (days : Int))
+    (body (= (. self name) name) (= (. self days) days))))
+(struct Sale @18:1
+  (: Identifiable)
+  (let @19:5 id = (call UUID))
+  (let @20:5 month : String)
+  (let @21:5 amount : Double))
+(struct FaultyRow @24:1
+  (: View)
+  (let @25:5 items : [String])
+  (var @26:5 body : some View (get (call Text (subscript items 5)))))
+(struct Spinning @31:1
+  (: View)
+  (var @32:5 forever : Int (get (var @33:9 i = 0) (while @34:9 (cond true) (do (+= i 1))) (return i)))
+  (var @37:5 body : some View (get (call Text (str "Count " (\ forever))))))
+(struct DegradationView @42:1
+  (: View)
+  (var @43:5 @Query trips : [Trip])
+  (var @44:5 @State private picked : PhotosPickerItem?)
+  (var @45:5 @State private taps = 0)
+  (let @46:5 sales =
+    (array (call Sale (month: "Jan") (amount: 3)) (call Sale (month: "Feb") (amount: 5))))
+  (let @47:5 nothing : String? = nil)
+  (var @49:5 body : some View
+    (get
+      (call ScrollView
+        (trailing
+          (closure
+            (call
+              (.
+                (call VStack
+                  (spacing: 12)
+                  (trailing
+                    (closure
+                      (call (. (call Text "Degradation") font) (call (. .largeTitle bold)))
+                      (call
+                        (.
+                          (call Chart sales
+                            (trailing
+                              (closure
+                                (params (s))
+                                (call BarMark (x: (call .value "Month" (. s month))) (y: (call .value "Amount" (. s amount)))))))
+                          frame)
+                        (height: 120))
+                      (call PhotosPicker "Pick a photo" (selection: $picked))
+                      (call Image (uiImage: (! (call UIImage (named: "avatar")))))
+                      (call Image "missing-banner")
+                      (call
+                        (.
+                          (call VideoPlayer
+                            (player: (call AVPlayer (url: (! (call URL (string: "https://example.com/a.mp4")))))))
+                          frame)
+                        (height: 100))
+                      (call MysteryView (title: "Unknown"))
+                      (call (. (call Text "Glow") neonGlow) (radius: 4))
+                      (call FaultyRow (items: (array "a")))
+                      (call Spinning)
+                      (call Text (! nothing))
+                      (call Text (str "Trips: " (\ (. trips count))))
+                      (call (. (call Button "Tap me" (trailing (closure (+= taps 1)))) accessibilityIdentifier) "tapMe")
+                      (call (. (call Text (str "Taps: " (\ taps))) accessibilityIdentifier) "tapsLabel"))))
+                padding))))))))
+(#Preview
+  (trailing
+    (closure (call (. (call DegradationView) modelContainer) (for: (. Trip self)) (inMemory: true)))))
