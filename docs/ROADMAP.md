@@ -13,8 +13,8 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | 2 | Swift front-end: syntax, AST, index | v0.1 | ✅ done |
 | 3 | Interpreter core | v0.1 | ✅ done |
 | 4 | Runtime core, layout, text, render (headless) | v0.1 | ✅ done (Linux unverified) |
-| 5 | Containers, lists, symbols & visual fidelity | v0.1 | ⬜ next |
-| 6 | Interactivity, state & navigation | v0.1 | ⬜ |
+| 5 | Containers, lists, symbols & visual fidelity | v0.1 | ✅ done (Linux unverified) |
+| 6 | Interactivity, state & navigation | v0.1 | ⬜ next |
 | 7 | Engine, MCP server & graceful degradation | v0.1 | ⬜ |
 | 8 | Windows app: floating iPhone, hot reload, IPC | v0.1 | ⬜ |
 | 9 | Hardening & v0.1.0 release | v0.1 | ⬜ |
@@ -108,14 +108,20 @@ avoids libm transcendentals so Linux should match byte for byte; the first CI ru
 - SF Symbol mapping (~400 names) with Phosphor/Lucide, compiled at build time; coverage report.
 - Continuous corners, shadows, materials (approximation), `ios18` chrome theme.
 **Done when**: corpus screens render with < 5 % placeholders; goldens reviewed visually.
+*Delivered (see `docs/handoff/STAGE-05.md`, ADR-0009)*: 1 310 SF Symbol names (Phosphor /
+Lucide, compiled by `cargo xtask symbols`, coverage in `docs/symbols.md`), `ios18` theme,
+controls, list styles, lazy grids, scroll clip and offsets; the corpus renders with 0.13 %
+placeholders (2 expected ones). Toolbars, `searchable`, the tab bar and page-style `TabView` are
+already drawn statically; Stage 6 gives them behaviour.
 
 ## Stage 6 — Interactivity, state & navigation
 **Goal**: screens behave like on a device.
 - Observation & invalidation (`@State`, `@Binding`, `@Observable`, `@Bindable`,
   `ObservableObject` family, `@Environment`, `@FocusState`, `@AppStorage`).
 - Hit-testing and events: tap, scroll (momentum on virtual clock), text editing model.
-- `NavigationStack` (links, `navigationDestination`, path), `navigationTitle` + large title,
-  `toolbar`, `TabView`, `sheet`, `alert`, `confirmationDialog`, `searchable`.
+- `NavigationStack` (links, `navigationDestination`, path, back button), tab switching,
+  `sheet`, `alert`, `confirmationDialog`, `searchable` text (the static look of the bars,
+  toolbars, large / inline titles and tab bar exists since Stage 5).
 - Virtual clock (`Task.sleep`, `.task`, `Task { }` run on it), basic transitions (push, sheet),
   `withAnimation`; settle semantics.
 **Done when**: acceptance scenario 1 passes as a headless Rust integration test.

@@ -159,6 +159,41 @@ const CORPUS_GOLDENS: &[(&str, &str, bool)] = &[
         false,
     ),
     (
+        "corpus/03_settings_form/SettingsView.swift",
+        "corpus_03_settings_form",
+        false,
+    ),
+    (
+        "corpus/05_todo_observable/TodoListView.swift",
+        "corpus_05_todo_observable",
+        false,
+    ),
+    (
+        "corpus/07_tab_app/MainTabView.swift",
+        "corpus_07_tab_app",
+        false,
+    ),
+    (
+        "corpus/08_product_grid/ProductGridView.swift",
+        "corpus_08_product_grid",
+        false,
+    ),
+    (
+        "corpus/13_shopping_cart/CartView.swift",
+        "corpus_13_shopping_cart",
+        false,
+    ),
+    (
+        "corpus/15_music_player/PlayerView.swift",
+        "corpus_15_music_player",
+        false,
+    ),
+    (
+        "corpus/20_dashboard_charts/DashboardView.swift",
+        "corpus_20_dashboard_charts",
+        true,
+    ),
+    (
         "acceptance/02_unsupported_apis/StoreView.swift",
         "acceptance_02_unsupported_apis",
         false,
@@ -405,8 +440,9 @@ fn every_corpus_preview_renders() {
         }
     }
     files.sort();
-    let rendered = on_stack(|| {
+    let (rendered, nodes, placeholders) = on_stack(|| {
         let mut count = 0;
+        let (mut nodes, mut placeholders) = (0usize, 0usize);
         for f in &files {
             let (index, key) = index_of(f);
             let previews = index.previews_in(&key).count();
@@ -418,11 +454,306 @@ fn every_corpus_preview_renders() {
                     };
                     let r = render_preview(&index, &key, n, options, Assets::empty()).unwrap();
                     assert_eq!((r.frame.width, r.frame.height), (1206, 2622));
+                    if scheme == Scheme::Light && f.to_string_lossy().contains("corpus") {
+                        nodes += r.tree.nodes.len();
+                        placeholders += r
+                            .tree
+                            .nodes
+                            .iter()
+                            .filter(|n| matches!(n.draw, Draw::Placeholder { .. }))
+                            .count();
+                    }
                     count += 1;
                 }
             }
         }
-        count
+        (count, nodes, placeholders)
     });
     assert!(rendered >= 40, "only {rendered} previews rendered");
+    // ROADMAP Stage 5 "Done when": corpus screens render with < 5 % placeholders.
+    #[allow(clippy::cast_precision_loss)]
+    let ratio = placeholders as f64 / nodes.max(1) as f64;
+    assert!(
+        ratio < 0.05,
+        "{placeholders} placeholders over {nodes} nodes ({:.1} %)",
+        ratio * 100.0
+    );
+}
+
+/// The first node named `name`.
+fn node<'a>(r: &'a Rendered, name: &str) -> Option<(usize, &'a ViewNode)> {
+    r.tree
+        .nodes
+        .iter()
+        .enumerate()
+        .find(|(_, n)| n.name == name)
+}
+
+#[test]
+fn scroll_views_scroll_and_clamp() {
+    let source = r#"
+import SwiftUI
+struct S: View {
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                ForEach(0..<40) { i in Text("Row \(i)").frame(height: 50) }
+            }
+        }
+    }
+}
+#Preview { S() }
+"#;
+    on_stack(|| {
+        let mut s = session_on(source, se());
+        let r = s.render();
+        let (i, sv) = node(&r, "ScrollView").unwrap();
+        let id = sv.id.clone();
+        let content = sv.children[0];
+        let top = r.frames[content].y;
+        assert_eq!(top, r.frames[i].y);
+        assert!(s.scroll(&id, 0.0, 120.0));
+        let r = s.render();
+        assert_eq!(r.frames[content].y, top - 120.0);
+        assert_eq!(s.scroll_offset(&id), (0.0, 120.0));
+        // Clamped at the end of the content (2000 pt of rows in a shorter viewport).
+        assert!(s.scroll(&id, 0.0, 1e9));
+        let r = s.render();
+        let view = r.frames[i];
+        let max = 2000.0 - view.height;
+        assert_eq!(s.scroll_offset(&id), (0.0, max));
+        assert_eq!(r.frames[content].max_y(), view.max_y());
+        // Cannot move further, nor sideways; unknown ids are refused.
+        assert!(!s.scroll(&id, 0.0, 10.0));
+        assert!(!s.scroll(&id, 30.0, 0.0));
+        assert!(!s.scroll("no/such/scroll", 0.0, 10.0));
+        assert!(s.scroll(&id, 0.0, -1e9));
+        assert_eq!(s.scroll_offset(&id), (0.0, 0.0));
+    });
+}
+
+#[test]
+fn controls_render_without_placeholders() {
+    let source = r#"
+import SwiftUI
+struct C: View {
+    @State private var v = 0.25
+    @State private var n = 2
+    @State private var pick = "b"
+    var body: some View {
+        Form {
+            Picker("Letter", selection: $pick) {
+                Text("A").tag("a")
+                Text("B").tag("b")
+            }
+            Slider(value: $v, in: 0...1)
+            Stepper("N \(n)", value: $n, in: 0...2)
+            ProgressView("Loading", value: 0.5)
+            Gauge(value: 3, in: 0...4) { Text("G") }
+            DatePicker("When", selection: .constant(Date()))
+            ColorPicker("Tint", selection: .constant(Color.red))
+            DisclosureGroup("More") { Text("Hidden") }
+            Link("Site", destination: URL(string: "https://example.com")!)
+            Menu("Actions") { Button("One") {} }
+            ShareLink(item: "x")
+            EditButton()
+            TextEditor(text: .constant("Notes"))
+        }
+    }
+}
+#Preview { C() }
+"#;
+    let r = on_stack(|| session_on(source, se()).render());
+    let placeholders: Vec<&str> = r
+        .tree
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.draw {
+            Draw::Placeholder { label, .. } => Some(label.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(placeholders.is_empty(), "{placeholders:?}");
+    let texts = text_of(&r);
+    // The menu picker shows the selected option; the stepper sits at its upper bound.
+    for t in [
+        "Letter", "B", "N 2", "Loading", "When", "Tint", "More", "Site", "Actions", "Share",
+        "Edit", "Notes",
+    ] {
+        assert!(texts.contains(&t.to_owned()), "{t} not in {texts:?}");
+    }
+    assert!(
+        !texts.contains(&"Hidden".to_owned()),
+        "collapsed disclosure group"
+    );
+    let slider = r.tree.nodes.iter().find_map(|n| match n.draw {
+        Draw::Slider { fraction, .. } => Some(fraction),
+        _ => None,
+    });
+    assert_eq!(slider, Some(0.25));
+    let ring_or_bar = r.tree.nodes.iter().any(
+        |n| matches!(n.draw, Draw::Progress { fraction, .. } if (fraction - 0.75).abs() < 1e-6),
+    );
+    assert!(ring_or_bar, "gauge at 3 of 0...4");
+    assert!(r.diagnostics.iter().all(|d| d.severity != Severity::Error));
+}
+
+#[test]
+fn custom_button_styles_call_make_body() {
+    let source = r#"
+import SwiftUI
+struct Pill: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .padding(8)
+            .background(Color.purple, in: Capsule())
+            .opacity(configuration.isPressed ? 0.5 : 1)
+    }
+}
+struct V: View {
+    var body: some View {
+        Button("Styled") {}
+            .buttonStyle(Pill())
+    }
+}
+#Preview { V() }
+"#;
+    let r = on_stack(|| session_on(source, se()).render());
+    assert!(text_of(&r).contains(&"Styled".to_owned()));
+    let capsule = r.tree.nodes.iter().any(|n| {
+        matches!(
+            &n.draw,
+            Draw::Shape {
+                shape: ShapeKind::Capsule,
+                fill: Some(_),
+                ..
+            }
+        )
+    });
+    assert!(capsule, "the style's background is drawn");
+    assert!(node(&r, "Button").is_some_and(|(_, n)| n.tappable));
+    // `isPressed` is false: no opacity wrapper dims the button.
+    assert!(
+        !r.tree
+            .nodes
+            .iter()
+            .any(|n| matches!(n.draw, Draw::Opacity(o) if o < 1.0))
+    );
+}
+
+#[test]
+fn tab_views_show_the_selected_tab_and_a_tab_bar() {
+    let source = r#"
+import SwiftUI
+struct T: View {
+    @State private var tab = 2
+    var body: some View {
+        TabView(selection: $tab) {
+            Tab("One", systemImage: "house", value: 1) { Text("first") }
+            Tab("Two", systemImage: "star", value: 2) { Text("second") }
+                .badge(5)
+            Text("third")
+                .tabItem { Label("Three", systemImage: "gear") }
+                .tag(3)
+        }
+    }
+}
+#Preview { T() }
+"#;
+    let r = on_stack(|| session_on(source, se()).render());
+    let texts = text_of(&r);
+    assert!(texts.contains(&"second".to_owned()), "{texts:?}");
+    assert!(!texts.contains(&"first".to_owned()));
+    for t in ["One", "Two", "Three", "5"] {
+        assert!(texts.contains(&t.to_owned()), "{t} not in {texts:?}");
+    }
+    let (i, _) = node(&r, "TabBar").unwrap();
+    assert_eq!(r.frames[i].height, 49.0);
+    // The selected tab uses the filled symbol variant.
+    let symbols: Vec<&str> = r
+        .tree
+        .nodes
+        .iter()
+        .filter_map(|n| match &n.draw {
+            Draw::Symbol { name, .. } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert!(symbols.contains(&"star.fill"), "{symbols:?}");
+}
+
+#[test]
+fn list_styles_separators_and_row_options() {
+    let source = r#"
+import SwiftUI
+struct L: View {
+    var body: some View {
+        List {
+            Text("a")
+            Text("b").listRowSeparator(.hidden)
+            Text("c").badge(3)
+            Text("d").listRowInsets(EdgeInsets(top: 0, leading: 40, bottom: 0, trailing: 0))
+        }
+        .listStyle(.plain)
+    }
+}
+#Preview { L() }
+"#;
+    let r = on_stack(|| session_on(source, se()).render());
+    let dividers = r
+        .tree
+        .nodes
+        .iter()
+        .filter(|n| matches!(n.draw, Draw::Divider(_)))
+        .count();
+    // Four rows: separators after a and c only (b hides the one below it).
+    assert_eq!(dividers, 2);
+    assert!(text_of(&r).contains(&"3".to_owned()));
+    let d = r
+        .tree
+        .nodes
+        .iter()
+        .position(|n| matches!(&n.draw, Draw::Text(t) if t.text == "d"))
+        .unwrap();
+    assert_eq!(r.frames[d].x, 40.0);
+    // Plain lists have no grouped cards.
+    assert!(node(&r, "SectionBackground").is_none());
+}
+
+#[test]
+fn symbols_are_mapped_approximated_or_reported() {
+    let source = r#"
+import SwiftUI
+#Preview {
+    HStack {
+        Image(systemName: "heart.fill")
+        Image(systemName: "person.crop.circle.badge.questionmark.fill")
+        Image(systemName: "definitely.not.a.symbol")
+    }
+}
+"#;
+    let r = on_stack(|| session_on(source, se()).render());
+    let codes: Vec<(&str, &str)> = r
+        .diagnostics
+        .iter()
+        .filter(|d| d.code.starts_with("symbol."))
+        .map(|d| (d.code, d.message.as_str()))
+        .collect();
+    assert_eq!(codes.len(), 2, "{codes:?}");
+    assert!(codes.iter().any(|(c, m)| *c == "symbol.approximated"
+        && m.contains("person.crop.circle.badge.questionmark.fill")
+        && m.contains("person.crop.circle.fill")));
+    assert!(
+        codes
+            .iter()
+            .any(|(c, m)| *c == "symbol.unmapped" && m.contains("definitely.not.a.symbol"))
+    );
+    // Mapped glyphs are filled paths.
+    assert!(r.list.items.iter().any(|i| matches!(
+        i,
+        swiftpeek_render::Item::Fill {
+            shape: swiftpeek_render::Shape::Path(_),
+            ..
+        }
+    )));
 }

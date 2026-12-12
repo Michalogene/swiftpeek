@@ -50,7 +50,6 @@ Rendering diagnostics have no source range yet (Stage 7 maps view identities bac
 | Code | Severity | Category | Meaning |
 |---|---|---|---|
 | `view.unsupported` | info | layout | A SwiftUI view SwiftPeek does not draw yet; it renders as a placeholder that keeps its modifiers. |
-| `view.partial` | info | layout | A container rendered in part (`TabView` shows its first tab). |
 | `view.unsupported-modifier` | info | layout | A view modifier with no visual effect in SwiftPeek yet; the view is drawn without it. |
 | `view.unsupported-style` | info | layout | A style (button style, shape style, mask…) that is not modelled; a default is used. |
 | `view.approximated` | info | layout | Drawn with an approximation (materials, angular gradients, blend modes…). |
@@ -58,4 +57,5 @@ Rendering diagnostics have no source range yet (Stage 7 maps view identities bac
 | `view.too-large` | warning | layout | The view tree is deeper than 96 levels or larger than 50 000 nodes; the rest is not rendered. |
 | `view.too-many-rows` | info | layout | A `ForEach` / `List` with more than 500 rows; only the first 500 are rendered. |
 | `asset.missing` | warning | asset | An image asset that is not in the project's asset catalogs (`*.imageset`), or a color asset (not supported before Stage 14); it renders as a placeholder / gray. |
-| `symbol.unmapped` | info | asset | An SF Symbol without an open-source equivalent yet (mapping arrives in Stage 5); a neutral glyph is drawn. |
+| `symbol.unmapped` | info | asset | An SF Symbol with no open-source equivalent in the mapping and no related mapped name; a neutral glyph is drawn (mapped names: `docs/symbols.md`). |
+| `symbol.approximated` | info | asset | An SF Symbol that is not mapped itself, drawn with the closest mapped name (`.fill` dropped or a shorter dotted prefix, e.g. `bell.badge.waveform` → `bell.badge`). |

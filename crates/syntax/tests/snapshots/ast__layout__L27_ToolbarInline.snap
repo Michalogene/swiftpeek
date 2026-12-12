@@ -1,0 +1,59 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct ToolbarView @3:1
+  (: View)
+  (var @4:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call ScrollView
+                              (trailing
+                                (closure
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call VStack
+                                            (alignment: .leading)
+                                            (spacing: 12)
+                                            (trailing
+                                              (closure
+                                                (call ForEach (..< 1 12) (trailing (closure (params (i)) (call Text (str "Paragraph " (\ i)))))))))
+                                          frame)
+                                        (maxWidth: .infinity)
+                                        (alignment: .leading))
+                                      padding)))))
+                            navigationTitle)
+                          "Notes")
+                        navigationBarTitleDisplayMode)
+                      .inline)
+                    searchable)
+                  (text: (call .constant ""))
+                  (prompt: "Find a note"))
+                toolbar)
+              (trailing
+                (closure
+                  (call ToolbarItem
+                    (placement: .cancellationAction)
+                    (trailing (closure (call Button "Cancel" (trailing (closure))))))
+                  (call ToolbarItem
+                    (placement: .confirmationAction)
+                    (trailing (closure (call Button "Done" (trailing (closure))))))
+                  (call ToolbarItemGroup
+                    (placement: .bottomBar)
+                    (trailing
+                      (closure
+                        (call Button "Share" (systemImage: "square.and.arrow.up") (trailing (closure)))
+                        (call Button "Delete" (systemImage: "trash") (trailing (closure)))))))))))))))
+(#Preview (trailing (closure (call ToolbarView))))

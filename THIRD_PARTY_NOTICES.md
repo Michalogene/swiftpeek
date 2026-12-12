@@ -25,21 +25,29 @@ Their transitive dependencies (Linebender `skrifa`, `read-fonts`, `peniko`, `kur
 (MIT, Apache-2.0, Zlib, Unicode-3.0); `cargo deny check licenses` is the authority.
 
 ## Development-only
-`insta` (Apache-2.0) for snapshot tests.
+`insta` (Apache-2.0) for snapshot tests; `kurbo` (Apache-2.0 OR MIT, already linked through
+`vello_cpu`) in the `xtask` symbol compiler.
 
 ## Bundled fonts
 | Asset | License | Where |
 |---|---|---|
 | Inter 4.1 variable (`InterVariable.ttf`, Rasmus Andersson, from github.com/rsms/inter tag v4.1) | SIL Open Font License 1.1 | `assets/fonts/inter/` (license text in `LICENSE.txt`), embedded in `swiftpeek.exe` |
 
-## Fonts and icons (planned, not yet bundled)
+## Bundled icons (Stage 5)
+Only the SVG files used by `crates/symbols/mapping.txt` are vendored; `cargo xtask symbols`
+compiles them into `crates/symbols/data/symbols.bin`, embedded in `swiftpeek.exe`.
+
+| Asset | License | Where |
+|---|---|---|
+| Phosphor Icons 2.1.1 (`@phosphor-icons/core`, regular / bold / fill weights) | MIT | `assets/symbols/phosphor/` (license text in `LICENSE`) |
+| Lucide 1.91.0 (`lucide-static`) | ISC | `assets/symbols/lucide/` (license text in `LICENSE`) |
+
+## Fonts (planned, not yet bundled)
 | Asset | License |
 |---|---|
 | Source Serif 4 (Adobe) | SIL Open Font License 1.1 |
 | JetBrains Mono | SIL Open Font License 1.1 |
 | Nunito | SIL Open Font License 1.1 |
-| Phosphor Icons | MIT |
-| Lucide | ISC |
 
 The full license texts are shipped next to each asset under `assets/` when it is added.
 No Apple fonts, SF Symbols or device images are distributed.

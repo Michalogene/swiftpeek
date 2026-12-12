@@ -39,6 +39,7 @@ cargo run -p swiftpeek -- eval <file.swift>         # evaluate the first preview
 cargo run -p swiftpeek -- render <file.swift>       # PNG of the first preview (-o, --device, --dark, --no-chrome, --tree, --layout)
 SWIFTPEEK_BLESS=1 INSTA_UPDATE=always cargo test -p swiftpeek-runtime  # re-bless goldens + layout snapshots, then review
 cargo xtask parse-report [dir]                      # parse quality table over fixtures/
+cargo xtask symbols [--check]                       # recompile SF Symbol equivalents (crates/symbols/mapping.txt)
 cargo build --release -p swiftpeek                  # release (LTO); only when measuring
 cargo xtask size-report target/release/swiftpeek.exe --budget-mb 15
 ```

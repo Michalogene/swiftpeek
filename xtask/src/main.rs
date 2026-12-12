@@ -16,6 +16,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 mod fuzz;
+mod symbols;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -41,6 +42,13 @@ fn main() -> ExitCode {
             Some(options) => exit_for(fuzz::fuzz(&workspace_root(), &options)),
             None => usage(),
         },
+        ["symbols", rest @ ..] => {
+            if symbols::run(&workspace_root(), rest) {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
         _ => usage(),
     }
 }
@@ -82,7 +90,8 @@ fn usage() -> ExitCode {
     eprintln!(
         "usage: cargo xtask parse-report [dir] | size-report <exe> [--budget-mb N]\n       \
          | fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|render|all]\n       \
-         | fuzz [--target parse|eval|render|all] --replay <file>..."
+         | fuzz [--target parse|eval|render|all] --replay <file>...\n       \
+         | symbols [--check | --import <phosphor-pkg> <lucide-pkg>]"
     );
     ExitCode::from(2)
 }

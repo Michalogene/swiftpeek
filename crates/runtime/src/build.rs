@@ -14,6 +14,7 @@ use swiftpeek_text::{Design, TextAlign};
 
 use crate::assets::Assets;
 use crate::style::{self, FontDesc, Scheme, StyleCtx, StyleIssue, native, number, system_color};
+use crate::theme::{IOS18, Theme};
 use crate::tree::{Draw, Fill, NodeId, ShapeKind, TextDraw, ViewNode, ViewTree, num};
 
 /// Deepest nesting of user views / builder values followed.
@@ -28,9 +29,91 @@ const MAX_ROWS: usize = 500;
 pub(crate) enum ButtonStyle {
     #[default]
     Automatic,
+    /// `.plain`: the label in its own colors, no tint.
     Plain,
+    /// `.borderless`: a tinted label without a background.
+    Borderless,
     Bordered,
     Prominent,
+}
+
+/// `listStyle`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum ListStyle {
+    /// Inset grouped (iOS default for `List` and `Form`).
+    #[default]
+    InsetGrouped,
+    /// `.grouped`: full-width cards.
+    Grouped,
+    /// `.plain`.
+    Plain,
+}
+
+/// `pickerStyle`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum PickerStyle {
+    /// Menu (the iOS default).
+    #[default]
+    Menu,
+    /// `.segmented`.
+    Segmented,
+    /// `.inline`: one row per option with a checkmark.
+    Inline,
+    /// `.wheel`.
+    Wheel,
+    /// `.navigationLink`.
+    Navigation,
+}
+
+/// `toggleStyle`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum ToggleStyle {
+    /// A switch.
+    #[default]
+    Switch,
+    /// `.button`: a bordered button, tinted when on.
+    Button,
+}
+
+/// `progressViewStyle` / `gaugeStyle`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum ProgressStyle {
+    /// Linear bar when there is a value, spinner otherwise.
+    #[default]
+    Automatic,
+    /// `.linear`.
+    Linear,
+    /// `.circular`.
+    Circular,
+}
+
+/// `labelStyle`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum LabelStyle {
+    /// Icon and title.
+    #[default]
+    Automatic,
+    /// `.titleOnly`.
+    TitleOnly,
+    /// `.iconOnly`.
+    IconOnly,
+}
+
+/// Options a list row sets with `listRow…` / `badge` modifiers.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct RowOpts {
+    pub(crate) background: Option<Fill>,
+    pub(crate) insets: Option<Insets>,
+    pub(crate) separator_hidden: bool,
+    pub(crate) badge: Option<String>,
+}
+
+/// A `ToolbarItem` / `ToolbarItemGroup` collected by `.toolbar`.
+#[derive(Debug, Clone)]
+pub(crate) struct ToolbarEntry {
+    pub(crate) placement: String,
+    pub(crate) content: Value,
+    pub(crate) path: String,
 }
 
 /// The environment flowing down the tree.
@@ -51,6 +134,26 @@ pub(crate) struct Env {
     pub(crate) capsule_buttons: bool,
     pub(crate) image_scale: f32,
     pub(crate) in_list: bool,
+    pub(crate) list_style: ListStyle,
+    pub(crate) picker_style: PickerStyle,
+    pub(crate) toggle_style: ToggleStyle,
+    pub(crate) rounded_fields: bool,
+    pub(crate) progress_style: ProgressStyle,
+    pub(crate) gauge_circular: bool,
+    pub(crate) label_style: LabelStyle,
+    /// `controlSize`: 0 mini, 1 small, 2 regular, 3 large, 4 extra large.
+    pub(crate) control_size: usize,
+    pub(crate) page_tabs: bool,
+    pub(crate) page_dots_background: bool,
+    pub(crate) hide_list_background: bool,
+    /// A custom `ButtonStyle` value (`makeBody(configuration:)`).
+    pub(crate) custom_button: Option<Value>,
+    /// Inside a navigation bar or toolbar (buttons are tinted text or icons).
+    pub(crate) in_bar: bool,
+    /// `.labelsHidden()`: controls show no label.
+    pub(crate) labels_hidden: bool,
+    /// The second style of `foregroundStyle(_:_:)`.
+    pub(crate) secondary_style: Option<Fill>,
 }
 
 impl Env {
@@ -71,6 +174,21 @@ impl Env {
             capsule_buttons: false,
             image_scale: 1.0,
             in_list: false,
+            list_style: ListStyle::InsetGrouped,
+            picker_style: PickerStyle::Menu,
+            toggle_style: ToggleStyle::Switch,
+            rounded_fields: false,
+            progress_style: ProgressStyle::Automatic,
+            gauge_circular: false,
+            label_style: LabelStyle::Automatic,
+            control_size: 2,
+            page_tabs: false,
+            page_dots_background: false,
+            hide_list_background: false,
+            custom_button: None,
+            in_bar: false,
+            labels_hidden: false,
+            secondary_style: None,
         }
     }
 
@@ -125,6 +243,12 @@ pub(crate) struct Builder<'a> {
     pub(crate) toggles: BTreeMap<String, Value>,
     pub(crate) deferred: Vec<Deferred>,
     pub(crate) nav_title: Option<String>,
+    pub(crate) nav_inline: Option<bool>,
+    pub(crate) toolbar: Vec<ToolbarEntry>,
+    pub(crate) search_prompt: Option<String>,
+    pub(crate) row: RowOpts,
+    pub(crate) theme: &'static Theme,
+    pub(crate) scroll_offsets: &'a BTreeMap<String, (f32, f32)>,
     pub(crate) scale: f32,
     seen: BTreeSet<(&'static str, String)>,
     depth: usize,
@@ -136,6 +260,7 @@ impl<'a> Builder<'a> {
         interp: &'a mut Interp,
         store: &'a mut StateStore,
         assets: &'a Assets,
+        scroll_offsets: &'a BTreeMap<String, (f32, f32)>,
         scale: f32,
     ) -> Self {
         Self {
@@ -148,6 +273,12 @@ impl<'a> Builder<'a> {
             toggles: BTreeMap::new(),
             deferred: Vec::new(),
             nav_title: None,
+            nav_inline: None,
+            toolbar: Vec::new(),
+            search_prompt: None,
+            row: RowOpts::default(),
+            theme: &IOS18,
+            scroll_offsets,
             scale,
             seen: BTreeSet::new(),
             depth: 0,
@@ -525,7 +656,10 @@ impl<'a> Builder<'a> {
             Kind::Leaf,
             Draw::Symbol {
                 name: name.to_owned(),
-                fill: fill.unwrap_or_else(|| env.foreground_fill()),
+                fill: fill.unwrap_or_else(|| match &env.secondary_style {
+                    Some(s) if name.ends_with(".fill") => s.clone(),
+                    _ => env.foreground_fill(),
+                }),
                 weight: spec.weight,
             },
         );
@@ -630,6 +764,12 @@ impl<'a> Builder<'a> {
                         }
                     }
                 }
+                // `foregroundStyle(primary, secondary)`: filled symbols (a shape with the mark
+                // knocked out) take the secondary style, like palette rendering.
+                e.secondary_style = match n.args.get(1).map(|a| a.1.clone()) {
+                    Some(s) => self.fill_of(&s, env),
+                    None => None,
+                };
                 true
             }
             "tint" | "accentColor" => {
@@ -684,21 +824,158 @@ impl<'a> Builder<'a> {
                     .as_ref()
                     .and_then(native)
                     .map(|n| n.member.to_string());
+                e.custom_button = None;
                 e.button_style = match style.as_deref() {
                     Some("bordered") => ButtonStyle::Bordered,
                     Some("borderedProminent") => ButtonStyle::Prominent,
-                    Some("plain" | "borderless") => ButtonStyle::Plain,
+                    Some("plain") => ButtonStyle::Plain,
+                    Some("borderless") => ButtonStyle::Borderless,
                     Some(_) => ButtonStyle::Automatic,
                     None => {
-                        self.diag(
-                            "view.unsupported-style",
-                            Severity::Info,
-                            Category::Layout,
-                            "Custom button styles are not applied yet (Stage 5); buttons use the default style.".to_owned(),
-                        );
+                        match first.as_ref() {
+                            Some(v) if self.interp.has_member(v, "makeBody") => {
+                                e.custom_button = Some(v.clone());
+                            }
+                            _ => self.diag(
+                                "view.unsupported-style",
+                                Severity::Info,
+                                Category::Layout,
+                                "This button style has no `makeBody(configuration:)`; buttons use the default style.".to_owned(),
+                            ),
+                        }
                         ButtonStyle::Automatic
                     }
                 };
+                true
+            }
+            "listStyle" => {
+                e.list_style = match member_name(first.as_ref()).as_deref() {
+                    Some("plain") => ListStyle::Plain,
+                    Some("grouped") => ListStyle::Grouped,
+                    _ => ListStyle::InsetGrouped,
+                };
+                true
+            }
+            "pickerStyle" => {
+                e.picker_style = match member_name(first.as_ref()).as_deref() {
+                    Some("segmented" | "palette") => PickerStyle::Segmented,
+                    Some("inline" | "radioGroup") => PickerStyle::Inline,
+                    Some("wheel") => PickerStyle::Wheel,
+                    Some("navigationLink") => PickerStyle::Navigation,
+                    _ => PickerStyle::Menu,
+                };
+                true
+            }
+            "toggleStyle" => {
+                e.toggle_style = match member_name(first.as_ref()).as_deref() {
+                    Some("button") => ToggleStyle::Button,
+                    _ => ToggleStyle::Switch,
+                };
+                true
+            }
+            "textFieldStyle" => {
+                e.rounded_fields = member_name(first.as_ref()).as_deref() == Some("roundedBorder");
+                true
+            }
+            "progressViewStyle" => {
+                e.progress_style = match member_name(first.as_ref()).as_deref() {
+                    Some("linear") => ProgressStyle::Linear,
+                    Some("circular") => ProgressStyle::Circular,
+                    _ => ProgressStyle::Automatic,
+                };
+                true
+            }
+            "gaugeStyle" => {
+                e.gauge_circular =
+                    member_name(first.as_ref()).is_some_and(|m| m.starts_with("accessoryCircular"));
+                true
+            }
+            "labelStyle" => {
+                e.label_style = match member_name(first.as_ref()).as_deref() {
+                    Some("titleOnly") => LabelStyle::TitleOnly,
+                    Some("iconOnly") => LabelStyle::IconOnly,
+                    _ => LabelStyle::Automatic,
+                };
+                true
+            }
+            "controlSize" => {
+                e.control_size = match member_name(first.as_ref()).as_deref() {
+                    Some("mini") => 0,
+                    Some("small") => 1,
+                    Some("large") => 3,
+                    Some("extraLarge") => 4,
+                    _ => 2,
+                };
+                true
+            }
+            "tabViewStyle" => {
+                e.page_tabs = member_name(first.as_ref()).as_deref() == Some("page");
+                true
+            }
+            "indexViewStyle" => {
+                e.page_dots_background = first
+                    .as_ref()
+                    .and_then(native)
+                    .and_then(|n| n.args.first().map(|a| a.1.clone()))
+                    .and_then(|m| member_name(Some(&m)))
+                    .as_deref()
+                    == Some("always");
+                true
+            }
+            "scrollContentBackground" => {
+                e.hide_list_background = member_name(first.as_ref()).as_deref() == Some("hidden");
+                true
+            }
+            "listRowBackground" => {
+                if let Some(f) = first.as_ref().and_then(|v| self.fill_of(v, env)) {
+                    self.row.background = Some(f);
+                }
+                true
+            }
+            "listRowInsets" => {
+                self.row.insets = first.as_ref().and_then(style::insets);
+                true
+            }
+            "listRowSeparator" => {
+                self.row.separator_hidden |=
+                    member_name(first.as_ref()).as_deref() == Some("hidden");
+                true
+            }
+            "badge" => {
+                self.row.badge = match first.as_ref() {
+                    Some(Value::Int(0)) | Some(Value::Nil) | None => None,
+                    Some(Value::Str(s)) => Some(s.to_string()),
+                    Some(v) => {
+                        let s = text_of_value(self.interp, v);
+                        (!s.is_empty()).then_some(s)
+                    }
+                };
+                true
+            }
+            "navigationBarTitleDisplayMode" => {
+                if let Some(m) = member_name(first.as_ref()) {
+                    self.nav_inline.get_or_insert(m == "inline");
+                }
+                true
+            }
+            "toolbar" => {
+                if let Some(content) = first.as_ref().filter(|f| self.interp.is_lazy_builder(f)) {
+                    let content = content.clone();
+                    self.collect_toolbar(&content, path);
+                }
+                true
+            }
+            "labelsHidden" => {
+                e.labels_hidden = true;
+                true
+            }
+            "searchable" => {
+                let prompt = match n.arg("prompt") {
+                    Some(Value::Str(s)) => s.to_string(),
+                    Some(Value::Native(t)) if &*t.ty == "Text" => text_content(self.interp, t),
+                    _ => "Search".to_owned(),
+                };
+                self.search_prompt.get_or_insert(prompt);
                 true
             }
             "buttonBorderShape" => {
@@ -745,7 +1022,12 @@ impl<'a> Builder<'a> {
                 }
                 true
             }
-            "navigationTitle" => {
+            "navigationTitle" | "navigationBarTitle" => {
+                if member == "navigationBarTitle"
+                    && member_name(n.arg("displayMode")).as_deref() == Some("inline")
+                {
+                    self.nav_inline.get_or_insert(true);
+                }
                 if let Some(t) = first.as_ref() {
                     let t = self.interp.read_binding(t);
                     let title = match &t {
@@ -1047,10 +1329,82 @@ impl<'a> Builder<'a> {
                 w
             }
             "hidden" => self.wrap(k, &name, Kind::Passthrough, Draw::Hidden),
+            "safeAreaInset" => {
+                // The inset view stacked at its edge; the content fills the rest.
+                let edge = member_name(n.arg("edge")).unwrap_or_else(|| "bottom".to_owned());
+                let spacing = n.arg("spacing").and_then(number).unwrap_or(0.0);
+                let inset = match n.arg("content").cloned() {
+                    Some(c) => self.build_arg(&c, env, &format!("{path}|inset")),
+                    None => Vec::new(),
+                };
+                let Some(&inset) = self
+                    .vstack_or_single(&format!("{path}|inset"), inset)
+                    .first()
+                else {
+                    return k;
+                };
+                let filled = self.wrap(
+                    k,
+                    ".frame",
+                    Kind::FlexFrame(FlexFrame {
+                        max_width: Some(f32::INFINITY),
+                        max_height: Some(f32::INFINITY),
+                        ..FlexFrame::default()
+                    }),
+                    Draw::None,
+                );
+                let (axis, kids) = match edge.as_str() {
+                    "top" => (Axis::Vertical, vec![inset, filled]),
+                    "leading" => (Axis::Horizontal, vec![inset, filled]),
+                    "trailing" => (Axis::Horizontal, vec![filled, inset]),
+                    _ => (Axis::Vertical, vec![filled, inset]),
+                };
+                let w = self.container(
+                    &format!("{path}|safeAreaInset"),
+                    &name,
+                    Kind::Stack {
+                        axis,
+                        alignment: Alignment::CENTER,
+                        spacing: Some(spacing),
+                    },
+                    kids,
+                );
+                self.prop(w, "edge", edge);
+                w
+            }
             other => {
                 self.unsupported_modifier(other);
                 k
             }
+        }
+    }
+
+    /// Collects the items of a `.toolbar { … }` builder.
+    fn collect_toolbar(&mut self, content: &Value, path: &str) {
+        let content = self.content_value(content);
+        let mut items = Vec::new();
+        self.flatten(&content, &format!("{path}|toolbar"), &mut items);
+        for (item, ip) in items {
+            let (placement, inner) = match &item {
+                Value::Native(t)
+                    if matches!(&*t.ty, "ToolbarItem" | "ToolbarItemGroup") && t.recv.is_none() =>
+                {
+                    let placement =
+                        member_name(t.arg("placement")).unwrap_or_else(|| "automatic".to_owned());
+                    match t.arg("content") {
+                        Some(c) => (placement, c.clone()),
+                        None => continue,
+                    }
+                }
+                Value::Native(t) if &*t.ty == "ToolbarSpacer" => continue,
+                // A bare view in a toolbar builder is a trailing item.
+                other => ("automatic".to_owned(), other.clone()),
+            };
+            self.toolbar.push(ToolbarEntry {
+                placement,
+                content: inner,
+                path: ip,
+            });
         }
     }
 
@@ -1136,6 +1490,11 @@ impl<'a> Builder<'a> {
         }
         w
     }
+}
+
+/// The member name of an implicit-member value (`.plain` → `plain`).
+pub(crate) fn member_name(v: Option<&Value>) -> Option<String> {
+    v.and_then(native).map(|n| n.member.to_string())
 }
 
 /// Insets of a `padding` modifier (16 pt by default on iOS).
@@ -1304,7 +1663,13 @@ pub(crate) fn text_content(interp: &mut Interp, n: &NativeValue) -> String {
         return interp.format_value(input, format);
     }
     if let (Some(date), Some(style)) = (n.arg("date"), n.arg("style")) {
-        return interp.format_value(date, style);
+        // `Text(date, style:)`: `.time` "9:41 AM", `.date` "June 9, 2025".
+        let formatted = match member_name(Some(style)).as_deref() {
+            Some("time") => interp.format_date(date, None, Some("shortened")),
+            Some("date") => interp.format_date(date, Some("long"), None),
+            _ => None,
+        };
+        return formatted.unwrap_or_else(|| interp.format_value(date, style));
     }
     if let Some(v) = n.args.first().map(|a| &a.1) {
         return interp.display_string(v);

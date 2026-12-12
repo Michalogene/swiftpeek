@@ -67,6 +67,9 @@ impl B {
         self.m.leaves.insert(id, Leaf::Text(chars));
         id
     }
+    fn flexible(&mut self) -> NodeId {
+        self.node(Kind::Flexible, &[])
+    }
     fn fixed(&mut self, w: f32, h: f32) -> NodeId {
         let id = self.node(Kind::Leaf, &[]);
         self.m.leaves.insert(id, Leaf::Fixed(Size::new(w, h)));
@@ -444,6 +447,7 @@ fn scroll_view_proposes_nil_and_takes_the_proposal() {
         Kind::Scroll {
             horizontal: false,
             vertical: true,
+            offset: (0.0, 0.0),
         },
         &[v],
     );
@@ -451,6 +455,125 @@ fn scroll_view_proposes_nil_and_takes_the_proposal() {
     assert_eq!(f[s], r(0.0, 50.0, 400.0, 720.0));
     assert_eq!(f[v].height, 1800.0);
     assert_eq!(f[v].y, 50.0);
+}
+
+#[test]
+fn horizontal_scroll_view_is_as_tall_as_its_content() {
+    let mut b = B::new();
+    let items: Vec<NodeId> = (0..10).map(|_| b.fixed(80.0, 60.0)).collect();
+    let h = b.hstack(0.0, &items);
+    let s = b.node(
+        Kind::Scroll {
+            horizontal: true,
+            vertical: false,
+            offset: (0.0, 0.0),
+        },
+        &[h],
+    );
+    let f = b.run(s);
+    assert_eq!(f[s].width, 400.0);
+    assert_eq!(f[s].height, 60.0);
+    assert_eq!(f[h].width, 800.0);
+}
+
+#[test]
+fn scroll_offset_moves_the_content_and_is_clamped() {
+    let mut b = B::new();
+    let items: Vec<NodeId> = (0..60).map(|_| b.fixed(100.0, 30.0)).collect();
+    let v = b.vstack(0.0, &items);
+    let s = b.node(
+        Kind::Scroll {
+            horizontal: false,
+            vertical: true,
+            offset: (40.0, 300.0),
+        },
+        &[v],
+    );
+    let f = b.run(s);
+    assert_eq!(f[v].y, 50.0 - 300.0);
+    // Not scrollable horizontally: the offset is ignored on that axis.
+    assert_eq!(f[v].x, 150.0);
+    let mut b = B::new();
+    let items: Vec<NodeId> = (0..60).map(|_| b.fixed(100.0, 30.0)).collect();
+    let v = b.vstack(0.0, &items);
+    let s = b.node(
+        Kind::Scroll {
+            horizontal: false,
+            vertical: true,
+            offset: (0.0, 1e9),
+        },
+        &[v],
+    );
+    let f = b.run(s);
+    // 1800 of content in a 720 viewport: at most 1080.
+    assert_eq!(f[v].y, 50.0 - 1080.0);
+}
+
+#[test]
+fn adaptive_grid_fits_as_many_columns_as_possible() {
+    let mut b = B::new();
+    let cells: Vec<NodeId> = (0..5).map(|_| b.flexible()).collect();
+    let spec = b.tree.grids.len();
+    b.tree.grids.push(GridSpec {
+        tracks: vec![Track {
+            size: TrackSize::Adaptive {
+                min: 150.0,
+                max: f32::INFINITY,
+            },
+            spacing: Some(16.0),
+        }],
+        vertical: true,
+        spacing: Some(16.0),
+        alignment: Alignment::CENTER,
+    });
+    let g = b.node(Kind::Grid { spec }, &cells);
+    let fr = b.node(
+        Kind::FixedSize {
+            horizontal: false,
+            vertical: true,
+        },
+        &[g],
+    );
+    let f = b.run(fr);
+    // 400 pt: two columns of (400 - 16) / 2 = 192.
+    assert_eq!(f[g].width, 400.0);
+    assert_eq!(f[cells[0]].width, 192.0);
+    assert_eq!(f[cells[1]].x, 208.0);
+    assert_eq!(f[cells[2]].x, 0.0);
+    // Flexible cells answer the default height for a nil proposal: three lines of 10.
+    assert_eq!(f[cells[2]].y - f[cells[0]].y, 26.0);
+    assert_eq!(f[g].height, 3.0 * 10.0 + 2.0 * 16.0);
+}
+
+#[test]
+fn grid_mixes_fixed_and_flexible_tracks() {
+    let tracks = [
+        Track {
+            size: TrackSize::Fixed(50.0),
+            spacing: Some(10.0),
+        },
+        Track {
+            size: TrackSize::Flexible {
+                min: 10.0,
+                max: 100.0,
+            },
+            spacing: Some(10.0),
+        },
+        Track {
+            size: TrackSize::Flexible {
+                min: 10.0,
+                max: f32::INFINITY,
+            },
+            spacing: None,
+        },
+    ];
+    let t = resolve_tracks(&tracks, Some(400.0));
+    assert_eq!(t[0], (50.0, 10.0));
+    assert_eq!(t[1], (100.0, 10.0));
+    assert_eq!(t[2], (230.0, 0.0));
+    // Unspecified width: minimums.
+    let t = resolve_tracks(&tracks, None);
+    assert_eq!(t[1].0, 10.0);
 }
 
 #[test]

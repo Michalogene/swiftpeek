@@ -225,6 +225,60 @@ impl Interp {
         self.format_with_style(v, style)
     }
 
+    /// Calls method `name` of a user value with labelled arguments (a placeholder when it
+    /// faults): `style.makeBody(configuration:)` of a custom `ButtonStyle`.
+    pub fn call_method(&mut self, recv: &Value, name: &str, args: Vec<(&str, Value)>) -> Value {
+        let file = match recv {
+            Value::Struct(s) => s.ty.file,
+            Value::Object(o) => o.ty.file,
+            Value::Enum(e) => e.ty.file,
+            _ => 0,
+        };
+        let ctx = self.file_ctx(file);
+        let span = Span::default();
+        let args = args
+            .into_iter()
+            .map(|(label, v)| crate::call::CallArg::labeled(label, v, span))
+            .collect();
+        let r = self.call_on(None, recv.clone(), name, args, span, &ctx, None);
+        self.settle(r, file, span)
+    }
+
+    /// `true` if user value `v` has a method or property `name` (`makeBody` of a custom
+    /// style).
+    #[must_use]
+    pub fn has_member(&self, v: &Value, name: &str) -> bool {
+        let ty = match v {
+            Value::Struct(s) => &s.ty,
+            Value::Object(o) => &o.ty,
+            Value::Enum(e) => &e.ty,
+            _ => return false,
+        };
+        ty.members.contains_key(name)
+    }
+
+    /// `true` if user value `v` conforms to protocol `proto` (`ButtonStyle`, `LabelStyle`).
+    #[must_use]
+    pub fn conforms_to(&self, v: &Value, proto: &str) -> bool {
+        let ty = match v {
+            Value::Struct(s) => &s.ty,
+            Value::Object(o) => &o.ty,
+            Value::Enum(e) => &e.ty,
+            _ => return false,
+        };
+        ty.conformances.iter().any(|c| &**c == proto)
+    }
+
+    /// A `Date` formatted with date and time styles (`"abbreviated"`, `"numeric"`,
+    /// `"shortened"`…); `None` for other values.
+    #[must_use]
+    pub fn format_date(&self, v: &Value, date: Option<&str>, time: Option<&str>) -> Option<String> {
+        match v {
+            Value::Date(t) => Some(crate::foundation::format_date(*t, date, time)),
+            _ => None,
+        }
+    }
+
     /// Reads property `name` of a value (a placeholder when it has none).
     pub fn read_member(&mut self, v: &Value, name: &str) -> Value {
         let ctx = self.file_ctx(0);

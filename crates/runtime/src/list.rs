@@ -1,0 +1,314 @@
+//! `List` and `Form` in the iOS styles: inset grouped (the default), grouped and plain;
+//! sections with headers and footers; rows with separators aligned on the row's text (after a
+//! `Label` icon), trailing badges, `listRowBackground`, `listRowInsets` and
+//! `listRowSeparator(.hidden)`. Metrics come from the theme.
+
+use swiftpeek_interp::Value;
+use swiftpeek_interp::value::NativeValue;
+use swiftpeek_layout::{Alignment, Axis, Edges, FlexFrame, HAlign, Insets, Kind, VAlign};
+
+use crate::build::{Builder, Env, ListStyle};
+use crate::style::{FontBase, FontDesc};
+use crate::tree::{Draw, Fill, NodeId, ShapeKind, ViewNode};
+
+/// A section of a list: its rows and optional header and footer.
+struct SectionParts {
+    rows: Vec<(Value, String)>,
+    header: Option<Value>,
+    footer: Option<Value>,
+    path: String,
+}
+
+impl Builder<'_> {
+    /// `List` / `Form`.
+    pub(crate) fn list(&mut self, n: &NativeValue, env: &Env, p: &str, ty: &str) -> NodeId {
+        let mut e = env.clone();
+        e.in_list = true;
+        let style = env.list_style;
+        let mut items: Vec<(Value, String)> = Vec::new();
+        if n.arg("data").is_some() {
+            items = self.rows(n, p);
+        } else if let Some(c) = n.arg("content").cloned() {
+            let content = self.content_value(&c);
+            self.flatten(&content, p, &mut items);
+        }
+        // Group loose rows into implicit sections.
+        let mut sections: Vec<SectionParts> = Vec::new();
+        let mut loose: Vec<(Value, String)> = Vec::new();
+        for (item, ip) in items {
+            let section = match &item {
+                Value::Native(s) if &*s.ty == "Section" && &*s.member == "init" => Some(s.clone()),
+                _ => None,
+            };
+            match section {
+                Some(s) => {
+                    if !loose.is_empty() {
+                        let path = format!("{p}/section{}", sections.len());
+                        sections.push(SectionParts {
+                            rows: std::mem::take(&mut loose),
+                            header: None,
+                            footer: None,
+                            path,
+                        });
+                    }
+                    let mut rows = Vec::new();
+                    if let Some(c) = s.arg("content").cloned() {
+                        let content = self.content_value(&c);
+                        self.flatten(&content, &ip, &mut rows);
+                    }
+                    sections.push(SectionParts {
+                        rows,
+                        header: s.arg("header").or_else(|| s.arg("title")).cloned(),
+                        footer: s.arg("footer").cloned(),
+                        path: ip,
+                    });
+                }
+                None => loose.push((item, ip)),
+            }
+        }
+        if !loose.is_empty() {
+            let path = format!("{p}/section{}", sections.len());
+            sections.push(SectionParts {
+                rows: loose,
+                header: None,
+                footer: None,
+                path,
+            });
+        }
+        let m = self.theme.list;
+        let mut built = Vec::new();
+        for s in &sections {
+            built.push(self.section(s, &e, style));
+        }
+        let (spacing, inset) = match style {
+            ListStyle::Plain => (0.0, 0.0),
+            _ => (m.section_spacing, m.content_inset),
+        };
+        let column = self.container(
+            &format!("{p}/content"),
+            "VStack",
+            Kind::Stack {
+                axis: Axis::Vertical,
+                alignment: Alignment::new(HAlign::Leading, VAlign::Center),
+                spacing: Some(spacing),
+            },
+            built,
+        );
+        let padded = self.padded(column, Insets::new(inset, 0.0, inset, 0.0));
+        let offset = self.scroll_offsets.get(p).copied().unwrap_or((0.0, 0.0));
+        let scroll = self.container(
+            p,
+            ty,
+            Kind::Scroll {
+                horizontal: false,
+                vertical: true,
+                offset,
+            },
+            vec![padded],
+        );
+        if let Some(node) = self.tree.nodes.get_mut(scroll) {
+            node.draw = Draw::Clip(ShapeKind::Rect);
+        }
+        let style_name = match style {
+            ListStyle::Plain => "plain",
+            ListStyle::Grouped => "grouped",
+            ListStyle::InsetGrouped => "insetGrouped",
+        };
+        self.prop(scroll, "style", style_name.to_owned());
+        if env.hide_list_background {
+            return scroll;
+        }
+        let bg = match style {
+            ListStyle::Plain => env.color("systemBackground"),
+            _ => env.color("systemGroupedBackground"),
+        };
+        self.behind_extended(scroll, Fill::Color(bg), Edges::ALL, "ListBackground")
+    }
+
+    /// Extra leading inset of a row's separator: the icon column of a `Label` row.
+    fn text_offset(&self, id: NodeId) -> f32 {
+        let mut cur = id;
+        for _ in 0..10 {
+            let Some(n) = self.tree.get(cur) else {
+                return 0.0;
+            };
+            if n.name == "Label" && n.children.len() >= 2 {
+                let m = self.theme.list;
+                return m.icon_width + m.icon_spacing;
+            }
+            match n.children.first() {
+                Some(&c)
+                    if matches!(
+                        n.layout,
+                        Kind::Passthrough | Kind::Stack { .. } | Kind::Background { .. }
+                    ) || n.name.starts_with(".frame") =>
+                {
+                    cur = c;
+                }
+                _ => return 0.0,
+            }
+        }
+        0.0
+    }
+
+    /// One section: header, rows (on a card unless plain), footer.
+    fn section(&mut self, s: &SectionParts, env: &Env, style: ListStyle) -> NodeId {
+        let m = self.theme.list;
+        let p = &s.path;
+        let plain = style == ListStyle::Plain;
+        // Rows with their separators.
+        let mut cells: Vec<NodeId> = Vec::new();
+        let mut prev: Option<(f32, bool)> = None;
+        for (row, rp) in &s.rows {
+            self.row = crate::build::RowOpts::default();
+            let built = self.build(row, env, rp);
+            let opts = std::mem::take(&mut self.row);
+            for (j, node) in built.into_iter().enumerate() {
+                let insets = opts.insets.unwrap_or(m.row_insets);
+                if let Some((leading, hidden)) = prev
+                    && !hidden
+                {
+                    let d = self.push(ViewNode::new(
+                        format!("{rp}/separator{j}"),
+                        "Divider",
+                        Kind::Divider,
+                        Draw::Divider(env.color("separator")),
+                    ));
+                    cells.push(self.padded(d, Insets::new(0.0, leading, 0.0, 0.0)));
+                }
+                let mut content = node;
+                if let Some(b) = &opts.badge {
+                    let badge = self.styled_text(
+                        b,
+                        env,
+                        &format!("{rp}/badge"),
+                        None,
+                        None,
+                        Some(Fill::Color(env.color("secondaryLabel"))),
+                    );
+                    let sp = self.spacer(&format!("{rp}/badge"));
+                    content = self.hstack(
+                        &format!("{rp}/badged"),
+                        vec![node, sp, badge],
+                        None,
+                        VAlign::Center,
+                    );
+                }
+                let leading = insets.leading + self.text_offset(content);
+                let padded = self.padded(content, insets);
+                let mut cell = self.wrap(
+                    padded,
+                    "Row",
+                    Kind::FlexFrame(FlexFrame {
+                        min_height: Some(m.row_min_height),
+                        max_width: Some(f32::INFINITY),
+                        alignment: Alignment::new(HAlign::Leading, VAlign::Center),
+                        ..FlexFrame::default()
+                    }),
+                    Draw::None,
+                );
+                if let Some(bg) = &opts.background {
+                    cell = self.behind(cell, ShapeKind::Rect, bg.clone(), "RowBackground");
+                }
+                cells.push(cell);
+                prev = Some((leading, opts.separator_hidden));
+            }
+        }
+        let rows = self.container(
+            &format!("{p}/rows"),
+            "VStack",
+            Kind::Stack {
+                axis: Axis::Vertical,
+                alignment: Alignment::new(HAlign::Leading, VAlign::Center),
+                spacing: Some(0.0),
+            },
+            cells,
+        );
+        let body = if plain {
+            rows
+        } else {
+            let radius = if style == ListStyle::Grouped {
+                0.0
+            } else {
+                m.card_radius
+            };
+            let shape = ShapeKind::RoundedRect {
+                radius,
+                continuous: true,
+            };
+            let card = self.behind(
+                rows,
+                shape,
+                Fill::Color(env.color("secondarySystemGroupedBackground")),
+                "SectionBackground",
+            );
+            self.wrap(card, ".clipShape", Kind::Passthrough, Draw::Clip(shape))
+        };
+        let mut parts = Vec::new();
+        let mut caption_env = env.clone();
+        caption_env.in_list = false;
+        caption_env.foreground = Some(Fill::Color(env.color("secondaryLabel")));
+        if let Some(h) = &s.header {
+            let mut he = caption_env.clone();
+            let insets = if plain {
+                he.font = FontDesc {
+                    base: Some(FontBase::Style(m.plain_header_style)),
+                    ..FontDesc::default()
+                };
+                he.foreground = Some(Fill::Color(env.color("label")));
+                m.plain_header_insets
+            } else {
+                he.font = FontDesc {
+                    base: Some(FontBase::Style(m.header_style)),
+                    ..FontDesc::default()
+                };
+                he.uppercase = Some(true);
+                m.header_insets
+            };
+            let kids = self.section_part(h, &he, &format!("{p}/header"));
+            for k in kids {
+                let k = self.padded(k, insets);
+                parts.push(if plain {
+                    self.full_width(k, HAlign::Leading)
+                } else {
+                    k
+                });
+            }
+        }
+        parts.push(body);
+        if let Some(f) = &s.footer {
+            let mut fe = caption_env;
+            fe.font = FontDesc {
+                base: Some(FontBase::Style(m.footer_style)),
+                ..FontDesc::default()
+            };
+            let kids = self.section_part(f, &fe, &format!("{p}/footer"));
+            for k in kids {
+                parts.push(self.padded(k, m.footer_insets));
+            }
+        }
+        let section = self.container(
+            p,
+            "Section",
+            Kind::Stack {
+                axis: Axis::Vertical,
+                alignment: Alignment::new(HAlign::Leading, VAlign::Center),
+                spacing: Some(0.0),
+            },
+            parts,
+        );
+        let margin = match style {
+            ListStyle::InsetGrouped => m.card_margin,
+            _ => 0.0,
+        };
+        self.padded(section, Insets::new(0.0, margin, 0.0, margin))
+    }
+
+    /// A section header or footer: a string or a view.
+    pub(crate) fn section_part(&mut self, v: &Value, env: &Env, p: &str) -> Vec<NodeId> {
+        match v {
+            Value::Str(s) => vec![self.text_node(&s.clone(), env, p)],
+            other => self.build_arg(other, env, p),
+        }
+    }
+}

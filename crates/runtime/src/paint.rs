@@ -19,6 +19,7 @@ pub(crate) fn layout_tree(tree: &ViewTree) -> Tree {
         node.ignores_safe_area = n.ignores_safe_area;
         t.push(node);
     }
+    t.grids.clone_from(&tree.grids);
     t
 }
 
@@ -104,6 +105,12 @@ pub(crate) struct Painter<'a> {
     pub(crate) scale: f32,
     pub(crate) items: Vec<Item>,
     pub(crate) unmapped_symbols: Vec<String>,
+    /// `(requested, drawn)` for names drawn with a related mapped name.
+    pub(crate) approximated_symbols: Vec<(String, String)>,
+    /// Bottom of the safe area and of the screen: a vertical scroll view that reaches the
+    /// safe area shows its content down to the screen edge, under the home indicator.
+    pub(crate) safe_bottom: f32,
+    pub(crate) screen_bottom: f32,
 }
 
 /// A render paint for a fill over `frame`.
@@ -197,7 +204,13 @@ impl Painter<'_> {
                 }
             }
             Draw::Clip(shape) => {
-                self.items.push(Item::PushClip(shape_in(*shape, f)));
+                let mut clip = f;
+                if let swiftpeek_layout::Kind::Scroll { vertical: true, .. } = n.layout
+                    && (f.max_y() - self.safe_bottom).abs() < 0.5
+                {
+                    clip.height = (self.screen_bottom - f.y).max(f.height);
+                }
+                self.items.push(Item::PushClip(shape_in(*shape, clip)));
                 pops += 1;
             }
             Draw::Shadow {
@@ -260,6 +273,23 @@ impl Painter<'_> {
                 paint: Paint::Solid(*c),
             }),
             Draw::Switch { on, tint, off } => self.switch(*on, *tint, *off, f),
+            Draw::Slider {
+                fraction,
+                tint,
+                track,
+            } => self.slider(*fraction, *tint, *track, f),
+            Draw::Progress {
+                fraction,
+                tint,
+                track,
+            } => self.progress(*fraction, *tint, *track, f),
+            Draw::Spinner { color } => self.spinner(*color, f),
+            Draw::Ring {
+                fraction,
+                tint,
+                track,
+                width,
+            } => self.ring(*fraction, *tint, *track, *width, f),
             Draw::Placeholder { label, dark } => self.placeholder(label, *dark, f),
             Draw::None => {}
         }
@@ -369,123 +399,63 @@ impl Painter<'_> {
         }
     }
 
-    /// A few simple symbols are drawn as strokes; the others use a neutral glyph until the
-    /// Stage 5 mapping to Phosphor / Lucide.
+    /// An SF Symbol: the mapped open-source glyph (`crates/symbols`) scaled into the frame,
+    /// or a neutral glyph when the name is not mapped.
     fn symbol(&mut self, name: &str, fill: &Fill, weight: f32, f: Rect) {
         let paint = paint_of(fill, f);
         let s = f.width.min(f.height);
         let cx = f.x + f.width / 2.0;
         let cy = f.y + f.height / 2.0;
+        if let Some(sym) = swiftpeek_symbols::resolve(name, weight >= 590.0) {
+            if let swiftpeek_symbols::Match::Approximate(used) = sym.matched
+                && !self.approximated_symbols.iter().any(|(u, _)| u == name)
+            {
+                self.approximated_symbols
+                    .push((name.to_owned(), used.to_owned()));
+            }
+            let x0 = cx - s / 2.0;
+            let y0 = cy - s / 2.0;
+            let p = |x: f32, y: f32| Point::new(x0 + x * s, y0 + y * s);
+            let els: Vec<PathEl> = sym
+                .glyph
+                .elements()
+                .map(|e| match e {
+                    swiftpeek_symbols::El::MoveTo(x, y) => PathEl::MoveTo(p(x, y)),
+                    swiftpeek_symbols::El::LineTo(x, y) => PathEl::LineTo(p(x, y)),
+                    swiftpeek_symbols::El::QuadTo(a, b, x, y) => PathEl::QuadTo(p(a, b), p(x, y)),
+                    swiftpeek_symbols::El::CurveTo(a, b, c, d, x, y) => {
+                        PathEl::CurveTo(p(a, b), p(c, d), p(x, y))
+                    }
+                    swiftpeek_symbols::El::Close => PathEl::Close,
+                })
+                .collect();
+            self.items.push(Item::Fill {
+                shape: Shape::Path(els),
+                paint,
+            });
+            return;
+        }
+        if !self.unmapped_symbols.iter().any(|u| u == name) {
+            self.unmapped_symbols.push(name.to_owned());
+        }
         let w = (s * 0.09 * (weight / 400.0).clamp(0.5, 2.2)).max(1.0 / self.scale);
         let h = s * 0.36;
-        let p = |x: f32, y: f32| Point::new(cx + x * h, cy + y * h);
-        let stroke = |els: Vec<PathEl>| Item::Stroke {
-            shape: Shape::Path(els),
+        let r = Rect::new(cx - h * 1.05, cy - h * 1.05, h * 2.1, h * 2.1);
+        let shape = Shape::RoundedRect {
+            rect: r,
+            radius: h * 0.55,
+            continuous: true,
+        };
+        let dot = Rect::new(cx - h * 0.28, cy - h * 0.28, h * 0.56, h * 0.56);
+        self.items.push(Item::Fill {
+            shape: Shape::Ellipse(dot),
             paint: paint.clone(),
+        });
+        self.items.push(Item::Stroke {
+            shape,
+            paint,
             width: w,
-        };
-        let base = name.trim_end_matches(".fill").trim_end_matches(".circle");
-        let filled = name.ends_with(".fill");
-        let item = match base {
-            "plus" => stroke(vec![
-                PathEl::MoveTo(p(-1.0, 0.0)),
-                PathEl::LineTo(p(1.0, 0.0)),
-                PathEl::MoveTo(p(0.0, -1.0)),
-                PathEl::LineTo(p(0.0, 1.0)),
-            ]),
-            "minus" => stroke(vec![
-                PathEl::MoveTo(p(-1.0, 0.0)),
-                PathEl::LineTo(p(1.0, 0.0)),
-            ]),
-            "xmark" => stroke(vec![
-                PathEl::MoveTo(p(-0.8, -0.8)),
-                PathEl::LineTo(p(0.8, 0.8)),
-                PathEl::MoveTo(p(0.8, -0.8)),
-                PathEl::LineTo(p(-0.8, 0.8)),
-            ]),
-            "checkmark" => stroke(vec![
-                PathEl::MoveTo(p(-0.9, 0.05)),
-                PathEl::LineTo(p(-0.3, 0.7)),
-                PathEl::LineTo(p(0.9, -0.8)),
-            ]),
-            "chevron.right" => stroke(vec![
-                PathEl::MoveTo(p(-0.35, -0.9)),
-                PathEl::LineTo(p(0.45, 0.0)),
-                PathEl::LineTo(p(-0.35, 0.9)),
-            ]),
-            "chevron.left" => stroke(vec![
-                PathEl::MoveTo(p(0.35, -0.9)),
-                PathEl::LineTo(p(-0.45, 0.0)),
-                PathEl::LineTo(p(0.35, 0.9)),
-            ]),
-            "chevron.down" => stroke(vec![
-                PathEl::MoveTo(p(-0.9, -0.35)),
-                PathEl::LineTo(p(0.0, 0.45)),
-                PathEl::LineTo(p(0.9, -0.35)),
-            ]),
-            "chevron.up" => stroke(vec![
-                PathEl::MoveTo(p(-0.9, 0.35)),
-                PathEl::LineTo(p(0.0, -0.45)),
-                PathEl::LineTo(p(0.9, 0.35)),
-            ]),
-            "circle" => {
-                let r = Rect::new(cx - h * 1.2, cy - h * 1.2, h * 2.4, h * 2.4);
-                if filled {
-                    Item::Fill {
-                        shape: Shape::Ellipse(r),
-                        paint: paint.clone(),
-                    }
-                } else {
-                    Item::Stroke {
-                        shape: Shape::Ellipse(r),
-                        paint: paint.clone(),
-                        width: w,
-                    }
-                }
-            }
-            "square" => {
-                let r = Rect::new(cx - h * 1.1, cy - h * 1.1, h * 2.2, h * 2.2);
-                let shape = Shape::RoundedRect {
-                    rect: r,
-                    radius: h * 0.4,
-                    continuous: true,
-                };
-                if filled {
-                    Item::Fill {
-                        shape,
-                        paint: paint.clone(),
-                    }
-                } else {
-                    Item::Stroke {
-                        shape,
-                        paint: paint.clone(),
-                        width: w,
-                    }
-                }
-            }
-            _ => {
-                if !self.unmapped_symbols.iter().any(|u| u == name) {
-                    self.unmapped_symbols.push(name.to_owned());
-                }
-                let r = Rect::new(cx - h * 1.05, cy - h * 1.05, h * 2.1, h * 2.1);
-                let shape = Shape::RoundedRect {
-                    rect: r,
-                    radius: h * 0.55,
-                    continuous: true,
-                };
-                let dot = Rect::new(cx - h * 0.28, cy - h * 0.28, h * 0.56, h * 0.56);
-                self.items.push(Item::Fill {
-                    shape: Shape::Ellipse(dot),
-                    paint: paint.clone(),
-                });
-                Item::Stroke {
-                    shape,
-                    paint: paint.clone(),
-                    width: w,
-                }
-            }
-        };
-        self.items.push(item);
+        });
     }
 
     fn switch(&mut self, on: bool, tint: Color, off: Color, f: Rect) {
@@ -519,6 +489,142 @@ impl Painter<'_> {
         self.items.push(Item::Fill {
             shape: Shape::Ellipse(knob),
             paint: Paint::Solid(Color::WHITE),
+        });
+    }
+
+    /// A slider: a 4 pt track filled up to the knob, and a white 27 pt knob with a shadow.
+    fn slider(&mut self, fraction: f32, tint: Color, track: Color, f: Rect) {
+        let fraction = clamp_unit(fraction);
+        let d = 27.0_f32.min(f.height).max(0.0);
+        let h = 4.0_f32.min(f.height);
+        let y = f.y + (f.height - h) / 2.0;
+        let travel = (f.width - d).max(0.0);
+        let knob_x = f.x + travel * fraction;
+        let center = knob_x + d / 2.0;
+        let bar = Rect::new(f.x, y, f.width.max(0.0), h);
+        self.items.push(Item::Fill {
+            shape: Shape::RoundedRect {
+                rect: bar,
+                radius: h / 2.0,
+                continuous: false,
+            },
+            paint: Paint::Solid(track),
+        });
+        let filled = Rect::new(f.x, y, (center - f.x).max(0.0), h);
+        if filled.width > 0.0 {
+            self.items.push(Item::Fill {
+                shape: Shape::RoundedRect {
+                    rect: filled,
+                    radius: h / 2.0,
+                    continuous: false,
+                },
+                paint: Paint::Solid(tint),
+            });
+        }
+        let knob = Rect::new(knob_x, f.y + (f.height - d) / 2.0, d, d);
+        self.items.push(Item::Shadow {
+            rect: knob.offset(0.0, 2.0),
+            radius: d / 2.0,
+            blur: 6.0,
+            color: Color::rgba(0.0, 0.0, 0.0, 0.18),
+        });
+        self.items.push(Item::Fill {
+            shape: Shape::Ellipse(knob),
+            paint: Paint::Solid(Color::WHITE),
+        });
+    }
+
+    /// A linear progress bar: a rounded track and its filled part.
+    fn progress(&mut self, fraction: f32, tint: Color, track: Color, f: Rect) {
+        let fraction = clamp_unit(fraction);
+        let r = f.height.min(f.width).max(0.0) / 2.0;
+        self.items.push(Item::Fill {
+            shape: Shape::RoundedRect {
+                rect: f,
+                radius: r,
+                continuous: false,
+            },
+            paint: Paint::Solid(track),
+        });
+        let w = f.width * fraction;
+        if w > 0.0 {
+            self.items.push(Item::Fill {
+                shape: Shape::RoundedRect {
+                    rect: Rect::new(f.x, f.y, w, f.height),
+                    radius: r.min(w / 2.0),
+                    continuous: false,
+                },
+                paint: Paint::Solid(tint),
+            });
+        }
+    }
+
+    /// The indeterminate activity indicator: 8 rounded spokes fading clockwise.
+    fn spinner(&mut self, color: Color, f: Rect) {
+        let s = f.width.min(f.height);
+        if s <= 0.0 {
+            return;
+        }
+        let (cx, cy) = (f.x + f.width / 2.0, f.y + f.height / 2.0);
+        let inner = s * 0.24;
+        let outer = s * 0.48;
+        let half = s * 0.045;
+        // Unit vectors every 45 degrees, from the top clockwise (no trigonometry).
+        const H: f32 = std::f32::consts::FRAC_1_SQRT_2;
+        const DIRS: [(f32, f32); 8] = [
+            (0.0, -1.0),
+            (H, -H),
+            (1.0, 0.0),
+            (H, H),
+            (0.0, 1.0),
+            (-H, H),
+            (-1.0, 0.0),
+            (-H, -H),
+        ];
+        for (i, &(dx, dy)) in DIRS.iter().enumerate() {
+            // The leading spoke (top) is darkest; the others fade behind it.
+            #[allow(clippy::cast_precision_loss)]
+            let alpha = 1.0 - (i as f32) * 0.1;
+            let a = Point::new(cx + dx * inner, cy + dy * inner);
+            let b = Point::new(cx + dx * outer, cy + dy * outer);
+            self.items.push(Item::Fill {
+                shape: Shape::Path(stadium(a, b, half)),
+                paint: Paint::Solid(color.with_opacity(color.a * alpha.max(0.2))),
+            });
+        }
+    }
+
+    /// A circular gauge: the track ring and the filled arc (clockwise from the top) with round
+    /// ends, filled as closed paths built from deterministic Béziers.
+    fn ring(&mut self, fraction: f32, tint: Color, track: Color, width: f32, f: Rect) {
+        let s = f.width.min(f.height);
+        let w = width.min(s / 2.0).max(0.0);
+        if s <= 0.0 || w <= 0.0 {
+            return;
+        }
+        let (cx, cy) = (f.x + f.width / 2.0, f.y + f.height / 2.0);
+        let r = (s - w) / 2.0;
+        self.items.push(Item::Stroke {
+            shape: Shape::Ellipse(Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r)),
+            paint: Paint::Solid(track),
+            width: w,
+        });
+        let fraction = clamp_unit(fraction);
+        if fraction <= 0.0 {
+            return;
+        }
+        if fraction >= 1.0 {
+            self.items.push(Item::Stroke {
+                shape: Shape::Ellipse(Rect::new(cx - r, cy - r, 2.0 * r, 2.0 * r)),
+                paint: Paint::Solid(tint),
+                width: w,
+            });
+            return;
+        }
+        let path = arc_band(Point::new(cx, cy), r, w / 2.0, fraction);
+        self.items.push(Item::Fill {
+            shape: Shape::Path(path),
+            paint: Paint::Solid(tint),
         });
     }
 
@@ -609,4 +715,109 @@ impl Painter<'_> {
         }
         self.items.push(Item::Pop);
     }
+}
+
+/// `v` clamped to 0…1 (NaN is 0).
+fn clamp_unit(v: f32) -> f32 {
+    if v.is_nan() { 0.0 } else { v.clamp(0.0, 1.0) }
+}
+
+/// Bézier constant of a quarter circle.
+const KAPPA: f32 = 0.552_284_8;
+
+/// A filled stadium (a thick segment with round ends) from `a` to `b`, half-width `h`.
+fn stadium(a: Point, b: Point, h: f32) -> Vec<PathEl> {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let len = (dx * dx + dy * dy).sqrt();
+    if len <= f32::EPSILON || h <= 0.0 {
+        return Vec::new();
+    }
+    let (ux, uy) = (dx / len, dy / len);
+    let (nx, ny) = (-uy * h, ux * h);
+    let (ex, ey) = (ux * h, uy * h);
+    let k = KAPPA;
+    let pt = |x: f32, y: f32| Point::new(x, y);
+    vec![
+        PathEl::MoveTo(pt(a.x + nx, a.y + ny)),
+        PathEl::LineTo(pt(b.x + nx, b.y + ny)),
+        PathEl::CurveTo(
+            pt(b.x + nx + ex * k, b.y + ny + ey * k),
+            pt(b.x + ex + nx * k, b.y + ey + ny * k),
+            pt(b.x + ex, b.y + ey),
+        ),
+        PathEl::CurveTo(
+            pt(b.x + ex - nx * k, b.y + ey - ny * k),
+            pt(b.x - nx + ex * k, b.y - ny + ey * k),
+            pt(b.x - nx, b.y - ny),
+        ),
+        PathEl::LineTo(pt(a.x - nx, a.y - ny)),
+        PathEl::CurveTo(
+            pt(a.x - nx - ex * k, a.y - ny - ey * k),
+            pt(a.x - ex - nx * k, a.y - ey - ny * k),
+            pt(a.x - ex, a.y - ey),
+        ),
+        PathEl::CurveTo(
+            pt(a.x - ex + nx * k, a.y - ey + ny * k),
+            pt(a.x + nx - ex * k, a.y + ny - ey * k),
+            pt(a.x + nx, a.y + ny),
+        ),
+        PathEl::Close,
+    ]
+}
+
+/// The point at `turns` (clockwise from the top) on the circle of radius `r` around `c`, and
+/// the unit tangent there (direction of increasing turns).
+fn on_circle(c: Point, r: f32, turns: f32) -> (Point, (f32, f32)) {
+    let (sin, cos) = swiftpeek_render::sin_cos_turns(turns);
+    // Screen y grows downward: clockwise from the top is (sin, -cos).
+    (Point::new(c.x + r * sin, c.y - r * cos), (cos, sin))
+}
+
+/// Appends a circular arc from `t0` to `t1` turns (either direction) as cubic segments of at
+/// most a quarter turn each; the current point must be at `t0`.
+fn arc_to(els: &mut Vec<PathEl>, c: Point, r: f32, t0: f32, t1: f32) {
+    let span = t1 - t0;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let n = ((span.abs() * 4.0).ceil() as usize).clamp(1, 8);
+    #[allow(clippy::cast_precision_loss)]
+    let step = span / n as f32;
+    // Control distance: 4/3 · tan(θ/4) · r, θ = step in radians (tan from sin/cos).
+    let (s4, c4) = swiftpeek_render::sin_cos_turns(step / 4.0);
+    let k = if c4.abs() > f32::EPSILON {
+        4.0 / 3.0 * (s4 / c4) * r
+    } else {
+        0.0
+    };
+    for i in 0..n {
+        #[allow(clippy::cast_precision_loss)]
+        let a = t0 + step * i as f32;
+        let b = a + step;
+        let (p0, d0) = on_circle(c, r, a);
+        let (p1, d1) = on_circle(c, r, b);
+        els.push(PathEl::CurveTo(
+            Point::new(p0.x + d0.0 * k, p0.y + d0.1 * k),
+            Point::new(p1.x - d1.0 * k, p1.y - d1.1 * k),
+            p1,
+        ));
+    }
+}
+
+/// A band of half-width `h` along the circle of radius `r` from the top clockwise to
+/// `fraction` turns, with round ends.
+fn arc_band(c: Point, r: f32, h: f32, fraction: f32) -> Vec<PathEl> {
+    let mut els = Vec::new();
+    let ro = r + h;
+    let ri = (r - h).max(0.0);
+    let (start, _) = on_circle(c, ro, 0.0);
+    els.push(PathEl::MoveTo(start));
+    arc_to(&mut els, c, ro, 0.0, fraction);
+    // Round end: a half circle of radius h around the end point, outer to inner.
+    let (end_mid, _) = on_circle(c, r, fraction);
+    arc_to(&mut els, end_mid, h, fraction, fraction + 0.5);
+    arc_to(&mut els, c, ri, fraction, 0.0);
+    // Round start: a half circle around the top point, inner to outer.
+    let (start_mid, _) = on_circle(c, r, 0.0);
+    arc_to(&mut els, start_mid, h, 0.5, 1.0);
+    els.push(PathEl::Close);
+    els
 }

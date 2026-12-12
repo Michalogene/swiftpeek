@@ -12,6 +12,7 @@ mod raster;
 mod shadow;
 #[cfg(test)]
 mod tests;
+mod trig;
 
 use std::sync::Arc;
 
@@ -20,6 +21,7 @@ pub use vello_cpu::peniko::FontData;
 
 pub use crate::png_io::{PngError, decode_png, encode_png, encode_png_compact};
 pub use crate::raster::rasterize;
+pub use crate::trig::sin_cos_turns;
 
 /// Name of this crate, used by `swiftpeek --version --verbose` and diagnostics.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");

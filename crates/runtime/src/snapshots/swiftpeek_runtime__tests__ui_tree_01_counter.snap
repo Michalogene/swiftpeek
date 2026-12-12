@@ -68,7 +68,7 @@ expression: json
                             ]
                           },
                           {
-                            "id": "0:CounterView:VStack/1:HStack/0:Button/background:ButtonBackground",
+                            "id": "0:CounterView:VStack/1:HStack/0:Button/label:Image|.frame|.padding|background:ButtonBackground",
                             "type": "ButtonBackground",
                             "frame": [125, 454.67, 68, 58],
                             "props": {"cornerRadius": "8"}
@@ -110,7 +110,7 @@ expression: json
                             ]
                           },
                           {
-                            "id": "0:CounterView:VStack/1:HStack/1:Button/background:ButtonBackground",
+                            "id": "0:CounterView:VStack/1:HStack/1:Button/label:Image|.frame|.padding|background:ButtonBackground",
                             "type": "ButtonBackground",
                             "frame": [209, 454.67, 68, 58],
                             "props": {"cornerRadius": "8"}

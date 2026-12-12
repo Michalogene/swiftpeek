@@ -13,12 +13,17 @@
 #![forbid(unsafe_code)]
 
 mod assets;
+mod bars;
 mod build;
 pub mod check;
 mod chrome;
+mod compose;
+mod controls;
 mod json;
+mod list;
 mod paint;
 mod style;
+mod theme;
 mod tree;
 mod views;
 
@@ -133,6 +138,10 @@ pub struct Session {
     text: TextSystem,
     actions: std::collections::BTreeMap<String, Value>,
     toggles: std::collections::BTreeMap<String, Value>,
+    /// Scroll offsets by scroll view identity, clamped at each render.
+    scroll_offsets: std::collections::BTreeMap<String, (f32, f32)>,
+    /// Largest offset of each scroll view of the last render.
+    scroll_limits: std::collections::BTreeMap<String, (f32, f32)>,
 }
 
 impl Session {
@@ -177,6 +186,8 @@ impl Session {
             text: TextSystem::new(),
             actions: std::collections::BTreeMap::new(),
             toggles: std::collections::BTreeMap::new(),
+            scroll_offsets: std::collections::BTreeMap::new(),
+            scroll_limits: std::collections::BTreeMap::new(),
         })
     }
 
@@ -211,6 +222,7 @@ impl Session {
             &mut self.interp,
             &mut self.store,
             &self.assets,
+            &self.scroll_offsets,
             screen.scale,
         );
         let env = build::Env::new(scheme);
@@ -243,6 +255,7 @@ impl Session {
         self.actions = std::mem::take(&mut builder.actions);
         self.toggles = std::mem::take(&mut builder.toggles);
         drop(builder);
+        self.update_scroll_limits(&tree, &frames);
 
         let mut painter = paint::Painter {
             tree: &tree,
@@ -251,10 +264,14 @@ impl Session {
             scale: screen.scale,
             items: Vec::new(),
             unmapped_symbols: Vec::new(),
+            approximated_symbols: Vec::new(),
+            safe_bottom: screen.safe_area.max_y(),
+            screen_bottom: screen.size.height,
         };
         painter.paint(root, 0);
         let mut items = painter.items;
         let unmapped = painter.unmapped_symbols;
+        let approximated = painter.approximated_symbols;
         if self.options.chrome {
             chrome::draw(self.options.device, scheme, &mut self.text, &mut items);
         }
@@ -273,8 +290,19 @@ impl Session {
                 severity: swiftpeek_index::Severity::Info,
                 category: swiftpeek_index::Category::Asset,
                 message: format!(
-                    "SF Symbol `{name}` has no open-source equivalent yet (Stage 5); a neutral glyph is drawn."
+                    "SF Symbol `{name}` has no open-source equivalent in SwiftPeek's mapping; a neutral glyph is drawn."
                 ),
+                file: String::new(),
+                range: None,
+                hint: Some("See docs/symbols.md for the mapped names.".to_owned()),
+            });
+        }
+        for (name, used) in approximated {
+            all.push(Diagnostic {
+                code: "symbol.approximated",
+                severity: swiftpeek_index::Severity::Info,
+                category: swiftpeek_index::Category::Asset,
+                message: format!("SF Symbol `{name}` is not mapped; it is drawn as `{used}`."),
                 file: String::new(),
                 range: None,
                 hint: None,
@@ -287,6 +315,70 @@ impl Session {
             frame,
             diagnostics: all,
         }
+    }
+
+    /// Records how far each scroll view of `tree` can scroll and clamps the stored offsets.
+    fn update_scroll_limits(&mut self, tree: &ViewTree, frames: &[Rect]) {
+        self.scroll_limits.clear();
+        for (i, node) in tree.nodes.iter().enumerate() {
+            let Kind::Scroll {
+                horizontal,
+                vertical,
+                ..
+            } = node.layout
+            else {
+                continue;
+            };
+            let view = frames.get(i).map_or(Size::ZERO, Rect::size);
+            let content = node
+                .children
+                .first()
+                .and_then(|&c| frames.get(c))
+                .map_or(Size::ZERO, Rect::size);
+            let max_x = if horizontal {
+                (content.width - view.width).max(0.0)
+            } else {
+                0.0
+            };
+            let max_y = if vertical {
+                (content.height - view.height).max(0.0)
+            } else {
+                0.0
+            };
+            self.scroll_limits.insert(node.id.clone(), (max_x, max_y));
+        }
+        let limits = &self.scroll_limits;
+        self.scroll_offsets.retain(|id, _| limits.contains_key(id));
+        for (id, off) in &mut self.scroll_offsets {
+            if let Some(&(mx, my)) = limits.get(id) {
+                off.0 = off.0.clamp(0.0, mx);
+                off.1 = off.1.clamp(0.0, my);
+            }
+        }
+    }
+
+    /// Scrolls the scroll view (or list) with identity `id` (from the last render) by
+    /// `(dx, dy)` points, clamped to its content. `false` if there is no such scroll view or
+    /// it cannot move in that direction; the next [`Self::render`] shows the new offset.
+    pub fn scroll(&mut self, id: &str, dx: f32, dy: f32) -> bool {
+        let Some(&(mx, my)) = self.scroll_limits.get(id) else {
+            return false;
+        };
+        let dx = if dx.is_finite() { dx } else { 0.0 };
+        let dy = if dy.is_finite() { dy } else { 0.0 };
+        let cur = self.scroll_offsets.get(id).copied().unwrap_or((0.0, 0.0));
+        let next = ((cur.0 + dx).clamp(0.0, mx), (cur.1 + dy).clamp(0.0, my));
+        if next == cur {
+            return false;
+        }
+        self.scroll_offsets.insert(id.to_owned(), next);
+        true
+    }
+
+    /// The current offset of the scroll view with identity `id`.
+    #[must_use]
+    pub fn scroll_offset(&self, id: &str) -> (f32, f32) {
+        self.scroll_offsets.get(id).copied().unwrap_or((0.0, 0.0))
     }
 
     /// Taps the node with identity `id` (from the last render): runs its button action or

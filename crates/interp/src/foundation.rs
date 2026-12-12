@@ -600,7 +600,7 @@ fn time_12h(p: &Parts, seconds: bool) -> String {
 }
 
 /// `date.formatted(date:time:)` in en_US, UTC.
-fn format_date(t: f64, date: Option<&str>, time: Option<&str>) -> String {
+pub(crate) fn format_date(t: f64, date: Option<&str>, time: Option<&str>) -> String {
     let p = parts(t);
     let d = date.map(|style| match style {
         "numeric" => format!("{}/{}/{}", p.month, p.day, p.year),

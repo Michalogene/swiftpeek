@@ -19,6 +19,7 @@ swiftpeek-layout.workspace = true
 swiftpeek-text.workspace = true
 swiftpeek-render.workspace = true
 swiftpeek-devices.workspace = true
+swiftpeek-symbols.workspace = true
 
 [dev-dependencies]
 insta.workspace = true

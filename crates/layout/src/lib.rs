@@ -133,12 +133,20 @@ pub enum Kind {
     },
     /// A modifier that does not change layout (opacity, clip, foreground…): one child.
     Passthrough,
-    /// `ScrollView`: proposes `nil` along its scroll axes, takes the proposed size.
+    /// `ScrollView`: proposes `nil` along its scroll axes, takes the proposed size and shifts
+    /// its content by the scroll offset (clamped to the content).
     Scroll {
         /// Scrolls horizontally.
         horizontal: bool,
         /// Scrolls vertically.
         vertical: bool,
+        /// Requested content offset `(x, y)` in points (positive: scrolled towards the end).
+        offset: (f32, f32),
+    },
+    /// `LazyVGrid` / `LazyHGrid`: children in tracks described by [`Tree::grids`]`[spec]`.
+    Grid {
+        /// Index into [`Tree::grids`].
+        spec: usize,
     },
     /// `GeometryReader`: takes the proposed size, children at the top-leading corner.
     Geometry,
@@ -170,11 +178,56 @@ impl Node {
     }
 }
 
+/// The size of one grid track (`GridItem.Size`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TrackSize {
+    /// `.fixed(length)`.
+    Fixed(f32),
+    /// `.flexible(minimum:maximum:)`.
+    Flexible {
+        /// Minimum.
+        min: f32,
+        /// Maximum.
+        max: f32,
+    },
+    /// `.adaptive(minimum:maximum:)`: as many tracks of at least `min` as fit.
+    Adaptive {
+        /// Minimum.
+        min: f32,
+        /// Maximum.
+        max: f32,
+    },
+}
+
+/// One `GridItem`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Track {
+    /// Size.
+    pub size: TrackSize,
+    /// Spacing after this track (`nil`: [`DEFAULT_SPACING`]).
+    pub spacing: Option<f32>,
+}
+
+/// A lazy grid: its tracks (columns of a vertical grid, rows of a horizontal one).
+#[derive(Debug, Clone, PartialEq)]
+pub struct GridSpec {
+    /// Tracks across the grid.
+    pub tracks: Vec<Track>,
+    /// The grid grows downwards (`LazyVGrid`); `false`: rightwards (`LazyHGrid`).
+    pub vertical: bool,
+    /// Spacing between consecutive lines along the growth axis (`nil`: default).
+    pub spacing: Option<f32>,
+    /// Alignment of each cell in its slot.
+    pub alignment: Alignment,
+}
+
 /// An arena of layout nodes.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Tree {
     /// Nodes by id.
     pub nodes: Vec<Node>,
+    /// Grid descriptions referenced by [`Kind::Grid`].
+    pub grids: Vec<GridSpec>,
 }
 
 impl Tree {
@@ -273,6 +326,81 @@ pub fn size_that_fits(
 fn sanitize_rect(r: Rect) -> Rect {
     let c = |v: f32| if v.is_finite() { v } else { 0.0 };
     Rect::new(c(r.x), c(r.y), finite(r.width), finite(r.height))
+}
+
+/// Lengths and trailing gaps of grid tracks for the space `across` (SwiftUI's resolution:
+/// fixed tracks first, adaptive tracks expanded into as many tracks of their minimum as fit,
+/// the remaining space shared by flexible tracks within their bounds).
+fn resolve_tracks(tracks: &[Track], across: Option<f32>) -> Vec<(f32, f32)> {
+    let gap = |t: &Track| t.spacing.unwrap_or(DEFAULT_SPACING).max(0.0);
+    let pos = |v: f32| if v.is_finite() { v.max(0.0) } else { 0.0 };
+    let available = across.filter(|a| a.is_finite()).map(|a| a.max(0.0));
+    // Space left for an adaptive track: everything minus the other tracks' minimums.
+    let mins: f32 = tracks
+        .iter()
+        .map(|t| match t.size {
+            TrackSize::Fixed(f) => pos(f) + gap(t),
+            TrackSize::Flexible { min, .. } => pos(min) + gap(t),
+            TrackSize::Adaptive { .. } => 0.0,
+        })
+        .sum();
+    // (length, max, gap, fixed)
+    let mut expanded: Vec<(f32, f32, f32, bool)> = Vec::new();
+    for t in tracks.iter().take(64) {
+        match t.size {
+            TrackSize::Fixed(f) => expanded.push((pos(f), pos(f), gap(t), true)),
+            TrackSize::Flexible { min, max } => {
+                expanded.push((pos(min), max.max(min).max(0.0), gap(t), false));
+            }
+            TrackSize::Adaptive { min, max } => {
+                let min = pos(min).max(1.0);
+                let count = match available {
+                    Some(a) => {
+                        let room = (a - mins + gap(t)).max(0.0);
+                        ((room / (min + gap(t))).floor() as usize).clamp(1, 64)
+                    }
+                    None => 1,
+                };
+                for _ in 0..count {
+                    expanded.push((min, max.max(min), gap(t), false));
+                }
+            }
+        }
+    }
+    if expanded.is_empty() {
+        return vec![(available.unwrap_or(0.0), 0.0)];
+    }
+    if let Some(a) = available {
+        let used: f32 = expanded.iter().map(|t| t.0).sum::<f32>()
+            + expanded.iter().map(|t| t.2).sum::<f32>()
+            - expanded.last().map_or(0.0, |t| t.2);
+        let mut extra = (a - used).max(0.0);
+        // Share the extra space among flexible tracks, smallest maximum first.
+        let mut order: Vec<usize> = (0..expanded.len())
+            .filter(|&i| expanded.get(i).is_some_and(|t| !t.3))
+            .collect();
+        order.sort_by(|&x, &y| {
+            let mx = expanded.get(x).map_or(0.0, |t| t.1 - t.0);
+            let my = expanded.get(y).map_or(0.0, |t| t.1 - t.0);
+            mx.total_cmp(&my)
+        });
+        let mut left = order.len();
+        for i in order {
+            let share = if left > 0 { extra / left as f32 } else { 0.0 };
+            if let Some(t) = expanded.get_mut(i) {
+                let grow = share.min((t.1 - t.0).max(0.0));
+                t.0 += grow;
+                extra -= grow;
+            }
+            left = left.saturating_sub(1);
+        }
+    }
+    let n = expanded.len();
+    expanded
+        .into_iter()
+        .enumerate()
+        .map(|(i, t)| (t.0, if i + 1 == n { 0.0 } else { t.2 }))
+        .collect()
 }
 
 /// `area` grown to the edges of `full` on the `edges` given.
@@ -623,6 +751,7 @@ impl<'a> Engine<'a> {
             Kind::Scroll {
                 horizontal,
                 vertical,
+                offset,
             } => {
                 let cp = Proposal::new(
                     if horizontal { None } else { p.width },
@@ -633,24 +762,57 @@ impl<'a> Engine<'a> {
                     sizes.iter().fold(0.0f32, |a, s| a.max(s.width)),
                     sizes.iter().fold(0.0f32, |a, s| a.max(s.height)),
                 );
+                // A scroll view takes the proposal, except that a horizontal-only one is as
+                // tall as its content (within the proposal), like a carousel in a VStack.
+                let height = match p.height.filter(|h| h.is_finite()) {
+                    Some(h) if horizontal && !vertical => content.height.min(h),
+                    Some(h) => h,
+                    None => content.height,
+                };
                 let size = Size::new(
                     p.width.filter(|w| w.is_finite()).unwrap_or(content.width),
-                    p.height.filter(|h| h.is_finite()).unwrap_or(content.height),
+                    height,
                 );
+                let clamp = |o: f32, content: f32, view: f32| {
+                    if o.is_finite() {
+                        o.clamp(0.0, (content - view).max(0.0))
+                    } else {
+                        0.0
+                    }
+                };
+                let dx = if horizontal {
+                    clamp(offset.0, content.width, size.width)
+                } else {
+                    0.0
+                };
+                let dy = if vertical {
+                    clamp(offset.1, content.height, size.height)
+                } else {
+                    0.0
+                };
                 let places = children
                     .iter()
                     .zip(&sizes)
                     .map(|(&c, s)| {
                         let x = if horizontal {
-                            0.0
+                            -dx
                         } else {
                             align_h(HAlign::Center, size.width, s.width)
                         };
-                        (c, Point::new(x, 0.0), cp)
+                        let y = if vertical {
+                            -dy
+                        } else {
+                            align_v(VAlign::Center, size.height, s.height)
+                        };
+                        (c, Point::new(x, y), cp)
                     })
                     .collect();
                 (size, places)
             }
+            Kind::Grid { spec } => match self.tree.grids.get(spec) {
+                Some(g) => self.grid(children, g, p, d),
+                None => (Size::ZERO, Vec::new()),
+            },
             Kind::Geometry => {
                 let size = p.or(Size::new(DEFAULT_FLEXIBLE_SIZE, DEFAULT_FLEXIBLE_SIZE));
                 let cp = Proposal::size(size);
@@ -661,6 +823,68 @@ impl<'a> Engine<'a> {
                 (size, places)
             }
         }
+    }
+
+    /// A lazy grid: resolves the track lengths across the grid, then fills lines of
+    /// `tracks.len()` cells, each line as tall (wide) as its largest cell.
+    fn grid(
+        &mut self,
+        children: &[NodeId],
+        g: &GridSpec,
+        p: Proposal,
+        d: usize,
+    ) -> (Size, Vec<Placement>) {
+        let across = if g.vertical { p.width } else { p.height };
+        let tracks = resolve_tracks(&g.tracks, across);
+        let n = tracks.len().max(1);
+        let line_spacing = g.spacing.unwrap_or(DEFAULT_SPACING).max(0.0);
+        let mut places = Vec::with_capacity(children.len());
+        let mut along = 0.0f32;
+        let total_across =
+            tracks.iter().map(|t| t.0 + t.1).sum::<f32>() - tracks.last().map_or(0.0, |t| t.1);
+        for (line_index, line) in children.chunks(n).enumerate() {
+            if line_index > 0 {
+                along += line_spacing;
+            }
+            let mut cells = Vec::with_capacity(line.len());
+            let mut thickness = 0.0f32;
+            for (&c, &(len, _)) in line.iter().zip(&tracks) {
+                let cp = if g.vertical {
+                    Proposal::new(Some(len), None)
+                } else {
+                    Proposal::new(None, Some(len))
+                };
+                let cs = self.size(c, cp, d);
+                thickness = thickness.max(if g.vertical { cs.height } else { cs.width });
+                cells.push((c, cs, cp));
+            }
+            let mut pos = 0.0f32;
+            for ((c, cs, cp), &(len, gap)) in cells.into_iter().zip(&tracks) {
+                let (slot, origin) = if g.vertical {
+                    (Size::new(len, thickness), Point::new(pos, along))
+                } else {
+                    (Size::new(thickness, len), Point::new(along, pos))
+                };
+                let x = align_h(g.alignment.h, slot.width, cs.width);
+                let y = align_v(
+                    match g.alignment.v {
+                        VAlign::FirstBaseline | VAlign::LastBaseline => VAlign::Center,
+                        v => v,
+                    },
+                    slot.height,
+                    cs.height,
+                );
+                places.push((c, Point::new(origin.x + x, origin.y + y), cp));
+                pos += len + gap;
+            }
+            along += thickness;
+        }
+        let size = if g.vertical {
+            Size::new(total_across.max(0.0), along)
+        } else {
+            Size::new(along, total_across.max(0.0))
+        };
+        (size, places)
     }
 
     fn single(&mut self, children: &[NodeId], cp: Proposal, d: usize) -> (Size, Vec<Placement>) {

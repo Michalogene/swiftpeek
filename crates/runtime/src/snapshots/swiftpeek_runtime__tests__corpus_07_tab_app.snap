@@ -1,0 +1,159 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+MainTabView @ 0 62 402×778
+  TabView(selected: 0) @ 0 62 402×778
+    TabContent @ 0 62 402×729
+      .background @ 0 62 402×729
+        NavigationStack(title: "Home") @ 0 62 402×729
+          NavigationBar @ 0 62 402×44
+            .padding @ 0 84 402×0
+              HStack @ 16 84 370×0
+                HStack @ 16 84 0×0
+                Spacer @ 16 84 370×0
+                HStack @ 386 84 0×0
+          LargeTitle @ 0 106 402×52
+            .padding @ 0 106 127×52
+              Text("Home") @ 16 109 95×41
+          Content @ 0 158 402×633
+            .background @ 0 158 402×633
+              List(style: insetGrouped) @ 0 158 402×633
+                .padding @ 0 158 402×926.33
+                  VStack @ 0 178 402×886.33
+                    .padding @ 0 178 402×886.33
+                      Section @ 20 178 362×886.33
+                        .clipShape @ 20 178 362×886.33
+                          .background @ 20 178 362×886.33
+                            VStack @ 20 178 362×886.33
+                              Row @ 20 178 362×44
+                                .padding @ 20 178 82.67×44
+                                  Text("Story 1") @ 36 189 50.67×22
+                              .padding @ 20 222 362×0.33
+                                Divider @ 36 222 346×0.33
+                              Row @ 20 222.33 362×44
+                                .padding @ 20 222.33 86.33×44
+                                  Text("Story 2") @ 36 233.33 54.33×22
+                              .padding @ 20 266.33 362×0.33
+                                Divider @ 36 266.33 346×0.33
+                              Row @ 20 266.67 362×44
+                                .padding @ 20 266.67 86.33×44
+                                  Text("Story 3") @ 36 277.67 54.33×22
+                              .padding @ 20 310.67 362×0.33
+                                Divider @ 36 310.67 346×0.33
+                              Row @ 20 311 362×44
+                                .padding @ 20 311 87×44
+                                  Text("Story 4") @ 36 322 55×22
+                              .padding @ 20 355 362×0.33
+                                Divider @ 36 355 346×0.33
+                              Row @ 20 355.33 362×44
+                                .padding @ 20 355.33 86×44
+                                  Text("Story 5") @ 36 366.33 54×22
+                              .padding @ 20 399.33 362×0.33
+                                Divider @ 36 399.33 346×0.33
+                              Row @ 20 399.67 362×44
+                                .padding @ 20 399.67 86.33×44
+                                  Text("Story 6") @ 36 410.67 54.33×22
+                              .padding @ 20 443.67 362×0.33
+                                Divider @ 36 443.67 346×0.33
+                              Row @ 20 444 362×44
+                                .padding @ 20 444 85.33×44
+                                  Text("Story 7") @ 36 455 53.33×22
+                              .padding @ 20 488 362×0.33
+                                Divider @ 36 488 346×0.33
+                              Row @ 20 488.33 362×44
+                                .padding @ 20 488.33 86.33×44
+                                  Text("Story 8") @ 36 499.33 54.33×22
+                              .padding @ 20 532.33 362×0.33
+                                Divider @ 36 532.33 346×0.33
+                              Row @ 20 532.67 362×44
+                                .padding @ 20 532.67 86.33×44
+                                  Text("Story 9") @ 36 543.67 54.33×22
+                              .padding @ 20 576.67 362×0.33
+                                Divider @ 36 576.67 346×0.33
+                              Row @ 20 577 362×44
+                                .padding @ 20 577 93×44
+                                  Text("Story 10") @ 36 588 61×22
+                              .padding @ 20 621 362×0.33
+                                Divider @ 36 621 346×0.33
+                              Row @ 20 621.33 362×44
+                                .padding @ 20 621.33 89×44
+                                  Text("Story 11") @ 36 632.33 57×22
+                              .padding @ 20 665.33 362×0.33
+                                Divider @ 36 665.33 346×0.33
+                              Row @ 20 665.67 362×44
+                                .padding @ 20 665.67 92.67×44
+                                  Text("Story 12") @ 36 676.67 60.67×22
+                              .padding @ 20 709.67 362×0.33
+                                Divider @ 36 709.67 346×0.33
+                              Row @ 20 710 362×44
+                                .padding @ 20 710 92.67×44
+                                  Text("Story 13") @ 36 721 60.67×22
+                              .padding @ 20 754 362×0.33
+                                Divider @ 36 754 346×0.33
+                              Row @ 20 754.33 362×44
+                                .padding @ 20 754.33 93.33×44
+                                  Text("Story 14") @ 36 765.33 61.33×22
+                              .padding @ 20 798.33 362×0.33
+                                Divider @ 36 798.33 346×0.33
+                              Row @ 20 798.67 362×44
+                                .padding @ 20 798.67 92.33×44
+                                  Text("Story 15") @ 36 809.67 60.33×22
+                              .padding @ 20 842.67 362×0.33
+                                Divider @ 36 842.67 346×0.33
+                              Row @ 20 843 362×44
+                                .padding @ 20 843 92.67×44
+                                  Text("Story 16") @ 36 854 60.67×22
+                              .padding @ 20 887 362×0.33
+                                Divider @ 36 887 346×0.33
+                              Row @ 20 887.33 362×44
+                                .padding @ 20 887.33 91.67×44
+                                  Text("Story 17") @ 36 898.33 59.67×22
+                              .padding @ 20 931.33 362×0.33
+                                Divider @ 36 931.33 346×0.33
+                              Row @ 20 931.67 362×44
+                                .padding @ 20 931.67 92.67×44
+                                  Text("Story 18") @ 36 942.67 60.67×22
+                              .padding @ 20 975.67 362×0.33
+                                Divider @ 36 975.67 346×0.33
+                              Row @ 20 976 362×44
+                                .padding @ 20 976 92.67×44
+                                  Text("Story 19") @ 36 987 60.67×22
+                              .padding @ 20 1020 362×0.33
+                                Divider @ 36 1020 346×0.33
+                              Row @ 20 1020.33 362×44
+                                .padding @ 20 1020.33 96.33×44
+                                  Text("Story 20") @ 36 1031.33 64.33×22
+                            SectionBackground(cornerRadius: 10) @ 20 178 362×886.33
+              ListBackground @ 0 158 402×633
+        NavigationBackground @ 0 0 402×791
+    .overlay @ 0 791 402×49
+      .background @ 0 791 402×49
+        TabBar @ 0 791 402×49
+          .padding @ 0 791 402×45.67
+            HStack @ 0 797 402×39.67
+              .frame @ 0 797 100.67×39.67
+                VStack @ 35.67 797 29×39.67
+                  Image(systemName: "house.fill") @ 37.67 797 25.33×25.33
+                  Text("Home") @ 35.67 824.33 29×12.33
+              .frame @ 100.67 797 100.33×39.67
+                VStack @ 133.67 797 34.33×39.67
+                  Image(systemName: "magnifyingglass.fill") @ 138 797 25.33×25.33
+                  Text("Search") @ 133.67 824.33 34.33×12.33
+              .frame @ 201 797 100.67×39.67
+                VStack @ 237.67 797 27×39.67
+                  .overlay @ 238.67 797 25.33×25.33
+                    Image(systemName: "tray.fill") @ 238.67 797 25.33×25.33
+                    .offset @ 243.67 797 20.33×18
+                      .background @ 255.67 793 20.33×18
+                        .frame @ 255.67 793 20.33×18
+                          .padding @ 255.67 793 20.33×18
+                            Text("3") @ 261.67 794 8.33×16
+                        Badge @ 255.67 793 20.33×18
+                  Text("Inbox") @ 237.67 824.33 27×12.33
+              .frame @ 301.67 797 100.33×39.67
+                VStack @ 335.67 797 32×39.67
+                  Image(systemName: "person.crop.circle.fill") @ 339 797 25.33×25.33
+                  Text("Profile") @ 335.67 824.33 32×12.33
+        BarBackground @ 0 791 402×83
+      Divider @ 0 791 402×0.33

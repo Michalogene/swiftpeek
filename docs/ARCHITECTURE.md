@@ -179,6 +179,14 @@ returned to every client. A screenshot is always of a settled generation.
   while building, layout/drawing modifiers as wrapper nodes, `@State` kept by identity path),
   lays it out, paints a display list and rasterizes it; `swiftpeek render` drives it. Observation
   and partial re-evaluation, navigation state machines and presentation are later stages.
+- **Status (Stage 5, ADR-0009)**: the `ios18` theme (`theme.rs`) holds list, button, control and
+  bar metrics. Controls (`controls.rs`: pickers in all iOS styles, slider, stepper, progress
+  views, gauges, date / color pickers, links, menus, custom `ButtonStyle` via `makeBody`…),
+  lists (`list.rs`: inset-grouped, grouped and plain styles, separators, badges, row options)
+  and static system bars (`bars.rs`: inline / large titles, toolbar placements, `searchable`,
+  bottom toolbar, tab bar for `Tab` and `.tabItem`, page-style `TabView`) are drawn; scroll
+  offsets are session state (`Session::scroll`). Their behaviour (navigation, tab switching,
+  editing) is Stage 6.
 
 ### 4.5 Layout (`crates/layout`)
 - Faithful re-implementation of SwiftUI's two-phase protocol: a parent proposes a
@@ -195,6 +203,8 @@ returned to every client. A screenshot is always of a settled generation.
   ADR-0008), `Spacer`, `Divider`, padding, fixed and flexible frames, `fixedSize`,
   background/overlay, offset, aspect ratio, `ZStack`, scroll (proposes `nil`), `GeometryReader`
   (second pass), baselines, `layoutPriority`, safe areas and `ignoresSafeArea` are implemented.
+  Stage 5 adds lazy grids (`Kind::Grid`: fixed, flexible and adaptive tracks) and scroll offsets
+  clamped to the content (ADR-0009).
 
 ### 4.6 Text & fonts (`crates/text`)
 - Shaping, bidi and line breaking with `parley` (HarfRust shaping, no system font backends;
@@ -219,6 +229,12 @@ returned to every client. A screenshot is always of a settled generation.
   Unmapped name ⇒ neutral glyph + `symbol.unmapped` diagnostic.
 - Honors font size/weight, `imageScale`, `foregroundStyle`, approximations of
   `symbolRenderingMode`.
+- **Status (Stage 5, ADR-0009)**: 1 310 names (622 listed in `crates/symbols/mapping.txt`, the
+  rest derived `.fill` / `.circle` / `.square` / `.slash` variants), compiled by
+  `cargo xtask symbols` with kurbo into `crates/symbols/data/symbols.bin` (quantised outlines,
+  filled nonzero at runtime: no stroke expansion or trigonometry on the drawing path); the
+  coverage report is `docs/symbols.md`. Unmapped names fall back to the closest mapped prefix
+  (`symbol.approximated`) or the neutral glyph (`symbol.unmapped`).
 
 ### 4.8 Rendering (`crates/render`)
 - Display list: rects, continuous-corner rounded rects ("squircles"), paths, text runs, images,
@@ -231,7 +247,8 @@ returned to every client. A screenshot is always of a settled generation.
   monitor DPI, with or without device frame; PNG via the `png` crate.
 - **Cross-platform pixels (Stage 4, ADR-0008)**: no libm transcendental on the drawing path —
   ellipses and corners are explicit Béziers, closed-shape strokes are even-odd rings, shadows use
-  our own closed-form Gaussian.
+  our own closed-form Gaussian. Arcs (gauge rings, Stage 5) use the polynomial
+  `swiftpeek_render::sin_cos_turns`, never `f32::sin`.
 
 ### 4.9 Windows shell (`crates/shell-win`) — the only crate allowed `unsafe`
 - Raw Win32 through `windows-sys` (no GUI framework): per-monitor-v2 DPI awareness, layered

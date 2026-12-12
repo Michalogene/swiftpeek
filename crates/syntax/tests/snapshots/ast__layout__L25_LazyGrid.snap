@@ -1,0 +1,71 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct GridView @3:1
+  (: View)
+  (let @4:5 columns = (array (call GridItem (call .adaptive (minimum: 80)) (spacing: 8))))
+  (let @5:5 fixed =
+    (array
+      (call GridItem (call .fixed 60))
+      (call GridItem (call .flexible))
+      (call GridItem (call .flexible))))
+  (var @7:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (spacing: 20)
+            (trailing
+              (closure
+                (call LazyVGrid
+                  (columns: columns)
+                  (spacing: 8)
+                  (trailing
+                    (closure
+                      (call ForEach
+                        (..< 0 7)
+                        (trailing
+                          (closure
+                            (params (i))
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call
+                                      (. (call RoundedRectangle (cornerRadius: 8)) fill)
+                                      (call (. .blue opacity) (+ 0.2 (* (call Double i) 0.1))))
+                                    frame)
+                                  (height: 50))
+                                overlay)
+                              (call Text (str (\ i))))))))))
+                (call LazyVGrid
+                  (columns: fixed)
+                  (alignment: .leading)
+                  (spacing: 6)
+                  (trailing
+                    (closure
+                      (call ForEach
+                        (..< 0 6)
+                        (trailing
+                          (closure
+                            (params (i))
+                            (call
+                              (.
+                                (call (. (call Text (str "Cell " (\ i))) frame) (maxWidth: .infinity) (alignment: .leading))
+                                background)
+                              (call (. (. Color green) opacity) 0.2))))))))
+                (call ScrollView .horizontal
+                  (trailing
+                    (closure
+                      (call LazyHGrid
+                        (rows: (array (call GridItem (call .fixed 30)) (call GridItem (call .fixed 30))))
+                        (spacing: 10)
+                        (trailing
+                          (closure
+                            (call ForEach
+                              (..< 0 10)
+                              (trailing
+                                (closure (params (i)) (call (. (call (. (call Capsule) fill) .orange) frame) (width: 60))))))))))))))
+          padding)))))
+(#Preview (trailing (closure (call GridView))))

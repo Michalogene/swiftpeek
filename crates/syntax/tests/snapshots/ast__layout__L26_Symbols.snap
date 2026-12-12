@@ -1,0 +1,40 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct SymbolsView @3:1
+  (: View)
+  (let @4:5 names =
+    (array "house" "house.fill" "magnifyingglass" "heart" "heart.fill" "star.fill" "gearshape" "person.crop.circle" "bell.badge" "trash" "square.and.arrow.up" "chevron.right" "plus.circle.fill" "checkmark.circle.fill" "xmark" "calendar" "cloud.sun.rain" "cart" "bolt.fill" "not.a.real.symbol"))
+  (var @9:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (alignment: .leading)
+            (spacing: 16)
+            (trailing
+              (closure
+                (call LazyVGrid
+                  (columns: (call Array (repeating: (call GridItem (call .flexible))) (count: 5)))
+                  (spacing: 14)
+                  (trailing
+                    (closure
+                      (call ForEach names
+                        (id: \.self)
+                        (trailing (closure (params (name)) (call (. (call Image (systemName: name)) font) .title2)))))))
+                (call HStack
+                  (spacing: 16)
+                  (trailing
+                    (closure
+                      (call (. (call Image (systemName: "heart")) font) (call (. .title weight) .bold))
+                      (call (. (call Image (systemName: "heart")) font) (call (. .title weight) .ultraLight))
+                      (call
+                        (. (call (. (call Image (systemName: "checkmark.seal.fill")) font) .largeTitle) foregroundStyle)
+                        .white
+                        .blue)
+                      (call
+                        (. (call (. (call Image (systemName: "star.fill")) foregroundStyle) .yellow) imageScale)
+                        .large)))))))
+          padding)))))
+(#Preview (trailing (closure (call SymbolsView))))

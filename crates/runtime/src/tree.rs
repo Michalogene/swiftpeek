@@ -212,6 +212,40 @@ pub enum Draw {
         /// Track color when off.
         off: Color,
     },
+    /// A `Slider` track and knob (the value is a fraction of the bounds).
+    Slider {
+        /// Position of the knob, 0…1.
+        fraction: f32,
+        /// Filled part of the track.
+        tint: Color,
+        /// Rest of the track.
+        track: Color,
+    },
+    /// A linear `ProgressView` / `Gauge` bar.
+    Progress {
+        /// Filled fraction, 0…1.
+        fraction: f32,
+        /// Filled part.
+        tint: Color,
+        /// Track.
+        track: Color,
+    },
+    /// An indeterminate circular `ProgressView`.
+    Spinner {
+        /// Spoke color.
+        color: Color,
+    },
+    /// A circular `Gauge` ring.
+    Ring {
+        /// Filled fraction, 0…1, clockwise from the top.
+        fraction: f32,
+        /// Filled arc.
+        tint: Color,
+        /// Track.
+        track: Color,
+        /// Line width.
+        width: f32,
+    },
     /// A placeholder for something SwiftPeek cannot render.
     Placeholder {
         /// Short label.
@@ -287,6 +321,8 @@ impl ViewNode {
 pub struct ViewTree {
     /// Nodes.
     pub nodes: Vec<ViewNode>,
+    /// Grid descriptions referenced by [`swiftpeek_layout::Kind::Grid`] nodes.
+    pub grids: Vec<swiftpeek_layout::GridSpec>,
     /// The root.
     pub root: Option<NodeId>,
     /// Decoded image assets referenced by [`Draw::Image`].

@@ -1,0 +1,84 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+GridView @ 0 165.5 375×356
+  .padding(16) @ 0 165.5 375×356
+    VStack(spacing: 20) @ 16 181.5 343×324
+      LazyVGrid(tracks: 1) @ 16 181.5 343×166
+        .overlay @ 16 181.5 109×50
+          .frame(height: 50) @ 16 181.5 109×50
+            RoundedRectangle(cornerRadius: 8, fill: #007aff33) @ 16 181.5 109×50
+          Text("0") @ 65.5 195.5 10.5×22
+        .overlay @ 133 181.5 109×50
+          .frame(height: 50) @ 133 181.5 109×50
+            RoundedRectangle(cornerRadius: 8, fill: #007aff4d) @ 133 181.5 109×50
+          Text("1") @ 184.5 195.5 6.5×22
+        .overlay @ 250 181.5 109×50
+          .frame(height: 50) @ 250 181.5 109×50
+            RoundedRectangle(cornerRadius: 8, fill: #007aff66) @ 250 181.5 109×50
+          Text("2") @ 299.5 195.5 10×22
+        .overlay @ 16 239.5 109×50
+          .frame(height: 50) @ 16 239.5 109×50
+            RoundedRectangle(cornerRadius: 8, fill: #007aff80) @ 16 239.5 109×50
+          Text("3") @ 65.5 253.5 10.5×22
+        .overlay @ 133 239.5 109×50
+          .frame(height: 50) @ 133 239.5 109×50
+            RoundedRectangle(cornerRadius: 8, fill: #007aff99) @ 133 239.5 109×50
+          Text("4") @ 182.5 253.5 10.5×22
+        .overlay @ 250 239.5 109×50
+          .frame(height: 50) @ 250 239.5 109×50
+            RoundedRectangle(cornerRadius: 8, fill: #007affb3) @ 250 239.5 109×50
+          Text("5") @ 299.5 253.5 10×22
+        .overlay @ 16 297.5 109×50
+          .frame(height: 50) @ 16 297.5 109×50
+            RoundedRectangle(cornerRadius: 8, fill: #007affcc) @ 16 297.5 109×50
+          Text("6") @ 65.5 311.5 10.5×22
+      LazyVGrid(tracks: 3) @ 16 367.5 343×50
+        .background @ 16 367.5 60×22
+          .frame(maxWidth: infinity) @ 16 367.5 60×22
+            Text("Cell 0") @ 16 367.5 43×22
+          Fill @ 16 367.5 60×22
+        .background @ 84 367.5 133.5×22
+          .frame(maxWidth: infinity) @ 84 367.5 133.5×22
+            Text("Cell 1") @ 84 367.5 39.5×22
+          Fill @ 84 367.5 133.5×22
+        .background @ 225.5 367.5 133.5×22
+          .frame(maxWidth: infinity) @ 225.5 367.5 133.5×22
+            Text("Cell 2") @ 225.5 367.5 43×22
+          Fill @ 225.5 367.5 133.5×22
+        .background @ 16 395.5 60×22
+          .frame(maxWidth: infinity) @ 16 395.5 60×22
+            Text("Cell 3") @ 16 395.5 43×22
+          Fill @ 16 395.5 60×22
+        .background @ 84 395.5 133.5×22
+          .frame(maxWidth: infinity) @ 84 395.5 133.5×22
+            Text("Cell 4") @ 84 395.5 43.5×22
+          Fill @ 84 395.5 133.5×22
+        .background @ 225.5 395.5 133.5×22
+          .frame(maxWidth: infinity) @ 225.5 395.5 133.5×22
+            Text("Cell 5") @ 225.5 395.5 42.5×22
+          Fill @ 225.5 395.5 133.5×22
+      ScrollView(axes: horizontal) @ 16 437.5 343×68
+        HStack @ 16 437.5 340×68
+          LazyHGrid(tracks: 2) @ 16 437.5 340×68
+            .frame(width: 60) @ 16 437.5 60×30
+              Capsule(fill: #ff9500ff) @ 16 437.5 60×30
+            .frame(width: 60) @ 16 475.5 60×30
+              Capsule(fill: #ff9500ff) @ 16 475.5 60×30
+            .frame(width: 60) @ 86 437.5 60×30
+              Capsule(fill: #ff9500ff) @ 86 437.5 60×30
+            .frame(width: 60) @ 86 475.5 60×30
+              Capsule(fill: #ff9500ff) @ 86 475.5 60×30
+            .frame(width: 60) @ 156 437.5 60×30
+              Capsule(fill: #ff9500ff) @ 156 437.5 60×30
+            .frame(width: 60) @ 156 475.5 60×30
+              Capsule(fill: #ff9500ff) @ 156 475.5 60×30
+            .frame(width: 60) @ 226 437.5 60×30
+              Capsule(fill: #ff9500ff) @ 226 437.5 60×30
+            .frame(width: 60) @ 226 475.5 60×30
+              Capsule(fill: #ff9500ff) @ 226 475.5 60×30
+            .frame(width: 60) @ 296 437.5 60×30
+              Capsule(fill: #ff9500ff) @ 296 437.5 60×30
+            .frame(width: 60) @ 296 475.5 60×30
+              Capsule(fill: #ff9500ff) @ 296 475.5 60×30

@@ -1,0 +1,65 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+TodoListView @ 0 62 402×778
+  .background @ 0 62 402×778
+    NavigationStack(title: "Todos") @ 0 62 402×778
+      NavigationBar @ 0 62 402×44
+        .padding @ 0 72 402×24.33
+          HStack @ 16 72 370×24.33
+            HStack @ 16 73 28.33×22
+              EditButton @ 16 73 28.33×22
+                Text("Edit") @ 16 73 28.33×22
+            Spacer @ 44.33 84 317.33×0
+            HStack @ 361.67 72 24.33×24.33
+              Button @ 361.67 72 24.33×24.33
+                Image(systemName: "plus") @ 361.67 72 24.33×24.33
+      LargeTitle @ 0 106 402×52
+        .padding @ 0 106 129×52
+          Text("Todos") @ 16 109 97×41
+      Content @ 0 158 402×633
+        .background @ 0 158 402×633
+          List(style: plain) @ 0 158 402×633
+            .padding @ 0 158 402×139.67
+              VStack @ 0 158 402×139.67
+                .padding @ 0 158 402×139.67
+                  Section @ 0 158 402×139.67
+                    VStack @ 0 158 402×139.67
+                      Row @ 0 158 402×46.33
+                        .padding @ 0 158 209×46.33
+                          TodoRow @ 16 169 177×24.33
+                            Button @ 16 169 177×24.33
+                              HStack @ 16 169 177×24.33
+                                Image(systemName: "circle") @ 16 169 24.33×24.33
+                                Text("Write release notes") @ 48.33 170.33 144.67×22
+                      .padding @ 0 204.33 402×0.33
+                        Divider @ 16 204.33 386×0.33
+                      Row @ 0 204.67 402×46.33
+                        .padding @ 0 204.67 210.67×46.33
+                          TodoRow @ 16 215.67 178.67×24.33
+                            Button @ 16 215.67 178.67×24.33
+                              HStack @ 16 215.67 178.67×24.33
+                                Image(systemName: "checkmark.circle.fill") @ 16 215.67 24.33×24.33
+                                Text("Review pull request") @ 48.33 217 146.33×22
+                      .padding @ 0 251 402×0.33
+                        Divider @ 16 251 386×0.33
+                      Row @ 0 251.33 402×46.33
+                        .padding @ 0 251.33 143.67×46.33
+                          TodoRow @ 16 262.33 111.67×24.33
+                            Button @ 16 262.33 111.67×24.33
+                              HStack @ 16 262.33 111.67×24.33
+                                Image(systemName: "circle") @ 16 262.33 24.33×24.33
+                                Text("Plan sprint") @ 48.33 263.67 79.33×22
+          ListBackground @ 0 158 402×633
+      .overlay @ 0 791 402×49
+        .background @ 0 791 402×49
+          BottomBar @ 0 791 402×49
+            .padding @ 0 806.67 402×18
+              HStack @ 16 806.67 370×18
+                Spacer @ 16 815.67 149.33×0
+                Text("2 remaining") @ 165.33 806.67 71.33×18
+                Spacer @ 236.67 815.67 149.33×0
+          BarBackground @ 0 791 402×83
+        Divider @ 0 791 402×0.33
+    NavigationBackground @ 0 0 402×874
