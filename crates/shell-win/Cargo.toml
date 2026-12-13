@@ -8,8 +8,36 @@ license.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[dependencies]
+swiftpeek-engine.workspace = true
+swiftpeek-protocol.workspace = true
+swiftpeek-runtime.workspace = true
+swiftpeek-render.workspace = true
+swiftpeek-devices.workspace = true
+swiftpeek-layout.workspace = true
+swiftpeek-text.workspace = true
+swiftpeek-symbols.workspace = true
+
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.101.0", features = ["Win32_Foundation", "Win32_UI_HiDpi"] }
+windows-sys = { version = "=0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_DataExchange",
+    "Win32_System_IO",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 # This crate may use `unsafe` (Win32 FFI), so it does not inherit `unsafe_code = "forbid"`;
 # every other lint matches the workspace table.

@@ -1,0 +1,187 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+#[test]
+fn system_dpi_is_plausible() {
+    let dpi = super::system_dpi();
+    if cfg!(windows) {
+        let dpi = dpi.expect("GetDpiForSystem returned 0");
+        assert!((72..=960).contains(&dpi), "dpi = {dpi}");
+    } else {
+        assert_eq!(dpi, None);
+    }
+}
+
+#[cfg(windows)]
+mod windows {
+    use std::io::{BufRead, BufReader, Write};
+    use std::path::Path;
+    use std::sync::mpsc;
+    use std::time::Duration;
+
+    use swiftpeek_protocol::json;
+    use swiftpeek_protocol::wire::{self, ClientMsg};
+
+    use crate::client::Client;
+    use crate::instance::{Instance, SingleInstance};
+    use crate::pipe::PipeServer;
+
+    fn unique(name: &str) -> String {
+        format!("unit-{}-{name}", std::process::id())
+    }
+
+    #[test]
+    fn instance_names_are_per_user_and_sanitized() {
+        let a = Instance::current(None).unwrap();
+        assert!(a.sid.starts_with("S-1-"), "{}", a.sid);
+        assert_eq!(a.pipe_name(), format!(r"\\.\pipe\swiftpeek-{}", a.sid));
+        assert_eq!(a.mutex_name(), format!(r"Local\swiftpeek-{}", a.sid));
+        let b = Instance::current(Some("t e/s\\t-1")).unwrap();
+        assert_eq!(b.base, format!("swiftpeek-{}-test-1", a.sid));
+        let c = Instance::current(Some("../..")).unwrap();
+        assert_eq!(c.base, a.base);
+    }
+
+    #[test]
+    fn the_instance_mutex_is_exclusive() {
+        let inst = Instance::current(Some(&unique("mutex"))).unwrap();
+        let first = SingleInstance::acquire(&inst).unwrap();
+        assert!(first.is_some());
+        assert!(SingleInstance::acquire(&inst).unwrap().is_none());
+        drop(first);
+        assert!(SingleInstance::acquire(&inst).unwrap().is_some());
+    }
+
+    #[test]
+    fn pipe_round_trip_and_exclusive_name() {
+        let inst = Instance::current(Some(&unique("pipe"))).unwrap();
+        let name = inst.pipe_name();
+        let mut server = PipeServer::bind(&name, &inst.sid).unwrap();
+        // A second server cannot take the name (FILE_FLAG_FIRST_PIPE_INSTANCE).
+        assert!(PipeServer::bind(&name, &inst.sid).is_err());
+        let t = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let conn = server.accept().unwrap();
+                let mut r = BufReader::new(conn.try_clone().unwrap());
+                let mut w = conn;
+                let mut line = String::new();
+                while r.read_line(&mut line).unwrap() > 0 {
+                    let reply = match wire::decode_client(line.trim_end()).unwrap() {
+                        ClientMsg::Hello => wire::encode_hello(&wire::Hello {
+                            version: "test".into(),
+                            wire: wire::WIRE_VERSION,
+                            pid: 7,
+                        }),
+                        ClientMsg::Call { tool, .. } => wire::encode_outcome(
+                            &swiftpeek_protocol::Outcome::ok(tool, json!({ "ok": true })),
+                        ),
+                        _ => wire::encode_outcome(&swiftpeek_protocol::Outcome::ok(
+                            "other",
+                            json!({}),
+                        )),
+                    };
+                    writeln!(w, "{reply}").unwrap();
+                    line.clear();
+                }
+            }
+        });
+        for _ in 0..2 {
+            let mut c = Client::connect(&name, Duration::from_secs(2)).unwrap();
+            assert_eq!(c.hello().unwrap().pid, 7);
+            let out = c
+                .send(&ClientMsg::Call {
+                    tool: "tap".into(),
+                    arguments: json!({ "target": "Add" }),
+                    show: false,
+                })
+                .unwrap();
+            assert_eq!(out.summary, "tap");
+            assert_eq!(out.data["ok"], true);
+        }
+        t.join().unwrap();
+        // Nobody listens on an unknown name.
+        let err = Client::connect(&format!("{name}-none"), Duration::ZERO).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
+    }
+
+    #[test]
+    fn watcher_reports_debounced_changes() {
+        let dir = std::env::temp_dir().join(unique("watch"));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("Sources")).unwrap();
+        let (tx, rx) = mpsc::channel();
+        let w = crate::watch::watch(&dir, move |batch| {
+            let _ = tx.send(batch);
+        })
+        .unwrap();
+        assert_eq!(w.root(), dir.as_path());
+        let file = dir.join("Sources").join("View.swift");
+        // An editor's atomic save: temp file, then rename over the target.
+        std::fs::write(dir.join("Sources").join("View.swift.tmp"), "a").unwrap();
+        std::fs::rename(dir.join("Sources").join("View.swift.tmp"), &file).unwrap();
+        std::fs::write(&file, "struct V {}").unwrap();
+        let batch = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(batch.contains(&file), "{batch:?}");
+        // One batch for the whole save.
+        assert!(rx.recv_timeout(Duration::from_millis(150)).is_err());
+        drop(w);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relevant_changes() {
+        for p in [
+            "C:/p/Sources/App/ContentView.swift",
+            "C:/p/Assets.xcassets/Logo.imageset/Contents.json",
+            "C:/p/Resources/photo.PNG",
+        ] {
+            assert!(crate::is_relevant_change(Path::new(p)), "{p}");
+        }
+        for p in [
+            "C:/p/.git/index",
+            "C:/p/.build/debug/x.swift",
+            "C:/p/DerivedData/a.swift",
+            "C:/p/README.md",
+            "C:/p/Sources/notes.txt",
+        ] {
+            assert!(!crate::is_relevant_change(Path::new(p)), "{p}");
+        }
+    }
+
+    #[test]
+    fn windows_stay_inside_the_work_area() {
+        use crate::window::clamp_to_work;
+        use windows_sys::Win32::Foundation::RECT;
+        // A second monitor to the right of a 2560-wide primary, 1020 px of work height.
+        let work = RECT {
+            left: 2560,
+            top: 303,
+            right: 4480,
+            bottom: 1323,
+        };
+        assert_eq!(clamp_to_work(3874, 303, 606, 900, &work), (3874, 303));
+        assert_eq!(clamp_to_work(4200, 900, 606, 900, &work), (3874, 423));
+        assert_eq!(clamp_to_work(0, 0, 606, 900, &work), (2560, 303));
+        // Larger than the work area: the top-left corner stays visible.
+        assert_eq!(clamp_to_work(3000, 600, 606, 1258, &work), (3000, 303));
+    }
+
+    #[test]
+    fn toolbar_icons_exist() {
+        for name in [
+            "list.bullet",
+            "iphone",
+            "moon.fill",
+            "sun.max.fill",
+            "arrow.counterclockwise",
+            "pin.fill",
+            "pin",
+            "camera",
+            "minus.magnifyingglass",
+            "plus.magnifyingglass",
+            "xmark",
+        ] {
+            let s = swiftpeek_symbols::resolve(name, false);
+            assert!(s.is_some_and(|s| !s.glyph.is_empty()), "{name}");
+        }
+    }
+}

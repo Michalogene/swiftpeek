@@ -4,6 +4,7 @@
 //! cannot be rendered becomes a placeholder that keeps its modifiers.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use swiftpeek_index::{Category, Diagnostic, Severity};
 use swiftpeek_interp::value::{Func, NativeValue};
@@ -163,7 +164,7 @@ pub(crate) struct Env {
     /// Buttons below close this presentation after their action (alerts, dialogs, menus).
     pub(crate) close: Option<String>,
     /// Objects from `.environmentObject(_:)` / `.environment(_:)`, by type name.
-    pub(crate) objects: Vec<(std::rc::Rc<str>, Value)>,
+    pub(crate) objects: Vec<(Rc<str>, Value)>,
 }
 
 impl Env {
@@ -420,6 +421,7 @@ impl<'a> Builder<'a> {
     pub(crate) fn prune_state(&mut self) {
         let live = std::mem::take(&mut self.live_states);
         self.store.retain(|k, _| live.contains(k));
+        self.ui.initials.retain(|k, _| live.contains(k));
     }
 
     /// Records a diagnostic once per (code, message).
@@ -745,9 +747,9 @@ impl<'a> Builder<'a> {
                 for (name, key) in self.interp.app_storage_keys(&v) {
                     if let Some(slot) = cells.iter_mut().find(|(n, _)| *n == name) {
                         match self.ui.app_storage.get(&key) {
-                            Some(shared) => slot.1 = std::rc::Rc::clone(shared),
+                            Some(shared) => slot.1 = Rc::clone(shared),
                             None => {
-                                self.ui.app_storage.insert(key, std::rc::Rc::clone(&slot.1));
+                                self.ui.app_storage.insert(key, Rc::clone(&slot.1));
                             }
                         }
                     }
@@ -755,6 +757,7 @@ impl<'a> Builder<'a> {
                 if cells.is_empty() {
                     v
                 } else {
+                    self.restore_state(&path, &cells);
                     let bound = self.interp.with_state_cells(&v, &cells);
                     self.store.insert(path.clone(), cells);
                     bound
@@ -772,6 +775,35 @@ impl<'a> Builder<'a> {
             return vec![self.push(n)];
         }
         kids
+    }
+
+    /// Records the initial values of a view's fresh state cells and, after a hot reload,
+    /// puts back the values the previous version of the program held for this identity
+    /// (only when the property's initial value and the kind of value are unchanged).
+    fn restore_state(&mut self, path: &str, cells: &StateCells) {
+        let initials: Vec<(Rc<str>, String)> = cells
+            .iter()
+            .map(|(n, c)| {
+                let v = c.borrow().clone();
+                (Rc::clone(n), self.interp.describe_value(&v))
+            })
+            .collect();
+        if let Some(seed) = self.ui.seed.remove(path) {
+            for (name, initial, value) in seed {
+                let Some((_, cell)) = cells.iter().find(|(n, _)| *n == name) else {
+                    self.ui.adopted.1 += 1;
+                    continue;
+                };
+                let unchanged = initials.iter().any(|(n, d)| *n == name && *d == initial);
+                if unchanged && swiftpeek_interp::same_shape(&value, &cell.borrow()) {
+                    *cell.borrow_mut() = value;
+                    self.ui.adopted.0 += 1;
+                } else {
+                    self.ui.adopted.1 += 1;
+                }
+            }
+        }
+        self.ui.initials.insert(path.to_owned(), initials);
     }
 
     /// User view `v` with its environment objects injected (`@EnvironmentObject`,

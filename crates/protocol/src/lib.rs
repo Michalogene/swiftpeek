@@ -13,10 +13,11 @@
 
 mod base64;
 mod tools;
+pub mod wire;
 
 pub use serde_json::{Map, Value as Json, json};
 
-pub use crate::base64::encode as base64_encode;
+pub use crate::base64::{decode as base64_decode, encode as base64_encode};
 pub use crate::tools::{TOOL_NAMES, tool_specs};
 
 /// Name of this crate, used by `swiftpeek --version --verbose` and diagnostics.
@@ -173,6 +174,8 @@ pub enum Command {
         appearance: Appearance,
         /// Pixels per point (1–3; default 2).
         scale: Option<f32>,
+        /// Draw the device frame (bezel, buttons, shadow) around the screen.
+        frame: bool,
     },
     /// The semantic UI tree.
     GetUiTree {
@@ -543,7 +546,7 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
             )
         }
         "screenshot" => {
-            let a = Args::new(tool, args, &["appearance", "scale"])?;
+            let a = Args::new(tool, args, &["appearance", "scale", "frame"])?;
             let scale = a.number("scale")?;
             if let Some(s) = scale
                 && !(0.5..=3.0).contains(&s)
@@ -558,6 +561,7 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
                         .appearance("appearance", true)?
                         .unwrap_or(Appearance::Current),
                     scale,
+                    frame: a.bool("frame")?,
                 },
                 false,
             )

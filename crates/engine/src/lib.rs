@@ -28,7 +28,7 @@ use std::thread::JoinHandle;
 
 use swiftpeek_protocol::{Outcome, Request, json};
 
-pub use crate::engine::Engine;
+pub use crate::engine::{Engine, Input, View};
 
 /// Name of this crate, used by `swiftpeek --version --verbose` and diagnostics.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
@@ -51,17 +51,26 @@ impl Execute for Engine {
     }
 }
 
-type Job = (Request, mpsc::Sender<Outcome>);
+/// Work for the engine thread.
+type Job<E> = Box<dyn FnOnce(&mut E) + Send>;
 
-/// A `Send` handle to an engine running on its own large-stack thread. Requests are executed
-/// one at a time, in order (a single command queue).
-#[derive(Debug)]
-pub struct EngineHandle {
-    tx: Option<mpsc::Sender<Job>>,
+/// A `Send` handle to an engine running on its own large-stack thread. Work is executed one
+/// job at a time, in order (a single command queue shared by every client: the MCP server,
+/// the window, the file watcher, the IPC connections).
+pub struct EngineHandle<E: 'static = Engine> {
+    tx: Option<mpsc::Sender<Job<E>>>,
     thread: Option<JoinHandle<()>>,
 }
 
-impl EngineHandle {
+impl<E> std::fmt::Debug for EngineHandle<E> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EngineHandle")
+            .field("running", &self.tx.is_some())
+            .finish()
+    }
+}
+
+impl EngineHandle<Engine> {
     /// Starts an [`Engine`] resolving relative paths against the current directory.
     ///
     /// # Errors
@@ -70,35 +79,39 @@ impl EngineHandle {
         let cwd = std::env::current_dir().unwrap_or_default();
         Self::spawn_with(move || Engine::new(cwd))
     }
+}
 
+impl<E: Execute + 'static> EngineHandle<E> {
     /// Starts the executor `make` builds, on its own thread.
     ///
     /// # Errors
     /// When the thread cannot be created.
-    pub fn spawn_with<E, F>(make: F) -> std::io::Result<Self>
+    pub fn spawn_with<F>(make: F) -> std::io::Result<Self>
     where
-        E: Execute + 'static,
         F: FnOnce() -> E + Send + 'static,
     {
-        let (tx, rx) = mpsc::channel::<Job>();
+        Self::spawn_with_hook(make, |_: &mut E| {})
+    }
+
+    /// [`Self::spawn_with`], calling `hook` on the engine thread after every job (the window
+    /// uses it to publish a new frame when the generation changed, whoever changed it).
+    ///
+    /// # Errors
+    /// When the thread cannot be created.
+    pub fn spawn_with_hook<F, H>(make: F, mut hook: H) -> std::io::Result<Self>
+    where
+        F: FnOnce() -> E + Send + 'static,
+        H: FnMut(&mut E) + Send + 'static,
+    {
+        let (tx, rx) = mpsc::channel::<Job<E>>();
         let thread = std::thread::Builder::new()
             .name("swiftpeek-engine".to_owned())
             .stack_size(swiftpeek_syntax::FRONTEND_STACK_SIZE)
             .spawn(move || {
                 let mut exec = make();
-                while let Ok((req, reply)) = rx.recv() {
-                    let out = match std::panic::catch_unwind(AssertUnwindSafe(|| exec.execute(req)))
-                    {
-                        Ok(out) => out,
-                        Err(_) => {
-                            let recovered = std::panic::catch_unwind(AssertUnwindSafe(|| {
-                                exec.recover();
-                            }))
-                            .is_ok();
-                            internal_error(recovered)
-                        }
-                    };
-                    let _ = reply.send(out);
+                while let Ok(job) = rx.recv() {
+                    job(&mut exec);
+                    let _ = guarded(&mut exec, &mut hook);
                 }
             })?;
         Ok(Self {
@@ -111,23 +124,63 @@ impl EngineHandle {
     #[must_use]
     pub fn call(&self, req: Request) -> Outcome {
         let (reply_tx, reply_rx) = mpsc::channel();
-        let sent = self
-            .tx
-            .as_ref()
-            .is_some_and(|tx| tx.send((req, reply_tx)).is_ok());
+        let sent = self.post(move |e: &mut E| {
+            let out = guarded(e, |e| e.execute(req)).unwrap_or_else(internal_error);
+            let _ = reply_tx.send(out);
+        });
         if !sent {
             return internal_error(false);
         }
         reply_rx.recv().unwrap_or_else(|_| internal_error(false))
     }
+
+    /// Runs `f` on the engine and waits for its result (`None` if the engine is gone or `f`
+    /// failed internally; the engine then recovers).
+    pub fn run<R, F>(&self, f: F) -> Option<R>
+    where
+        R: Send + 'static,
+        F: FnOnce(&mut E) -> R + Send + 'static,
+    {
+        let (reply_tx, reply_rx) = mpsc::channel();
+        let sent = self.post(move |e: &mut E| {
+            if let Ok(r) = guarded(e, f) {
+                let _ = reply_tx.send(r);
+            }
+        });
+        if !sent {
+            return None;
+        }
+        reply_rx.recv().ok()
+    }
+
+    /// Queues `f` without waiting; `false` if the engine is gone. A panic in `f` is caught
+    /// and the engine recovers.
+    pub fn post<F>(&self, f: F) -> bool
+    where
+        F: FnOnce(&mut E) + Send + 'static,
+    {
+        let job: Job<E> = Box::new(move |e: &mut E| {
+            let _ = guarded(e, f);
+        });
+        self.tx.as_ref().is_some_and(|tx| tx.send(job).is_ok())
+    }
 }
 
-impl Drop for EngineHandle {
+impl<E: 'static> Drop for EngineHandle<E> {
     fn drop(&mut self) {
         self.tx = None;
         if let Some(t) = self.thread.take() {
             let _ = t.join();
         }
+    }
+}
+
+/// Runs `f` on `exec`, catching a panic: then the executor recovers and the error says
+/// whether that worked.
+fn guarded<E: Execute, R>(exec: &mut E, f: impl FnOnce(&mut E) -> R) -> Result<R, bool> {
+    match std::panic::catch_unwind(AssertUnwindSafe(|| f(exec))) {
+        Ok(r) => Ok(r),
+        Err(_) => Err(std::panic::catch_unwind(AssertUnwindSafe(|| exec.recover())).is_ok()),
     }
 }
 

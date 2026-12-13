@@ -27,6 +27,7 @@ mod native;
 mod ops;
 mod pattern;
 mod place;
+mod port;
 pub mod program;
 mod stdlib;
 mod stmt;
@@ -46,6 +47,7 @@ use swiftpeek_syntax::{ParsedFile, Span};
 
 pub use crate::host::{HostRequest, Job, StateCells};
 pub use crate::interp::{Config, Interp, Limits};
+pub use crate::port::same_shape;
 pub use crate::program::{FileId, Program};
 pub use crate::value::Value;
 

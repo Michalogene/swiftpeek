@@ -268,11 +268,18 @@ returned to every client. A screenshot is always of a settled generation.
   screenshot.
 - Input mapping: click = tap, drag = scroll/pan with momentum, wheel = scroll, keyboard → focused
   `TextField` (WM_CHAR + IME composition, selection, clipboard), `Esc` = back/dismiss.
-- File watching via `ReadDirectoryChangesW` (`notify` crate), ~25 ms debounce, atomic-save
-  patterns of common editors handled.
+- File watching via `ReadDirectoryChangesW` (own small wrapper, no `notify` crate), ~25 ms
+  debounce, atomic-save patterns of common editors handled.
 - Idle = blocked in `GetMessage`; timers exist only while an animation or a caret blink is active.
 - Single instance: named mutex + named pipe `\\.\pipe\swiftpeek-<user SID>` restricted to the
   current user.
+- **Status (Stage 8a, ADR-0012)**: window, toolbar, input, clipboard, drag-and-drop, watcher,
+  single instance, pipe server and the `swiftpeek mcp` bridge are implemented; the window is a
+  second client of the engine actor (`EngineHandle::post` / `run`, `Engine::view` / `input`).
+  Hot reload keeps `@State` / `@AppStorage` by view identity when the property's initial value
+  is unchanged (`Interp::port_value`). The device frame is drawn by `runtime::bezel`. Momentum
+  and animations are applied instantly in the window; the IME composition window is not
+  positioned yet. `setup` / `doctor`, budget measurements and the manual checklist: Stage 8b.
 
 ### 4.10 MCP server (`crates/mcp`)
 - MCP over stdio, protocol revision negotiated at `initialize` (latest stable at implementation
@@ -307,8 +314,10 @@ returned to every client. A screenshot is always of a settled generation.
   tool schemas), `crates/engine` (actor thread with `catch_unwind` recovery, semantic UI tree,
   refs, diffs, `generation`, settle, last-good-render) and `crates/mcp` (synchronous JSON-RPC,
   handshake versions `2024-11-05`…`2025-11-25` and stateless `2026-07-28`; `rmcp` rejected:
-  it needs `tokio`). An extra `press_key` tool covers return / escape / editing keys. The device
-  `frame` of `screenshot` waits for Stage 8; default scale is 2. Reference: `docs/mcp.md`.
+  it needs `tokio`). An extra `press_key` tool covers return / escape / editing keys. Default
+  screenshot scale is 2; the device `frame` arrived in Stage 8a. Reference: `docs/mcp.md`.
+- **Stage 8a**: `swiftpeek mcp` bridges to the app over the named pipe (wire format
+  `protocol::wire` v1, ADR-0012); `--headless` keeps the in-process engine.
 
 ### 4.11 Diagnostics
 ```json

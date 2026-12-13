@@ -1,6 +1,6 @@
 # SwiftPeek
 
-> **Status: pre-alpha (Stage 1 of the [roadmap](docs/ROADMAP.md)).** Nothing to install yet.
+> **Status: pre-alpha (Stage 8 of the [roadmap](docs/ROADMAP.md)).** No release yet: build from source.
 
 SwiftPeek previews **SwiftUI screens on Windows** — no Mac, no WSL, no cloud, no Swift
 toolchain. It is a single portable `swiftpeek.exe` that shows a floating, always-on-top iPhone
@@ -14,10 +14,14 @@ it never refuses to preview. Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 
 ## What works today
 ```text
-swiftpeek --version
-swiftpeek parse <file.swift>          # CST summary + syntax diagnostics
-swiftpeek parse --sexp <file.swift>   # raw tree-sitter CST
+swiftpeek [file.swift]                # floating iPhone window, reloads on save (Windows)
+swiftpeek mcp                         # MCP server for agents, driving that window
+swiftpeek mcp --headless              # the same tools without a window
+swiftpeek render <file.swift> -o out.png [--device iphone-se-3] [--dark]
+swiftpeek eval <file.swift>           # view tree of the first #Preview
+swiftpeek parse | index ...           # front-end inspection (see `swiftpeek --help`)
 ```
+MCP tools and error codes: [`docs/mcp.md`](docs/mcp.md).
 
 ## Building
 Requires Rust (the version is pinned in `rust-toolchain.toml`) and, on Windows, the MSVC build

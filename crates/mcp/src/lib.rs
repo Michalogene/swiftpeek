@@ -46,12 +46,20 @@ mod code {
     pub(crate) const UNSUPPORTED_VERSION: i64 = -32022;
 }
 
-const INSTRUCTIONS: &str = "SwiftPeek previews SwiftUI screens on a simulated iPhone, without a Mac. Loop: open_preview {path} → screenshot {appearance: \"both\"} → get_ui_tree (elements with refs like e12, roles, labels, ids, frames) → tap / type_text / scroll / navigate_back (each settles and returns a UI diff; add screenshot: true to see the result) → get_diagnostics. Unsupported APIs (UIKit, MapKit…) render as placeholders and are reported as diagnostics; the rest of the screen stays interactive. After editing a file, call open_preview again to reload it.";
+const INSTRUCTIONS: &str = "SwiftPeek previews SwiftUI screens on a simulated iPhone, without a Mac. Loop: open_preview {path} → screenshot {appearance: \"both\"} → get_ui_tree (elements with refs like e12, roles, labels, ids, frames) → tap / type_text / scroll / navigate_back (each settles and returns a UI diff; add screenshot: true to see the result) → get_diagnostics. Unsupported APIs (UIKit, MapKit…) render as placeholders and are reported as diagnostics; the rest of the screen stays interactive. After editing a file, call open_preview again to reload it (the window app also reloads on save, keeping view state).";
 
 /// Executes tool requests.
 pub trait Backend {
     /// Executes `req`.
     fn call(&mut self, req: Request) -> Outcome;
+
+    /// Executes the tool call `tool` / `arguments`, already validated and parsed as `req`.
+    /// The default runs `req`; the `swiftpeek mcp` bridge forwards the raw call to the app,
+    /// which parses it again with the same code.
+    fn call_tool(&mut self, tool: &str, arguments: &Json, req: Request) -> Outcome {
+        let _ = (tool, arguments);
+        self.call(req)
+    }
 }
 
 impl<F: FnMut(Request) -> Outcome> Backend for F {
@@ -249,7 +257,7 @@ impl<B: Backend> Server<B> {
         };
         let args = params.get("arguments").cloned().unwrap_or(Json::Null);
         match parse_request(name, &args) {
-            Ok(req) => Ok(tool_result(&self.backend.call(req))),
+            Ok(req) => Ok(tool_result(&self.backend.call_tool(name, &args, req))),
             Err(e) if e.unknown_tool => Err((code::INVALID_PARAMS, e.message)),
             // Bad arguments are a tool execution error the model can correct.
             Err(e) => Ok(tool_result(&Outcome::error(

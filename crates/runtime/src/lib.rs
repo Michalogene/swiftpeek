@@ -14,6 +14,7 @@
 
 mod assets;
 mod bars;
+pub mod bezel;
 mod build;
 pub mod check;
 mod chrome;
@@ -32,6 +33,7 @@ mod views;
 #[cfg(test)]
 mod tests;
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -252,6 +254,9 @@ type Build = (ViewTree, Vec<Rect>, Vec<Diagnostic>, Effects);
 pub struct Session {
     interp: Interp,
     root: Value,
+    /// The preview and its file (re-evaluated by [`Self::reset_state`]).
+    preview: swiftpeek_index::Preview,
+    file: swiftpeek_interp::FileId,
     store: StateStore,
     assets: Assets,
     options: RenderOptions,
@@ -302,6 +307,8 @@ impl Session {
         Some(Self {
             interp,
             root,
+            preview,
+            file,
             store: StateStore::new(),
             assets,
             options,
@@ -360,12 +367,69 @@ impl Session {
     /// Forgets all view state (`@State`, navigation, focus, scroll offsets…), as a fresh
     /// launch of the preview would.
     pub fn reset_state(&mut self) {
+        // The root view's state cells live in the evaluated preview value: evaluate it again.
+        self.interp.refuel();
+        self.root = self.interp.eval_preview(self.file, &self.preview);
         self.store.clear();
         self.ui = UiState::default();
         self.actions.clear();
         self.fields.clear();
         self.presented.clear();
         self.last = None;
+    }
+
+    /// Takes over the view state of `old`, the session of the previous version of the same
+    /// preview (hot reload, ADR-0012). `@State` / `@StateObject` values are rebuilt against
+    /// this session's program and restored by view identity when the property's initial value
+    /// and the kind of value are unchanged; `@AppStorage`, tab selections, disclosure groups,
+    /// scroll offsets, focus and carets are kept too. Navigation pushed by links and running
+    /// tasks start fresh (they hold code of the old program); a `NavigationStack(path:)` or a
+    /// sheet driven by `@State` comes back with that state. Call it before the first render;
+    /// [`Self::adopted_state`] reports what was restored.
+    pub fn adopt_state(&mut self, old: &Session) {
+        let mut seed: BTreeMap<String, Vec<(Rc<str>, String, Value)>> = BTreeMap::new();
+        for (path, cells) in &old.store {
+            let Some(initials) = old.ui.initials.get(path) else {
+                continue;
+            };
+            let mut entries = Vec::new();
+            for (name, cell) in cells {
+                let Some((_, initial)) = initials.iter().find(|(n, _)| n == name) else {
+                    continue;
+                };
+                let value = cell.borrow().clone();
+                match self.interp.port_value(&value) {
+                    Some(v) => entries.push((Rc::clone(name), initial.clone(), v)),
+                    None => self.ui.adopted.1 += 1,
+                }
+            }
+            if !entries.is_empty() {
+                seed.insert(path.clone(), entries);
+            }
+        }
+        self.ui.seed = seed;
+        for (key, cell) in &old.ui.app_storage {
+            let value = cell.borrow().clone();
+            if let Some(v) = self.interp.port_value(&value) {
+                self.ui
+                    .app_storage
+                    .insert(key.clone(), Rc::new(RefCell::new(v)));
+            }
+        }
+        self.ui.tabs = old.ui.tabs.clone();
+        self.ui.expanded = old.ui.expanded.clone();
+        self.ui.scroll_offsets = old.ui.scroll_offsets.clone();
+        self.ui.focus = old.ui.focus.clone();
+        self.ui.carets = old.ui.carets.clone();
+        self.ui.appeared = old.ui.appeared.clone();
+        self.ui.serial = old.ui.serial;
+    }
+
+    /// State cells restored by [`Self::adopt_state`] so far, and those that started fresh
+    /// (changed initial value, changed type, or a value that cannot be moved).
+    #[must_use]
+    pub fn adopted_state(&self) -> (usize, usize) {
+        self.ui.adopted
     }
 
     /// Identity of the focused text field, if any.

@@ -1,8 +1,8 @@
 //! `swiftpeek` — the single SwiftPeek binary (CLI dispatch).
 //!
-//! Commands: `--version`, `parse`, `index`, `eval`, `render` and `mcp --headless`. The other
-//! roles of ARCHITECTURE §3 (`setup`, `doctor`, the window and the `mcp` bridge to it) arrive
-//! in Stage 8.
+//! Commands: `--version`, `parse`, `index`, `eval`, `render`, the window app (`swiftpeek
+//! [file]`, `app`, `quit`) and the MCP server (`mcp`: a bridge to the app; `mcp --headless`:
+//! the engine in-process). `setup` and `doctor` arrive in Stage 8b.
 
 #![forbid(unsafe_code)]
 // The CLI talks to the terminal by design.
@@ -15,6 +15,10 @@ const USAGE: &str = "\
 SwiftPeek — native Windows preview engine for SwiftUI
 
 Usage:
+  swiftpeek [file.swift]            Open the floating preview window (or bring the running one
+                                    to the front), optionally on <file>; returns at once
+  swiftpeek app [file.swift]        Run the window app in this process (used by the above)
+  swiftpeek quit                    Close the running window app
   swiftpeek --version [--verbose]   Print the version
   swiftpeek parse <file.swift>      Print a CST summary and the syntax errors
   swiftpeek parse --ast <file>      Print the typed AST and all syntax diagnostics
@@ -39,11 +43,15 @@ Usage:
                                     indicator
       --tree                        Print the UI tree (frames in points) as JSON
       --layout                      Print the view tree with frames as indented text
-  swiftpeek mcp --headless          Run the MCP server on stdin / stdout with the engine
-                                    in-process (no window); stdout carries only protocol
-                                    messages, logs go to stderr
-  swiftpeek mcp                     Same until the window app exists (Stage 8)
+  swiftpeek mcp                     Run the MCP server on stdin / stdout, driving the window
+                                    app (started if needed, shared with the person and other
+                                    agents); stdout carries only protocol messages
+  swiftpeek mcp --headless          The same tools with the engine in-process and no window
+                                    (CI, remote agents)
   swiftpeek --help                  Print this help
+
+Environment: SWIFTPEEK_INSTANCE=<name> selects an independent app instance;
+SWIFTPEEK_HIDDEN=1 keeps the app's window hidden (tests).
 
 Exit codes: 0 = success, 1 = errors found (syntax or runtime errors), 2 = usage or I/O error.";
 
@@ -100,7 +108,7 @@ fn run(args: &[String]) -> ExitCode {
             println!("components: {}", COMPONENTS.join(", "));
             ExitCode::SUCCESS
         }
-        [] | ["--help" | "-h" | "help"] => {
+        ["--help" | "-h" | "help"] => {
             println!("{USAGE}");
             ExitCode::SUCCESS
         }
@@ -121,6 +129,11 @@ fn run(args: &[String]) -> ExitCode {
         ["render", rest @ ..] => render_command(rest),
         ["mcp"] => mcp_command(false),
         ["mcp", "--headless"] => mcp_command(true),
+        [] => window_command(None),
+        ["app"] => app_command(None),
+        ["app", file] => app_command(Some(file)),
+        ["quit"] => quit_command(),
+        [file] if !file.starts_with('-') && file.ends_with(".swift") => window_command(Some(file)),
         _ => {
             eprintln!(
                 "error: unrecognized arguments: {}\n\n{USAGE}",
@@ -131,12 +144,27 @@ fn run(args: &[String]) -> ExitCode {
     }
 }
 
-/// `swiftpeek mcp [--headless]`: the MCP stdio server with an in-process engine.
+/// `swiftpeek mcp [--headless]`: the MCP stdio server, bridged to the window app or with an
+/// in-process engine.
 fn mcp_command(headless: bool) -> ExitCode {
+    let stdin = std::io::stdin().lock();
+    let stdout = std::io::stdout().lock();
+    #[cfg(windows)]
     if !headless {
-        eprintln!(
-            "swiftpeek: the preview window arrives in Stage 8; serving MCP headless (engine in-process)"
-        );
+        let inst = match instance() {
+            Ok(i) => i,
+            Err(code) => return code,
+        };
+        let exe = std::env::current_exe().unwrap_or_else(|_| "swiftpeek".into());
+        let backend = BridgeBackend(swiftpeek_shell_win::bridge::Bridge::new(
+            inst,
+            exe,
+            env!("CARGO_PKG_VERSION"),
+        ));
+        return serve_mcp(stdin, stdout, backend);
+    }
+    if !headless {
+        eprintln!("swiftpeek: the preview window needs Windows; serving MCP headless");
     }
     let engine = match swiftpeek_engine::EngineHandle::spawn() {
         Ok(e) => e,
@@ -145,9 +173,14 @@ fn mcp_command(headless: bool) -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let stdin = std::io::stdin().lock();
-    let stdout = std::io::stdout().lock();
-    let backend = |req| engine.call(req);
+    serve_mcp(stdin, stdout, |req| engine.call(req))
+}
+
+fn serve_mcp(
+    stdin: impl std::io::BufRead,
+    stdout: impl std::io::Write,
+    backend: impl swiftpeek_mcp::Backend,
+) -> ExitCode {
     match swiftpeek_mcp::serve(stdin, stdout, backend, env!("CARGO_PKG_VERSION")) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -155,6 +188,180 @@ fn mcp_command(headless: bool) -> ExitCode {
             ExitCode::from(2)
         }
     }
+}
+
+/// The MCP backend of `swiftpeek mcp`: tool calls go to the app over its pipe.
+#[cfg(windows)]
+struct BridgeBackend(swiftpeek_shell_win::bridge::Bridge);
+
+#[cfg(windows)]
+impl swiftpeek_mcp::Backend for BridgeBackend {
+    fn call(&mut self, _req: swiftpeek_protocol::Request) -> swiftpeek_protocol::Outcome {
+        // Every call arrives through `call_tool`, with the raw arguments to forward.
+        swiftpeek_protocol::Outcome::error(
+            "engine.internal-error",
+            "The bridge forwards raw tool calls only.",
+            swiftpeek_protocol::json!({}),
+        )
+    }
+
+    fn call_tool(
+        &mut self,
+        tool: &str,
+        arguments: &swiftpeek_protocol::Json,
+        _req: swiftpeek_protocol::Request,
+    ) -> swiftpeek_protocol::Outcome {
+        self.0.call(tool, arguments)
+    }
+}
+
+/// This user's app instance (`SWIFTPEEK_INSTANCE` selects another one).
+#[cfg(windows)]
+fn instance() -> Result<swiftpeek_shell_win::instance::Instance, ExitCode> {
+    let suffix = std::env::var("SWIFTPEEK_INSTANCE").ok();
+    swiftpeek_shell_win::instance::Instance::current(suffix.as_deref()).map_err(|e| {
+        eprintln!("error: cannot identify the current user: {e}");
+        ExitCode::from(2)
+    })
+}
+
+/// `swiftpeek app [file]`: the window app, in this process.
+#[cfg(windows)]
+fn app_command(file: Option<&str>) -> ExitCode {
+    let opts = swiftpeek_shell_win::AppOptions {
+        file: file.map(std::path::PathBuf::from),
+        hidden: std::env::var("SWIFTPEEK_HIDDEN").is_ok_and(|v| v == "1"),
+        version: env!("CARGO_PKG_VERSION").to_owned(),
+        instance: std::env::var("SWIFTPEEK_INSTANCE").ok(),
+    };
+    ExitCode::from(u8::try_from(swiftpeek_shell_win::run_app(&opts)).unwrap_or(2))
+}
+
+/// `swiftpeek [file]`: hands the file to the running app, or starts the app detached.
+#[cfg(windows)]
+fn window_command(file: Option<&str>) -> ExitCode {
+    use swiftpeek_protocol::wire::ClientMsg;
+    let inst = match instance() {
+        Ok(i) => i,
+        Err(code) => return code,
+    };
+    let path = file.map(|f| {
+        let p = Path::new(f);
+        if p.is_absolute() {
+            p.to_path_buf()
+        } else {
+            std::env::current_dir().unwrap_or_default().join(p)
+        }
+    });
+    if let Some(p) = &path
+        && !p.is_file()
+    {
+        eprintln!("error: {} is not a file", p.display());
+        return ExitCode::from(2);
+    }
+    let pipe = inst.pipe_name();
+    let wait = std::time::Duration::from_millis(200);
+    if let Ok(mut client) = swiftpeek_shell_win::client::Client::connect(&pipe, wait) {
+        let msg = match &path {
+            Some(p) => ClientMsg::Call {
+                tool: "open_preview".into(),
+                arguments: swiftpeek_protocol::json!({ "path": p.display().to_string() }),
+                show: true,
+            },
+            None => ClientMsg::Show,
+        };
+        return match client.send(&msg) {
+            Ok(out) => {
+                println!("{}", out.summary);
+                if out.is_error {
+                    ExitCode::from(1)
+                } else {
+                    ExitCode::SUCCESS
+                }
+            }
+            Err(e) => {
+                eprintln!("error: the running SwiftPeek app did not answer: {e}");
+                ExitCode::from(2)
+            }
+        };
+    }
+    let exe = std::env::current_exe().unwrap_or_else(|_| "swiftpeek".into());
+    let mut args = vec!["app".to_owned()];
+    if let Some(p) = &path {
+        args.push(p.display().to_string());
+    }
+    if let Err(e) = swiftpeek_shell_win::bridge::launch_app(&exe, &args) {
+        eprintln!("error: cannot start the SwiftPeek app: {e}");
+        return ExitCode::from(2);
+    }
+    match swiftpeek_shell_win::client::Client::connect(&pipe, std::time::Duration::from_secs(10))
+        .and_then(|mut c| c.hello())
+    {
+        Ok(h) => {
+            println!("SwiftPeek {} is running (pid {}).", h.version, h.pid);
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("error: the SwiftPeek app did not start: {e}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// `swiftpeek quit`: closes the running app.
+#[cfg(windows)]
+fn quit_command() -> ExitCode {
+    let inst = match instance() {
+        Ok(i) => i,
+        Err(code) => return code,
+    };
+    let wait = std::time::Duration::from_millis(200);
+    match swiftpeek_shell_win::client::Client::connect(&inst.pipe_name(), wait) {
+        Ok(mut c) => match c.send(&swiftpeek_protocol::wire::ClientMsg::Quit) {
+            Ok(out) => {
+                drop(c);
+                // Wait until the app is gone (its pipe disappears when the process exits).
+                let start = std::time::Instant::now();
+                while start.elapsed() < std::time::Duration::from_secs(5) {
+                    match swiftpeek_shell_win::client::Client::connect(
+                        &inst.pipe_name(),
+                        std::time::Duration::ZERO,
+                    ) {
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
+                        _ => std::thread::sleep(std::time::Duration::from_millis(20)),
+                    }
+                }
+                println!("{}", out.summary);
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("error: {e}");
+                ExitCode::from(2)
+            }
+        },
+        Err(_) => {
+            println!("SwiftPeek is not running.");
+            ExitCode::SUCCESS
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn app_command(_file: Option<&str>) -> ExitCode {
+    eprintln!(
+        "error: the preview window needs Windows; use `swiftpeek render` or `swiftpeek mcp --headless`"
+    );
+    ExitCode::from(2)
+}
+
+#[cfg(not(windows))]
+fn window_command(file: Option<&str>) -> ExitCode {
+    app_command(file)
+}
+
+#[cfg(not(windows))]
+fn quit_command() -> ExitCode {
+    app_command(None)
 }
 
 fn version_line() -> String {

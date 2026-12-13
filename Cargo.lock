@@ -930,6 +930,14 @@ dependencies = [
 name = "swiftpeek-shell-win"
 version = "0.0.1"
 dependencies = [
+ "swiftpeek-devices",
+ "swiftpeek-engine",
+ "swiftpeek-layout",
+ "swiftpeek-protocol",
+ "swiftpeek-render",
+ "swiftpeek-runtime",
+ "swiftpeek-symbols",
+ "swiftpeek-text",
  "windows-sys 0.101.0",
 ]
 

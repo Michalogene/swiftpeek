@@ -1,0 +1,1343 @@
+//! The floating iPhone window: a borderless layered window (`UpdateLayeredWindow`, per-pixel
+//! alpha) showing the device frame, always on top by default, dragged by its bezel, with a
+//! toolbar that appears on hover (ARCHITECTURE §4.9, ADR-0012).
+//!
+//! The UI thread never renders the preview: the engine thread publishes frames (see
+//! `app.rs`); the window composes the toolbar over the newest frame and pushes the pixels.
+//! Idle = blocked in `GetMessageW`; there is no timer.
+//!
+//! Input: click = tap, drag on the screen = scroll, wheel = scroll (Ctrl+wheel = zoom),
+//! characters and IME results (`WM_CHAR`) = typing into the focused field, Return / Escape /
+//! Backspace / Delete / arrows / Home / End = keys (Escape goes back without a focused field),
+//! Ctrl+V pastes text, Ctrl+C copies a screenshot, Ctrl+D toggles dark mode, Ctrl+R resets the
+//! state, Ctrl+T toggles always-on-top, Ctrl+plus / minus / 0 zoom; a file dropped on the
+//! window opens it; right click opens the menu.
+
+use std::cell::RefCell;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use swiftpeek_engine::{Engine, Input};
+use swiftpeek_layout::Point;
+use swiftpeek_protocol::{Appearance, Command, KeyName, Request};
+use swiftpeek_render::{Color, DisplayList, Item, Paint, PathEl, Rect, Shape, Size};
+use swiftpeek_runtime::Scheme;
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
+use windows_sys::Win32::Graphics::Gdi::{
+    AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
+    CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC,
+    GetMonitorInfoW, HBITMAP, HDC, HGDIOBJ, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY,
+    MONITORINFO, MonitorFromPoint, MonitorFromWindow, ReleaseDC, ScreenToClient, SelectObject,
+};
+use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::UI::HiDpi::{
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForSystem, GetDpiForWindow,
+    SetProcessDpiAwarenessContext,
+};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT,
+    TrackMouseEvent, VK_BACK, VK_CONTROL, VK_DELETE, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT,
+    VK_RETURN, VK_RIGHT,
+};
+use windows_sys::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
+    DispatchMessageW, GetCursorPos, GetMessageW, GetWindowRect, HTCAPTION, HTCLIENT,
+    HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, LoadCursorW, MF_CHECKED, MF_POPUP, MF_SEPARATOR,
+    MF_STRING, MSG, PostQuitMessage, RegisterClassExW, SPI_GETWORKAREA, SW_SHOWNORMAL,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowPos,
+    SetWindowTextW, ShowWindow, SystemParametersInfoW, TPM_RETURNCMD, TPM_RIGHTBUTTON,
+    TrackPopupMenu, TranslateMessage, ULW_ALPHA, UpdateLayeredWindow, WM_CHAR, WM_CONTEXTMENU,
+    WM_DESTROY, WM_DPICHANGED, WM_DROPFILES, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCMOUSELEAVE,
+    WM_NCMOUSEMOVE, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOPMOST, WS_POPUP,
+};
+
+use crate::app::{
+    App, WM_APP_FRAME, WM_APP_QUIT, WM_APP_SHOW, WindowFrame, absolute, open_request,
+};
+use crate::clipboard;
+use crate::sys::wide;
+
+/// `WM_MOUSELEAVE` (declared with the common controls in `windows-sys`).
+const WM_MOUSELEAVE: u32 = 0x02A3;
+
+/// Height of the toolbar strip above the device, in points.
+pub(crate) const TOOLBAR: f32 = 48.0;
+/// Size of a toolbar button, in points.
+const BUTTON: f32 = 32.0;
+/// Pixels a press may move and still be a tap.
+const TAP_SLOP: i32 = 4;
+/// Points scrolled per wheel notch.
+const WHEEL_STEP: f32 = 48.0;
+/// Zoom limits and step.
+const ZOOM_MIN: f32 = 0.35;
+const ZOOM_MAX: f32 = 2.0;
+const ZOOM_STEP: f32 = 1.12;
+
+/// A toolbar button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Tool {
+    Previews,
+    Device,
+    Appearance,
+    Reset,
+    Pin,
+    Copy,
+    ZoomOut,
+    ZoomIn,
+    Close,
+}
+
+const TOOLS: [Tool; 9] = [
+    Tool::Previews,
+    Tool::Device,
+    Tool::Appearance,
+    Tool::Reset,
+    Tool::Pin,
+    Tool::Copy,
+    Tool::ZoomOut,
+    Tool::ZoomIn,
+    Tool::Close,
+];
+
+/// Menu command ids.
+mod cmd {
+    pub(super) const PREVIEW: usize = 1000;
+    pub(super) const DEVICE: usize = 1100;
+    pub(super) const DARK: usize = 1200;
+    pub(super) const RESET: usize = 1201;
+    pub(super) const TOPMOST: usize = 1202;
+    pub(super) const COPY: usize = 1203;
+    pub(super) const ZOOM_IN: usize = 1204;
+    pub(super) const ZOOM_OUT: usize = 1205;
+    pub(super) const ZOOM_RESET: usize = 1206;
+    pub(super) const CLOSE: usize = 1207;
+}
+
+/// Which menu to open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MenuKind {
+    All,
+    Previews,
+    Devices,
+}
+
+/// Work done after the UI state is released (these calls can re-enter the window
+/// procedure).
+enum After {
+    Menu(MenuKind, i32, i32),
+    Destroy,
+    Show,
+    Topmost(bool),
+    Move(i32, i32),
+}
+
+/// The memory DC and 32-bit DIB the layered window is updated from.
+struct Dib {
+    dc: HDC,
+    bitmap: HBITMAP,
+    old: HGDIOBJ,
+    bits: *mut u8,
+    width: u32,
+    height: u32,
+}
+
+impl Drop for Dib {
+    fn drop(&mut self) {
+        // SAFETY: `dc` and `bitmap` were created together by `Dib::new` and are released
+        // once, the original object selected back first.
+        unsafe {
+            SelectObject(self.dc, self.old);
+            DeleteObject(self.bitmap);
+            DeleteDC(self.dc);
+        }
+    }
+}
+
+impl Dib {
+    fn new(width: u32, height: u32) -> Option<Self> {
+        // SAFETY: a screen DC is borrowed to create a compatible memory DC, then released.
+        let screen = unsafe { GetDC(std::ptr::null_mut()) };
+        // SAFETY: `screen` is a valid DC (or null, which `CreateCompatibleDC` accepts).
+        let dc = unsafe { CreateCompatibleDC(screen) };
+        // SAFETY: releases the DC obtained above.
+        unsafe { ReleaseDC(std::ptr::null_mut(), screen) };
+        if dc.is_null() {
+            return None;
+        }
+        // SAFETY: zeroed BITMAPINFO is a valid starting point; the header is filled below.
+        let mut bmi: BITMAPINFO = unsafe { std::mem::zeroed() };
+        bmi.bmiHeader = BITMAPINFOHEADER {
+            biSize: u32::try_from(size_of::<BITMAPINFOHEADER>()).unwrap_or(40),
+            biWidth: i32::try_from(width).unwrap_or(1),
+            biHeight: -i32::try_from(height).unwrap_or(1), // top-down
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB,
+            ..bmi.bmiHeader
+        };
+        let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
+        // SAFETY: `bmi` describes a 32-bit top-down DIB; `bits` receives its memory.
+        let bitmap = unsafe {
+            CreateDIBSection(
+                dc,
+                &raw const bmi,
+                DIB_RGB_COLORS,
+                &raw mut bits,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        if bitmap.is_null() || bits.is_null() {
+            // SAFETY: `dc` was created above and is not used elsewhere.
+            unsafe { DeleteDC(dc) };
+            return None;
+        }
+        // SAFETY: selects the new bitmap into our own memory DC.
+        let old = unsafe { SelectObject(dc, bitmap) };
+        Some(Self {
+            dc,
+            bitmap,
+            old,
+            bits: bits.cast(),
+            width,
+            height,
+        })
+    }
+
+    /// The pixels (BGRA, premultiplied, top-down).
+    fn pixels(&mut self) -> &mut [u8] {
+        let len = self.width as usize * self.height as usize * 4;
+        // SAFETY: the DIB section owns `width × height × 4` bytes at `bits` for its lifetime,
+        // and `&mut self` makes this the only view of them.
+        unsafe { std::slice::from_raw_parts_mut(self.bits, len) }
+    }
+}
+
+/// The window's state (UI thread only).
+struct Ui {
+    hwnd: HWND,
+    app: Arc<App>,
+    dpi: u32,
+    zoom: f32,
+    topmost: bool,
+    hidden: bool,
+    frame: Option<WindowFrame>,
+    dib: Option<Dib>,
+    hover: bool,
+    hot: Option<Tool>,
+    tracking: bool,
+    /// Left button: press position (px) and whether it became a drag.
+    down: Option<(i32, i32)>,
+    dragging: bool,
+    last: (i32, i32),
+    surrogate: Option<u16>,
+    /// The window size last pushed (px).
+    size: (u32, u32),
+    shown: bool,
+}
+
+thread_local! {
+    static UI: RefCell<Option<Ui>> = const { RefCell::new(None) };
+}
+
+/// Makes the process per-monitor DPI aware (before any window exists).
+pub(crate) fn init_dpi() {
+    // SAFETY: a process-wide setting; failure (already set) is harmless.
+    unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+}
+
+fn work_area() -> RECT {
+    let mut r = RECT {
+        left: 0,
+        top: 0,
+        right: 1280,
+        bottom: 800,
+    };
+    // SAFETY: SPI_GETWORKAREA writes a RECT to the given pointer.
+    unsafe { SystemParametersInfoW(SPI_GETWORKAREA, 0, (&raw mut r).cast(), 0) };
+    r
+}
+
+/// The work area of the monitor under the mouse (where the user is looking).
+fn cursor_work_area() -> RECT {
+    let mut p = POINT { x: 0, y: 0 };
+    // SAFETY: writes the cursor position to `p`.
+    unsafe { GetCursorPos(&raw mut p) };
+    // SAFETY: no preconditions; never null with MONITOR_DEFAULTTOPRIMARY.
+    let mon = unsafe { MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY) };
+    monitor_work(mon).unwrap_or_else(work_area)
+}
+
+/// The work area of the monitor nearest to `hwnd`.
+fn window_work_area(hwnd: HWND) -> RECT {
+    // SAFETY: `hwnd` is our window; never null with MONITOR_DEFAULTTONEAREST.
+    let mon = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) };
+    monitor_work(mon).unwrap_or_else(work_area)
+}
+
+fn monitor_work(mon: windows_sys::Win32::Graphics::Gdi::HMONITOR) -> Option<RECT> {
+    if mon.is_null() {
+        return None;
+    }
+    let mut info = MONITORINFO {
+        cbSize: u32::try_from(size_of::<MONITORINFO>()).unwrap_or(0),
+        rcMonitor: RECT {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        },
+        rcWork: RECT {
+            left: 0,
+            top: 0,
+            right: 0,
+            bottom: 0,
+        },
+        dwFlags: 0,
+    };
+    // SAFETY: `info` is a MONITORINFO with its size set.
+    (unsafe { GetMonitorInfoW(mon, &raw mut info) } != 0).then_some(info.rcWork)
+}
+
+/// Where a `w × h` window whose top-left corner is wanted at `(x, y)` must go to stay
+/// inside `work` (it keeps the top-left corner visible when it is larger than `work`).
+pub(crate) fn clamp_to_work(x: i32, y: i32, w: i32, h: i32, work: &RECT) -> (i32, i32) {
+    let x = x.min(work.right - w).max(work.left);
+    let y = y.min(work.bottom - h).max(work.top);
+    (x, y)
+}
+
+/// Pixels between the window and the edges of the work area when it is first placed.
+const EDGE: i32 = 24;
+
+/// Creates the window and runs the message loop until it is closed.
+pub(crate) fn run(app: &Arc<App>, hidden: bool) -> i32 {
+    let class = wide("SwiftPeekWindow");
+    // SAFETY: the module handle of this executable.
+    let instance = unsafe { GetModuleHandleW(std::ptr::null()) };
+    let wc = WNDCLASSEXW {
+        cbSize: u32::try_from(size_of::<WNDCLASSEXW>()).unwrap_or(0),
+        style: 0,
+        lpfnWndProc: Some(wndproc),
+        cbClsExtra: 0,
+        cbWndExtra: 0,
+        hInstance: instance,
+        hIcon: std::ptr::null_mut(),
+        // SAFETY: loads a system cursor.
+        hCursor: unsafe { LoadCursorW(std::ptr::null_mut(), IDC_ARROW) },
+        hbrBackground: std::ptr::null_mut(),
+        lpszMenuName: std::ptr::null(),
+        lpszClassName: class.as_ptr(),
+        hIconSm: std::ptr::null_mut(),
+    };
+    // SAFETY: `wc` is fully initialised and `class` outlives the registration call.
+    unsafe { RegisterClassExW(&raw const wc) };
+    let work = cursor_work_area();
+    let title = wide("SwiftPeek");
+    // SAFETY: the class was registered above; a borderless layered popup, initially
+    // hidden; its size is set by the first `UpdateLayeredWindow`.
+    let hwnd = unsafe {
+        CreateWindowExW(
+            WS_EX_LAYERED | WS_EX_TOPMOST,
+            class.as_ptr(),
+            title.as_ptr(),
+            WS_POPUP,
+            work.right - 560,
+            work.top + EDGE,
+            1,
+            1,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            instance,
+            std::ptr::null(),
+        )
+    };
+    if hwnd.is_null() {
+        crate::app::log("cannot create the window");
+        return 2;
+    }
+    // SAFETY: `hwnd` is our window.
+    unsafe { DragAcceptFiles(hwnd, 1) };
+    // SAFETY: `hwnd` is valid.
+    let dpi = match unsafe { GetDpiForWindow(hwnd) } {
+        // SAFETY: no preconditions.
+        0 => unsafe { GetDpiForSystem() },
+        d => d,
+    };
+    let device = swiftpeek_devices::default_device();
+    let geo = swiftpeek_runtime::bezel::geometry(device);
+    let height_pt = geo.size.height + TOOLBAR;
+    let avail = (work.bottom - work.top) as f32 * 0.92;
+    let zoom = (avail / (height_pt * dpi as f32 / 96.0)).clamp(ZOOM_MIN, 1.0);
+    let ui = Ui {
+        hwnd,
+        app: Arc::clone(app),
+        dpi,
+        zoom,
+        topmost: true,
+        hidden,
+        frame: None,
+        dib: None,
+        hover: false,
+        hot: None,
+        tracking: false,
+        down: None,
+        dragging: false,
+        last: (0, 0),
+        surrogate: None,
+        size: (0, 0),
+        shown: false,
+    };
+    app.shared.set_scale(ui.scale());
+    UI.with(|c| *c.borrow_mut() = Some(ui));
+    app.shared.hwnd.store(hwnd as usize, Ordering::Release);
+    // The first frame (the empty screen or the opened file).
+    app.shared.force.store(true, Ordering::Release);
+    app.engine.post(|_: &mut Engine| {});
+    // SAFETY: a standard message loop on the thread that owns the window.
+    let mut msg: MSG = unsafe { std::mem::zeroed() };
+    loop {
+        // SAFETY: `msg` is a valid out pointer.
+        let r = unsafe { GetMessageW(&raw mut msg, std::ptr::null_mut(), 0, 0) };
+        if r <= 0 {
+            break;
+        }
+        // SAFETY: `msg` was filled by `GetMessageW`.
+        unsafe {
+            TranslateMessage(&raw const msg);
+            DispatchMessageW(&raw const msg);
+        }
+    }
+    app.shared.hwnd.store(0, Ordering::Release);
+    UI.with(|c| c.borrow_mut().take());
+    0
+}
+
+fn loword(v: usize) -> i32 {
+    i32::from((v & 0xffff) as u16 as i16)
+}
+
+fn hiword(v: usize) -> i32 {
+    i32::from(((v >> 16) & 0xffff) as u16 as i16)
+}
+
+fn ctrl() -> bool {
+    // SAFETY: reads the keyboard state of this thread.
+    unsafe { GetKeyState(i32::from(VK_CONTROL)) < 0 }
+}
+
+impl Ui {
+    fn scale(&self) -> f32 {
+        self.dpi as f32 / 96.0 * self.zoom
+    }
+
+    fn strip_px(&self, scale: f32) -> u32 {
+        (TOOLBAR * scale).round() as u32
+    }
+
+    /// Asks the engine thread for a frame at the current scale.
+    fn rescale(&mut self) {
+        let s = self.scale();
+        self.app.shared.set_scale(s);
+        self.app.shared.force.store(true, Ordering::Release);
+        self.app.engine.post(|_: &mut Engine| {});
+    }
+
+    fn post_input(&self, input: Input) {
+        self.app.engine.post(move |e: &mut Engine| {
+            let _ = e.input(input);
+        });
+    }
+
+    fn post_request(&self, req: Request) {
+        self.app.engine.post(move |e: &mut Engine| {
+            let _ = e.execute(req);
+        });
+    }
+
+    /// Client pixel → screen point, when it is on the screen.
+    fn to_screen(&self, x: i32, y: i32) -> Option<Point> {
+        let f = self.frame.as_ref()?;
+        let strip = self.strip_px(f.scale) as i32;
+        let px = (x - f.screen_px.0 as i32) as f32 / f.scale;
+        let py = (y - strip - f.screen_px.1 as i32) as f32 / f.scale;
+        let (w, h) = (f.device.screen.width, f.device.screen.height);
+        (f.has_preview && px >= 0.0 && py >= 0.0 && px < w && py < h).then(|| Point::new(px, py))
+    }
+
+    /// The toolbar buttons (points, window coordinates).
+    fn tool_rects(&self) -> Vec<(Tool, Rect)> {
+        let Some(f) = &self.frame else {
+            return Vec::new();
+        };
+        let width = f.width as f32 / f.scale;
+        let n = TOOLS.len() as f32;
+        let total = n * BUTTON + (n - 1.0) * 4.0;
+        let x0 = (width - total) / 2.0;
+        TOOLS
+            .iter()
+            .enumerate()
+            .map(|(i, &t)| {
+                (
+                    t,
+                    Rect::new(x0 + i as f32 * (BUTTON + 4.0), 8.0, BUTTON, BUTTON),
+                )
+            })
+            .collect()
+    }
+
+    fn tool_at(&self, x: i32, y: i32) -> Option<Tool> {
+        let s = self.frame.as_ref()?.scale;
+        let (px, py) = (x as f32 / s, y as f32 / s);
+        self.tool_rects()
+            .into_iter()
+            .find(|(_, r)| px >= r.x && px < r.x + r.width && py >= r.y && py < r.y + r.height)
+            .map(|(t, _)| t)
+    }
+
+    /// Pushes the composed pixels to the layered window.
+    fn present(&mut self) {
+        let Some(f) = &self.frame else {
+            return;
+        };
+        let strip = self.strip_px(f.scale);
+        let (w, h) = (f.width, f.height + strip);
+        if self
+            .dib
+            .as_ref()
+            .is_none_or(|d| d.width != w || d.height != h)
+        {
+            self.dib = Dib::new(w, h);
+        }
+        let toolbar = self.hover.then(|| self.toolbar_pixels());
+        let hover = self.hover;
+        let Some(f) = &self.frame else {
+            return;
+        };
+        let Some(dib) = self.dib.as_mut() else {
+            return;
+        };
+        let px = dib.pixels();
+        // Hovered: an almost invisible backdrop keeps the whole window under the mouse.
+        let backdrop = if hover { 1u8 } else { 0 };
+        for chunk in px.as_chunks_mut::<4>().0 {
+            *chunk = [0, 0, 0, backdrop];
+        }
+        let row = w as usize * 4;
+        if let Some(tb) = &toolbar {
+            blit(px, row, 0, tb, w, strip);
+        }
+        blit(px, row, strip as usize, &f.rgba, f.width, f.height);
+        let size = SIZE {
+            cx: i32::try_from(w).unwrap_or(1),
+            cy: i32::try_from(h).unwrap_or(1),
+        };
+        let src = POINT { x: 0, y: 0 };
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: 255,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
+        // SAFETY: borrows the screen DC for the call; `dib.dc` holds a 32-bit DIB of `size`.
+        unsafe {
+            let screen = GetDC(std::ptr::null_mut());
+            UpdateLayeredWindow(
+                self.hwnd,
+                screen,
+                std::ptr::null(),
+                &raw const size,
+                dib.dc,
+                &raw const src,
+                0,
+                &raw const blend,
+                ULW_ALPHA,
+            );
+            ReleaseDC(std::ptr::null_mut(), screen);
+        }
+        self.size = (w, h);
+    }
+
+    /// The toolbar strip (straight RGBA, `width × strip` px).
+    fn toolbar_pixels(&self) -> Vec<u8> {
+        let Some(f) = &self.frame else {
+            return Vec::new();
+        };
+        let width = f.width as f32 / f.scale;
+        let rects = self.tool_rects();
+        let mut items = Vec::new();
+        if let (Some((_, first)), Some((_, last))) = (rects.first(), rects.last()) {
+            items.push(Item::Fill {
+                shape: Shape::RoundedRect {
+                    rect: Rect::new(
+                        first.x - 6.0,
+                        first.y - 4.0,
+                        last.x + last.width - first.x + 12.0,
+                        BUTTON + 8.0,
+                    ),
+                    radius: (BUTTON + 8.0) / 2.0,
+                    continuous: true,
+                },
+                paint: Paint::Solid(Color::rgb8(0x1c, 0x1c, 0x1e, 0.92)),
+            });
+        }
+        for (t, r) in &rects {
+            let on = match t {
+                Tool::Pin => self.topmost,
+                Tool::Appearance => f.scheme == Scheme::Dark,
+                _ => false,
+            };
+            if self.hot == Some(*t) || on {
+                items.push(Item::Fill {
+                    shape: Shape::Ellipse(*r),
+                    paint: Paint::Solid(Color::rgb8(
+                        0xff,
+                        0xff,
+                        0xff,
+                        if self.hot == Some(*t) { 0.22 } else { 0.1 },
+                    )),
+                });
+            }
+            icon(&mut items, icon_name(*t, f.scheme, self.topmost), *r);
+        }
+        let list = DisplayList {
+            size: Size::new(width, TOOLBAR),
+            background: Color::rgb8(0, 0, 0, 0.0),
+            items,
+        };
+        let frame = swiftpeek_render::rasterize(&list, f.scale);
+        // The raster may be one pixel off the strip: copy row by row into the exact size.
+        let strip = self.strip_px(f.scale) as usize;
+        let mut out = vec![0u8; f.width as usize * strip * 4];
+        let (src_row, dst_row) = (frame.width as usize * 4, f.width as usize * 4);
+        for y in 0..strip.min(frame.height as usize) {
+            let n = src_row.min(dst_row);
+            if let (Some(d), Some(s)) = (
+                out.get_mut(y * dst_row..y * dst_row + n),
+                frame.rgba.get(y * src_row..y * src_row + n),
+            ) {
+                d.copy_from_slice(s);
+            }
+        }
+        out
+    }
+
+    fn set_hover(&mut self, on: bool, hot: Option<Tool>) {
+        if self.hover != on || self.hot != hot {
+            self.hover = on;
+            self.hot = hot;
+            self.present();
+        }
+    }
+
+    fn track(&mut self, nonclient: bool) {
+        if self.tracking {
+            return;
+        }
+        let mut t = TRACKMOUSEEVENT {
+            cbSize: u32::try_from(size_of::<TRACKMOUSEEVENT>()).unwrap_or(0),
+            dwFlags: TME_LEAVE | if nonclient { TME_NONCLIENT } else { 0 },
+            hwndTrack: self.hwnd,
+            dwHoverTime: 0,
+        };
+        // SAFETY: `t` is initialised for our window.
+        unsafe { TrackMouseEvent(&raw mut t) };
+        self.tracking = true;
+    }
+
+    fn set_zoom(&mut self, z: f32) {
+        let z = z.clamp(ZOOM_MIN, ZOOM_MAX);
+        if (z - self.zoom).abs() > f32::EPSILON {
+            self.zoom = z;
+            self.rescale();
+        }
+    }
+
+    fn command(&mut self, id: usize) -> Option<After> {
+        let f = self.frame.as_ref();
+        match id {
+            cmd::DARK => {
+                let dark = f.is_none_or(|f| f.scheme == Scheme::Light);
+                self.post_request(Request {
+                    command: Command::SetEnvironment {
+                        device: None,
+                        appearance: Some(if dark {
+                            Appearance::Dark
+                        } else {
+                            Appearance::Light
+                        }),
+                        dynamic_type: None,
+                        locale: None,
+                    },
+                    screenshot: false,
+                });
+            }
+            cmd::RESET => self.post_request(Request {
+                command: Command::ResetState,
+                screenshot: false,
+            }),
+            cmd::TOPMOST => {
+                self.topmost = !self.topmost;
+                return Some(After::Topmost(self.topmost));
+            }
+            cmd::COPY => self.copy_screenshot(),
+            cmd::ZOOM_IN => self.set_zoom(self.zoom * ZOOM_STEP),
+            cmd::ZOOM_OUT => self.set_zoom(self.zoom / ZOOM_STEP),
+            cmd::ZOOM_RESET => self.set_zoom(1.0),
+            cmd::CLOSE => return Some(After::Destroy),
+            id if (cmd::PREVIEW..cmd::DEVICE).contains(&id) => {
+                if let Some(file) = f.and_then(|f| f.file.clone()) {
+                    self.post_request(open_request(
+                        &file.display().to_string(),
+                        Some(id - cmd::PREVIEW),
+                    ));
+                }
+            }
+            id if (cmd::DEVICE..cmd::DARK).contains(&id) => {
+                if let Some(d) = swiftpeek_devices::ALL.get(id - cmd::DEVICE) {
+                    self.post_request(Request {
+                        command: Command::SetEnvironment {
+                            device: Some(d.id.to_owned()),
+                            appearance: None,
+                            dynamic_type: None,
+                            locale: None,
+                        },
+                        screenshot: false,
+                    });
+                }
+            }
+            _ => {}
+        }
+        None
+    }
+
+    fn tool(&mut self, t: Tool, x: i32, y: i32) -> Option<After> {
+        let mut p = POINT { x, y };
+        // SAFETY: converts a client point of our window to screen coordinates.
+        unsafe { windows_sys::Win32::Graphics::Gdi::ClientToScreen(self.hwnd, &raw mut p) };
+        match t {
+            Tool::Previews => Some(After::Menu(MenuKind::Previews, p.x, p.y)),
+            Tool::Device => Some(After::Menu(MenuKind::Devices, p.x, p.y)),
+            Tool::Appearance => self.command(cmd::DARK),
+            Tool::Reset => self.command(cmd::RESET),
+            Tool::Pin => self.command(cmd::TOPMOST),
+            Tool::Copy => self.command(cmd::COPY),
+            Tool::ZoomOut => self.command(cmd::ZOOM_OUT),
+            Tool::ZoomIn => self.command(cmd::ZOOM_IN),
+            Tool::Close => self.command(cmd::CLOSE),
+        }
+    }
+
+    /// Copies a screenshot of the screen at the device's native scale.
+    fn copy_screenshot(&self) {
+        let hwnd = self.hwnd as usize;
+        let req = Request {
+            command: Command::Screenshot {
+                appearance: Appearance::Current,
+                scale: self.frame.as_ref().map(|f| f32::from(f.device.scale)),
+                frame: false,
+            },
+            screenshot: false,
+        };
+        let out = self.app.engine.call(req);
+        if let Some(png) = out.images.first()
+            && let Ok(img) = swiftpeek_render::decode_png(&png.bytes)
+        {
+            clipboard::set_image(hwnd as HWND, &img.rgba, img.width, img.height, &png.bytes);
+        }
+    }
+
+    fn key(&mut self, vk: u16) -> Option<After> {
+        let k = match vk {
+            VK_RETURN => Some(KeyName::Return),
+            VK_ESCAPE => Some(KeyName::Escape),
+            VK_BACK => Some(KeyName::Backspace),
+            VK_DELETE => Some(KeyName::Delete),
+            VK_LEFT => Some(KeyName::Left),
+            VK_RIGHT => Some(KeyName::Right),
+            VK_HOME => Some(KeyName::Home),
+            VK_END => Some(KeyName::End),
+            _ => None,
+        };
+        if let Some(k) = k {
+            if self.frame.as_ref().is_some_and(|f| f.has_preview) {
+                self.post_input(Input::Key(k));
+            }
+            return None;
+        }
+        if !ctrl() {
+            return None;
+        }
+        match vk {
+            0x56 => {
+                // Ctrl+V
+                if let Some(t) = clipboard::get_text(self.hwnd) {
+                    let t = t.replace("\r\n", "\n");
+                    if !t.is_empty() {
+                        self.post_input(Input::Text(t));
+                    }
+                }
+                None
+            }
+            0x43 => self.command(cmd::COPY),
+            0x44 => self.command(cmd::DARK),
+            0x52 => self.command(cmd::RESET),
+            0x54 => self.command(cmd::TOPMOST),
+            0xBB | 0x6B => self.command(cmd::ZOOM_IN),
+            0xBD | 0x6D => self.command(cmd::ZOOM_OUT),
+            0x30 | 0x60 => self.command(cmd::ZOOM_RESET),
+            _ => None,
+        }
+    }
+
+    fn char(&mut self, unit: u16) {
+        if (0xD800..0xDC00).contains(&unit) {
+            self.surrogate = Some(unit);
+            return;
+        }
+        let text = if (0xDC00..0xE000).contains(&unit) {
+            match self.surrogate.take() {
+                Some(hi) => String::from_utf16_lossy(&[hi, unit]),
+                None => return,
+            }
+        } else {
+            self.surrogate = None;
+            // Control characters arrive as keys (WM_KEYDOWN).
+            if unit < 0x20 || unit == 0x7f {
+                return;
+            }
+            String::from_utf16_lossy(&[unit])
+        };
+        if self.frame.as_ref().is_some_and(|f| f.has_preview) {
+            self.post_input(Input::Text(text));
+        }
+    }
+
+    fn drop_files(&mut self, hdrop: HDROP) {
+        let mut buf = [0u16; 1024];
+        // SAFETY: `hdrop` comes from WM_DROPFILES; index 0 is the first file; the buffer
+        // length is passed.
+        let n = unsafe { DragQueryFileW(hdrop, 0, buf.as_mut_ptr(), 1024) } as usize;
+        // SAFETY: releases the drop handle once.
+        unsafe { DragFinish(hdrop) };
+        if n > 0 {
+            let path = String::from_utf16_lossy(buf.get(..n).unwrap_or_default());
+            let path = absolute(std::path::Path::new(&path)).display().to_string();
+            self.post_request(open_request(&path, None));
+        }
+    }
+
+    fn new_frame(&mut self) -> Option<After> {
+        let frame = self.app.shared.frame.lock().ok()?.take()?;
+        // A frame of an older scale (zoom in progress): wait for the right one.
+        let title = match &frame.key {
+            Some(k) => format!("SwiftPeek — {k}"),
+            None => "SwiftPeek".to_owned(),
+        };
+        let t = wide(&title);
+        // SAFETY: sets our window's title (shown in the taskbar).
+        unsafe { SetWindowTextW(self.hwnd, t.as_ptr()) };
+        let old = self.size;
+        self.frame = Some(frame);
+        self.present();
+        let mut after = None;
+        if !self.shown && !self.hidden {
+            self.shown = true;
+            after = Some(After::Show);
+        } else if old.0 > 0 && old != self.size {
+            // Keep the window's top-right corner where it was when the size changes.
+            let r = window_rect(self.hwnd);
+            let dx = i32::try_from(old.0).unwrap_or(0) - i32::try_from(self.size.0).unwrap_or(0);
+            after = Some(After::Move(r.left + dx, r.top));
+        }
+        after
+    }
+}
+
+/// Copies `src` (straight RGBA, `w × h`) into `dst` (premultiplied BGRA rows of `row` bytes)
+/// from row `y0`.
+fn blit(dst: &mut [u8], row: usize, y0: usize, src: &[u8], w: u32, h: u32) {
+    let src_row = w as usize * 4;
+    for y in 0..h as usize {
+        let (Some(d), Some(s)) = (
+            dst.get_mut((y0 + y) * row..(y0 + y) * row + src_row.min(row)),
+            src.get(y * src_row..(y + 1) * src_row),
+        ) else {
+            continue;
+        };
+        for (dp, sp) in d
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(s.as_chunks::<4>().0)
+        {
+            let [r, g, b, a] = *sp;
+            if a == 0 {
+                continue;
+            }
+            let pm = |c: u8| ((u16::from(c) * u16::from(a) + 127) / 255) as u8;
+            *dp = [pm(b), pm(g), pm(r), a];
+        }
+    }
+}
+
+fn icon_name(t: Tool, scheme: Scheme, topmost: bool) -> &'static str {
+    match t {
+        Tool::Previews => "list.bullet",
+        Tool::Device => "iphone",
+        Tool::Appearance => {
+            if scheme == Scheme::Dark {
+                "sun.max.fill"
+            } else {
+                "moon.fill"
+            }
+        }
+        Tool::Reset => "arrow.counterclockwise",
+        Tool::Pin => {
+            if topmost {
+                "pin.fill"
+            } else {
+                "pin"
+            }
+        }
+        Tool::Copy => "camera",
+        Tool::ZoomOut => "minus.magnifyingglass",
+        Tool::ZoomIn => "plus.magnifyingglass",
+        Tool::Close => "xmark",
+    }
+}
+
+/// Draws symbol `name` (18 pt, white) centred in `r`.
+fn icon(items: &mut Vec<Item>, name: &str, r: Rect) {
+    let Some(sym) = swiftpeek_symbols::resolve(name, false) else {
+        return;
+    };
+    let size = 18.0;
+    let (ox, oy) = (r.x + (r.width - size) / 2.0, r.y + (r.height - size) / 2.0);
+    let p = |x: f32, y: f32| Point::new(ox + x * size, oy + y * size);
+    let path: Vec<PathEl> = sym
+        .glyph
+        .elements()
+        .map(|e| match e {
+            swiftpeek_symbols::El::MoveTo(x, y) => PathEl::MoveTo(p(x, y)),
+            swiftpeek_symbols::El::LineTo(x, y) => PathEl::LineTo(p(x, y)),
+            swiftpeek_symbols::El::QuadTo(a, b, x, y) => PathEl::QuadTo(p(a, b), p(x, y)),
+            swiftpeek_symbols::El::CurveTo(a, b, c, d, x, y) => {
+                PathEl::CurveTo(p(a, b), p(c, d), p(x, y))
+            }
+            swiftpeek_symbols::El::Close => PathEl::Close,
+        })
+        .collect();
+    items.push(Item::Fill {
+        shape: Shape::Path(path),
+        paint: Paint::Solid(Color::WHITE),
+    });
+}
+
+/// Builds and runs a popup menu; returns the chosen command.
+fn run_menu(
+    hwnd: HWND,
+    kind: MenuKind,
+    x: i32,
+    y: i32,
+    frame: Option<&WindowFrame>,
+    topmost: bool,
+) -> usize {
+    // SAFETY: creates menus owned by this function and destroyed below (submenus are
+    // destroyed with their parent).
+    let menu = unsafe { CreatePopupMenu() };
+    if menu.is_null() {
+        return 0;
+    }
+    let add = |m, flags: u32, id: usize, text: &str| {
+        let t = wide(text);
+        // SAFETY: `m` is a menu we created; `t` is NUL-terminated and copied by the call.
+        unsafe { AppendMenuW(m, flags, id, t.as_ptr()) };
+    };
+    let previews = |m| {
+        match frame {
+            Some(f) if !f.previews.is_empty() => {
+                for (i, p) in f.previews.iter().enumerate() {
+                    let checked = if f.preview == Some(i) { MF_CHECKED } else { 0 };
+                    add(m, MF_STRING | checked, cmd::PREVIEW + i, p);
+                }
+            }
+            _ => add(m, MF_STRING | 0x1, 0, "(no previews)"), // MF_GRAYED
+        }
+    };
+    let devices = |m| {
+        for (i, d) in swiftpeek_devices::ALL.iter().enumerate() {
+            let checked = if frame.is_some_and(|f| f.device.id == d.id) {
+                MF_CHECKED
+            } else {
+                0
+            };
+            add(m, MF_STRING | checked, cmd::DEVICE + i, d.name);
+        }
+    };
+    match kind {
+        MenuKind::Previews => previews(menu),
+        MenuKind::Devices => devices(menu),
+        MenuKind::All => {
+            // SAFETY: submenus attached to `menu` with MF_POPUP are owned by it.
+            let pm = unsafe { CreatePopupMenu() };
+            // SAFETY: as above.
+            let dm = unsafe { CreatePopupMenu() };
+            if !pm.is_null() {
+                previews(pm);
+                add(menu, MF_POPUP, pm as usize, "Preview");
+            }
+            if !dm.is_null() {
+                devices(dm);
+                add(menu, MF_POPUP, dm as usize, "Device");
+            }
+            add(menu, MF_SEPARATOR, 0, "");
+            let dark = frame.is_some_and(|f| f.scheme == Scheme::Dark);
+            add(
+                menu,
+                MF_STRING | if dark { MF_CHECKED } else { 0 },
+                cmd::DARK,
+                "Dark appearance\tCtrl+D",
+            );
+            add(menu, MF_STRING, cmd::RESET, "Reset state\tCtrl+R");
+            add(
+                menu,
+                MF_STRING | if topmost { MF_CHECKED } else { 0 },
+                cmd::TOPMOST,
+                "Always on top\tCtrl+T",
+            );
+            add(menu, MF_STRING, cmd::COPY, "Copy screenshot\tCtrl+C");
+            add(menu, MF_SEPARATOR, 0, "");
+            add(menu, MF_STRING, cmd::ZOOM_IN, "Zoom in\tCtrl++");
+            add(menu, MF_STRING, cmd::ZOOM_OUT, "Zoom out\tCtrl+-");
+            add(menu, MF_STRING, cmd::ZOOM_RESET, "Actual size\tCtrl+0");
+            add(menu, MF_SEPARATOR, 0, "");
+            add(menu, MF_STRING, cmd::CLOSE, "Close SwiftPeek");
+        }
+    }
+    // SAFETY: the window must be foreground for the menu to close properly.
+    unsafe { SetForegroundWindow(hwnd) };
+    // SAFETY: shows the menu modally and returns the chosen id (TPM_RETURNCMD).
+    let id = unsafe {
+        TrackPopupMenu(
+            menu,
+            TPM_RETURNCMD | TPM_RIGHTBUTTON,
+            x,
+            y,
+            0,
+            hwnd,
+            std::ptr::null(),
+        )
+    };
+    // SAFETY: destroys the menu created above (and its submenus).
+    unsafe { DestroyMenu(menu) };
+    usize::try_from(id).unwrap_or(0)
+}
+
+/// Runs `f` on the UI state; `None` when it is not available (being used by an outer call
+/// of the window procedure, or gone).
+fn with_ui<R>(f: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    UI.with(|c| c.try_borrow_mut().ok().and_then(|mut u| u.as_mut().map(f)))
+}
+
+fn window_rect(hwnd: HWND) -> RECT {
+    let mut r = RECT {
+        left: 0,
+        top: 0,
+        right: 0,
+        bottom: 0,
+    };
+    // SAFETY: reads our window's rectangle.
+    unsafe { GetWindowRect(hwnd, &raw mut r) };
+    r
+}
+
+fn move_window(hwnd: HWND, x: i32, y: i32) {
+    // SAFETY: moves our window.
+    unsafe {
+        SetWindowPos(
+            hwnd,
+            std::ptr::null_mut(),
+            x,
+            y,
+            0,
+            0,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        )
+    };
+}
+
+/// First placement: top-right corner of the work area of the window's monitor, zoomed out
+/// if the device does not fit its height.
+fn place(hwnd: HWND) {
+    let work = window_work_area(hwnd);
+    let r = window_rect(hwnd);
+    let (w, h) = (r.right - r.left, r.bottom - r.top);
+    let avail = work.bottom - work.top - 2 * EDGE;
+    if h > avail && h > 0 {
+        // The next frame (smaller) keeps the top-right corner and is clamped on arrival.
+        let ratio = avail as f32 / h as f32;
+        with_ui(|u| u.set_zoom(u.zoom * ratio));
+    }
+    let (x, y) = clamp_to_work(work.right - w - EDGE, work.top + EDGE, w, h, &work);
+    move_window(hwnd, x, y);
+}
+
+fn do_after(hwnd: HWND, after: Option<After>) {
+    match after {
+        None => {}
+        Some(After::Destroy) => {
+            // SAFETY: destroys our own window (WM_DESTROY ends the loop).
+            unsafe { DestroyWindow(hwnd) };
+        }
+        Some(After::Show) => {
+            place(hwnd);
+            // SAFETY: shows and activates our window.
+            unsafe {
+                ShowWindow(hwnd, SW_SHOWNORMAL);
+                SetForegroundWindow(hwnd);
+            }
+        }
+        Some(After::Topmost(on)) => {
+            let z = if on { HWND_TOPMOST } else { HWND_NOTOPMOST };
+            // SAFETY: changes the z-order of our window only.
+            unsafe {
+                SetWindowPos(
+                    hwnd,
+                    z,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                )
+            };
+            with_ui(Ui::present);
+        }
+        Some(After::Move(x, y)) => {
+            let r = window_rect(hwnd);
+            let (x, y) = clamp_to_work(
+                x,
+                y,
+                r.right - r.left,
+                r.bottom - r.top,
+                &window_work_area(hwnd),
+            );
+            move_window(hwnd, x, y);
+        }
+        Some(After::Menu(kind, x, y)) => {
+            let state = with_ui(|u| (u.frame.clone(), u.topmost));
+            let Some((frame, topmost)) = state else {
+                return;
+            };
+            let id = run_menu(hwnd, kind, x, y, frame.as_ref(), topmost);
+            if id != 0 {
+                let next = with_ui(|u| u.command(id)).flatten();
+                do_after(hwnd, next);
+            }
+        }
+    }
+}
+
+unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    let lpu = lp as usize;
+    let handled: Option<(LRESULT, Option<After>)> = match msg {
+        WM_APP_FRAME => with_ui(|u| (0, u.new_frame())),
+        WM_APP_SHOW => with_ui(|u| {
+            u.shown = true;
+            (0, Some(After::Show))
+        }),
+        WM_APP_QUIT => Some((0, Some(After::Destroy))),
+        WM_NCHITTEST => with_ui(|u| {
+            let mut p = POINT {
+                x: loword(lpu),
+                y: hiword(lpu),
+            };
+            // SAFETY: converts a screen point to our client coordinates.
+            unsafe { ScreenToClient(hwnd, &raw mut p) };
+            let strip = u.frame.as_ref().map_or(0, |f| u.strip_px(f.scale)) as i32;
+            let hit = if p.y < strip || u.to_screen(p.x, p.y).is_some() {
+                HTCLIENT
+            } else if u.frame.as_ref().is_some_and(|f| !f.has_preview) && p.y >= strip {
+                // The empty screen moves the window too.
+                HTCAPTION
+            } else {
+                HTCAPTION
+            };
+            (hit as LRESULT, None)
+        }),
+        WM_NCLBUTTONDBLCLK => Some((0, None)),
+        WM_MOUSEMOVE | WM_NCMOUSEMOVE => with_ui(|u| {
+            let nc = msg == WM_NCMOUSEMOVE;
+            let (mut x, mut y) = (loword(lpu), hiword(lpu));
+            if nc {
+                let mut p = POINT { x, y };
+                // SAFETY: converts a screen point to our client coordinates.
+                unsafe { ScreenToClient(hwnd, &raw mut p) };
+                (x, y) = (p.x, p.y);
+            }
+            u.track(nc);
+            let hot = u.tool_at(x, y);
+            u.set_hover(true, hot);
+            if let Some((dx0, dy0)) = u.down {
+                if !u.dragging && ((x - dx0).abs() > TAP_SLOP || (y - dy0).abs() > TAP_SLOP) {
+                    u.dragging = true;
+                }
+                if u.dragging {
+                    let s = u.frame.as_ref().map_or(1.0, |f| f.scale);
+                    let from = Point::new(u.last.0 as f32 / s, u.last.1 as f32 / s);
+                    let to = Point::new(x as f32 / s, y as f32 / s);
+                    u.last = (x, y);
+                    queue_drag(&u.app, from, to);
+                }
+            }
+            (0, None)
+        }),
+        WM_MOUSELEAVE | WM_NCMOUSELEAVE => with_ui(|u| {
+            u.tracking = false;
+            let mut p = POINT { x: 0, y: 0 };
+            // SAFETY: reads the cursor position and asks which window is under it.
+            let over = unsafe {
+                GetCursorPos(&raw mut p);
+                windows_sys::Win32::UI::WindowsAndMessaging::WindowFromPoint(p) == hwnd
+            };
+            if !over {
+                u.set_hover(false, None);
+            }
+            (0, None)
+        }),
+        WM_LBUTTONDOWN => with_ui(|u| {
+            let (x, y) = (loword(lpu), hiword(lpu));
+            if let Some(t) = u.tool_at(x, y).filter(|_| u.hover) {
+                return (0, u.tool(t, x, y));
+            }
+            if u.to_screen(x, y).is_some() {
+                u.down = Some((x, y));
+                u.dragging = false;
+                u.last = (x, y);
+                // SAFETY: captures the mouse for our window during the press.
+                unsafe { SetCapture(hwnd) };
+            }
+            (0, None)
+        }),
+        WM_LBUTTONUP => with_ui(|u| {
+            let (x, y) = (loword(lpu), hiword(lpu));
+            if let Some((dx, dy)) = u.down.take() {
+                // SAFETY: releases the capture taken on button down.
+                unsafe { ReleaseCapture() };
+                if !u.dragging
+                    && let Some(p) = u.to_screen(dx, dy)
+                {
+                    u.post_input(Input::Tap(p));
+                }
+                u.dragging = false;
+                let _ = (x, y);
+            }
+            (0, None)
+        }),
+        WM_MOUSEWHEEL | WM_MOUSEHWHEEL => with_ui(|u| {
+            let delta = hiword(wp) as f32 / 120.0;
+            if msg == WM_MOUSEWHEEL && ctrl() {
+                let z = if delta > 0.0 {
+                    u.zoom * ZOOM_STEP
+                } else {
+                    u.zoom / ZOOM_STEP
+                };
+                u.set_zoom(z);
+                return (0, None);
+            }
+            let mut p = POINT {
+                x: loword(lpu),
+                y: hiword(lpu),
+            };
+            // SAFETY: wheel positions are in screen coordinates; converts to client.
+            unsafe { ScreenToClient(hwnd, &raw mut p) };
+            if let Some(at) = u.to_screen(p.x, p.y) {
+                let (dx, dy) = if msg == WM_MOUSEWHEEL {
+                    (0.0, -delta * WHEEL_STEP)
+                } else {
+                    (delta * WHEEL_STEP, 0.0)
+                };
+                u.post_input(Input::Wheel { at, dx, dy });
+            }
+            (0, None)
+        }),
+        WM_KEYDOWN => with_ui(|u| (0, u.key(u16::try_from(wp).unwrap_or(0)))),
+        WM_CHAR => with_ui(|u| {
+            u.char(u16::try_from(wp & 0xffff).unwrap_or(0));
+            (0, None)
+        }),
+        WM_CONTEXTMENU => {
+            let (mut x, mut y) = (loword(lpu), hiword(lpu));
+            if x == -1 && y == -1 {
+                let mut p = POINT { x: 0, y: 0 };
+                // SAFETY: reads the cursor position.
+                unsafe { GetCursorPos(&raw mut p) };
+                (x, y) = (p.x, p.y);
+            }
+            Some((0, Some(After::Menu(MenuKind::All, x, y))))
+        }
+        WM_DROPFILES => with_ui(|u| {
+            u.drop_files(wp as HDROP);
+            (0, None)
+        }),
+        WM_DPICHANGED => with_ui(|u| {
+            u.dpi = u32::try_from(wp & 0xffff).unwrap_or(96).max(48);
+            // SAFETY: WM_DPICHANGED's lParam points to the suggested window RECT.
+            let r = unsafe { *(lp as *const RECT) };
+            u.rescale();
+            (0, Some(After::Move(r.left, r.top)))
+        }),
+        WM_DESTROY => {
+            // SAFETY: ends this thread's message loop.
+            unsafe { PostQuitMessage(0) };
+            Some((0, None))
+        }
+        _ => None,
+    };
+    match handled {
+        Some((r, after)) => {
+            do_after(hwnd, after);
+            r
+        }
+        // SAFETY: default processing of a message of our window.
+        None => unsafe { DefWindowProcW(hwnd, msg, wp, lp) },
+    }
+}
+
+/// Queues a drag, merged with the one not yet applied.
+fn queue_drag(app: &Arc<App>, from: Point, to: Point) {
+    let Ok(mut slot) = app.shared.drag.lock() else {
+        return;
+    };
+    let pending = slot.is_some();
+    *slot = Some(match *slot {
+        Some((f, _)) => (f, to),
+        None => (from, to),
+    });
+    drop(slot);
+    if pending {
+        return;
+    }
+    let shared = Arc::clone(&app.shared);
+    app.engine.post(move |e: &mut Engine| {
+        let d = shared.drag.lock().ok().and_then(|mut s| s.take());
+        if let Some((from, to)) = d {
+            // Window pixels → screen points happen on the UI side; here `from` / `to` are
+            // window points, converted with the screen origin of the current frame.
+            let origin = shared_origin(e);
+            let _ = e.input(Input::Drag {
+                from: Point::new(from.x - origin.x, from.y - origin.y),
+                to: Point::new(to.x - origin.x, to.y - origin.y),
+            });
+        }
+    });
+}
+
+/// The screen's origin in window points (device frame plus toolbar strip).
+fn shared_origin(e: &Engine) -> Point {
+    let g = swiftpeek_runtime::bezel::geometry(e.view().device);
+    Point::new(g.screen.x, g.screen.y + TOOLBAR)
+}

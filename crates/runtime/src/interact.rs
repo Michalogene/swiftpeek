@@ -227,6 +227,14 @@ pub(crate) struct UiState {
     pub(crate) transition: Option<Transition>,
     /// Next serial for pushed screens.
     pub(crate) serial: u64,
+    /// Description of the initial value of each `@State`-like cell, by view identity and
+    /// property (hot reload keeps a value only while its initial value is unchanged).
+    pub(crate) initials: BTreeMap<String, Vec<(Rc<str>, String)>>,
+    /// State of the previous version of the program waiting for its views (hot reload):
+    /// by view identity, property, initial value description and the ported value.
+    pub(crate) seed: BTreeMap<String, Vec<(Rc<str>, String, Value)>>,
+    /// Cells restored from [`Self::seed`] and cells that had to start fresh.
+    pub(crate) adopted: (usize, usize),
 }
 
 impl UiState {

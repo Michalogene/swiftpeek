@@ -72,7 +72,8 @@ pub fn tool_specs() -> Vec<Json> {
             "PNG screenshot of the current state of the preview (status bar and home indicator included). appearance: both returns a light and a dark image of the same state.",
             json!({
                 "appearance": { "type": "string", "enum": ["current", "light", "dark", "both"], "description": "Default: current." },
-                "scale": { "type": "number", "minimum": 0.5, "maximum": 3, "description": "Pixels per point. Default 2 (the device is 3x)." }
+                "scale": { "type": "number", "minimum": 0.5, "maximum": 3, "description": "Pixels per point. Default 2 (the device is 3x)." },
+                "frame": { "type": "boolean", "description": "Draw a device frame (bezel, side buttons, shadow, transparent background) around the screen. Default false." }
             }),
             &[],
         ),

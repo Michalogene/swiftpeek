@@ -757,3 +757,76 @@ import SwiftUI
         }
     )));
 }
+
+#[test]
+fn device_frames_match_their_goldens() {
+    let mut text = TextSystem::new();
+    let mut failures = Vec::new();
+    for (id, scheme) in [
+        ("iphone-16-pro", Scheme::Light),
+        ("iphone-se-3", Scheme::Dark),
+    ] {
+        let device = swiftpeek_devices::by_id(id).unwrap();
+        let g = bezel::geometry(device);
+        // The screen sits inside the body, the body inside the image.
+        assert!(
+            g.screen.x > g.body.x && g.screen.max_x() < g.body.max_x(),
+            "{id}"
+        );
+        assert!(
+            g.screen.y > g.body.y && g.screen.max_y() < g.body.max_y(),
+            "{id}"
+        );
+        assert!(
+            g.body.max_x() < g.size.width && g.body.max_y() < g.size.height,
+            "{id}"
+        );
+        let mut list = bezel::message_screen(
+            device,
+            scheme,
+            "SwiftPeek",
+            &["Drop a .swift file here"],
+            &mut text,
+        );
+        bezel::banner(
+            &mut list,
+            device,
+            "ContentView.swift:12:5: error: expected `}`",
+            &mut text,
+        );
+        let screen = swiftpeek_render::rasterize(&list, 1.0);
+        let framed = bezel::framed(&screen, device, 1.0);
+        assert_eq!(
+            (framed.width, framed.height),
+            (g.size.width.ceil() as u32, g.size.height.ceil() as u32)
+        );
+        // Corners are transparent, the screen centre is the screen's own pixel.
+        assert_eq!(framed.rgba[3], 0, "{id}");
+        let (ox, oy) = bezel::screen_origin_px(device, 1.0);
+        let (cx, cy) = (screen.width / 2, screen.height / 2);
+        let s = ((cy * screen.width + cx) * 4) as usize;
+        let d = (((oy + cy) * framed.width + ox + cx) * 4) as usize;
+        assert_eq!(framed.rgba[d..d + 4], screen.rgba[s..s + 4], "{id}");
+        if let Err(e) = check_golden(&format!("bezel/{id}"), &framed) {
+            failures.push(e);
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn overlay_composites_straight_alpha() {
+    let mut dst = Frame {
+        width: 1,
+        height: 1,
+        rgba: vec![0, 0, 255, 255],
+    };
+    let top = Frame {
+        width: 1,
+        height: 1,
+        rgba: vec![255, 0, 0, 128],
+    };
+    bezel::overlay(&mut dst, &top);
+    assert_eq!(dst.rgba[3], 255);
+    assert!((127..=129).contains(&dst.rgba[0]) && (126..=128).contains(&dst.rgba[2]));
+}

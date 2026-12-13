@@ -1,13 +1,19 @@
 # SwiftPeek MCP server
 
-`swiftpeek mcp --headless` speaks the [Model Context Protocol](https://modelcontextprotocol.io)
-over stdio: one JSON-RPC 2.0 message per line on stdin, responses on stdout, nothing else on
-stdout. The engine runs in-process, without a window. (Until Stage 8, plain `swiftpeek mcp`
-prints a note on stderr and behaves the same.) Design: ADR-0011, ARCHITECTURE §4.10.
+`swiftpeek mcp` speaks the [Model Context Protocol](https://modelcontextprotocol.io) over
+stdio: one JSON-RPC 2.0 message per line on stdin, responses on stdout, nothing else on
+stdout. Design: ADR-0011 (server), ADR-0012 (bridge), ARCHITECTURE §3 and §4.10.
+
+- `swiftpeek mcp` (Windows) is a bridge to the SwiftPeek app — the floating iPhone window —
+  over a per-user named pipe. It launches the app on the first tool call if it is not running
+  (`SWIFTPEEK_HIDDEN=1` keeps the window hidden). The human and every connected agent share
+  one preview: the same `generation`, the same state; edits saved in an editor reload it.
+- `swiftpeek mcp --headless` runs the engine in-process, without a window (CI, remote agents,
+  and the only mode on other platforms).
 
 Example client configuration (any MCP client that launches stdio servers):
 ```json
-{ "mcpServers": { "swiftpeek": { "command": "swiftpeek", "args": ["mcp", "--headless"] } } }
+{ "mcpServers": { "swiftpeek": { "command": "swiftpeek", "args": ["mcp"] } } }
 ```
 
 ## Protocol versions
@@ -27,8 +33,8 @@ Every tool result has a text block (a one-line summary, then the data as compact
 
 | Tool | Arguments | Result data |
 |---|---|---|
-| `open_preview` | `path`, `preview?` (index or name), `view?` (a `View` type), `root?` | `previews`, `active`, `generation`, `reloaded`, `stale`, `title`, `diagnostics` counts, first `warnings`, `note` |
-| `screenshot` | `appearance?: current\|light\|dark\|both`, `scale?` (0.5–3, default 2) | sizes; PNG image block(s) |
+| `open_preview` | `path`, `preview?` (index or name), `view?` (a `View` type), `root?` | `previews`, `active`, `generation`, `reloaded`, `stale`, `state` (`kept` / `reset` cells on a reload), `title`, `diagnostics` counts, first `warnings`, `note` |
+| `screenshot` | `appearance?: current\|light\|dark\|both`, `scale?` (0.5–3, default 2), `frame?` (draw the device around the screen) | sizes, `frame`; PNG image block(s) |
 | `get_ui_tree` | `root?` (target), `depth?`, `include?: [frames, hidden, state, source, nodes]` | `elements` (refs, roles, labels, values, ids, frames, flags), `navigation`, `presentations`, `focused` |
 | `tap` | `target` | action result |
 | `type_text` | `target?` (default: focused field), `text`, `replace?`, `submit?` | action result |
@@ -46,6 +52,12 @@ acted on), `diff` (`title`, `presented`, `dismissed`, `added`, `removed`, `chang
 entries), new `diagnostics`, `stale`, `device`, `appearance`.
 
 `generation` grows only when a preview is opened or an action changes the settled result.
+
+**Reload**: opening the preview that is already open (or a save, in the app) keeps each
+`@State` / `@AppStorage` value whose view identity, property name and initial-value source are
+unchanged and whose type still matches; `state` reports the cells kept and reset. Navigation
+and presentations are reset. A save that breaks the file keeps the last good render
+(`stale`).
 
 ## Targets
 | Form | Meaning |
@@ -78,6 +90,11 @@ Errors are tool results with `isError: true` and `structuredContent.error = { co
 | `environment.unknown-device` | `device` is not a known profile (`devices` lists them). |
 | `engine.png` | PNG encoding failed (should never happen). |
 | `engine.internal-error` | A bug in SwiftPeek: the command failed, the engine recovered (`recovered`). Please report it. |
+| `app.launch-failed` | (bridge) The app could not be started. |
+| `app.unreachable` | (bridge) The app did not answer on its pipe within 10 s. |
+| `app.version-mismatch` | (bridge) A running app of another version owns the pipe: run `swiftpeek quit`, then retry. |
+| `app.disconnected` | (bridge) The connection to the app was lost twice in a row. |
+| `ipc.invalid` | (pipe) A malformed message reached the app. |
 
 An unknown tool name is the JSON-RPC error `-32602`. Diagnostics about the previewed code
 (syntax, imports, runtime faults, rendering) are not tool errors: see `docs/diagnostics.md`.

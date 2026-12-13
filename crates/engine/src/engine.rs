@@ -45,6 +45,8 @@ struct Active {
     snap: Snapshot,
     /// Diagnostics of a newer version of the file that could not replace this render.
     stale: Vec<Diagnostic>,
+    /// Names of the file's previews.
+    previews: Vec<String>,
 }
 
 /// The engine. It is single-threaded (the interpreter holds `Rc`s and recurses deeply): run
@@ -105,7 +107,7 @@ impl Engine {
             }
         };
         if req.screenshot && !out.is_error && self.active.is_some() {
-            match self.screenshot(Appearance::Current, None) {
+            match self.screenshot(Appearance::Current, None, false) {
                 Ok(mut shot) => out.images.append(&mut shot.images),
                 Err(e) => return e,
             }
@@ -134,9 +136,13 @@ impl Engine {
 
     fn run(&mut self, cmd: Command) -> Outcome {
         match cmd {
-            Command::Screenshot { appearance, scale } => {
-                self.screenshot(appearance, scale).unwrap_or_else(|e| e)
-            }
+            Command::Screenshot {
+                appearance,
+                scale,
+                frame,
+            } => self
+                .screenshot(appearance, scale, frame)
+                .unwrap_or_else(|e| e),
             Command::GetUiTree {
                 root,
                 depth,
@@ -247,6 +253,15 @@ impl Engine {
                 json!({}),
             );
         };
+        // Last-good-render: a reload that breaks the file keeps the previous render (checked
+        // before choosing the preview: a broken file may have lost its `#Preview`).
+        let same_request = self
+            .active
+            .as_ref()
+            .is_some_and(|a| a.path == file && a.open == open_cmd);
+        if same_request && let Some(out) = self.keep_if_broken(&index, &key) {
+            return out;
+        }
         let previews: Vec<String> = index
             .previews_in(&key)
             .map(|p| p.preview.label.clone())
@@ -318,38 +333,8 @@ impl Engine {
         let same = self.active.as_ref().is_some_and(|a| {
             a.path == file && a.preview_key == preview_key && a.preview == n && a.view == view
         });
-        // Last-good-render: a reload that breaks the file keeps the previous render.
-        let broken: Vec<Diagnostic> = index
-            .diagnostics()
-            .into_iter()
-            .filter(|d| {
-                d.file == key && d.category == Category::Syntax && d.severity == Severity::Error
-            })
-            .collect();
-        if same && !broken.is_empty() {
-            let file_diags: Vec<Diagnostic> = index
-                .diagnostics()
-                .into_iter()
-                .filter(|d| d.file == key)
-                .collect();
-            if let Some(a) = self.active.as_mut() {
-                a.stale = file_diags;
-            }
-            let first = broken.first().map(|d| d.to_string()).unwrap_or_default();
-            let mut data = self.status_json();
-            if let Json::Object(m) = &mut data {
-                m.insert("reloaded".into(), Json::Bool(false));
-                m.insert(
-                    "errors".into(),
-                    Json::Array(broken.iter().map(|d| diag_json(d, None)).collect()),
-                );
-            }
-            return Outcome::ok(
-                format!(
-                    "{key} has syntax errors; keeping the last good render (stale). First error: {first}"
-                ),
-                data,
-            );
+        if same && let Some(out) = self.keep_if_broken(&index, &key) {
+            return out;
         }
         let options = RenderOptions {
             device: self.device,
@@ -367,7 +352,12 @@ impl Engine {
         if !same {
             self.refs.clear();
         }
+        // Hot reload: the new version takes over the view state of the previous one.
+        if same && let Some(old) = &self.active {
+            session.adopt_state(&old.session);
+        }
         let rendered = settle(&mut session);
+        let adopted = session.adopted_state();
         let snap = ui::snapshot(&rendered, &mut session, &mut self.refs);
         self.active = Some(Active {
             index,
@@ -381,6 +371,7 @@ impl Engine {
             rendered,
             snap,
             stale: Vec::new(),
+            previews: previews.clone(),
         });
         self.generation += 1;
         let all = self.all_diagnostics();
@@ -389,6 +380,12 @@ impl Engine {
         let counts = severity_counts(&all);
         if let Json::Object(m) = &mut data {
             m.insert("reloaded".into(), Json::Bool(same));
+            if same {
+                m.insert(
+                    "state".into(),
+                    json!({ "kept": adopted.0, "reset": adopted.1 }),
+                );
+            }
             m.insert(
                 "previews".into(),
                 Json::Array(
@@ -442,6 +439,34 @@ impl Engine {
             ),
             data,
         )
+    }
+
+    /// When file `key` of `index` has syntax errors: keeps the active preview's last good
+    /// render, marked stale with the file's diagnostics, and answers so.
+    fn keep_if_broken(&mut self, index: &ProjectIndex, key: &str) -> Option<Outcome> {
+        let file_diags: Vec<Diagnostic> = index
+            .diagnostics()
+            .into_iter()
+            .filter(|d| d.file == key)
+            .collect();
+        let broken: Vec<&Diagnostic> = file_diags
+            .iter()
+            .filter(|d| d.category == Category::Syntax && d.severity == Severity::Error)
+            .collect();
+        let first = broken.first().map(|d| d.to_string())?;
+        let errors: Vec<Json> = broken.iter().map(|d| diag_json(d, None)).collect();
+        self.active.as_mut()?.stale = file_diags;
+        let mut data = self.status_json();
+        if let Json::Object(m) = &mut data {
+            m.insert("reloaded".into(), Json::Bool(false));
+            m.insert("errors".into(), Json::Array(errors));
+        }
+        Some(Outcome::ok(
+            format!(
+                "{key} has syntax errors; keeping the last good render (stale). First error: {first}"
+            ),
+            data,
+        ))
     }
 
     /// `generation`, `stale`, file, device, appearance, title, navigation.
@@ -830,6 +855,7 @@ impl Engine {
         &mut self,
         appearance: Appearance,
         scale: Option<f32>,
+        framed: bool,
     ) -> Result<Outcome, Outcome> {
         let current = self.scheme;
         let scale = scale.unwrap_or(DEFAULT_SCALE);
@@ -859,6 +885,11 @@ impl Engine {
                 let r = settle(&mut a.session);
                 raster(&r, scale, device_scale)
             };
+            let frame = if framed {
+                swiftpeek_runtime::bezel::framed(&frame, a.session.options().device, scale)
+            } else {
+                frame
+            };
             let png = swiftpeek_render::encode_png(&frame).map_err(|e| {
                 Outcome::error("engine.png", format!("PNG encoding failed: {e}"), json!({}))
             })?;
@@ -877,6 +908,9 @@ impl Engine {
         if let Json::Object(m) = &mut data {
             m.insert("images".into(), Json::Array(sizes));
             m.insert("scale".into(), json!(scale));
+            if framed {
+                m.insert("frame".into(), Json::Bool(true));
+            }
         }
         let labels: Vec<&str> = images.iter().map(|i| i.label.as_str()).collect();
         let mut out = Outcome::ok(
@@ -1049,6 +1083,124 @@ impl Engine {
             ),
             data,
         )
+    }
+}
+
+/// An input event of the window, in points of the device screen.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Input {
+    /// A click.
+    Tap(Point),
+    /// A drag with the button down, from one mouse position to the next.
+    Drag {
+        /// Previous position.
+        from: Point,
+        /// New position.
+        to: Point,
+    },
+    /// The mouse wheel over `at`: positive `dy` reveals content below.
+    Wheel {
+        /// Pointer position.
+        at: Point,
+        /// Horizontal distance in points.
+        dx: f32,
+        /// Vertical distance in points.
+        dy: f32,
+    },
+    /// Typed text (characters, IME results, paste) for the focused field.
+    Text(String),
+    /// A key.
+    Key(KeyName),
+}
+
+/// What the window shows: the screen of the active preview and what its chrome needs.
+#[derive(Debug, Clone)]
+pub struct View {
+    /// Generation of the shown state.
+    pub generation: u64,
+    /// The screen to draw (`None` before a preview is open).
+    pub list: Option<swiftpeek_render::DisplayList>,
+    /// The first error of a newer version of the file when the screen is the last good
+    /// render.
+    pub stale: Option<String>,
+    /// Device.
+    pub device: &'static DeviceProfile,
+    /// Appearance.
+    pub scheme: Scheme,
+    /// The file (canonical path).
+    pub file: Option<PathBuf>,
+    /// Its project root.
+    pub root: Option<PathBuf>,
+    /// Its index key (`Sources/App/ContentView.swift`).
+    pub key: Option<String>,
+    /// Navigation title of the screen.
+    pub title: Option<String>,
+    /// Previews of the file.
+    pub previews: Vec<String>,
+    /// The shown preview (`None` for a view shown without a preview).
+    pub preview: Option<usize>,
+    /// A text field has the focus (keys go to it).
+    pub editing: bool,
+}
+
+impl Engine {
+    /// Applies a window input event (settled like an MCP action).
+    pub fn input(&mut self, input: Input) -> Outcome {
+        if self.active.is_none() {
+            return Outcome::error("preview.none", "No preview is open.", json!({}));
+        }
+        match input {
+            Input::Tap(p) => self.tap(&Target::Point { x: p.x, y: p.y }),
+            Input::Drag { from, to } => self.act(None, |a| Ok(a.session.drag(from, to))),
+            Input::Wheel { at, dx, dy } => self.act(None, |a| {
+                let to = Point::new(at.x - dx, at.y - dy);
+                Ok(a.session.drag(at, to))
+            }),
+            Input::Text(t) => self.type_text(None, &t, false, false),
+            Input::Key(k) => self.run(Command::PressKey { key: k }),
+        }
+    }
+
+    /// What the window shows.
+    #[must_use]
+    pub fn view(&self) -> View {
+        let a = self.active.as_ref();
+        View {
+            generation: self.generation,
+            list: a.map(|a| a.rendered.list.clone()),
+            stale: a.and_then(|a| {
+                a.stale
+                    .iter()
+                    .find(|d| d.severity == Severity::Error)
+                    .or_else(|| a.stale.first())
+                    .map(ToString::to_string)
+            }),
+            device: self.device,
+            scheme: self.scheme,
+            file: a.map(|a| a.path.clone()),
+            root: a.map(|a| a.index.root().to_path_buf()),
+            key: a.map(|a| a.key.clone()),
+            title: a.and_then(|a| a.snap.title().map(|t| t.to_string())),
+            previews: a.map(|a| a.previews.clone()).unwrap_or_default(),
+            preview: a.and_then(|a| a.view.is_none().then_some(a.preview)),
+            editing: a.is_some_and(|a| a.session.focused().is_some()),
+        }
+    }
+
+    /// Reopens the active preview from disk (hot reload after a file change): its state is
+    /// kept where identity and type still match; a version with syntax errors keeps the last
+    /// good render. `None` when no preview is open.
+    pub fn reload(&mut self) -> Option<Outcome> {
+        let open = self.active.as_ref()?.open.clone();
+        match open {
+            Command::OpenPreview {
+                path,
+                preview,
+                view,
+                root,
+            } => Some(self.open_preview(&path, preview, view, root)),
+            _ => None,
+        }
     }
 }
 

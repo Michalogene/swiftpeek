@@ -394,3 +394,190 @@ fn degradation_fixture() {
         assert_eq!(taps["label"], "Taps: 1");
     });
 }
+
+const COUNTER_V1: &str = r#"import SwiftUI
+
+enum Mode { case list, grid }
+struct Item: Identifiable { let id: Int; var name: String }
+
+struct Counter: View {
+    @State private var count = 0
+    @State private var items: [Item] = []
+    @State private var mode: Mode = .list
+    @State private var label = "A"
+    var body: some View {
+        VStack {
+            Text("Count: \(count)")
+            Text("Items: \(items.count)")
+            Text(mode == .grid ? "Mode: grid" : "Mode: list")
+            Text("Label: \(label)")
+            Button("Add") {
+                count += 1
+                items.append(Item(id: count, name: "n\(count)"))
+                mode = .grid
+                label = "B"
+            }
+        }
+    }
+}
+
+#Preview { Counter() }
+"#;
+
+fn shows(c: &mut Call, label: &str) -> bool {
+    flatten(&c.tree()).iter().any(|e| e["label"] == label)
+}
+
+#[test]
+fn hot_reload_keeps_state_by_identity() {
+    let dir = std::env::temp_dir().join(format!("swiftpeek-hot-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("Counter.swift");
+    std::fs::write(&file, COUNTER_V1).unwrap();
+    let path = file.to_string_lossy().into_owned();
+    let root = dir.to_string_lossy().into_owned();
+    with_engine(|c| {
+        c.call("open_preview", json!({ "path": path, "root": root }));
+        c.call("tap", json!({ "target": "Add" }));
+        c.call("tap", json!({ "target": "Add" }));
+        assert!(shows(c, "Count: 2"));
+        // A cosmetic edit: every state value survives.
+        std::fs::write(&file, COUNTER_V1.replace("Count: ", "Total: ")).unwrap();
+        let re = c.call("open_preview", json!({ "path": path, "root": root }));
+        assert_eq!(re["reloaded"], true, "{re}");
+        assert_eq!(re["state"], json!({ "kept": 4, "reset": 0 }), "{re}");
+        for l in ["Total: 2", "Items: 2", "Mode: grid", "Label: B"] {
+            assert!(shows(c, l), "{l} missing after reload");
+        }
+        // A changed initial value takes effect; the rest is kept.
+        let v2 = COUNTER_V1
+            .replace("Count: ", "Total: ")
+            .replace("label = \"A\"", "label = \"C\"");
+        std::fs::write(&file, &v2).unwrap();
+        let re = c.call("open_preview", json!({ "path": path, "root": root }));
+        assert_eq!(re["state"], json!({ "kept": 3, "reset": 1 }), "{re}");
+        assert!(shows(c, "Label: C"));
+        assert!(shows(c, "Total: 2"));
+        // A changed type (`Item` gains a property, `count` becomes a String) starts fresh.
+        let v3 = v2
+            .replace("var name: String }", "var name: String; var done = false }")
+            .replace(
+                "@State private var count = 0",
+                "@State private var count = 0.5",
+            )
+            .replace("count += 1", "count += 1.0")
+            .replace("Item(id: count,", "Item(id: 1,");
+        std::fs::write(&file, &v3).unwrap();
+        let re = c.call("open_preview", json!({ "path": path, "root": root }));
+        assert_eq!(re["state"], json!({ "kept": 2, "reset": 2 }), "{re}");
+        assert!(shows(c, "Items: 0"));
+        assert!(shows(c, "Mode: grid"));
+        // reset_state still starts over.
+        let r = c.call("reset_state", json!({}));
+        assert!(shows(c, "Mode: list"), "{r} {}", c.tree());
+        // A broken edit keeps the last good render; the next good one still has the state.
+        c.call("tap", json!({ "target": "Add" }));
+        std::fs::write(&file, v3.replace("VStack {", "VStack {{")).unwrap();
+        let re = c.call("open_preview", json!({ "path": path, "root": root }));
+        assert_eq!(re["stale"], true, "{re}");
+        let view = c.0.view();
+        assert!(view.stale.is_some() && view.list.is_some());
+        std::fs::write(&file, &v3).unwrap();
+        let re = c.0.reload().unwrap();
+        assert!(!re.is_error, "{}", re.summary);
+        assert_eq!(re.data["stale"], false);
+        assert!(shows(c, "Items: 1"));
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn framed_screenshots_and_window_input() {
+    with_engine(|c| {
+        c.open("acceptance/01_two_screen_app", "ContentView.swift");
+        let shot = c.try_call("screenshot", json!({ "scale": 1, "frame": true }));
+        assert!(!shot.is_error);
+        let g = swiftpeek_runtime::bezel::geometry(swiftpeek_devices::default_device());
+        let img = swiftpeek_render::decode_png(&shot.images[0].bytes).unwrap();
+        assert_eq!(
+            (img.width, img.height),
+            (g.size.width.ceil() as u32, g.size.height.ceil() as u32)
+        );
+        // Transparent corner, opaque screen centre.
+        assert_eq!(img.rgba[3], 0);
+        let (cx, cy) = (
+            (g.screen.x + g.screen.width / 2.0) as usize,
+            (g.screen.y + g.screen.height / 2.0) as usize,
+        );
+        assert_eq!(img.rgba[(cy * img.width as usize + cx) * 4 + 3], 255);
+        // Window input: a click on the first button's centre is a tap.
+        let view = c.0.view();
+        assert!(view.list.is_some() && view.stale.is_none() && !view.editing);
+        let els = flatten(&c.tree());
+        let field = find(&els, |e| e["role"] == "textField").unwrap().clone();
+        let f = &field["frame"];
+        let (x, y) = (
+            f[0].as_f64().unwrap() + f[2].as_f64().unwrap() / 2.0,
+            f[1].as_f64().unwrap() + f[3].as_f64().unwrap() / 2.0,
+        );
+        let out = c.0.input(crate::Input::Tap(swiftpeek_layout::Point::new(
+            x as f32, y as f32,
+        )));
+        assert!(!out.is_error, "{}", out.summary);
+        assert!(c.0.view().editing, "the field should have the focus");
+        let out = c.0.input(crate::Input::Text("Milk".into()));
+        assert!(!out.is_error, "{}", out.summary);
+        let out = c.0.input(crate::Input::Wheel {
+            at: swiftpeek_layout::Point::new(200.0, 500.0),
+            dx: 0.0,
+            dy: 40.0,
+        });
+        assert!(!out.is_error, "{}", out.summary);
+    });
+}
+
+#[test]
+fn hot_reload_keeps_observable_objects() {
+    let src = r#"import SwiftUI
+import Observation
+
+@Observable class Model {
+    var n = 0
+    var tags: [String] = []
+}
+
+struct Screen: View {
+    @State private var model = Model()
+    var body: some View {
+        VStack {
+            Text("N: \(model.n) \(model.tags.count)")
+            Button("Bump") { model.n += 1; model.tags.append("t") }
+        }
+    }
+}
+
+#Preview { Screen() }
+"#;
+    let dir = std::env::temp_dir().join(format!("swiftpeek-hot-obj-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("Screen.swift");
+    std::fs::write(&file, src).unwrap();
+    let path = file.to_string_lossy().into_owned();
+    let root = dir.to_string_lossy().into_owned();
+    with_engine(|c| {
+        c.call("open_preview", json!({ "path": path, "root": root }));
+        c.call("tap", json!({ "target": "Bump" }));
+        c.call("tap", json!({ "target": "Bump" }));
+        assert!(shows(c, "N: 2 2"));
+        std::fs::write(&file, src.replace("N: ", "Value: ")).unwrap();
+        let re = c.call("open_preview", json!({ "path": path, "root": root }));
+        assert_eq!(re["state"], json!({ "kept": 1, "reset": 0 }), "{re}");
+        assert!(shows(c, "Value: 2 2"), "{}", c.tree());
+        // The ported object still works with the new code.
+        c.call("tap", json!({ "target": "Bump" }));
+        assert!(shows(c, "Value: 3 3"));
+    });
+    let _ = std::fs::remove_dir_all(&dir);
+}

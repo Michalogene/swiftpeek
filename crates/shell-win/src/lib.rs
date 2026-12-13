@@ -1,10 +1,32 @@
-//! Windows shell: Win32 floating iPhone window, input mapping, IPC server and file watcher.
+//! Windows shell: the floating iPhone window, input mapping, the named-pipe IPC server and
+//! client, the single-instance guard and the file watcher (ARCHITECTURE §3, §4.9, ADR-0012).
 //!
 //! This is the only crate of the workspace allowed to use `unsafe` (Win32 FFI through
 //! `windows-sys`). Every `unsafe` block carries a `SAFETY:` comment. On other platforms the
-//! crate compiles to stubs so that `cargo test --workspace` runs everywhere.
-//!
-//! Stage 1 skeleton; the window lands in Stage 8.
+//! crate compiles to the platform-independent parts (the pipe [`client`] reports
+//! "unsupported") so that `cargo test --workspace` runs everywhere.
+
+pub mod client;
+
+#[cfg(windows)]
+mod app;
+#[cfg(windows)]
+pub mod bridge;
+#[cfg(windows)]
+mod clipboard;
+#[cfg(windows)]
+pub mod instance;
+#[cfg(windows)]
+pub mod pipe;
+#[cfg(windows)]
+mod sys;
+#[cfg(windows)]
+pub mod watch;
+#[cfg(windows)]
+mod window;
+
+#[cfg(windows)]
+pub use crate::app::{AppOptions, run_app};
 
 /// Name of this crate.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
@@ -13,6 +35,14 @@ pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 #[must_use]
 pub fn system_dpi() -> Option<u32> {
     imp::system_dpi()
+}
+
+/// `true` for a path whose change can alter a preview (Swift sources and assets outside
+/// hidden and build directories); the watcher reloads the preview for those.
+#[cfg(windows)]
+#[must_use]
+pub fn is_relevant_change(p: &std::path::Path) -> bool {
+    app::relevant(p)
 }
 
 #[cfg(windows)]
@@ -35,15 +65,4 @@ mod imp {
 }
 
 #[cfg(test)]
-mod tests {
-    #[test]
-    fn system_dpi_is_plausible() {
-        let dpi = super::system_dpi();
-        if cfg!(windows) {
-            let dpi = dpi.expect("GetDpiForSystem returned 0");
-            assert!((72..=960).contains(&dpi), "dpi = {dpi}");
-        } else {
-            assert_eq!(dpi, None);
-        }
-    }
-}
+mod tests;
