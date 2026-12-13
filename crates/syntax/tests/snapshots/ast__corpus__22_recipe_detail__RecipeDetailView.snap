@@ -1,0 +1,132 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct Ingredient @3:1
+  (: Identifiable)
+  (let @4:5 id = (call UUID))
+  (let @5:5 name : String)
+  (let @6:5 grams : Double))
+(struct RecipeDetailView @9:1
+  (: View)
+  (let @10:5 title = "Lemon Ricotta Pancakes")
+  (let @11:5 baseServings = 2)
+  (let @12:5 ingredients =
+    (array
+      (call Ingredient (name: "Ricotta") (grams: 250))
+      (call Ingredient (name: "Flour") (grams: 120))
+      (call Ingredient (name: "Milk") (grams: 180))
+      (call Ingredient (name: "Sugar") (grams: 30))
+      (call Ingredient (name: "Lemon zest") (grams: 5))))
+  (let @19:5 steps =
+    (array "Whisk the ricotta, milk and egg yolks." "Fold in the flour, sugar and lemon zest." "Beat the whites and fold them in gently." "Cook on a buttered pan, 2 minutes per side."))
+  (var @26:5 @State private servings = 2)
+  (var @27:5 @State private isFavorite = false)
+  (var @29:5 private factor : Double (get (/ (call Double servings) (call Double baseServings))))
+  (var @31:5 body : some View
+    (get
+      (call ScrollView
+        (trailing
+          (closure
+            (call
+              (.
+                (call VStack
+                  (alignment: .leading)
+                  (spacing: 20)
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call ZStack
+                            (alignment: .bottomLeading)
+                            (trailing
+                              (closure
+                                (call
+                                  (.
+                                    (call LinearGradient
+                                      (colors: (array (call (. .yellow opacity) 0.8) .orange))
+                                      (startPoint: .topLeading)
+                                      (endPoint: .bottomTrailing))
+                                    frame)
+                                  (height: 200))
+                                (call
+                                  (.
+                                    (call (. (call (. (call Text title) font) (call (. .title bold))) foregroundStyle) .white)
+                                    padding)))))
+                          clipShape)
+                        (call RoundedRectangle (cornerRadius: 16)))
+                      (call
+                        (.
+                          (call HStack
+                            (spacing: 16)
+                            (trailing
+                              (closure
+                                (call Label "25 min" (systemImage: "clock"))
+                                (call Label "Easy" (systemImage: "chart.bar"))
+                                (call Spacer)
+                                (call
+                                  (.
+                                    (call Button
+                                      (trailing (closure (call (. isFavorite toggle))))
+                                      (trailing label:
+                                        (closure
+                                          (call
+                                            (. (call Image (systemName: (?: isFavorite "heart.fill" "heart"))) foregroundStyle)
+                                            (?: isFavorite .red .secondary)))))
+                                    accessibilityLabel)
+                                  "Favorite"))))
+                          font)
+                        .subheadline)
+                      (call Stepper (str "Servings: " (\ servings)) (value: $servings) (in: (... 1 8)))
+                      (call VStack
+                        (alignment: .leading)
+                        (spacing: 8)
+                        (trailing
+                          (closure
+                            (call (. (call Text "Ingredients") font) .headline)
+                            (call ForEach ingredients
+                              (trailing
+                                (closure
+                                  (params (item))
+                                  (call HStack
+                                    (trailing
+                                      (closure
+                                        (call Text (. item name))
+                                        (call Spacer)
+                                        (call
+                                          (.
+                                            (call
+                                              (.
+                                                (call Text (str (\ (call Int (call (. (* (. item grams) factor) rounded)))) " g"))
+                                                monospacedDigit))
+                                            foregroundStyle)
+                                          .secondary))))
+                                  (call Divider)))))))
+                      (call VStack
+                        (alignment: .leading)
+                        (spacing: 12)
+                        (trailing
+                          (closure
+                            (call (. (call Text "Steps") font) .headline)
+                            (call ForEach
+                              (call Array (call (. steps enumerated)))
+                              (id: \.offset)
+                              (trailing
+                                (closure
+                                  (params (index) (step))
+                                  (call HStack
+                                    (alignment: .firstTextBaseline)
+                                    (spacing: 12)
+                                    (trailing
+                                      (closure
+                                        (call
+                                          (.
+                                            (call
+                                              (. (call (. (call Text (str (\ (+ index 1)))) font) (call (. .caption bold))) frame)
+                                              (width: 22)
+                                              (height: 22))
+                                            background)
+                                          (call (. (call Circle) fill) (call (. (. Color orange) opacity) 0.2)))
+                                        (call Text step)))))))))))))
+                padding))))))))
+(#Preview (trailing (closure (call RecipeDetailView))))

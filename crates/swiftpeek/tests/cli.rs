@@ -32,6 +32,20 @@ fn version_prints_the_package_version() {
 }
 
 #[test]
+fn help_after_a_command_prints_the_usage() {
+    for args in [
+        &["setup", "--help"][..],
+        &["render", "-h"],
+        &["mcp", "--help"],
+    ] {
+        let out = swiftpeek().args(args).output().unwrap();
+        assert!(out.status.success(), "{args:?}");
+        let stdout = String::from_utf8(out.stdout).unwrap();
+        assert!(stdout.contains("swiftpeek setup"), "{args:?}: {stdout}");
+    }
+}
+
+#[test]
 fn verbose_version_lists_components() {
     let out = swiftpeek()
         .args(["--version", "--verbose"])

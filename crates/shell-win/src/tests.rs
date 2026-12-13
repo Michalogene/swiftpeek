@@ -215,6 +215,32 @@ mod windows {
     }
 
     #[test]
+    fn actual_size_fits_the_work_area() {
+        use crate::window::{TOOLBAR, actual_size_zoom};
+        let h = 900.0; // device frame height in points
+        // Plenty of room at 100 % DPI: actual size.
+        assert_eq!(actual_size_zoom(1400, 96, h), 1.0);
+        // A 1080p monitor at 150 %: 1.0 would need (900 + 48) × 1.5 = 1422 px > 1032 px.
+        let z = actual_size_zoom(1032, 144, h);
+        assert!(z < 1.0);
+        assert!(((h + TOOLBAR) * 1.5 * z - 1032.0).abs() < 0.5, "{z}");
+        // Never below the minimum zoom, whatever the work area.
+        assert!(actual_size_zoom(10, 192, h) > 0.3);
+        assert_eq!(actual_size_zoom(1000, 96, -TOOLBAR), 1.0);
+    }
+
+    #[test]
+    fn the_caret_maps_to_client_pixels() {
+        use crate::window::caret_px;
+        let caret = swiftpeek_layout::Rect::new(20.0, 100.0, 2.0, 22.0);
+        // Scale 1.5, screen at (30, 24) in the frame, 72 px toolbar strip.
+        assert_eq!(caret_px(caret, 1.5, (30, 24), 72), (60, 246, 3, 33));
+        // A zero-width caret still gets one pixel.
+        let thin = swiftpeek_layout::Rect::new(0.0, 0.0, 0.0, 0.0);
+        assert_eq!(caret_px(thin, 2.0, (0, 0), 0), (0, 0, 1, 1));
+    }
+
+    #[test]
     fn toolbar_icons_exist() {
         for name in [
             "list.bullet",

@@ -1,0 +1,13 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+OrderTrackingView.swift
+  import SwiftUI (Supported) @1:1
+  enum OrderStage @3:1
+  struct OrderTrackingView : View @29:1
+  preview 0 "Preview" from #Preview @106:1
+
+diagnostics: 0

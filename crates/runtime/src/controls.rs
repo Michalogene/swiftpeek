@@ -1165,7 +1165,33 @@ impl Builder<'_> {
             "StepperBackground",
         );
         let mut row = self.field_label(n, env, p);
-        row.push(self.spacer(p));
+        let labeled = row.iter().any(|&k| {
+            self.tree
+                .get(k)
+                .is_some_and(|node| node.name == "LabeledContent")
+        });
+        if labeled {
+            // `Stepper { LabeledContent(…) }`: the label takes the width the control leaves
+            // (its value sits next to the control); a spacer beside it would split that width
+            // with the label's own spacer and wrap the title.
+            let label = self.hstack(&format!("{p}/label"), row, None, VAlign::Center);
+            let label = self.wrap(
+                label,
+                "Label",
+                Kind::FlexFrame(FlexFrame {
+                    max_width: Some(f32::INFINITY),
+                    alignment: Alignment {
+                        h: HAlign::Leading,
+                        v: VAlign::Center,
+                    },
+                    ..FlexFrame::default()
+                }),
+                Draw::None,
+            );
+            row = vec![label];
+        } else {
+            row.push(self.spacer(p));
+        }
         row.push(control);
         let content = self.hstack(&format!("{p}/row"), row, None, VAlign::Center);
         let mut node = ViewNode::new(p.to_owned(), "Stepper", Kind::Passthrough, Draw::None);

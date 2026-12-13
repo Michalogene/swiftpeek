@@ -28,6 +28,7 @@ swiftpeek-engine.workspace = true
 swiftpeek-protocol.workspace = true
 swiftpeek-mcp.workspace = true
 swiftpeek-shell-win.workspace = true
+swiftpeek-agentconf.workspace = true
 # `setup` / `doctor` read and check agent configuration files (already in the tree, ADR-0011).
 serde_json.workspace = true
 

@@ -812,9 +812,10 @@ checksum = "2b2231b7c3057d5e4ad0156fb3dc807d900806020c5ffa3ee6ff2c8c76fb8520"
 
 [[package]]
 name = "swiftpeek"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "serde_json",
+ "swiftpeek-agentconf",
  "swiftpeek-api",
  "swiftpeek-devices",
  "swiftpeek-engine",
@@ -833,19 +834,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "swiftpeek-agentconf"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "swiftpeek-api"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "swiftpeek-syntax",
 ]
 
 [[package]]
 name = "swiftpeek-devices"
-version = "0.0.1"
+version = "0.1.0"
 
 [[package]]
 name = "swiftpeek-engine"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "serde_json",
  "swiftpeek-api",
@@ -862,7 +870,7 @@ dependencies = [
 
 [[package]]
 name = "swiftpeek-index"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "insta",
  "swiftpeek-syntax",
@@ -870,7 +878,7 @@ dependencies = [
 
 [[package]]
 name = "swiftpeek-interp"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "insta",
  "swiftpeek-api",
@@ -880,15 +888,15 @@ dependencies = [
 
 [[package]]
 name = "swiftpeek-layout"
-version = "0.0.1"
+version = "0.1.0"
 
 [[package]]
 name = "swiftpeek-lint"
-version = "0.0.1"
+version = "0.1.0"
 
 [[package]]
 name = "swiftpeek-mcp"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "serde_json",
  "swiftpeek-protocol",
@@ -896,14 +904,14 @@ dependencies = [
 
 [[package]]
 name = "swiftpeek-protocol"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "swiftpeek-render"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "fearless_simd",
  "png",
@@ -913,7 +921,7 @@ dependencies = [
 
 [[package]]
 name = "swiftpeek-runtime"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "insta",
  "swiftpeek-devices",
@@ -928,7 +936,7 @@ dependencies = [
 
 [[package]]
 name = "swiftpeek-shell-win"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "swiftpeek-devices",
  "swiftpeek-engine",
@@ -943,11 +951,11 @@ dependencies = [
 
 [[package]]
 name = "swiftpeek-symbols"
-version = "0.0.1"
+version = "0.1.0"
 
 [[package]]
 name = "swiftpeek-syntax"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "insta",
  "tree-sitter",
@@ -956,7 +964,7 @@ dependencies = [
 
 [[package]]
 name = "swiftpeek-text"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "parley",
 ]
@@ -1146,9 +1154,12 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "xtask"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
+ "crc32fast",
  "kurbo",
+ "miniz_oxide 0.8.9",
+ "swiftpeek-agentconf",
  "swiftpeek-interp",
  "swiftpeek-runtime",
  "swiftpeek-syntax",

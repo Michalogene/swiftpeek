@@ -514,6 +514,7 @@ fn framed_screenshots_and_window_input() {
         // Window input: a click on the first button's centre is a tap.
         let view = c.0.view();
         assert!(view.list.is_some() && view.stale.is_none() && !view.editing);
+        assert!(view.caret.is_none());
         let els = flatten(&c.tree());
         let field = find(&els, |e| e["role"] == "textField").unwrap().clone();
         let f = &field["frame"];
@@ -528,6 +529,19 @@ fn framed_screenshots_and_window_input() {
         assert!(c.0.view().editing, "the field should have the focus");
         let out = c.0.input(crate::Input::Text("Milk".into()));
         assert!(!out.is_error, "{}", out.summary);
+        // The caret (for the IME windows) sits inside the field, after the typed text.
+        let caret = c.0.view().caret.expect("a caret while editing");
+        let (fx, fy, fw, fh) = (
+            f[0].as_f64().unwrap() as f32,
+            f[1].as_f64().unwrap() as f32,
+            f[2].as_f64().unwrap() as f32,
+            f[3].as_f64().unwrap() as f32,
+        );
+        assert!(caret.x > fx && caret.x < fx + fw, "{caret:?} in {f}");
+        assert!(
+            caret.y >= fy - 1.0 && caret.y + caret.height <= fy + fh + 1.0,
+            "{caret:?} in {f}"
+        );
         let out = c.0.input(crate::Input::Wheel {
             at: swiftpeek_layout::Point::new(200.0, 500.0),
             dx: 0.0,

@@ -1,0 +1,22 @@
+{
+  "numStartups": 42,
+  "installMethod": "native",
+  "autoUpdates": true,
+  "tipsHistory": {
+    "new-user-warmup": 1
+  },
+  "mcpServers": {
+    "github": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@modelcontextprotocol/server-github"],
+      "env": {}
+    }
+  },
+  "projects": {
+    "C:/Work/App": {
+      "allowedTools": [],
+      "mcpServers": {}
+    }
+  }
+}

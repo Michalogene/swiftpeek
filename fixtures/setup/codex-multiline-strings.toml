@@ -1,0 +1,7 @@
+instructions = """
+[mcp_servers.swiftpeek]
+command = "not a table"
+"""
+literal = '''
+[x]
+'''

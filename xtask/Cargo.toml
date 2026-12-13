@@ -1,6 +1,6 @@
 [package]
 name = "xtask"
-description = "SwiftPeek developer tasks: parse report, size report (later: codegen, bless goldens)."
+description = "SwiftPeek developer tasks: parse and size reports, budgets gate, release dist, fuzzing, symbols."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,6 +11,9 @@ publish = false
 swiftpeek-syntax.workspace = true
 swiftpeek-interp.workspace = true
 swiftpeek-runtime.workspace = true
+swiftpeek-agentconf.workspace = true
+miniz_oxide.workspace = true
+crc32fast.workspace = true
 kurbo.workspace = true
 
 [lints]

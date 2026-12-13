@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use swiftpeek_index::{Category, Diagnostic, Severity};
-use swiftpeek_interp::value::{Func, NativeValue};
+use swiftpeek_interp::value::{BindingValue, Func, NativeValue, values_equal};
 use swiftpeek_interp::{Interp, StateCells, Value};
 use swiftpeek_layout::{Alignment, Axis, Edges, FlexFrame, HAlign, Insets, Kind, Size, VAlign};
 use swiftpeek_render::Color;
@@ -346,6 +346,8 @@ pub(crate) struct Builder<'a> {
     pub(crate) pres_seq: crate::present::PresentationSeq,
     seen: BTreeSet<(&'static str, String)>,
     depth: usize,
+    /// The user views being built, outermost first (as created, before state binding).
+    view_stack: Vec<Value>,
     live_states: BTreeSet<String>,
     /// The program call being built (nodes and diagnostics point to it).
     site: Option<SourceLoc>,
@@ -389,6 +391,7 @@ impl<'a> Builder<'a> {
             pres_seq: BTreeMap::new(),
             seen: BTreeSet::new(),
             depth: 0,
+            view_stack: Vec::new(),
             live_states: BTreeSet::new(),
             site: None,
         }
@@ -739,6 +742,20 @@ impl<'a> Builder<'a> {
             .map_or_else(|| "View".to_owned(), |n| n.to_string());
         let path = format!("{path}:{name}");
         let v = self.inject(v, env);
+        if self.view_stack.iter().any(|a| same_view_inputs(a, &v)) {
+            // Its body would contain itself again, forever (SwiftUI never finishes either):
+            // stop here instead of expanding up to the node budget.
+            self.diag(
+                "runtime.recursion",
+                Severity::Error,
+                Category::Runtime,
+                format!(
+                    "`{name}` contains itself with the same inputs, so its body never ends; the inner one renders as a placeholder."
+                ),
+            );
+            return vec![self.placeholder(&format!("Recursive {name}"), env, &path)];
+        }
+        let created = v.clone();
         let v = match self.store.get(&path) {
             Some(cells) => self.interp.with_state_cells(&v, cells),
             None => {
@@ -766,7 +783,9 @@ impl<'a> Builder<'a> {
         };
         self.live_states.insert(path.clone());
         let body = self.interp.view_body(&v);
+        self.view_stack.push(created);
         let kids = self.build(&body, env, &path);
+        self.view_stack.pop();
         if kids.len() == 1
             && let Some(&k) = kids.first()
         {
@@ -1321,6 +1340,39 @@ impl<'a> Builder<'a> {
             | "antialiased"
             | "symbolRenderingMode"
             | "symbolVariant" => return kids,
+            "trim" => {
+                // Arguments are keyed by parameter name (`trim(from startFraction:…)`).
+                let arg = |names: [&str; 2]| names.iter().find_map(|k| n.arg(k)).and_then(number);
+                let from = arg(["startFraction", "from"]).unwrap_or(0.0);
+                let to = arg(["endFraction", "to"]).unwrap_or(1.0);
+                for &k in &kids {
+                    if let Some(node) = self.tree.nodes.get_mut(k)
+                        && let Draw::Shape { shape, .. } = &mut node.draw
+                        && let Some(t) = shape.trimmed(from, to)
+                    {
+                        *shape = t;
+                    }
+                }
+                return kids;
+            }
+            "rotationEffect" if kids.iter().all(|&k| self.is_arc(k)) && !kids.is_empty() => {
+                // A trimmed circle turned by quarter turns (the usual progress ring:
+                // `.rotationEffect(.degrees(-90))`) only moves its start point. Other angles
+                // and other views are not rotated (no wrapper node, as before).
+                if let Some(q) = first.as_ref().and_then(style::quarter_turns) {
+                    for &k in &kids {
+                        if let Some(node) = self.tree.nodes.get_mut(k)
+                            && let Draw::Shape {
+                                shape: ShapeKind::Arc { turns, .. },
+                                ..
+                            } = &mut node.draw
+                        {
+                            *turns = (*turns + q) % 4;
+                        }
+                    }
+                }
+                return kids;
+            }
             "fill" | "stroke" | "strokeBorder" => {
                 let style = n
                     .arg("content")
@@ -1339,10 +1391,23 @@ impl<'a> Builder<'a> {
                     .unwrap_or(1.0);
                 for &k in &kids {
                     if let Some(node) = self.tree.nodes.get_mut(k)
-                        && let Draw::Shape { fill, stroke, .. } = &mut node.draw
+                        && let Draw::Shape {
+                            shape,
+                            fill,
+                            stroke,
+                        } = &mut node.draw
                     {
                         if member == "fill" {
                             *fill = Some(style.clone());
+                        } else if let ShapeKind::Arc { round_caps, .. } = shape {
+                            *fill = None;
+                            *round_caps = n
+                                .arg("style")
+                                .and_then(native)
+                                .and_then(|s| s.arg("lineCap"))
+                                .and_then(native)
+                                .is_some_and(|c| c.member.as_ref() == "round");
+                            *stroke = Some((style.clone(), width, false));
                         } else {
                             *fill = None;
                             *stroke = Some((style.clone(), width, member == "strokeBorder"));
@@ -1851,6 +1916,17 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// `true` when node `k` draws a trimmed circle or ellipse.
+    fn is_arc(&self, k: NodeId) -> bool {
+        matches!(
+            self.tree.nodes.get(k).map(|n| &n.draw),
+            Some(Draw::Shape {
+                shape: ShapeKind::Arc { .. },
+                ..
+            })
+        )
+    }
+
     pub(crate) fn prop(&mut self, node: NodeId, key: &str, value: String) {
         if let Some(n) = self.tree.nodes.get_mut(node) {
             n.props.push((key.to_owned(), value));
@@ -2139,5 +2215,30 @@ pub(crate) fn stack_alignment(n: &NativeValue, axis: Axis) -> Alignment {
         (Axis::Vertical, Some(a)) => Alignment::new(a.h, VAlign::Center),
         (Axis::Horizontal, Some(a)) => Alignment::new(HAlign::Center, a.v),
         (_, None) => Alignment::CENTER,
+    }
+}
+
+/// `true` when user views `a` and `b` (as created) have the same inputs: the same type and
+/// equal stored properties ([`values_equal`]: classes, closures and bindings by identity),
+/// a property wrapper's own cell (`@State`, one per instance) compared by its value. A view
+/// whose body contains such a copy of itself never ends.
+fn same_view_inputs(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Struct(x), Value::Struct(y)) => {
+            x.ty.name == y.ty.name
+                && x.fields.len() == y.fields.len()
+                && x.fields.iter().zip(&y.fields).all(|(v, w)| match (v, w) {
+                    (Value::Binding(p), Value::Binding(q)) => {
+                        Rc::ptr_eq(p, q)
+                            || matches!(
+                                (&**p, &**q),
+                                (BindingValue::Cell(c), BindingValue::Cell(d))
+                                    if values_equal(&c.borrow(), &d.borrow())
+                            )
+                    }
+                    _ => values_equal(v, w),
+                })
+        }
+        _ => values_equal(a, b),
     }
 }

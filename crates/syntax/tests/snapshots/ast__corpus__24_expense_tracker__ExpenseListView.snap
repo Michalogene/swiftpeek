@@ -1,0 +1,188 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(import Observation @2:1)
+(enum ExpenseCategory @4:1
+  (: String CaseIterable Identifiable)
+  (case @5:5 (food = "Food"))
+  (case @6:5 (transport = "Transport"))
+  (case @7:5 (home = "Home"))
+  (var @9:5 id : Self (get self))
+  (var @11:5 symbol : String
+    (get
+      (switch @12:9 self
+        (case (.food) (do "fork.knife"))
+        (case (.transport) (do "tram.fill"))
+        (case (.home) (do "house.fill")))))
+  (var @19:5 tint : Color
+    (get
+      (switch @20:9 self
+        (case (.food) (do .orange))
+        (case (.transport) (do .blue))
+        (case (.home) (do .green))))))
+(struct Expense @28:1
+  (: Identifiable)
+  (let @29:5 id = (call UUID))
+  (var @30:5 title : String)
+  (var @31:5 amount : Double)
+  (var @32:5 category : ExpenseCategory))
+(class ExpenseStore @35:1 @Observable final
+  (var @37:5 expenses : [Expense] =
+    (array
+      (call Expense (title: "Groceries") (amount: 54.20) (category: .food))
+      (call Expense (title: "Metro pass") (amount: 75.00) (category: .transport))
+      (call Expense (title: "Coffee") (amount: 3.80) (category: .food))
+      (call Expense (title: "Light bulbs") (amount: 12.99) (category: .home))))
+  (var @44:5 total : Double
+    (get (call (. expenses reduce) 0 (trailing (closure (+ $0 (. $1 amount)))))))
+  (func expenses @46:5
+    (params (in category : ExpenseCategory))
+    ->
+    [Expense]
+    (body (call (. expenses filter) (trailing (closure (== (. $0 category) category))))))
+  (func add @50:5 (params (_ expense : Expense)) (body (call (. expenses append) expense)))
+  (func delete @54:5
+    (params (_ category : ExpenseCategory) (at offsets : IndexSet))
+    (body
+      (let @55:9 ids =
+        (call (. offsets map) (trailing (closure (. (subscript (call expenses (in: category)) $0) id)))))
+      (call (. expenses removeAll) (trailing (closure (call (. ids contains) (. $0 id))))))))
+(struct ExpenseListView @60:1
+  (: View)
+  (var @61:5 @State private store = (call ExpenseStore))
+  (var @62:5 @State private showingAdd = false)
+  (var @64:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call List
+                          (trailing
+                            (closure
+                              (call Section
+                                (trailing
+                                  (closure
+                                    (call HStack
+                                      (trailing
+                                        (closure
+                                          (call Text "This month")
+                                          (call Spacer)
+                                          (call
+                                            (. (call Text (. store total) (format: (call .currency (code: "USD")))) font)
+                                            (call (. .title2 weight) .semibold))))))))
+                              (call ForEach
+                                (. ExpenseCategory allCases)
+                                (trailing
+                                  (closure
+                                    (params (category))
+                                    (let @76:21 items = (call (. store expenses) (in: category)))
+                                    (if @77:21
+                                      (cond (prefix! (. items isEmpty)))
+                                      (then
+                                        (call Section
+                                          (. category rawValue)
+                                          (trailing
+                                            (closure
+                                              (call
+                                                (.
+                                                  (call ForEach items
+                                                    (trailing
+                                                      (closure
+                                                        (params (expense))
+                                                        (call HStack
+                                                          (spacing: 12)
+                                                          (trailing
+                                                            (closure
+                                                              (call
+                                                                (.
+                                                                  (call
+                                                                    (. (call (. (call Image (systemName: (. category symbol))) foregroundStyle) .white) frame)
+                                                                    (width: 30)
+                                                                    (height: 30))
+                                                                  background)
+                                                                (. category tint)
+                                                                (in: (call RoundedRectangle (cornerRadius: 7))))
+                                                              (call Text (. expense title))
+                                                              (call Spacer)
+                                                              (call
+                                                                (. (call Text (. expense amount) (format: (call .currency (code: "USD")))) foregroundStyle)
+                                                                .secondary)))))))
+                                                  onDelete)
+                                                (trailing (closure (params (offsets)) (call (. store delete) category (at: offsets))))))))))))))))
+                        navigationTitle)
+                      "Expenses")
+                    toolbar)
+                  (trailing
+                    (closure
+                      (call ToolbarItem
+                        (placement: .topBarTrailing)
+                        (trailing
+                          (closure (call Button "Add" (systemImage: "plus") (trailing (closure (= showingAdd true))))))))))
+                sheet)
+              (isPresented: $showingAdd)
+              (trailing
+                (closure (call AddExpenseView (trailing (closure (params (expense)) (call (. store add) expense)))))))))))))
+(struct AddExpenseView @115:1
+  (: View)
+  (var @116:5 onSave : (Expense) -> Void)
+  (var @117:5 (@Environment \.dismiss) private dismiss)
+  (var @118:5 @State private title = "")
+  (var @119:5 @State private amount = 0.0)
+  (var @120:5 @State private category : ExpenseCategory = .food)
+  (var @122:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call Form
+                          (trailing
+                            (closure
+                              (call TextField "Title" (text: $title))
+                              (call TextField "Amount" (value: $amount) (format: .number))
+                              (call Picker "Category"
+                                (selection: $category)
+                                (trailing
+                                  (closure
+                                    (call ForEach
+                                      (. ExpenseCategory allCases)
+                                      (trailing
+                                        (closure
+                                          (params (category))
+                                          (call (. (call Label (. category rawValue) (systemImage: (. category symbol))) tag) category))))))))))
+                        navigationTitle)
+                      "New Expense")
+                    navigationBarTitleDisplayMode)
+                  .inline)
+                toolbar)
+              (trailing
+                (closure
+                  (call ToolbarItem
+                    (placement: .cancellationAction)
+                    (trailing (closure (call Button "Cancel" (trailing (closure (call dismiss)))))))
+                  (call ToolbarItem
+                    (placement: .confirmationAction)
+                    (trailing
+                      (closure
+                        (call
+                          (.
+                            (call Button "Save"
+                              (trailing
+                                (closure
+                                  (call onSave (call Expense (title: title) (amount: amount) (category: category)))
+                                  (call dismiss))))
+                            disabled)
+                          (. title isEmpty))))))))))))))
+(#Preview (trailing (closure (call ExpenseListView))))

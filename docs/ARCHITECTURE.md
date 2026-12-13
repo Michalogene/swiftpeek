@@ -15,11 +15,11 @@ Codex) can see, inspect and drive the UI. No Mac, no WSL2, no cloud, no Swift to
 | Property | Budget (v0.1) | How it is enforced |
 |---|---|---|
 | Distribution | One portable `swiftpeek.exe`, no installer, no runtime deps (static CRT) | release CI |
-| Binary size | ≤ 15 MB | CI size report, fails above budget |
-| Cold start → first pixel | < 300 ms (hard limit 1 s) | CI benchmark |
+| Binary size | ≤ 15 MB | `cargo xtask budgets` / `size-report` in CI, fails above budget |
+| Cold start → first pixel | < 300 ms (hard limit 1 s) | `cargo xtask budgets` (first preview frame from `SWIFTPEEK_TIMING`): 300 ms on the reference machine before a release, 1 s on CI runners (ADR-0014) |
 | Save → updated pixels | < 50 ms p95 for a 300-line screen | criterion bench |
-| Idle CPU | 0 % (event-driven, no render loop) | manual + ETW check before release |
-| RAM, typical screen | < 50 MB working set | CI measurement |
+| Idle CPU | 0 % (event-driven, no render loop) | `cargo xtask budgets`: CPU time of the idle app over 10 s (CI + release) |
+| RAM, typical screen | < 50 MB working set | `cargo xtask budgets` (CI + release) |
 | Crashes on real SwiftUI code | **0** — the pipeline is total | fuzzing + corpus, panic = bug |
 | Determinism | Same inputs ⇒ identical PNG bytes and UI-tree JSON | golden tests on Windows + Linux |
 
@@ -359,12 +359,14 @@ swiftpeek/
 │  ├─ protocol/  shared command/response types (serde) for MCP and IPC
 │  ├─ mcp/       MCP stdio server
 │  ├─ shell-win/ Win32 window, input, IPC server, watcher (Windows-only, may use unsafe)
+│  ├─ agentconf/ agent MCP configuration files: format-preserving JSON / TOML planning (setup, doctor)
 │  └─ swiftpeek/ the binary (CLI dispatch)
 ├─ assets/       fonts/ and symbols/ sources + their licenses
 ├─ fixtures/     acceptance/, corpus/ (real & AI-generated screens), layout/
 ├─ tests/        end-to-end MCP sessions
 ├─ fuzz/         cargo-fuzz targets
-├─ xtask/        codegen, golden "bless", size/coverage reports
+├─ packaging/    Scoop and winget manifest templates (filled in by `xtask dist`)
+├─ xtask/        codegen, fuzzing, parse/size reports, budgets gate, release dist
 └─ docs/         ARCHITECTURE, ROADMAP, adr/, handoff/, diagnostics, compatibility
 ```
 
@@ -396,8 +398,12 @@ Rules: `#![forbid(unsafe_code)]` in every crate except `shell-win`; every crate 
 
 ## 7. Distribution & onboarding
 
-- GitHub Releases (x86_64 and aarch64 `.zip` with one `.exe`), winget, Scoop, `cargo install`.
-  Static CRT. Code signing through SignPath Foundation (free for OSS) to avoid SmartScreen.
+- GitHub Releases (`.zip` with one `.exe` at its root, reproducible, with a `.sha256`), winget
+  (portable zip), Scoop; built by `cargo xtask dist` and `.github/workflows/release.yml`, which
+  stops at a draft release (ADR-0014, `docs/release.md`). x86_64 in v0.1.0; aarch64 once a
+  Windows-on-Arm runner can run the gates. Static CRT. Code signing through SignPath Foundation
+  (free for OSS) to avoid SmartScreen, enabled in the workflow once the project is accepted.
+  `setup` writes Scoop's upgrade-stable `current` path; `--exe` overrides the path.
 - `swiftpeek setup claude` → `mcpServers.swiftpeek` in `~/.claude.json` (`--project`:
   `.mcp.json`); `setup cursor` → `~/.cursor/mcp.json` (`--project`: `.cursor/mcp.json`);
   `setup codex` → `[mcp_servers.swiftpeek]` in `~/.codex/config.toml`. The entry is

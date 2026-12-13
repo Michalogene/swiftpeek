@@ -1,0 +1,78 @@
+# Release pipeline (ADR-0014): on a `v*` tag, build the release executable, check the budgets,
+# sign it when SignPath is configured, build the zip / checksum / Scoop and winget manifests,
+# and upload them to a DRAFT GitHub release. Publishing the draft, the Scoop bucket and the
+# winget PR are manual steps for the maintainer (docs/release.md).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  build:
+    name: build x86_64-pc-windows-msvc
+    runs-on: windows-latest
+    permissions:
+      contents: write # create the draft release
+      id-token: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain
+      - name: Tag matches the workspace version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ("v$version" -ne "${{ github.ref_name }}") { throw "tag ${{ github.ref_name }} != v$version" }
+      - run: cargo build --release -p swiftpeek
+      - run: cargo xtask budgets target/release/swiftpeek.exe --runs 5 --startup-ms 1000 --idle-cpu-ms 50
+
+      # Code signing through SignPath Foundation, once the project is accepted (packaging/README.md).
+      - id: unsigned
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: swiftpeek-unsigned
+          path: target/release/swiftpeek.exe
+      - if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: target/signed
+      - name: Use the signed executable
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: pwsh
+        run: Copy-Item target/signed/swiftpeek.exe target/release/swiftpeek.exe -Force
+      - name: Unsigned build
+        if: vars.SIGNPATH_ORGANIZATION_ID == ''
+        run: echo "::warning::SignPath is not configured; the executable is unsigned (SmartScreen will warn)."
+
+      - run: cargo xtask dist target/release/swiftpeek.exe --repo ${{ github.repository }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: target/dist/
+      - name: Draft GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = Get-ChildItem target/dist/*.zip
+          gh release create "${{ github.ref_name }}" --draft --verify-tag `
+            --title "SwiftPeek ${{ github.ref_name }}" --notes-file CHANGELOG.md `
+            $zip.FullName "$($zip.FullName).sha256"

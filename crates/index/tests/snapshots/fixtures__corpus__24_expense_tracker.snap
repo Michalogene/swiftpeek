@@ -1,0 +1,17 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+ExpenseListView.swift
+  import SwiftUI (Supported) @1:1
+  import Observation (Supported) @2:1
+  enum ExpenseCategory @4:1
+  struct Expense @28:1
+  class ExpenseStore @35:1
+  struct ExpenseListView : View @60:1
+  struct AddExpenseView : View @115:1
+  preview 0 "Preview" from #Preview @151:1
+
+diagnostics: 0

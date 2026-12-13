@@ -17,7 +17,7 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | 6 | Interactivity, state & navigation | v0.1 | ✅ done (Linux unverified) |
 | 7 | Engine, MCP server & graceful degradation | v0.1 | ✅ done (MCP Inspector checked in 8b) |
 | 8 | Windows app: floating iPhone, hot reload, IPC | v0.1 | ✅ done |
-| 9 | Hardening & v0.1.0 release | v0.1 | ⬜ |
+| 9 | Hardening & v0.1.0 release | v0.1 | ✅ done (not published: awaiting OK) |
 | 10 | HIG checks & richer diagnostics | v0.2 | ⬜ |
 | 11 | Differential conformance vs real SwiftUI | v0.2 | ⬜ |
 | 12 | API coverage II | v0.2 | ⬜ |
@@ -170,6 +170,12 @@ run (see `docs/handoff/STAGE-08b.md`).
 - README (GIF, 60-second quickstart), docs, issue templates; release pipeline (zip, winget,
   Scoop, signing); tag `v0.1.0` *(publishing requires the user's explicit OK)*.
 **Done when**: all budgets met, release artifacts built, acceptance criteria demonstrated.
+**Delivered**: live acceptance with Claude Code on both scenarios (installed zip, `setup claude`,
+real window); budgets as gates (`cargo xtask budgets`: 13.98 MiB, first preview frame median
+231 ms, 0 % idle CPU, 26 MiB); reproducible zip + SHA-256 + Scoop / winget manifests (`cargo
+xtask dist`), release workflow with conditional SignPath signing and draft releases (ADR-0014);
+setup fuzz target (`swiftpeek-agentconf`); corpus 22–29; README GIF, CHANGELOG, templates.
+Local tag `v0.1.0`; publishing waits for the maintainer (`docs/release.md`).
 
 ## Stage 10 — HIG checks & richer diagnostics (v0.2)
 Touch targets, safe area / Dynamic Island overlap, offscreen content, contrast on rendered

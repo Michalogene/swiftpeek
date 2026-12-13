@@ -1,0 +1,34 @@
+name: Unsupported SwiftUI API
+description: A view, modifier or Swift construct SwiftPeek shows as a placeholder or gets wrong
+labels: ["api-coverage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        SwiftPeek interprets the slice of Swift and SwiftUI that UI code uses. Tell us what your
+        screens need: the diagnostics (`get_diagnostics` through MCP, or `swiftpeek eval <file>`)
+        name the unsupported API.
+  - type: input
+    id: api
+    attributes:
+      label: API
+      placeholder: "e.g. .matchedGeometryEffect(id:in:), Grid, Swift Charts BarMark"
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example
+      description: A short screen using it, with a `#Preview`.
+      render: swift
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostics shown by SwiftPeek
+      render: text
+  - type: textarea
+    id: why
+    attributes:
+      label: How common is it in your screens?

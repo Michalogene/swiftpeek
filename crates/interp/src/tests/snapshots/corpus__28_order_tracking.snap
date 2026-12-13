@@ -1,0 +1,133 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== OrderTrackingView.swift preview 0 (474 steps)
+OrderTrackingView(@State current: .shipped)
+  NavigationStack
+    root:
+      VStack(alignment: HorizontalAlignment.leading, spacing: 24.0)
+        VStack(alignment: HorizontalAlignment.leading, spacing: 6.0)
+          Text("Order #A-20481")
+            .font(Font.headline)
+          Text("Arriving Thursday")
+            .font(Font.largeTitle.bold)
+          ProgressView(value: 0.5)
+            .tint(Color.indigo)
+        VStack(alignment: HorizontalAlignment.leading, spacing: 0.0)
+          ForEach([.placed, .packed, .shipped, .outForDelivery, .delivered])
+            HStack(alignment: VerticalAlignment.top, spacing: 14.0)
+              VStack(spacing: 0.0)
+                Image(systemName: "cart.fill")
+                  .font(Font.footnote)
+                  .foregroundStyle(Color.white)
+                  .frame(width: 32.0, height: 32.0)
+                  .background()
+                    style:
+                      Circle
+                        .fill(content: Color.indigo)
+                Rectangle
+                  .fill(content: Color.indigo)
+                  .frame(width: 3.0, height: 28.0)
+              VStack(alignment: HorizontalAlignment.leading, spacing: 2.0)
+                Text("Order placed")
+                  .fontWeight(Font.Weight.regular)
+                  .foregroundStyle(HierarchicalShapeStyle.primary)
+                EmptyView
+                .padding(Edge.Set.top, 6.0)
+            HStack(alignment: VerticalAlignment.top, spacing: 14.0)
+              VStack(spacing: 0.0)
+                Image(systemName: "shippingbox.fill")
+                  .font(Font.footnote)
+                  .foregroundStyle(Color.white)
+                  .frame(width: 32.0, height: 32.0)
+                  .background()
+                    style:
+                      Circle
+                        .fill(content: Color.indigo)
+                Rectangle
+                  .fill(content: Color.indigo)
+                  .frame(width: 3.0, height: 28.0)
+              VStack(alignment: HorizontalAlignment.leading, spacing: 2.0)
+                Text("Packed")
+                  .fontWeight(Font.Weight.regular)
+                  .foregroundStyle(HierarchicalShapeStyle.primary)
+                EmptyView
+                .padding(Edge.Set.top, 6.0)
+            HStack(alignment: VerticalAlignment.top, spacing: 14.0)
+              VStack(spacing: 0.0)
+                Image(systemName: "airplane")
+                  .font(Font.footnote)
+                  .foregroundStyle(Color.white)
+                  .frame(width: 32.0, height: 32.0)
+                  .background()
+                    style:
+                      Circle
+                        .fill(content: Color.indigo)
+                Rectangle
+                  .fill()
+                    content:
+                      Color(uiColor: UIColor.systemGray5)
+                  .frame(width: 3.0, height: 28.0)
+              VStack(alignment: HorizontalAlignment.leading, spacing: 2.0)
+                Text("Shipped")
+                  .fontWeight(Font.Weight.bold)
+                  .foregroundStyle(HierarchicalShapeStyle.primary)
+                Text("Updated 2 h ago")
+                  .font(Font.caption)
+                  .foregroundStyle(HierarchicalShapeStyle.secondary)
+                .padding(Edge.Set.top, 6.0)
+            HStack(alignment: VerticalAlignment.top, spacing: 14.0)
+              VStack(spacing: 0.0)
+                Image(systemName: "truck.box.fill")
+                  .font(Font.footnote)
+                  .foregroundStyle(HierarchicalShapeStyle.secondary)
+                  .frame(width: 32.0, height: 32.0)
+                  .background()
+                    style:
+                      Circle
+                        .fill()
+                          content:
+                            Color(uiColor: UIColor.systemGray5)
+                Rectangle
+                  .fill()
+                    content:
+                      Color(uiColor: UIColor.systemGray5)
+                  .frame(width: 3.0, height: 28.0)
+              VStack(alignment: HorizontalAlignment.leading, spacing: 2.0)
+                Text("Out for delivery")
+                  .fontWeight(Font.Weight.regular)
+                  .foregroundStyle(HierarchicalShapeStyle.secondary)
+                EmptyView
+                .padding(Edge.Set.top, 6.0)
+            HStack(alignment: VerticalAlignment.top, spacing: 14.0)
+              VStack(spacing: 0.0)
+                Image(systemName: "checkmark.seal.fill")
+                  .font(Font.footnote)
+                  .foregroundStyle(HierarchicalShapeStyle.secondary)
+                  .frame(width: 32.0, height: 32.0)
+                  .background()
+                    style:
+                      Circle
+                        .fill()
+                          content:
+                            Color(uiColor: UIColor.systemGray5)
+                EmptyView
+              VStack(alignment: HorizontalAlignment.leading, spacing: 2.0)
+                Text("Delivered")
+                  .fontWeight(Font.Weight.regular)
+                  .foregroundStyle(HierarchicalShapeStyle.secondary)
+                EmptyView
+                .padding(Edge.Set.top, 6.0)
+        Spacer
+        HStack
+          Button("Previous", action: { … })
+            .disabled(false)
+          Spacer
+          Button("Advance", action: { … })
+            .buttonStyle(BorderedProminentButtonStyle.borderedProminent)
+            .tint(Color.indigo)
+            .disabled(false)
+        .padding()
+        .navigationTitle("Tracking")
+        .navigationBarTitleDisplayMode(NavigationBarItem.TitleDisplayMode.inline)

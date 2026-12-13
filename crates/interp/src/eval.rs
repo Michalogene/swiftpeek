@@ -887,12 +887,20 @@ impl Interp {
             .map(|u| u.imports.clone())
             .unwrap_or_default();
         for module in &imports {
-            if stub_in(module, name).is_some() {
+            if let Some(stub) = stub_in(module, name) {
+                let effect = match stub.kind {
+                    swiftpeek_index::modules::StubKind::View => "it renders as a placeholder",
+                    swiftpeek_index::modules::StubKind::Modifier => "it is ignored",
+                    swiftpeek_index::modules::StubKind::Type
+                    | swiftpeek_index::modules::StubKind::Attribute => {
+                        "its values are inert and its calls do nothing"
+                    }
+                };
                 return self.opaque(
                     ctx.file,
                     span,
                     "runtime.stubbed",
-                    format!("`{name}` ({module}) is not supported; it renders as a placeholder."),
+                    format!("`{name}` ({module}) is not supported; {effect}."),
                 );
             }
         }

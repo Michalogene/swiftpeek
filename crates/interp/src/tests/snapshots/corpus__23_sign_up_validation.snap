@@ -1,0 +1,30 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== SignUpView.swift preview 0 (71 steps)
+SignUpView(@State name: "", @State email: "", @State password: "", @State acceptsTerms: false, @State submitted: false)
+  NavigationStack
+    root:
+      Form
+        Section("Profile")
+          TextField("Full name", text: Binding(""))
+            .textContentType(UITextContentType.name)
+          TextField("Email", text: Binding(""))
+            .keyboardType(UIKeyboardType.emailAddress)
+            .textInputAutocapitalization(TextInputAutocapitalization.never)
+            .autocorrectionDisabled()
+        Section
+          SecureField("Password", text: Binding(""))
+          header:
+            Text("Security")
+          footer:
+            Text("Use 8 or more characters with a digit and a capital letter.")
+        Section
+          Toggle("I accept the terms of service", isOn: Binding(false))
+        Section
+          Button("Create Account", action: { … })
+            .frame(maxWidth: inf)
+            .disabled(true)
+        EmptyView
+        .navigationTitle("Sign Up")

@@ -1,0 +1,20 @@
+# Codex configuration
+model = "gpt-5"
+approval_policy = "on-request"
+
+[mcp_servers.docs]
+command = "npx"
+args = ["-y", "docs-mcp"]
+
+[mcp_servers.swiftpeek]
+command = 'C:\Old\swiftpeek.exe'
+args = [
+  "mcp", # the bridge
+]
+startup_timeout_sec = 20
+
+[mcp_servers.swiftpeek.env]
+SWIFTPEEK_INSTANCE = "codex"
+
+[profiles.fast]
+model = "gpt-5-mini"

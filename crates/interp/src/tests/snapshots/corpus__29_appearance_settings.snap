@@ -1,0 +1,207 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== AppearanceSettingsView.swift preview 0 (294 steps)
+AppearanceSettingsView(theme: "System", textScale: 1.0, accentIndex: 0, boldText: false, accents: [Color.blue, Color.purple, Color.pink, Color.orange, Color.green])
+  NavigationStack
+    root:
+      Form
+        Section
+          Picker("Theme", selection: Binding("System"))
+            ForEach([.system, .light, .dark])
+              Text("System")
+                .tag("System")
+              Text("Light")
+                .tag("Light")
+              Text("Dark")
+                .tag("Dark")
+            .pickerStyle(SegmentedPickerStyle.segmented)
+          header:
+            Text("Theme")
+          footer:
+            Text("Currently showing the light appearance.")
+        Section("Accent Color")
+          HStack(spacing: 18.0)
+            ForEach(0..<5, id: \.self)
+              AccentSwatch(color: Color.blue, selected: true)
+                Circle
+                  .fill(content: Color.blue)
+                  .frame(width: 30.0, height: 30.0)
+                  .overlay()
+                    content:
+                      Image(systemName: "checkmark")
+                        .font(Font.caption.bold)
+                        .foregroundStyle(Color.white)
+                  .overlay()
+                    style:
+                      Circle
+                        .stroke(content: HierarchicalShapeStyle.primary.opacity(0.3), lineWidth: 2.0)
+                        .padding(-4.0)
+                .onTapGesture(perform: { … })
+              AccentSwatch(color: Color.purple, selected: false)
+                Circle
+                  .fill(content: Color.purple)
+                  .frame(width: 30.0, height: 30.0)
+                  .overlay()
+                    content:
+                      EmptyView
+                  .overlay()
+                    style:
+                      Circle
+                        .stroke(content: HierarchicalShapeStyle.primary.opacity(0.0), lineWidth: 2.0)
+                        .padding(-4.0)
+                .onTapGesture(perform: { … })
+              AccentSwatch(color: Color.pink, selected: false)
+                Circle
+                  .fill(content: Color.pink)
+                  .frame(width: 30.0, height: 30.0)
+                  .overlay()
+                    content:
+                      EmptyView
+                  .overlay()
+                    style:
+                      Circle
+                        .stroke(content: HierarchicalShapeStyle.primary.opacity(0.0), lineWidth: 2.0)
+                        .padding(-4.0)
+                .onTapGesture(perform: { … })
+              AccentSwatch(color: Color.orange, selected: false)
+                Circle
+                  .fill(content: Color.orange)
+                  .frame(width: 30.0, height: 30.0)
+                  .overlay()
+                    content:
+                      EmptyView
+                  .overlay()
+                    style:
+                      Circle
+                        .stroke(content: HierarchicalShapeStyle.primary.opacity(0.0), lineWidth: 2.0)
+                        .padding(-4.0)
+                .onTapGesture(perform: { … })
+              AccentSwatch(color: Color.green, selected: false)
+                Circle
+                  .fill(content: Color.green)
+                  .frame(width: 30.0, height: 30.0)
+                  .overlay()
+                    content:
+                      EmptyView
+                  .overlay()
+                    style:
+                      Circle
+                        .stroke(content: HierarchicalShapeStyle.primary.opacity(0.0), lineWidth: 2.0)
+                        .padding(-4.0)
+                .onTapGesture(perform: { … })
+            .padding(Edge.Set.vertical, 6.0)
+        Section("Text")
+          VStack(alignment: HorizontalAlignment.leading)
+            HStack
+              Image(systemName: "textformat.size.smaller")
+              Slider(value: Binding(1.0), in: 0.8...1.4, step: 0.1)
+              Image(systemName: "textformat.size.larger")
+            Text("The quick brown fox jumps over the lazy dog.")
+              .font(Font.system(size: 17.0, weight: Font.Weight.regular))
+              .foregroundStyle(Color.blue)
+          Toggle("Bold Text", isOn: Binding(false))
+        .navigationTitle("Appearance")
+=== AppearanceSettingsView.swift preview 1 (296 steps)
+AppearanceSettingsView(theme: "System", textScale: 1.0, accentIndex: 0, boldText: false, accents: [Color.blue, Color.purple, Color.pink, Color.orange, Color.green])
+  NavigationStack
+    root:
+      Form
+        Section
+          Picker("Theme", selection: Binding("System"))
+            ForEach([.system, .light, .dark])
+              Text("System")
+                .tag("System")
+              Text("Light")
+                .tag("Light")
+              Text("Dark")
+                .tag("Dark")
+            .pickerStyle(SegmentedPickerStyle.segmented)
+          header:
+            Text("Theme")
+          footer:
+            Text("Currently showing the light appearance.")
+        Section("Accent Color")
+          HStack(spacing: 18.0)
+            ForEach(0..<5, id: \.self)
+              AccentSwatch(color: Color.blue, selected: true)
+                Circle
+                  .fill(content: Color.blue)
+                  .frame(width: 30.0, height: 30.0)
+                  .overlay()
+                    content:
+                      Image(systemName: "checkmark")
+                        .font(Font.caption.bold)
+                        .foregroundStyle(Color.white)
+                  .overlay()
+                    style:
+                      Circle
+                        .stroke(content: HierarchicalShapeStyle.primary.opacity(0.3), lineWidth: 2.0)
+                        .padding(-4.0)
+                .onTapGesture(perform: { … })
+              AccentSwatch(color: Color.purple, selected: false)
+                Circle
+                  .fill(content: Color.purple)
+                  .frame(width: 30.0, height: 30.0)
+                  .overlay()
+                    content:
+                      EmptyView
+                  .overlay()
+                    style:
+                      Circle
+                        .stroke(content: HierarchicalShapeStyle.primary.opacity(0.0), lineWidth: 2.0)
+                        .padding(-4.0)
+                .onTapGesture(perform: { … })
+              AccentSwatch(color: Color.pink, selected: false)
+                Circle
+                  .fill(content: Color.pink)
+                  .frame(width: 30.0, height: 30.0)
+                  .overlay()
+                    content:
+                      EmptyView
+                  .overlay()
+                    style:
+                      Circle
+                        .stroke(content: HierarchicalShapeStyle.primary.opacity(0.0), lineWidth: 2.0)
+                        .padding(-4.0)
+                .onTapGesture(perform: { … })
+              AccentSwatch(color: Color.orange, selected: false)
+                Circle
+                  .fill(content: Color.orange)
+                  .frame(width: 30.0, height: 30.0)
+                  .overlay()
+                    content:
+                      EmptyView
+                  .overlay()
+                    style:
+                      Circle
+                        .stroke(content: HierarchicalShapeStyle.primary.opacity(0.0), lineWidth: 2.0)
+                        .padding(-4.0)
+                .onTapGesture(perform: { … })
+              AccentSwatch(color: Color.green, selected: false)
+                Circle
+                  .fill(content: Color.green)
+                  .frame(width: 30.0, height: 30.0)
+                  .overlay()
+                    content:
+                      EmptyView
+                  .overlay()
+                    style:
+                      Circle
+                        .stroke(content: HierarchicalShapeStyle.primary.opacity(0.0), lineWidth: 2.0)
+                        .padding(-4.0)
+                .onTapGesture(perform: { … })
+            .padding(Edge.Set.vertical, 6.0)
+        Section("Text")
+          VStack(alignment: HorizontalAlignment.leading)
+            HStack
+              Image(systemName: "textformat.size.smaller")
+              Slider(value: Binding(1.0), in: 0.8...1.4, step: 0.1)
+              Image(systemName: "textformat.size.larger")
+            Text("The quick brown fox jumps over the lazy dog.")
+              .font(Font.system(size: 17.0, weight: Font.Weight.regular))
+              .foregroundStyle(Color.blue)
+          Toggle("Bold Text", isOn: Binding(false))
+        .navigationTitle("Appearance")
+  .preferredColorScheme(ColorScheme.dark)

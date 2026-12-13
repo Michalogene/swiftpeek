@@ -60,6 +60,9 @@ Usage:
                                     (claude) or .cursor/mcp.json (cursor)
       --dry-run                     Show the diff, write nothing
       --force                       Replace a different existing `swiftpeek` server
+      --exe <path>                  Launch <path> instead of this binary (e.g. a package
+                                    manager's shim); a Scoop install uses its `current`
+                                    path by default so the entry survives updates
   swiftpeek doctor [--json] [file.swift]
                                     Check the installation: version, engine self-test, the
                                     running app (never started by doctor), agent
@@ -67,7 +70,8 @@ Usage:
   swiftpeek --help                  Print this help
 
 Environment: SWIFTPEEK_INSTANCE=<name> selects an independent app instance;
-SWIFTPEEK_HIDDEN=1 keeps the app's window hidden (tests).
+SWIFTPEEK_HIDDEN=1 keeps the app's window hidden (tests); SWIFTPEEK_TIMING=1 logs the
+app's startup milestones on stderr (any other value: a file the lines are appended to).
 
 Exit codes: 0 = success, 1 = errors found (syntax or runtime errors; doctor failures;
 setup refused to replace an entry), 2 = usage or I/O error.";
@@ -111,6 +115,11 @@ fn main() -> ExitCode {
 
 fn run(args: &[String]) -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    // `swiftpeek <command> --help` (a file named `-h` is not a Swift file).
+    if args.iter().skip(1).any(|a| matches!(*a, "--help" | "-h")) {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
     match args.as_slice() {
         ["--version" | "-V"] => {
             println!("{}", version_line());
@@ -169,13 +178,13 @@ fn this_exe() -> std::path::PathBuf {
     std::env::current_exe().unwrap_or_else(|_| "swiftpeek.exe".into())
 }
 
-/// `swiftpeek setup <claude|cursor|codex> [--project] [--dry-run] [--force]`.
+/// `swiftpeek setup <claude|cursor|codex> [--project] [--dry-run] [--force] [--exe <path>]`.
 fn setup_command(args: &[&str]) -> ExitCode {
     let parsed = match setup::parse_args(args) {
         Ok(a) => a,
         Err(e) => {
             eprintln!(
-                "error: {e}\n\nUsage: swiftpeek setup <claude|cursor|codex> [--project] [--dry-run] [--force]"
+                "error: {e}\n\nUsage: swiftpeek setup <claude|cursor|codex> [--project] [--dry-run] [--force] [--exe <path>]"
             );
             return ExitCode::from(2);
         }

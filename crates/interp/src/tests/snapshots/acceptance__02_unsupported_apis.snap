@@ -3,7 +3,7 @@ source: crates/interp/src/tests/corpus.rs
 expression: report(&results)
 ---
 === StoreView.swift preview 0 (69 steps)
-StoreView(@State favorites: 0, @State copied: false, store: Store(name: "Corner Café", address: "12 Harbour Street, Portsmouth", coordinate: <`CLLocationCoordinate2D` (MapKit) is not supported; it renders as a placeholder.>))
+StoreView(@State favorites: 0, @State copied: false, store: Store(name: "Corner Café", address: "12 Harbour Street, Portsmouth", coordinate: <`CLLocationCoordinate2D` (MapKit) is not supported; its values are inert and its calls do nothing.>))
   ScrollView
     VStack(alignment: HorizontalAlignment.leading, spacing: 16.0)
       Image("storefront")
@@ -33,5 +33,5 @@ StoreView(@State favorites: 0, @State copied: false, store: Store(name: "Corner 
     .background()
       style:
         Color(uiColor: UIColor.systemGroupedBackground)
-// StoreView.swift:18:21-18:43  warning runtime.stubbed [runtime]  `CLLocationCoordinate2D` (MapKit) is not supported; it renders as a placeholder.
+// StoreView.swift:18:21-18:43  warning runtime.stubbed [runtime]  `CLLocationCoordinate2D` (MapKit) is not supported; its values are inert and its calls do nothing.
 // StoreView.swift:35:17-35:20  warning runtime.stubbed [runtime]  `Map` (MapKit) is not supported; it renders as a placeholder.

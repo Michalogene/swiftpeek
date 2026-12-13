@@ -1,0 +1,166 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+HabitTrackerView @ 0 62 402×778
+  .background @ 0 62 402×778
+    NavigationStack(title: "This Week") @ 0 62 402×778
+      NavigationBar @ 0 62 402×44
+        .padding @ 0 84 402×0
+          HStack @ 16 84 370×0
+            HStack @ 16 84 0×0
+            Spacer @ 16 84 370×0
+            HStack @ 386 84 0×0
+      LargeTitle @ 0 106 402×52
+        .padding @ 0 106 199.33×52
+          Text("This Week") @ 16 109 167.33×41
+      Content @ 0 158 402×682
+        .background @ 0 158 402×682
+          ScrollView @ 0 158 402×682
+            VStack @ 0 158 402×502
+              .padding(0, 16, 0, 16) @ 0 158 402×502
+                VStack(spacing: 24) @ 16 158 370×502
+                  .padding(16, 0, 0, 0) @ 141 158 120×136
+                    .frame(width: 120, height: 120) @ 141 174 120×120
+                      ProgressRing @ 141 174 120×120
+                        ZStack @ 141 174 120×120
+                          Circle(stroke: #00c7be33) @ 141 174 120×120
+                          Circle(stroke: #00c7beff) @ 141 174 120×120
+                          Text("57%") @ 180 221.67 42.33×25
+                  .shadow(radius: 6) @ 16 318 370×98
+                    .background @ 16 318 370×98
+                      .frame(maxWidth: infinity) @ 16 318 370×98
+                        .padding(16) @ 16 318 318×98
+                          VStack(spacing: 10) @ 32 334 286×66
+                            Label("Read 20 pages") @ 32 334 140.33×22
+                              Image(systemName: "book.fill") @ 32 335.67 18.67×18.67
+                              Text("Read 20 pages") @ 56.67 334 115.67×22
+                            HStack(spacing: 8) @ 32 366 286×34
+                              Button @ 32 366 34×34
+                                .background @ 32 366 34×34
+                                  .frame(width: 34, height: 34) @ 32 366 34×34
+                                    Text("M") @ 43.33 375 11.33×16
+                                  Circle(fill: #00c7beff) @ 32 366 34×34
+                              Button @ 74 366 34×34
+                                .background @ 74 366 34×34
+                                  .frame(width: 34, height: 34) @ 74 366 34×34
+                                    Text("T") @ 87 375 8.33×16
+                                  Circle(fill: #00c7beff) @ 74 366 34×34
+                              Button @ 116 366 34×34
+                                .background @ 116 366 34×34
+                                  .frame(width: 34, height: 34) @ 116 366 34×34
+                                    Text("W") @ 126.67 375 12.67×16
+                                  Circle(fill: #8e8e9326) @ 116 366 34×34
+                              Button @ 158 366 34×34
+                                .background @ 158 366 34×34
+                                  .frame(width: 34, height: 34) @ 158 366 34×34
+                                    Text("T") @ 171 375 8.33×16
+                                  Circle(fill: #00c7beff) @ 158 366 34×34
+                              Button @ 200 366 34×34
+                                .background @ 200 366 34×34
+                                  .frame(width: 34, height: 34) @ 200 366 34×34
+                                    Text("F") @ 213.33 375 7.33×16
+                                  Circle(fill: #00c7beff) @ 200 366 34×34
+                              Button @ 242 366 34×34
+                                .background @ 242 366 34×34
+                                  .frame(width: 34, height: 34) @ 242 366 34×34
+                                    Text("S") @ 255 375 8×16
+                                  Circle(fill: #8e8e9326) @ 242 366 34×34
+                              Button @ 284 366 34×34
+                                .background @ 284 366 34×34
+                                  .frame(width: 34, height: 34) @ 284 366 34×34
+                                    Text("S") @ 297 375 8×16
+                                  Circle(fill: #8e8e9326) @ 284 366 34×34
+                      Fill(cornerRadius: 14) @ 16 318 370×98
+                  .shadow(radius: 6) @ 16 440 370×98
+                    .background @ 16 440 370×98
+                      .frame(maxWidth: infinity) @ 16 440 370×98
+                        .padding(16) @ 16 440 318×98
+                          VStack(spacing: 10) @ 32 456 286×66
+                            Label("Walk 8k steps") @ 32 456 132.67×22
+                              Image(systemName: "figure.walk") @ 32 457.67 18.67×18.67
+                              Text("Walk 8k steps") @ 56.67 456 108×22
+                            HStack(spacing: 8) @ 32 488 286×34
+                              Button @ 32 488 34×34
+                                .background @ 32 488 34×34
+                                  .frame(width: 34, height: 34) @ 32 488 34×34
+                                    Text("M") @ 43.33 497 11.33×16
+                                  Circle(fill: #00c7beff) @ 32 488 34×34
+                              Button @ 74 488 34×34
+                                .background @ 74 488 34×34
+                                  .frame(width: 34, height: 34) @ 74 488 34×34
+                                    Text("T") @ 87 497 8.33×16
+                                  Circle(fill: #8e8e9326) @ 74 488 34×34
+                              Button @ 116 488 34×34
+                                .background @ 116 488 34×34
+                                  .frame(width: 34, height: 34) @ 116 488 34×34
+                                    Text("W") @ 126.67 497 12.67×16
+                                  Circle(fill: #00c7beff) @ 116 488 34×34
+                              Button @ 158 488 34×34
+                                .background @ 158 488 34×34
+                                  .frame(width: 34, height: 34) @ 158 488 34×34
+                                    Text("T") @ 171 497 8.33×16
+                                  Circle(fill: #00c7beff) @ 158 488 34×34
+                              Button @ 200 488 34×34
+                                .background @ 200 488 34×34
+                                  .frame(width: 34, height: 34) @ 200 488 34×34
+                                    Text("F") @ 213.33 497 7.33×16
+                                  Circle(fill: #8e8e9326) @ 200 488 34×34
+                              Button @ 242 488 34×34
+                                .background @ 242 488 34×34
+                                  .frame(width: 34, height: 34) @ 242 488 34×34
+                                    Text("S") @ 255 497 8×16
+                                  Circle(fill: #00c7beff) @ 242 488 34×34
+                              Button @ 284 488 34×34
+                                .background @ 284 488 34×34
+                                  .frame(width: 34, height: 34) @ 284 488 34×34
+                                    Text("S") @ 297 497 8×16
+                                  Circle(fill: #8e8e9326) @ 284 488 34×34
+                      Fill(cornerRadius: 14) @ 16 440 370×98
+                  .shadow(radius: 6) @ 16 562 370×98
+                    .background @ 16 562 370×98
+                      .frame(maxWidth: infinity) @ 16 562 370×98
+                        .padding(16) @ 16 562 318×98
+                          VStack(spacing: 10) @ 32 578 286×66
+                            Label("No sugar") @ 32 578 95×22
+                              Image(systemName: "leaf.fill") @ 32 579.67 18.67×18.67
+                              Text("No sugar") @ 56.67 578 70.33×22
+                            HStack(spacing: 8) @ 32 610 286×34
+                              Button @ 32 610 34×34
+                                .background @ 32 610 34×34
+                                  .frame(width: 34, height: 34) @ 32 610 34×34
+                                    Text("M") @ 43.33 619 11.33×16
+                                  Circle(fill: #8e8e9326) @ 32 610 34×34
+                              Button @ 74 610 34×34
+                                .background @ 74 610 34×34
+                                  .frame(width: 34, height: 34) @ 74 610 34×34
+                                    Text("T") @ 87 619 8.33×16
+                                  Circle(fill: #8e8e9326) @ 74 610 34×34
+                              Button @ 116 610 34×34
+                                .background @ 116 610 34×34
+                                  .frame(width: 34, height: 34) @ 116 610 34×34
+                                    Text("W") @ 126.67 619 12.67×16
+                                  Circle(fill: #00c7beff) @ 116 610 34×34
+                              Button @ 158 610 34×34
+                                .background @ 158 610 34×34
+                                  .frame(width: 34, height: 34) @ 158 610 34×34
+                                    Text("T") @ 171 619 8.33×16
+                                  Circle(fill: #00c7beff) @ 158 610 34×34
+                              Button @ 200 610 34×34
+                                .background @ 200 610 34×34
+                                  .frame(width: 34, height: 34) @ 200 610 34×34
+                                    Text("F") @ 213.33 619 7.33×16
+                                  Circle(fill: #00c7beff) @ 200 610 34×34
+                              Button @ 242 610 34×34
+                                .background @ 242 610 34×34
+                                  .frame(width: 34, height: 34) @ 242 610 34×34
+                                    Text("S") @ 255 619 8×16
+                                  Circle(fill: #00c7beff) @ 242 610 34×34
+                              Button @ 284 610 34×34
+                                .background @ 284 610 34×34
+                                  .frame(width: 34, height: 34) @ 284 610 34×34
+                                    Text("S") @ 297 619 8×16
+                                  Circle(fill: #8e8e9326) @ 284 610 34×34
+                      Fill(cornerRadius: 14) @ 16 562 370×98
+          Fill @ 0 158 402×716
+    NavigationBackground @ 0 0 402×874

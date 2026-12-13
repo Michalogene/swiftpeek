@@ -1141,6 +1141,8 @@ pub struct View {
     pub preview: Option<usize>,
     /// A text field has the focus (keys go to it).
     pub editing: bool,
+    /// The caret of the focused field (screen points), to place the IME windows.
+    pub caret: Option<Rect>,
 }
 
 impl Engine {
@@ -1184,6 +1186,9 @@ impl Engine {
             previews: a.map(|a| a.previews.clone()).unwrap_or_default(),
             preview: a.and_then(|a| a.view.is_none().then_some(a.preview)),
             editing: a.is_some_and(|a| a.session.focused().is_some()),
+            caret: a
+                .filter(|a| a.session.focused().is_some())
+                .and_then(|a| a.rendered.caret()),
         }
     }
 

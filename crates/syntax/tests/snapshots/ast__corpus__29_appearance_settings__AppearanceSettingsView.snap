@@ -1,0 +1,121 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(enum AppTheme @3:1
+  (: String CaseIterable Identifiable)
+  (case @4:5 (system = "System"))
+  (case @5:5 (light = "Light"))
+  (case @6:5 (dark = "Dark"))
+  (var @7:5 id : String (get rawValue)))
+(struct AccentSwatch @10:1
+  (: View)
+  (let @11:5 color : Color)
+  (let @12:5 selected : Bool)
+  (var @14:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (. (call (. (call (. (call Circle) fill) color) frame) (width: 30) (height: 30)) overlay)
+            (trailing
+              (closure
+                (if @19:17
+                  (cond selected)
+                  (then
+                    (call
+                      (. (call (. (call Image (systemName: "checkmark")) font) (call (. .caption bold))) foregroundStyle)
+                      .white))))))
+          overlay)
+        (call
+          (.
+            (call (. (call Circle) stroke) (call (. .primary opacity) (?: selected 0.3 0)) (lineWidth: 2))
+            padding)
+          (prefix- 4))))))
+(struct AppearanceSettingsView @29:1
+  (: View)
+  (var @30:5 (@AppStorage "theme") private theme = (. (. AppTheme system) rawValue))
+  (var @31:5 (@AppStorage "textScale") private textScale = 1.0)
+  (var @32:5 (@AppStorage "accentIndex") private accentIndex = 0)
+  (var @33:5 (@AppStorage "boldText") private boldText = false)
+  (var @34:5 (@Environment \.colorScheme) private colorScheme)
+  (let @36:5 private accents : [Color] = (array .blue .purple .pink .orange .green))
+  (var @38:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call Form
+                  (trailing
+                    (closure
+                      (call Section
+                        (trailing
+                          (closure
+                            (call
+                              (.
+                                (call Picker "Theme"
+                                  (selection: $theme)
+                                  (trailing
+                                    (closure
+                                      (call ForEach
+                                        (. AppTheme allCases)
+                                        (trailing
+                                          (closure (params (option)) (call (. (call Text (. option rawValue)) tag) (. option rawValue))))))))
+                                pickerStyle)
+                              .segmented)))
+                        (trailing header: (closure (call Text "Theme")))
+                        (trailing footer:
+                          (closure
+                            (call Text
+                              (str "Currently showing the " (\ (?: (== colorScheme .dark) "dark" "light")) " appearance.")))))
+                      (call Section "Accent Color"
+                        (trailing
+                          (closure
+                            (call
+                              (.
+                                (call HStack
+                                  (spacing: 18)
+                                  (trailing
+                                    (closure
+                                      (call ForEach
+                                        (. accents indices)
+                                        (id: \.self)
+                                        (trailing
+                                          (closure
+                                            (params (index))
+                                            (call
+                                              (.
+                                                (call AccentSwatch (color: (subscript accents index)) (selected: (== index accentIndex)))
+                                                onTapGesture)
+                                              (trailing (closure (= accentIndex index))))))))))
+                                padding)
+                              .vertical
+                              6))))
+                      (call Section "Text"
+                        (trailing
+                          (closure
+                            (call VStack
+                              (alignment: .leading)
+                              (trailing
+                                (closure
+                                  (call HStack
+                                    (trailing
+                                      (closure
+                                        (call Image (systemName: "textformat.size.smaller"))
+                                        (call Slider (value: $textScale) (in: (... 0.8 1.4)) (step: 0.1))
+                                        (call Image (systemName: "textformat.size.larger")))))
+                                  (call
+                                    (.
+                                      (call
+                                        (. (call Text "The quick brown fox jumps over the lazy dog.") font)
+                                        (call .system (size: (* 17 textScale)) (weight: (?: boldText .bold .regular))))
+                                      foregroundStyle)
+                                    (subscript accents accentIndex)))))
+                            (call Toggle "Bold Text" (isOn: $boldText))))))))
+                navigationTitle)
+              "Appearance")))))))
+(#Preview "Light" (trailing (closure (call AppearanceSettingsView))))
+(#Preview "Dark"
+  (trailing (closure (call (. (call AppearanceSettingsView) preferredColorScheme) .dark))))

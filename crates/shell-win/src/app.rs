@@ -69,6 +69,8 @@ pub(crate) struct WindowFrame {
     pub(crate) previews: Vec<String>,
     pub(crate) preview: Option<usize>,
     pub(crate) has_preview: bool,
+    /// The caret of the focused field (screen points), for the IME windows.
+    pub(crate) caret: Option<swiftpeek_layout::Rect>,
 }
 
 /// State shared by the window, the engine hook, the pipe and the watcher.
@@ -399,6 +401,7 @@ fn render_frame(view: &View, scale: f32, text: &mut TextSystem) -> WindowFrame {
         previews: view.previews.clone(),
         preview: view.preview,
         has_preview: view.list.is_some(),
+        caret: view.caret,
     }
 }
 

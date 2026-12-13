@@ -1,0 +1,13 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+NotificationSettingsView.swift
+  import SwiftUI (Supported) @1:1
+  enum DigestFrequency @3:1
+  struct NotificationSettingsView : View @10:1
+  preview 0 "Preview" from #Preview @69:1
+
+diagnostics: 0

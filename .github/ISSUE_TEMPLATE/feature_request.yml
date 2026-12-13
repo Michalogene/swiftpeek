@@ -1,0 +1,18 @@
+name: Feature request
+description: An idea for the window, the MCP tools, the CLI or agent integration
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would help?
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else (agent, workflow, screenshots)?

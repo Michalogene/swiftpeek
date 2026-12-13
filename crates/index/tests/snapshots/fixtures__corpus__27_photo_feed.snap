@@ -1,0 +1,14 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+FeedView.swift
+  import SwiftUI (Supported) @1:1
+  struct Post @3:1
+  struct PostCard : View @14:1
+  struct FeedView : View @89:1
+  preview 0 "Preview" from #Preview @112:1
+
+diagnostics: 0

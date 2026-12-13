@@ -1,0 +1,13 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 3360  lines: 87
+nodes: 1196 (782 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  struct Habit
+    10  struct ProgressRing
+    28  struct HabitTrackerView
+    85  #Preview
+diagnostics: none

@@ -759,3 +759,76 @@ struct Root: View {
         assert!(r.shows_text("abc"));
     });
 }
+
+#[test]
+fn presenting_a_sheet_or_alert_resigns_the_focused_field() {
+    run(|| {
+        let mut s = inline(
+            r#"
+import SwiftUI
+struct Root: View {
+    @State private var draft = ""
+    @State private var showSheet = false
+    @State private var showAlert = false
+    @FocusState private var focused: Bool
+    var body: some View {
+        VStack {
+            TextField("Title", text: $draft).focused($focused)
+            Text(focused ? "focused" : "not focused")
+            Button("Sheet") { showSheet = true }
+            Button("Alert") { showAlert = true }
+        }
+        .sheet(isPresented: $showSheet) {
+            SheetBody()
+        }
+        .alert("Saved", isPresented: $showAlert) {
+            Button("OK") { }
+        }
+    }
+}
+struct SheetBody: View {
+    @State private var note = ""
+    @FocusState private var noteFocused: Bool
+    var body: some View {
+        VStack {
+            Text("in the sheet")
+            TextField("Note", text: $note).focused($noteFocused)
+            Text(noteFocused ? "note focused" : "note idle")
+        }
+        .onAppear { noteFocused = true }
+    }
+}
+#Preview { Root() }
+"#,
+        );
+        s.render();
+        assert!(s.tap("Title"));
+        assert!(s.type_text(None, "abc", false, false));
+        assert!(s.render().shows_text("focused"));
+        // A sheet: the field underneath resigns; the sheet's own field takes the focus.
+        assert!(s.tap("Sheet"));
+        s.settle();
+        let r = s.render();
+        assert!(r.shows_text("in the sheet"));
+        assert!(
+            r.shows_text("note focused"),
+            "the sheet focuses its own field"
+        );
+        assert!(s.type_text(None, "n", false, false));
+        assert!(s.key(Key::Escape), "Escape ends editing in the sheet");
+        assert!(s.navigate_back());
+        let r = s.render();
+        assert!(!r.shows_text("in the sheet"));
+        assert!(r.shows_text("not focused") && r.shows_text("abc"));
+        // An alert: the field resigns, typing goes nowhere (the field now shows its text, not
+        // its placeholder).
+        assert!(s.tap("abc"));
+        assert!(s.render().shows_text("focused"));
+        assert!(s.tap("Alert"));
+        let r = s.render();
+        assert!(r.shows_text("Saved"));
+        assert_eq!(s.focused(), None);
+        assert!(!s.type_text(None, "x", false, false));
+        assert!(s.render().shows_text("not focused"));
+    });
+}

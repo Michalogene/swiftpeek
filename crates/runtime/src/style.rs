@@ -50,6 +50,26 @@ pub(crate) fn number(v: &Value) -> Option<f32> {
     }
 }
 
+/// Clockwise quarter turns (0…3) of an `Angle` that is a multiple of 90°
+/// (`.degrees(-90)`, `.radians(.pi / 2)`, `Angle(degrees: 180)`); `None` for other angles.
+pub(crate) fn quarter_turns(v: &Value) -> Option<u8> {
+    let n = native(v)?;
+    let degrees = match (n.member.as_ref(), n.arg("degrees"), n.arg("radians")) {
+        (_, Some(d), _) => f64::from(number(d)?),
+        (_, None, Some(r)) => f64::from(number(r)?) * 180.0 / std::f64::consts::PI,
+        ("zero", None, None) => 0.0,
+        _ => return None,
+    };
+    let quarters = degrees / 90.0;
+    let rounded = quarters.round();
+    if (quarters - rounded).abs() > 1e-4 || !rounded.is_finite() || rounded.abs() > 1e6 {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let q = (rounded as i64).rem_euclid(4);
+    u8::try_from(q).ok()
+}
+
 fn hex(rgb: u32, a: f32) -> Color {
     let [_, r, g, b] = rgb.to_be_bytes();
     Color::rgb8(r, g, b, a)

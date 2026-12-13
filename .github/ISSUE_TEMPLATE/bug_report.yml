@@ -1,0 +1,58 @@
+name: Bug report
+description: A crash, a hang, a wrong render or wrong behaviour
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! A crash or a hang on any Swift input is always a bug: SwiftPeek must
+        degrade to a placeholder and a diagnostic instead. Security issues: please use private
+        vulnerability reporting (see SECURITY.md), not a public issue.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: For a wrong render, attach a screenshot from SwiftPeek and, if you can, one from Xcode's preview or a simulator.
+    validations:
+      required: true
+  - type: textarea
+    id: swift
+    attributes:
+      label: Minimal Swift file
+      description: The smallest `.swift` file (with its `#Preview`) that shows the problem. Strip anything proprietary.
+      render: swift
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: Window actions, CLI command, or the MCP tool calls an agent made (the JSON is ideal).
+      placeholder: |
+        1. swiftpeek ContentView.swift
+        2. Tap "Add"
+        3. ...
+  - type: textarea
+    id: doctor
+    attributes:
+      label: "`swiftpeek doctor --json` output"
+      description: Run it in a terminal and paste the result (it contains your configuration file paths; remove anything private).
+      render: json
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where does it happen?
+      multiple: true
+      options:
+        - Floating window (swiftpeek <file>)
+        - MCP through the window (swiftpeek mcp)
+        - MCP headless (swiftpeek mcp --headless)
+        - CLI render / eval / parse
+        - swiftpeek setup / doctor
+  - type: input
+    id: agent
+    attributes:
+      label: Agent (if any)
+      placeholder: Claude Code 2.x, Cursor 1.x, Codex ...

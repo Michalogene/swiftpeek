@@ -15,6 +15,9 @@ Configure an agent with `swiftpeek setup claude|cursor|codex` (user scope; `--pr
 `.mcp.json` / `.cursor/mcp.json` in the current directory): it adds the entry below with the
 absolute path of the running `swiftpeek.exe`, prints the diff, leaves an equivalent entry
 alone and replaces a different one only with `--force` (`--dry-run` writes nothing; ADR-0013).
+`--exe <path>` writes another executable instead (a stable copy, a shim target); run from a
+Scoop install (`…\apps\swiftpeek\<version>\`), the entry points to the `current` junction so
+it survives upgrades (ADR-0014).
 `swiftpeek doctor` then shows what each agent will launch. By hand, for any MCP client that
 launches stdio servers:
 ```json

@@ -26,7 +26,13 @@ Their transitive dependencies (Linebender `skrifa`, `read-fonts`, `peniko`, `kur
 
 ## Development-only
 `insta` (Apache-2.0) for snapshot tests; `kurbo` (Apache-2.0 OR MIT, already linked through
-`vello_cpu`) in the `xtask` symbol compiler.
+`vello_cpu`) in the `xtask` symbol compiler; `miniz_oxide` (MIT OR Zlib OR Apache-2.0) and
+`crc32fast` (MIT OR Apache-2.0), already in the tree, for the release zip of `xtask dist`.
+
+## Release archive
+The `swiftpeek-<version>-<target>.zip` built by `cargo xtask dist` ships this file, both
+SwiftPeek licenses and the font and icon licenses (`licenses/Inter-OFL.txt`,
+`licenses/Phosphor-LICENSE.txt`, `licenses/Lucide-LICENSE.txt`) next to `swiftpeek.exe`.
 
 ## Bundled fonts
 | Asset | License | Where |

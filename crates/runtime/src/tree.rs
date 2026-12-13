@@ -132,9 +132,64 @@ pub enum ShapeKind {
     Ellipse,
     /// `Capsule`.
     Capsule,
+    /// `Circle().trim(from:to:)` / `Ellipse().trim(from:to:)`: an open arc of the outline,
+    /// which starts at the trailing edge and runs clockwise (SwiftUI's path order).
+    Arc {
+        /// `Circle` (the largest circle centred in the frame) rather than `Ellipse`.
+        circle: bool,
+        /// Trim start and end, `0 ≤ from ≤ to ≤ 1`.
+        from: f32,
+        /// See `from`.
+        to: f32,
+        /// Quarter turns clockwise from `rotationEffect` (multiples of 90°): the start point
+        /// moves, which is exact for circles.
+        turns: u8,
+        /// `StrokeStyle(lineCap: .round)`.
+        round_caps: bool,
+    },
 }
 
 impl ShapeKind {
+    /// `self` trimmed to `from…to` (fractions of the outline); `None` for shapes whose trim is
+    /// not drawn (rectangles, capsules: the whole outline stays).
+    #[must_use]
+    pub fn trimmed(self, from: f32, to: f32) -> Option<Self> {
+        let clamp = |v: f32| {
+            if v.is_finite() {
+                v.clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        };
+        let (from, to) = (clamp(from), clamp(to));
+        match self {
+            Self::Circle | Self::Ellipse => Some(Self::Arc {
+                circle: self == Self::Circle,
+                from,
+                to: to.max(from),
+                turns: 0,
+                round_caps: false,
+            }),
+            Self::Arc {
+                circle,
+                from: f0,
+                to: t0,
+                turns,
+                round_caps,
+            } => {
+                // A trim of a trim is relative to the trimmed part.
+                let span = t0 - f0;
+                Some(Self::Arc {
+                    circle,
+                    from: f0 + span * from,
+                    to: f0 + span * to.max(from),
+                    turns,
+                    round_caps,
+                })
+            }
+            _ => None,
+        }
+    }
     /// Short name for snapshots.
     #[must_use]
     pub fn describe(&self) -> String {
@@ -148,6 +203,24 @@ impl ShapeKind {
             Self::Circle => "Circle".to_owned(),
             Self::Ellipse => "Ellipse".to_owned(),
             Self::Capsule => "Capsule".to_owned(),
+            Self::Arc {
+                circle,
+                from,
+                to,
+                turns,
+                round_caps,
+            } => format!(
+                "{}.trim({}, {}){}{}",
+                if *circle { "Circle" } else { "Ellipse" },
+                num(*from),
+                num(*to),
+                if *turns > 0 {
+                    format!(" turns {turns}")
+                } else {
+                    String::new()
+                },
+                if *round_caps { " round" } else { "" }
+            ),
         }
     }
 }

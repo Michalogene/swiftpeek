@@ -1,0 +1,209 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== FeedView.swift preview 0 (538 steps)
+FeedView(@State posts: [Post(id: 1, author: "Maya", handle: "maya.draws", caption: "Morning light over the harbour, just before the ferries start.", hue: 0.58, likes: 128, liked: false, saved: false), Post(id: 2, author: "Theo", handle: "theo_cooks", caption: "Third attempt at sourdough. The crumb finally opened up!", hue: 0.08, likes: 342, liked: false, saved: false), Post(id: 3, author: "Ines", handle: "ines.runs", caption: "Trail run, 14 km, two very muddy shoes.", hue: 0.33, likes: 57, liked: false, saved: false)])
+  NavigationStack
+    root:
+      ScrollView
+        LazyVStack(spacing: 24.0)
+          ForEach(Binding([Post(id: 1, author: "Maya", handle: "maya.draws", caption: "Morning light over the harbour, just before the ferries start.", hue: 0.58, likes: 128, liked: false, saved: false), Post(id: 2, author: "Theo", handle: "theo_cooks", caption: "Third attempt at sourdough. The crumb finally opened up!", hue: 0.08, likes: 342, liked: false, saved: false), Post(id: 3, author: "Ines", handle: "ines.runs", caption: "Trail run, 14 km, two very muddy shoes.", hue: 0.33, likes: 57, liked: false, saved: false)]))
+            PostCard(@Binding post: Post(id: 1, author: "Maya", handle: "maya.draws", caption: "Morning light over the harbour, just before the ferries start.", hue: 0.58, likes: 128, liked: false, saved: false))
+              VStack(alignment: HorizontalAlignment.leading, spacing: 10.0)
+                HStack(spacing: 10.0)
+                  Circle
+                    .fill()
+                      content:
+                        Color(hue: 0.58, saturation: 0.5, brightness: 0.9)
+                    .frame(width: 36.0, height: 36.0)
+                    .overlay()
+                      content:
+                        Text("M")
+                          .font(Font.headline)
+                          .foregroundStyle(Color.white)
+                  VStack(alignment: HorizontalAlignment.leading, spacing: 0.0)
+                    Text("Maya")
+                      .font(Font.subheadline.weight(Font.Weight.semibold))
+                    Text("@maya.draws")
+                      .font(Font.caption)
+                      .foregroundStyle(HierarchicalShapeStyle.secondary)
+                  Spacer
+                  Image(systemName: "ellipsis")
+                    .foregroundStyle(HierarchicalShapeStyle.secondary)
+                  .padding(Edge.Set.horizontal)
+                RoundedRectangle(cornerRadius: 0.0)
+                  .fill()
+                    content:
+                      LinearGradient(colors: [Color(hue: 0.58, saturation: 0.6, brightness: 0.95), Color(hue: 0.6799999999999999, saturation: 0.7, brightness: 0.7)], startPoint: UnitPoint.top, endPoint: UnitPoint.bottom)
+                  .aspectRatio(1.3333333333333333, contentMode: ContentMode.fit)
+                  .overlay(alignment: Alignment.bottomTrailing)
+                    content:
+                      Image(systemName: "photo")
+                        .font(Font.largeTitle)
+                        .foregroundStyle()
+                          style:
+                            Color.white
+                              .opacity(0.7)
+                        .padding()
+                HStack(spacing: 18.0)
+                  Button(action: { … })
+                    label:
+                      Image(systemName: "heart")
+                        .foregroundStyle(HierarchicalShapeStyle.primary)
+                  Image(systemName: "bubble.right")
+                  Image(systemName: "paperplane")
+                  Spacer
+                  Button(action: { … })
+                    label:
+                      Image(systemName: "bookmark")
+                  .font(Font.title3)
+                  .buttonStyle(PlainButtonStyle.plain)
+                  .padding(Edge.Set.horizontal)
+                Text("128 likes")
+                  .font(Font.subheadline.bold)
+                  .padding(Edge.Set.horizontal)
+                Text("Maya")
+                  .bold()
+                  .+()
+                    rhs:
+                      Text(" ")
+                  .+()
+                    rhs:
+                      Text("Morning light over the harbour, just before the ferries start.")
+                  .font(Font.subheadline)
+                  .lineLimit(2)
+                  .padding(Edge.Set.horizontal)
+            PostCard(@Binding post: Post(id: 2, author: "Theo", handle: "theo_cooks", caption: "Third attempt at sourdough. The crumb finally opened up!", hue: 0.08, likes: 342, liked: false, saved: false))
+              VStack(alignment: HorizontalAlignment.leading, spacing: 10.0)
+                HStack(spacing: 10.0)
+                  Circle
+                    .fill()
+                      content:
+                        Color(hue: 0.08, saturation: 0.5, brightness: 0.9)
+                    .frame(width: 36.0, height: 36.0)
+                    .overlay()
+                      content:
+                        Text("T")
+                          .font(Font.headline)
+                          .foregroundStyle(Color.white)
+                  VStack(alignment: HorizontalAlignment.leading, spacing: 0.0)
+                    Text("Theo")
+                      .font(Font.subheadline.weight(Font.Weight.semibold))
+                    Text("@theo_cooks")
+                      .font(Font.caption)
+                      .foregroundStyle(HierarchicalShapeStyle.secondary)
+                  Spacer
+                  Image(systemName: "ellipsis")
+                    .foregroundStyle(HierarchicalShapeStyle.secondary)
+                  .padding(Edge.Set.horizontal)
+                RoundedRectangle(cornerRadius: 0.0)
+                  .fill()
+                    content:
+                      LinearGradient(colors: [Color(hue: 0.08, saturation: 0.6, brightness: 0.95), Color(hue: 0.18, saturation: 0.7, brightness: 0.7)], startPoint: UnitPoint.top, endPoint: UnitPoint.bottom)
+                  .aspectRatio(1.3333333333333333, contentMode: ContentMode.fit)
+                  .overlay(alignment: Alignment.bottomTrailing)
+                    content:
+                      Image(systemName: "photo")
+                        .font(Font.largeTitle)
+                        .foregroundStyle()
+                          style:
+                            Color.white
+                              .opacity(0.7)
+                        .padding()
+                HStack(spacing: 18.0)
+                  Button(action: { … })
+                    label:
+                      Image(systemName: "heart")
+                        .foregroundStyle(HierarchicalShapeStyle.primary)
+                  Image(systemName: "bubble.right")
+                  Image(systemName: "paperplane")
+                  Spacer
+                  Button(action: { … })
+                    label:
+                      Image(systemName: "bookmark")
+                  .font(Font.title3)
+                  .buttonStyle(PlainButtonStyle.plain)
+                  .padding(Edge.Set.horizontal)
+                Text("342 likes")
+                  .font(Font.subheadline.bold)
+                  .padding(Edge.Set.horizontal)
+                Text("Theo")
+                  .bold()
+                  .+()
+                    rhs:
+                      Text(" ")
+                  .+()
+                    rhs:
+                      Text("Third attempt at sourdough. The crumb finally opened up!")
+                  .font(Font.subheadline)
+                  .lineLimit(2)
+                  .padding(Edge.Set.horizontal)
+            PostCard(@Binding post: Post(id: 3, author: "Ines", handle: "ines.runs", caption: "Trail run, 14 km, two very muddy shoes.", hue: 0.33, likes: 57, liked: false, saved: false))
+              VStack(alignment: HorizontalAlignment.leading, spacing: 10.0)
+                HStack(spacing: 10.0)
+                  Circle
+                    .fill()
+                      content:
+                        Color(hue: 0.33, saturation: 0.5, brightness: 0.9)
+                    .frame(width: 36.0, height: 36.0)
+                    .overlay()
+                      content:
+                        Text("I")
+                          .font(Font.headline)
+                          .foregroundStyle(Color.white)
+                  VStack(alignment: HorizontalAlignment.leading, spacing: 0.0)
+                    Text("Ines")
+                      .font(Font.subheadline.weight(Font.Weight.semibold))
+                    Text("@ines.runs")
+                      .font(Font.caption)
+                      .foregroundStyle(HierarchicalShapeStyle.secondary)
+                  Spacer
+                  Image(systemName: "ellipsis")
+                    .foregroundStyle(HierarchicalShapeStyle.secondary)
+                  .padding(Edge.Set.horizontal)
+                RoundedRectangle(cornerRadius: 0.0)
+                  .fill()
+                    content:
+                      LinearGradient(colors: [Color(hue: 0.33, saturation: 0.6, brightness: 0.95), Color(hue: 0.43000000000000005, saturation: 0.7, brightness: 0.7)], startPoint: UnitPoint.top, endPoint: UnitPoint.bottom)
+                  .aspectRatio(1.3333333333333333, contentMode: ContentMode.fit)
+                  .overlay(alignment: Alignment.bottomTrailing)
+                    content:
+                      Image(systemName: "photo")
+                        .font(Font.largeTitle)
+                        .foregroundStyle()
+                          style:
+                            Color.white
+                              .opacity(0.7)
+                        .padding()
+                HStack(spacing: 18.0)
+                  Button(action: { … })
+                    label:
+                      Image(systemName: "heart")
+                        .foregroundStyle(HierarchicalShapeStyle.primary)
+                  Image(systemName: "bubble.right")
+                  Image(systemName: "paperplane")
+                  Spacer
+                  Button(action: { … })
+                    label:
+                      Image(systemName: "bookmark")
+                  .font(Font.title3)
+                  .buttonStyle(PlainButtonStyle.plain)
+                  .padding(Edge.Set.horizontal)
+                Text("57 likes")
+                  .font(Font.subheadline.bold)
+                  .padding(Edge.Set.horizontal)
+                Text("Ines")
+                  .bold()
+                  .+()
+                    rhs:
+                      Text(" ")
+                  .+()
+                    rhs:
+                      Text("Trail run, 14 km, two very muddy shoes.")
+                  .font(Font.subheadline)
+                  .lineLimit(2)
+                  .padding(Edge.Set.horizontal)
+          .padding(Edge.Set.vertical)
+        .navigationTitle("Feed")
+        .navigationBarTitleDisplayMode(NavigationBarItem.TitleDisplayMode.inline)

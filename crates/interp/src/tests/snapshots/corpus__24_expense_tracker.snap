@@ -1,0 +1,95 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== ExpenseListView.swift preview 0 (409 steps)
+ExpenseListView(@State store: ExpenseStore#1, @State showingAdd: false)
+  NavigationStack
+    root:
+      List
+        Section
+          HStack
+            Text("This month")
+            Spacer
+            Text(145.99, format: NumberFormatStyle.currency(code: "USD"))
+              .font(Font.title2.weight(Font.Weight.semibold))
+        ForEach([.food, .transport, .home])
+          Section("Food")
+            ForEach([Expense(id: 00000000-0000-4000-8000-000000000001, title: "Groceries", amount: 54.2, category: food), Expense(id: 00000000-0000-4000-8000-000000000003, title: "Coffee", amount: 3.8, category: food)])
+              HStack(spacing: 12.0)
+                Image(systemName: "fork.knife")
+                  .foregroundStyle(Color.white)
+                  .frame(width: 30.0, height: 30.0)
+                  .background(Color.orange)
+                    shape:
+                      RoundedRectangle(cornerRadius: 7.0)
+                Text("Groceries")
+                Spacer
+                Text(54.2, format: NumberFormatStyle.currency(code: "USD"))
+                  .foregroundStyle(HierarchicalShapeStyle.secondary)
+              HStack(spacing: 12.0)
+                Image(systemName: "fork.knife")
+                  .foregroundStyle(Color.white)
+                  .frame(width: 30.0, height: 30.0)
+                  .background(Color.orange)
+                    shape:
+                      RoundedRectangle(cornerRadius: 7.0)
+                Text("Coffee")
+                Spacer
+                Text(3.8, format: NumberFormatStyle.currency(code: "USD"))
+                  .foregroundStyle(HierarchicalShapeStyle.secondary)
+              .onDelete(perform: { … })
+          Section("Transport")
+            ForEach([Expense(id: 00000000-0000-4000-8000-000000000002, title: "Metro pass", amount: 75.0, category: transport)])
+              HStack(spacing: 12.0)
+                Image(systemName: "tram.fill")
+                  .foregroundStyle(Color.white)
+                  .frame(width: 30.0, height: 30.0)
+                  .background(Color.blue)
+                    shape:
+                      RoundedRectangle(cornerRadius: 7.0)
+                Text("Metro pass")
+                Spacer
+                Text(75.0, format: NumberFormatStyle.currency(code: "USD"))
+                  .foregroundStyle(HierarchicalShapeStyle.secondary)
+              .onDelete(perform: { … })
+          Section("Home")
+            ForEach([Expense(id: 00000000-0000-4000-8000-000000000004, title: "Light bulbs", amount: 12.99, category: home)])
+              HStack(spacing: 12.0)
+                Image(systemName: "house.fill")
+                  .foregroundStyle(Color.white)
+                  .frame(width: 30.0, height: 30.0)
+                  .background(Color.green)
+                    shape:
+                      RoundedRectangle(cornerRadius: 7.0)
+                Text("Light bulbs")
+                Spacer
+                Text(12.99, format: NumberFormatStyle.currency(code: "USD"))
+                  .foregroundStyle(HierarchicalShapeStyle.secondary)
+              .onDelete(perform: { … })
+        .navigationTitle("Expenses")
+        .toolbar()
+          content:
+            ToolbarItem(placement: ToolbarItemPlacement.topBarTrailing, content: Button("Add", systemImage: "plus", action: { … }))
+        .sheet(isPresented: Binding(false))
+          content:
+            AddExpenseView(@State title: "", @State amount: 0.0, @State category: .food)
+              NavigationStack
+                root:
+                  Form
+                    TextField("Title", text: Binding(""))
+                    TextField("Amount", value: Binding(0.0), format: NumberFormatStyle.number)
+                    Picker("Category", selection: Binding(.food))
+                      ForEach([.food, .transport, .home])
+                        Label("Food", systemImage: "fork.knife")
+                          .tag(.food)
+                        Label("Transport", systemImage: "tram.fill")
+                          .tag(.transport)
+                        Label("Home", systemImage: "house.fill")
+                          .tag(.home)
+                    .navigationTitle("New Expense")
+                    .navigationBarTitleDisplayMode(NavigationBarItem.TitleDisplayMode.inline)
+                    .toolbar()
+                      content:
+                        ToolbarItem(placement: ToolbarItemPlacement.cancellationAction, content: Button("Cancel", action: { … }))
+                        ToolbarItem(placement: ToolbarItemPlacement.confirmationAction, content: Button("Save", action: { … }).disabled(true))

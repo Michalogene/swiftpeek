@@ -1,0 +1,121 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== RecipeDetailView.swift preview 0 (362 steps)
+RecipeDetailView(title: "Lemon Ricotta Pancakes", baseServings: 2, ingredients: [Ingredient(id: 00000000-0000-4000-8000-000000000001, name: "Ricotta", grams: 250.0), Ingredient(id: 00000000-0000-4000-8000-000000000002, name: "Flour", grams: 120.0), Ingredient(id: 00000000-0000-4000-8000-000000000003, name: "Milk", grams: 180.0), Ingredient(id: 00000000-0000-4000-8000-000000000004, name: "Sugar", grams: 30.0), Ingredient(id: 00000000-0000-4000-8000-000000000005, name: "Lemon zest", grams: 5.0)], steps: ["Whisk the ricotta, milk and egg yolks.", "Fold in the flour, sugar and lemon zest.", "Beat the whites and fold them in gently.", "Cook on a buttered pan, 2 minutes per side."], @State servings: 2, @State isFavorite: false)
+  ScrollView
+    VStack(alignment: HorizontalAlignment.leading, spacing: 20.0)
+      ZStack(alignment: Alignment.bottomLeading)
+        LinearGradient(colors: [Color.yellow.opacity(0.8), Color.orange], startPoint: UnitPoint.topLeading, endPoint: UnitPoint.bottomTrailing)
+          .frame(height: 200.0)
+        Text("Lemon Ricotta Pancakes")
+          .font(Font.title.bold)
+          .foregroundStyle(Color.white)
+          .padding()
+        .clipShape()
+          shape:
+            RoundedRectangle(cornerRadius: 16.0)
+      HStack(spacing: 16.0)
+        Label("25 min", systemImage: "clock")
+        Label("Easy", systemImage: "chart.bar")
+        Spacer
+        Button(action: { … })
+          label:
+            Image(systemName: "heart")
+              .foregroundStyle(HierarchicalShapeStyle.secondary)
+          .accessibilityLabel("Favorite")
+        .font(Font.subheadline)
+      Stepper("Servings: 2", value: Binding(2), in: 1...8)
+      VStack(alignment: HorizontalAlignment.leading, spacing: 8.0)
+        Text("Ingredients")
+          .font(Font.headline)
+        ForEach([Ingredient(id: 00000000-0000-4000-8000-000000000001, name: "Ricotta", grams: 250.0), Ingredient(id: 00000000-0000-4000-8000-000000000002, name: "Flour", grams: 120.0), Ingredient(id: 00000000-0000-4000-8000-000000000003, name: "Milk", grams: 180.0), Ingredient(id: 00000000-0000-4000-8000-000000000004, name: "Sugar", grams: 30.0), Ingredient(id: 00000000-0000-4000-8000-000000000005, name: "Lemon zest", grams: 5.0)])
+          HStack
+            Text("Ricotta")
+            Spacer
+            Text("250 g")
+              .monospacedDigit()
+              .foregroundStyle(HierarchicalShapeStyle.secondary)
+          Divider
+          HStack
+            Text("Flour")
+            Spacer
+            Text("120 g")
+              .monospacedDigit()
+              .foregroundStyle(HierarchicalShapeStyle.secondary)
+          Divider
+          HStack
+            Text("Milk")
+            Spacer
+            Text("180 g")
+              .monospacedDigit()
+              .foregroundStyle(HierarchicalShapeStyle.secondary)
+          Divider
+          HStack
+            Text("Sugar")
+            Spacer
+            Text("30 g")
+              .monospacedDigit()
+              .foregroundStyle(HierarchicalShapeStyle.secondary)
+          Divider
+          HStack
+            Text("Lemon zest")
+            Spacer
+            Text("5 g")
+              .monospacedDigit()
+              .foregroundStyle(HierarchicalShapeStyle.secondary)
+          Divider
+      VStack(alignment: HorizontalAlignment.leading, spacing: 12.0)
+        Text("Steps")
+          .font(Font.headline)
+        ForEach([(offset: 0, element: "Whisk the ricotta, milk and egg yolks."), (offset: 1, element: "Fold in the flour, sugar and lemon zest."), (offset: 2, element: "Beat the whites and fold them in gently."), (offset: 3, element: "Cook on a buttered pan, 2 minutes per side.")], id: \.offset)
+          HStack(alignment: VerticalAlignment.firstTextBaseline, spacing: 12.0)
+            Text("1")
+              .font(Font.caption.bold)
+              .frame(width: 22.0, height: 22.0)
+              .background()
+                style:
+                  Circle
+                    .fill()
+                      content:
+                        Color.orange
+                          .opacity(0.2)
+            Text("Whisk the ricotta, milk and egg yolks.")
+          HStack(alignment: VerticalAlignment.firstTextBaseline, spacing: 12.0)
+            Text("2")
+              .font(Font.caption.bold)
+              .frame(width: 22.0, height: 22.0)
+              .background()
+                style:
+                  Circle
+                    .fill()
+                      content:
+                        Color.orange
+                          .opacity(0.2)
+            Text("Fold in the flour, sugar and lemon zest.")
+          HStack(alignment: VerticalAlignment.firstTextBaseline, spacing: 12.0)
+            Text("3")
+              .font(Font.caption.bold)
+              .frame(width: 22.0, height: 22.0)
+              .background()
+                style:
+                  Circle
+                    .fill()
+                      content:
+                        Color.orange
+                          .opacity(0.2)
+            Text("Beat the whites and fold them in gently.")
+          HStack(alignment: VerticalAlignment.firstTextBaseline, spacing: 12.0)
+            Text("4")
+              .font(Font.caption.bold)
+              .frame(width: 22.0, height: 22.0)
+              .background()
+                style:
+                  Circle
+                    .fill()
+                      content:
+                        Color.orange
+                          .opacity(0.2)
+            Text("Cook on a buttered pan, 2 minutes per side.")
+      .padding()

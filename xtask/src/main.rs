@@ -4,8 +4,14 @@
 //!   a Markdown table: lines, `ERROR` / `MISSING` nodes, clean-byte ratio, median parse time.
 //! - `size-report <exe> [--budget-mb N]` — print the size of a binary and fail above the budget
 //!   (default 15 MB, ARCHITECTURE §1).
-//! - `fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|render|all]` — stable mutation
-//!   fuzzer for parse + lower and evaluation (see `fuzz.rs`); `fuzz --replay <file>…` re-checks
+//! - `budgets <exe> [--runs N] [--startup-ms MS] [--idle-seconds S] [--hidden] …` — the
+//!   ARCHITECTURE §1 budgets of a release build as a gate: size, first preview frame, idle CPU
+//!   and RAM (Windows; see `budgets.rs`).
+//! - `dist <exe> [--repo owner/name] [--out dir] [--target triple]` — the release zip, its
+//!   SHA-256 and the Scoop / winget manifests (see `dist.rs`).
+//! - `fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|render|setup|all]` — stable mutation
+//!   fuzzer for parse + lower, evaluation, rendering and agent configuration planning (see
+//!   `fuzz.rs`); `fuzz --replay <file>…` re-checks
 //!   saved inputs.
 
 #![forbid(unsafe_code)]
@@ -15,6 +21,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
+mod budgets;
+mod dist;
 mod fuzz;
 mod symbols;
 
@@ -28,6 +36,20 @@ fn main() -> ExitCode {
         ["size-report", exe, "--budget-mb", mb] => match mb.parse::<f64>() {
             Ok(mb) => size_report(Path::new(exe), mb),
             Err(_) => usage(),
+        },
+        ["budgets", rest @ ..] => match budgets::BudgetOptions::parse(&workspace_root(), rest) {
+            Some(o) => exit_for(budgets::run(&workspace_root(), &o)),
+            None => usage(),
+        },
+        ["dist", rest @ ..] => match dist::DistOptions::parse(&workspace_root(), rest) {
+            Some(o) => match dist::run(&workspace_root(), &o) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("dist: {e}");
+                    ExitCode::FAILURE
+                }
+            },
+            None => usage(),
         },
         ["fuzz", "--replay", files @ ..] if !files.is_empty() => {
             exit_for(fuzz::replay(files, fuzz::Target::All))
@@ -89,8 +111,11 @@ fn fuzz_options(args: &[&str]) -> Option<fuzz::FuzzOptions> {
 fn usage() -> ExitCode {
     eprintln!(
         "usage: cargo xtask parse-report [dir] | size-report <exe> [--budget-mb N]\n       \
-         | fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|render|all]\n       \
-         | fuzz [--target parse|eval|render|all] --replay <file>...\n       \
+         | budgets <exe> [--runs N] [--startup-ms MS] [--idle-seconds S] [--idle-cpu-ms MS]\n       \
+           [--ram-mb MB] [--size-mb MB] [--settle-ms MS] [--fixture file.swift] [--hidden]\n       \
+         | dist <exe> [--repo owner/name] [--out dir] [--target triple]\n       \
+         | fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|render|setup|all]\n       \
+         | fuzz [--target parse|eval|render|setup|all] --replay <file>...\n       \
          | symbols [--check | --import <phosphor-pkg> <lucide-pkg>]"
     );
     ExitCode::from(2)

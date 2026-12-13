@@ -11,7 +11,10 @@
 //! valid diagnostics; one input in eight is evaluated twice for determinism); with `--target
 //! render` (or `all`) through `swiftpeek_runtime::check::check_render` (view tree, layout,
 //! paint and raster on iPhone SE: finite frames, image size, determinism and taps on the
-//! inputs evaluated twice). A panic, an
+//! inputs evaluated twice). With `--target setup` (or `all`, one input in four) agent
+//! configuration files seeded from `fixtures/setup/` are mutated with JSON / TOML tokens and
+//! planned by `swiftpeek_agentconf` (`check::check_config`: no panic, idempotent writes, the
+//! entry reads back, JSON outside the entry untouched). A panic, an
 //! invariant violation or an input that takes more than 10 s is saved under
 //! `target/fuzz-artifacts/` and fails the run.
 //!
@@ -41,6 +44,8 @@ pub(crate) enum Target {
     Eval,
     /// Rendering invariants (build, layout, paint, raster, taps).
     Render,
+    /// Agent configuration planning (`swiftpeek setup`).
+    Setup,
     /// All of them.
     All,
 }
@@ -51,6 +56,7 @@ impl Target {
             "parse" => Some(Self::Parse),
             "eval" => Some(Self::Eval),
             "render" => Some(Self::Render),
+            "setup" => Some(Self::Setup),
             "all" => Some(Self::All),
             _ => None,
         }
@@ -66,6 +72,10 @@ impl Target {
 
     fn render(self) -> bool {
         matches!(self, Self::Render | Self::All)
+    }
+
+    fn setup(self) -> bool {
+        matches!(self, Self::Setup | Self::All)
     }
 }
 
@@ -221,6 +231,56 @@ const DICTIONARY: &[&str] = &[
     "\u{200B}",
 ];
 
+/// JSON / TOML tokens for the `setup` target.
+const SETUP_DICTIONARY: &[&str] = &[
+    "{",
+    "}",
+    "[",
+    "]",
+    "[[",
+    "]]",
+    "\"",
+    "'",
+    "\"\"\"",
+    "'''",
+    ":",
+    ",",
+    "=",
+    ".",
+    "#",
+    "\\",
+    "\\u0000",
+    "\\\"",
+    "\\'",
+    "\n",
+    "\r\n",
+    "\t",
+    " ",
+    "\u{feff}",
+    "null",
+    "true",
+    "1e999",
+    "\"mcpServers\"",
+    "\"swiftpeek\"",
+    "\"command\"",
+    "\"args\"",
+    "\"mcp\"",
+    "{\"swiftpeek\": {}}",
+    "\"mcpServers\": {}",
+    "[mcp_servers]",
+    "[mcp_servers.swiftpeek]",
+    "[mcp_servers.swiftpeek.env]",
+    "[mcp_servers.\"swiftpeek\"]",
+    "mcp_servers.swiftpeek.command",
+    "command = ",
+    "args = ",
+    "[\"mcp\"]",
+    "[\n\"mcp\",\n]",
+    "{ command = \"x\" }",
+    "é",
+    "𝄞",
+];
+
 /// xorshift64*: tiny, seeded, good enough for mutation choices.
 struct Rng(u64);
 
@@ -268,7 +328,56 @@ fn seeds(root: &Path) -> Vec<Vec<u8>> {
     out
 }
 
-fn mutate(rng: &mut Rng, seeds: &[Vec<u8>], input: &mut Vec<u8>) {
+/// Agent configuration seeds: every `.json` / `.toml` file under `fixtures/setup/`.
+fn setup_seeds(dir: &Path) -> Vec<(swiftpeek_agentconf::Format, Vec<u8>)> {
+    let mut out = Vec::new();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return out;
+    };
+    let mut paths: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+    paths.sort();
+    for path in paths {
+        let format = match path.extension().and_then(|e| e.to_str()) {
+            Some("json") => swiftpeek_agentconf::Format::Json,
+            Some("toml") => swiftpeek_agentconf::Format::Toml,
+            _ => continue,
+        };
+        if let Ok(bytes) = std::fs::read(&path) {
+            out.push((format, bytes));
+        }
+    }
+    out.push((swiftpeek_agentconf::Format::Json, Vec::new()));
+    out.push((swiftpeek_agentconf::Format::Toml, Vec::new()));
+    out
+}
+
+/// One `setup` input: planned in `format` with one of the sample entries.
+fn run_setup(format: swiftpeek_agentconf::Format, text: &str, entry: usize) -> Result<(), String> {
+    let entries = swiftpeek_agentconf::check::sample_entries();
+    let Some(entry) = entries.get(entry % entries.len().max(1)) else {
+        return Ok(());
+    };
+    let outcome = catch_unwind(AssertUnwindSafe(|| {
+        swiftpeek_agentconf::check::check_config(format, text, entry)
+    }));
+    match outcome {
+        Ok(result) => result.map_err(|e| format!("setup {format:?}: {e}")),
+        Err(payload) => Err(format!(
+            "setup {format:?} panic: {}",
+            panic_message(&*payload)
+        )),
+    }
+}
+
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    payload
+        .downcast_ref::<&str>()
+        .map(|s| (*s).to_owned())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "non-string panic payload".to_owned())
+}
+
+fn mutate(rng: &mut Rng, seeds: &[Vec<u8>], input: &mut Vec<u8>, dictionary: &[&str]) {
     let rounds = 1 + rng.below(8);
     for _ in 0..rounds {
         let len = input.len();
@@ -333,8 +442,8 @@ fn mutate(rng: &mut Rng, seeds: &[Vec<u8>], input: &mut Vec<u8>) {
             }
             // Insert / replace with dictionary tokens.
             _ => {
-                let token = DICTIONARY
-                    .get(rng.below(DICTIONARY.len()))
+                let token = dictionary
+                    .get(rng.below(dictionary.len()))
                     .copied()
                     .unwrap_or(" ");
                 let at = rng.below(len + 1);
@@ -370,21 +479,18 @@ fn run_one(source: &str, checks: Checks) -> Result<(), String> {
     }));
     match outcome {
         Ok(result) => result,
-        Err(payload) => {
-            let message = payload
-                .downcast_ref::<&str>()
-                .map(|s| (*s).to_owned())
-                .or_else(|| payload.downcast_ref::<String>().cloned())
-                .unwrap_or_else(|| "non-string panic payload".to_owned());
-            Err(format!("panic: {message}"))
-        }
+        Err(payload) => Err(format!("panic: {}", panic_message(&*payload))),
     }
 }
 
 fn save(dir: &Path, kind: &str, source: &str, why: &str) -> PathBuf {
+    save_as(dir, kind, source, why, "swift")
+}
+
+fn save_as(dir: &Path, kind: &str, source: &str, why: &str, ext: &str) -> PathBuf {
     let _ = std::fs::create_dir_all(dir);
     let hash = fnv1a(source.as_bytes());
-    let path = dir.join(format!("{kind}-{hash:016x}.swift"));
+    let path = dir.join(format!("{kind}-{hash:016x}.{ext}"));
     let _ = std::fs::write(&path, source);
     let _ = std::fs::write(path.with_extension("txt"), why);
     path
@@ -409,6 +515,7 @@ struct Shared {
 /// Runs the fuzzer; returns the number of failures (0 = clean).
 pub(crate) fn fuzz(root: &Path, options: &FuzzOptions) -> usize {
     let seeds = Arc::new(seeds(&root.join("fixtures")));
+    let config_seeds = Arc::new(setup_seeds(&root.join("fixtures").join("setup")));
     let artifacts = root.join("target").join("fuzz-artifacts");
     let jobs = options.jobs.max(1);
     let shared = Arc::new(Shared {
@@ -435,6 +542,7 @@ pub(crate) fn fuzz(root: &Path, options: &FuzzOptions) -> usize {
     let mut handles = Vec::new();
     for worker in 0..jobs {
         let seeds = Arc::clone(&seeds);
+        let config_seeds = Arc::clone(&config_seeds);
         let shared = Arc::clone(&shared);
         let failures = Arc::clone(&failures);
         let artifacts = artifacts.clone();
@@ -447,13 +555,59 @@ pub(crate) fn fuzz(root: &Path, options: &FuzzOptions) -> usize {
             .stack_size(swiftpeek_syntax::FRONTEND_STACK_SIZE)
             .spawn(move || {
                 let mut rng = Rng::new(seed);
+                let config_bytes: Vec<Vec<u8>> =
+                    config_seeds.iter().map(|(_, b)| b.clone()).collect();
                 while !shared.stop.load(Ordering::Relaxed) {
+                    let setup_turn =
+                        target == Target::Setup || (target.setup() && rng.below(4) == 0);
+                    if setup_turn {
+                        let (format, base) = config_seeds
+                            .get(rng.below(config_seeds.len()))
+                            .cloned()
+                            .unwrap_or((swiftpeek_agentconf::Format::Json, Vec::new()));
+                        // One input in four is read in the other format.
+                        let format = match (format, rng.below(4) == 0) {
+                            (swiftpeek_agentconf::Format::Json, true) => {
+                                swiftpeek_agentconf::Format::Toml
+                            }
+                            (swiftpeek_agentconf::Format::Toml, true) => {
+                                swiftpeek_agentconf::Format::Json
+                            }
+                            (f, false) => f,
+                        };
+                        let mut bytes = base;
+                        mutate(&mut rng, &config_bytes, &mut bytes, SETUP_DICTIONARY);
+                        let text = String::from_utf8_lossy(&bytes).into_owned();
+                        if let Some(slot) = shared.current.get(worker)
+                            && let Ok(mut slot) = slot.lock()
+                        {
+                            *slot = (text.clone(), Instant::now());
+                        }
+                        if let Err(why) = run_setup(format, &text, rng.below(8)) {
+                            let ext = match format {
+                                swiftpeek_agentconf::Format::Json => "json",
+                                swiftpeek_agentconf::Format::Toml => "toml",
+                            };
+                            let path = save_as(&artifacts, "failure", &text, &why, ext);
+                            eprintln!(
+                                "FAILURE ({}): {}",
+                                path.display(),
+                                why.lines().next().unwrap_or("")
+                            );
+                            shared.failed.store(true, Ordering::Relaxed);
+                            if let Ok(mut f) = failures.lock() {
+                                f.push(path);
+                            }
+                        }
+                        shared.iterations.fetch_add(1, Ordering::Relaxed);
+                        continue;
+                    }
                     let base = seeds
                         .get(rng.below(seeds.len()))
                         .cloned()
                         .unwrap_or_default();
                     let mut bytes = base;
-                    mutate(&mut rng, &seeds, &mut bytes);
+                    mutate(&mut rng, &seeds, &mut bytes, DICTIONARY);
                     let source = String::from_utf8_lossy(&bytes).into_owned();
                     let incremental =
                         (rng.below(4) == 0).then(|| (rng.below(source.len() + 1), rng.below(64)));
@@ -545,6 +699,30 @@ pub(crate) fn replay(files: &[&str], target: Target) -> usize {
             continue;
         };
         let source = String::from_utf8_lossy(&bytes).into_owned();
+        let config = Path::new(file)
+            .extension()
+            .is_some_and(|e| e == "json" || e == "toml");
+        if config || target == Target::Setup {
+            let mut why = None;
+            for format in [
+                swiftpeek_agentconf::Format::Json,
+                swiftpeek_agentconf::Format::Toml,
+            ] {
+                for entry in 0..swiftpeek_agentconf::check::sample_entries().len() {
+                    if let Err(e) = run_setup(format, &source, entry) {
+                        why.get_or_insert(e);
+                    }
+                }
+            }
+            match why {
+                None => eprintln!("{file}: ok"),
+                Some(why) => {
+                    eprintln!("{file}: {why}");
+                    failures += 1;
+                }
+            }
+            continue;
+        }
         let result = std::thread::Builder::new()
             .stack_size(swiftpeek_syntax::FRONTEND_STACK_SIZE)
             .spawn(move || {

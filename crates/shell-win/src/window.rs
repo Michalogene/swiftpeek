@@ -34,6 +34,10 @@ use windows_sys::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForMonitor, GetDpiForSystem, GetDpiForWindow,
     MDT_EFFECTIVE_DPI, SetProcessDpiAwarenessContext,
 };
+use windows_sys::Win32::UI::Input::Ime::{
+    CANDIDATEFORM, CFS_EXCLUDE, CFS_POINT, COMPOSITIONFORM, ImmGetContext, ImmReleaseContext,
+    ImmSetCandidateWindow, ImmSetCompositionWindow,
+};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetKeyState, MAPVK_VK_TO_CHAR, MapVirtualKeyW, ReleaseCapture, SetCapture, TME_LEAVE,
     TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent, VK_BACK, VK_CONTROL, VK_DELETE, VK_END,
@@ -48,9 +52,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowPos,
     SetWindowTextW, ShowWindow, SystemParametersInfoW, TPM_RETURNCMD, TPM_RIGHTBUTTON,
     TrackPopupMenu, TranslateMessage, ULW_ALPHA, UpdateLayeredWindow, WM_CHAR, WM_CONTEXTMENU,
-    WM_DESTROY, WM_DPICHANGED, WM_DROPFILES, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
-    WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCHITTEST, WM_NCLBUTTONDBLCLK, WM_NCMOUSELEAVE,
-    WM_NCMOUSEMOVE, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOPMOST, WS_POPUP,
+    WM_DESTROY, WM_DPICHANGED, WM_DROPFILES, WM_IME_STARTCOMPOSITION, WM_KEYDOWN, WM_LBUTTONDOWN,
+    WM_LBUTTONUP, WM_MOUSEHWHEEL, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCHITTEST, WM_NCLBUTTONDBLCLK,
+    WM_NCMOUSELEAVE, WM_NCMOUSEMOVE, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOPMOST, WS_POPUP,
 };
 
 use crate::app::{
@@ -318,6 +322,34 @@ pub(crate) fn zoom_shortcut(vk: u16, ch: char) -> Option<usize> {
         (0x30 | 0x60, _) | (_, '0') => Some(cmd::ZOOM_RESET),
         _ => None,
     }
+}
+
+/// "Actual size" (Ctrl+0): zoom 1.0, or the largest zoom at which the device and its toolbar
+/// fit in the height of the work area (`work_h` pixels) when 1.0 would be taller.
+pub(crate) fn actual_size_zoom(work_h: i32, dpi: u32, device_h_pt: f32) -> f32 {
+    let full = (device_h_pt + TOOLBAR) * dpi as f32 / 96.0;
+    if full <= 0.0 {
+        return 1.0;
+    }
+    (work_h as f32 / full).clamp(ZOOM_MIN, 1.0)
+}
+
+/// Client pixel rectangle `(x, y, w, h)` of a caret given in screen points, in a frame whose
+/// screen starts at `screen_px` below a toolbar strip of `strip` pixels.
+pub(crate) fn caret_px(
+    caret: Rect,
+    scale: f32,
+    screen_px: (u32, u32),
+    strip: u32,
+) -> (i32, i32, i32, i32) {
+    let x = screen_px.0 as f32 + caret.x * scale;
+    let y = (strip + screen_px.1) as f32 + caret.y * scale;
+    (
+        x.round() as i32,
+        y.round() as i32,
+        (caret.width * scale).round().max(1.0) as i32,
+        (caret.height * scale).round().max(1.0) as i32,
+    )
 }
 
 fn fit_zoom(work: &RECT, dpi: u32) -> f32 {
@@ -758,7 +790,15 @@ impl Ui {
             cmd::COPY => self.copy_screenshot(),
             cmd::ZOOM_IN => self.set_zoom(self.zoom * ZOOM_STEP),
             cmd::ZOOM_OUT => self.set_zoom(self.zoom / ZOOM_STEP),
-            cmd::ZOOM_RESET => self.set_zoom(1.0),
+            cmd::ZOOM_RESET => {
+                let work = window_work_area(self.hwnd);
+                let device_h = self
+                    .frame
+                    .as_ref()
+                    .map_or(swiftpeek_devices::default_device(), |f| f.device);
+                let h = swiftpeek_runtime::bezel::geometry(device_h).size.height;
+                self.set_zoom(actual_size_zoom(work.bottom - work.top, self.dpi, h));
+            }
             cmd::CLOSE => return Some(After::Destroy),
             id if (cmd::PREVIEW..cmd::DEVICE).contains(&id) => {
                 if let Some(file) = f.and_then(|f| f.file.clone()) {
@@ -911,6 +951,47 @@ impl Ui {
         }
     }
 
+    /// Puts the IME composition window at the caret of the focused field and keeps the
+    /// candidate list from covering it (no-op without a caret or an input context).
+    fn place_ime(&self) {
+        let Some(f) = &self.frame else {
+            return;
+        };
+        let Some(caret) = f.caret else {
+            return;
+        };
+        let (x, y, w, h) = caret_px(caret, f.scale, f.screen_px, self.strip_px(f.scale));
+        // SAFETY: our window; the context is released below.
+        let himc = unsafe { ImmGetContext(self.hwnd) };
+        if himc.is_null() {
+            return;
+        }
+        let at = POINT { x, y };
+        let area = RECT {
+            left: x,
+            top: y,
+            right: x + w,
+            bottom: y + h,
+        };
+        let composition = COMPOSITIONFORM {
+            dwStyle: CFS_POINT,
+            ptCurrentPos: at,
+            rcArea: area,
+        };
+        let candidates = CANDIDATEFORM {
+            dwIndex: 0,
+            dwStyle: CFS_EXCLUDE,
+            ptCurrentPos: POINT { x, y: y + h },
+            rcArea: area,
+        };
+        // SAFETY: `himc` is our window's input context; the forms are initialised.
+        unsafe {
+            ImmSetCompositionWindow(himc, &raw const composition);
+            ImmSetCandidateWindow(himc, &raw const candidates);
+            ImmReleaseContext(self.hwnd, himc);
+        }
+    }
+
     fn new_frame(&mut self) -> Option<After> {
         let frame = self.app.shared.frame.lock().ok()?.take()?;
         // A frame of an older scale (zoom in progress): wait for the right one.
@@ -925,6 +1006,7 @@ impl Ui {
         let preview = frame.has_preview;
         self.frame = Some(frame);
         self.present();
+        self.place_ime();
         crate::app::timing("first frame presented");
         if preview {
             crate::app::timing("first preview frame presented");
@@ -1099,7 +1181,12 @@ fn run_menu(
             add(menu, MF_SEPARATOR, 0, "");
             add(menu, MF_STRING, cmd::ZOOM_IN, "Zoom in\tCtrl++");
             add(menu, MF_STRING, cmd::ZOOM_OUT, "Zoom out\tCtrl+-");
-            add(menu, MF_STRING, cmd::ZOOM_RESET, "Actual size\tCtrl+0");
+            add(
+                menu,
+                MF_STRING,
+                cmd::ZOOM_RESET,
+                "Actual size (fits the screen)\tCtrl+0",
+            );
             add(menu, MF_SEPARATOR, 0, "");
             add(menu, MF_STRING, cmd::CLOSE, "Close SwiftPeek");
         }
@@ -1355,6 +1442,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             (0, None)
         }),
         WM_KEYDOWN => with_ui(|u| (0, u.key(u16::try_from(wp).unwrap_or(0)))),
+        WM_IME_STARTCOMPOSITION => {
+            with_ui(|u| u.place_ime());
+            // Default processing opens the composition window where `place_ime` put it.
+            None
+        }
         WM_CHAR => with_ui(|u| {
             u.char(u16::try_from(wp & 0xffff).unwrap_or(0));
             (0, None)

@@ -1,0 +1,44 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== NotificationSettingsView.swift preview 0 (118 steps)
+NotificationSettingsView(@State allowNotifications: true, @State showPreviews: true, @State sounds: true, @State badges: false, @State digest: .daily, @State quietHoursStart: 22, mentionsOnly: false)
+  NavigationStack
+    root:
+      List
+        Section
+          Toggle(isOn: Binding(true))
+            label:
+              Label("Allow Notifications", systemImage: "bell.badge.fill")
+          footer:
+            Text("You can change this later in Settings.")
+        Section("Alerts")
+          Toggle("Show Previews", isOn: Binding(true))
+          Toggle("Sounds", isOn: Binding(true))
+          Toggle("Badges", isOn: Binding(false))
+          Toggle("Mentions Only", isOn: Binding(false))
+        Section("Summary")
+          Picker("Digest", selection: Binding(.daily))
+            ForEach([.never, .daily, .weekly])
+              Text("Never")
+                .tag(.never)
+              Text("Daily")
+                .tag(.daily)
+              Text("Weekly")
+                .tag(.weekly)
+          Stepper(value: Binding(22), in: 18...23)
+            label:
+              LabeledContent("Quiet hours from", value: "22:00")
+        Section
+          NavigationLink
+            destination:
+              List
+                Text("Messages")
+                Text("Calendar")
+                Text("Reminders")
+                .navigationTitle("Apps")
+            label:
+              LabeledContent("Per-App Settings", value: "3")
+        .navigationTitle("Notifications")
+        .animation(Animation.default, value: true)

@@ -956,10 +956,20 @@ impl Interp {
                     Value::Enum(e) => Rc::clone(&e.ty),
                     _ => return Ok(Value::Void),
                 };
-                if field_of(&def, name).0.is_none()
-                    && let Some(members) = self.find_instance(&def, name)
-                {
-                    return self.member_value(recv, &def, &members, name, span, ctx);
+                if let Some(members) = self.find_instance(&def, name) {
+                    if field_of(&def, name).0.is_none() {
+                        return self.member_value(recv, &def, &members, name, span, ctx);
+                    }
+                    // `var items: [Item]` and `func items(in:)` share a base name (different
+                    // full names in Swift): a call goes to the method, unless the stored value
+                    // is itself a closure.
+                    if members.iter().any(|m| matches!(m, Member::Method(_))) {
+                        let stored = self.get_member(recv, name, span, ctx, None)?;
+                        if matches!(stored, Value::Func(_)) {
+                            return Ok(stored);
+                        }
+                        return self.member_value(recv, &def, &members, name, span, ctx);
+                    }
                 }
                 self.get_member(recv, name, span, ctx, None)
             }

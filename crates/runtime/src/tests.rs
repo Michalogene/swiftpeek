@@ -194,6 +194,16 @@ const CORPUS_GOLDENS: &[(&str, &str, bool)] = &[
         true,
     ),
     (
+        "corpus/26_habit_tracker/HabitTrackerView.swift",
+        "corpus_26_habit_tracker",
+        false,
+    ),
+    (
+        "corpus/24_expense_tracker/ExpenseListView.swift",
+        "corpus_24_expense_tracker",
+        true,
+    ),
+    (
         "acceptance/02_unsupported_apis/StoreView.swift",
         "acceptance_02_unsupported_apis",
         false,
@@ -420,6 +430,49 @@ fn hostile_previews_render_without_panicking() {
             "{src}"
         );
     }
+}
+
+#[test]
+fn a_view_containing_itself_with_the_same_inputs_stops_at_once() {
+    // Found by the fuzzer: each row of a 5-row `ForEach` contained the screen again, which
+    // expanded 5^n times up to the node budget (seconds per frame).
+    let src = r#"import SwiftUI
+struct Screen: View {
+    @State private var count = 0
+    var body: some View {
+        VStack {
+            Text("Count \(count)")
+            ForEach(0..<5) { _ in Screen() }
+        }
+    }
+}
+#Preview { Screen() }"#;
+    let r = on_stack(|| session_on(src, se()).render());
+    assert!(r.tree.nodes.len() < 100, "{} nodes", r.tree.nodes.len());
+    let recursion: Vec<_> = r
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == "runtime.recursion")
+        .collect();
+    assert_eq!(recursion.len(), 1, "{:?}", r.diagnostics);
+    assert!(recursion[0].message.contains("`Screen` contains itself"));
+    assert_eq!(text_of(&r).iter().filter(|t| *t == "Count 0").count(), 1);
+
+    // A recursive view whose inputs change (a tree, a countdown) is built to the end.
+    let tree = r#"import SwiftUI
+struct Level: View {
+    let n: Int
+    var body: some View {
+        VStack {
+            Text("Level \(n)")
+            if n > 0 { Level(n: n - 1); Level(n: n - 1) }
+        }
+    }
+}
+#Preview { Level(n: 3) }"#;
+    let r = on_stack(|| session_on(tree, se()).render());
+    assert!(r.diagnostics.iter().all(|d| d.code != "runtime.recursion"));
+    assert_eq!(text_of(&r).iter().filter(|t| *t == "Level 0").count(), 8);
 }
 
 #[test]
@@ -848,4 +901,111 @@ fn rasterization_can_be_left_to_the_client() {
     assert_eq!(off.render().list, b.list);
     assert!(off.tap("Count 0"));
     assert_ne!(off.render().list, b.list);
+}
+
+#[test]
+fn trimmed_circles_draw_arcs_from_the_rotated_start() {
+    use crate::paint::arc_path;
+    use swiftpeek_render::PathEl;
+    let r = Rect::new(0.0, 0.0, 100.0, 100.0);
+    let start = |els: &[PathEl]| match els.first() {
+        Some(PathEl::MoveTo(p)) => (p.x, p.y),
+        _ => (f32::NAN, f32::NAN),
+    };
+    let end = |els: &[PathEl]| match els.last() {
+        Some(PathEl::CurveTo(_, _, p)) => (p.x, p.y),
+        _ => (f32::NAN, f32::NAN),
+    };
+    // The whole outline: four quarters from the trailing point, clockwise (down first).
+    let full = arc_path(r, 0.0, 1.0, 0);
+    assert_eq!(full.len(), 5);
+    assert_eq!(start(&full), (100.0, 50.0));
+    assert_eq!(end(&full), (100.0, 50.0));
+    // A quarter turned by three quarter turns (`rotationEffect(.degrees(-90))`): top → trailing.
+    let q = arc_path(r, 0.0, 0.25, 3);
+    assert_eq!((start(&q), end(&q)), ((50.0, 0.0), (100.0, 50.0)));
+    // Half of the second quarter ends on the circle, at 135°.
+    let h = arc_path(r, 0.25, 0.375, 0);
+    assert_eq!(start(&h), (50.0, 100.0));
+    let (x, y) = end(&h);
+    let radius = ((x - 50.0).powi(2) + (y - 50.0).powi(2)).sqrt();
+    assert!(
+        (radius - 50.0).abs() < 0.1 && x < 50.0 && y > 50.0,
+        "{x} {y}"
+    );
+    // Empty and reversed trims draw nothing.
+    assert!(arc_path(r, 0.4, 0.4, 0).is_empty());
+    // A trim of a trim is relative; rectangles keep their whole outline.
+    let t = ShapeKind::Circle
+        .trimmed(0.5, 1.0)
+        .and_then(|a| a.trimmed(0.0, 0.5));
+    assert!(matches!(t, Some(ShapeKind::Arc { from, to, .. }) if from == 0.5 && to == 0.75));
+    assert_eq!(ShapeKind::Rect.trimmed(0.0, 0.5), None);
+    assert!(matches!(
+        ShapeKind::Ellipse.trimmed(0.8, 0.2),
+        Some(ShapeKind::Arc { from, to, .. }) if from == 0.8 && to == 0.8
+    ));
+}
+
+#[test]
+fn a_progress_ring_is_drawn_from_the_top() {
+    let source = r#"
+import SwiftUI
+struct V: View {
+    var body: some View {
+        ZStack {
+            Circle()
+                .trim(from: 0, to: 0.25)
+                .stroke(Color.red, style: StrokeStyle(lineWidth: 20, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: 200, height: 200)
+    }
+}
+#Preview { V() }
+"#;
+    let r = on_stack(|| session_on(source, se()).render());
+    let ring = r
+        .tree
+        .nodes
+        .iter()
+        .find_map(|n| match &n.draw {
+            Draw::Shape { shape, .. } => Some(*shape),
+            _ => None,
+        })
+        .unwrap();
+    assert!(matches!(
+        ring,
+        ShapeKind::Arc {
+            circle: true,
+            turns: 3,
+            round_caps: true,
+            ..
+        }
+    ));
+    let (_, f) = r
+        .tree
+        .nodes
+        .iter()
+        .zip(&r.frames)
+        .find(|(n, _)| matches!(n.draw, Draw::Shape { .. }))
+        .unwrap();
+    // Pixels (2× on iPhone SE) on the ring: the top-right quarter is red, the others empty.
+    let px = |x: f32, y: f32| {
+        let (x, y) = ((x * 2.0) as usize, (y * 2.0) as usize);
+        let i = (y * r.frame.width as usize + x) * 4;
+        (r.frame.rgba[i], r.frame.rgba[i + 1], r.frame.rgba[i + 2])
+    };
+    let (cx, cy, rad) = (f.x + f.width / 2.0, f.y + f.height / 2.0, f.width / 2.0);
+    let d = rad * std::f32::consts::FRAC_1_SQRT_2;
+    let red = |c: (u8, u8, u8)| c.0 > 200 && c.1 < 80 && c.2 < 80;
+    assert!(
+        red(px(cx + d, cy - d)),
+        "top-right {:?}",
+        px(cx + d, cy - d)
+    );
+    assert!(!red(px(cx - d, cy - d)), "top-left");
+    assert!(!red(px(cx + d, cy + d)), "bottom-right");
+    // The round cap reaches a little before the start point at the top.
+    assert!(red(px(cx - 4.0, cy - rad)), "round cap");
 }

@@ -1,0 +1,25 @@
+{
+    "version": "{{version}}",
+    "description": "Native Windows preview engine for SwiftUI: a floating iPhone window with hot reload and an MCP server for AI agents.",
+    "homepage": "https://github.com/{{repo}}",
+    "license": "MIT|Apache-2.0",
+    "architecture": {
+        "64bit": {
+            "url": "{{url}}",
+            "hash": "{{sha256}}"
+        }
+    },
+    "bin": "swiftpeek.exe",
+    "notes": [
+        "Add SwiftPeek's MCP server to your agent: swiftpeek setup claude (or cursor, codex).",
+        "The entry points to ~\\scoop\\apps\\swiftpeek\\current\\swiftpeek.exe, so it survives updates."
+    ],
+    "checkver": "github",
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": "https://github.com/{{repo}}/releases/download/v$version/swiftpeek-$version-x86_64-pc-windows-msvc.zip"
+            }
+        }
+    }
+}

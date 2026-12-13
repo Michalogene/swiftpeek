@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "swiftpeek": {
+      "type": "stdio",
+      "command": "C:\\Tools\\SwiftPeek\\swiftpeek.exe",
+      "args": [
+        "mcp"
+      ],
+      "env": {}
+    }
+  }
+}

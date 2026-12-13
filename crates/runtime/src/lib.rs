@@ -103,6 +103,17 @@ pub struct Rendered {
 }
 
 impl Rendered {
+    /// The frame of the text caret of the focused field (points), when one is shown.
+    #[must_use]
+    pub fn caret(&self) -> Option<Rect> {
+        self.tree
+            .nodes
+            .iter()
+            .zip(&self.frames)
+            .find(|(n, _)| n.name == "Caret")
+            .map(|(_, f)| *f)
+    }
+
     /// Indented text dump of the tree with frames (layout snapshots).
     #[must_use]
     pub fn layout_dump(&self) -> String {
@@ -663,10 +674,13 @@ impl Session {
         self.interp.refuel();
         let screen = self.screen();
         let sheets_before = self.sheet_keys();
+        let modals_before = self.modal_keys();
+        let focus_before = self.ui.focus.clone();
         let (mut tree, mut frames, mut diagnostics, mut effects) = self.build_once(&screen);
         for _ in 0..MAX_SETTLE_ROUNDS {
             let new_sheets = self.start_sheet_transitions(&sheets_before);
-            if !self.run_effects(effects, new_sheets) {
+            let resigned = self.resign_under_new_modal(&modals_before, focus_before.as_deref());
+            if !self.run_effects(effects, new_sheets || resigned) {
                 break;
             }
             self.interp.refuel();
@@ -776,6 +790,31 @@ impl Session {
             })
             .map(|p| p.key.clone())
             .collect()
+    }
+
+    /// Keys of the modal presentations (sheets, covers, alerts, dialogs) of the last build.
+    fn modal_keys(&self) -> BTreeSet<String> {
+        self.presented
+            .iter()
+            .filter(|p| !matches!(p.kind, present::PresentKind::Menu))
+            .map(|p| p.key.clone())
+            .collect()
+    }
+
+    /// A modal presentation that just appeared covers the focused field: like UIKit, the field
+    /// resigns (keys and Escape then go to the sheet, alert or dialog, not to a hidden field).
+    /// Only the field focused before this render resigns: it was focused before the modal
+    /// existed, so it is never inside it (a field the modal's own effects focus keeps the
+    /// focus). `true` if the focus moved (the tree is built again).
+    fn resign_under_new_modal(&mut self, before: &BTreeSet<String>, focused: Option<&str>) -> bool {
+        if focused.is_none()
+            || self.ui.focus.as_deref() != focused
+            || self.modal_keys().iter().all(|k| before.contains(k))
+        {
+            return false;
+        }
+        self.focus(None);
+        true
     }
 
     /// Starts the slide-up transition of a sheet that just appeared (animations on); `true`

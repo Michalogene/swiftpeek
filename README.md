@@ -1,43 +1,80 @@
 # SwiftPeek
 
-> **Status: pre-alpha (Stage 8 of the [roadmap](docs/ROADMAP.md)).** No release yet: build from source.
+**Preview SwiftUI screens on Windows — and let your AI agent see and drive them.**
+No Mac, no WSL, no cloud, no Swift toolchain: one portable `swiftpeek.exe` (14 MB).
 
-SwiftPeek previews **SwiftUI screens on Windows** — no Mac, no WSL, no cloud, no Swift
-toolchain. It is a single portable `swiftpeek.exe` that shows a floating, always-on-top iPhone
-window with hot reload, and embeds an **MCP server** so AI agents (Claude Code, Cursor, Codex…)
-can take screenshots, read the UI tree, tap, type and navigate.
+![SwiftPeek: an agent opens a two-screen SwiftUI app, types, taps and navigates](docs/assets/swiftpeek-demo.gif)
+
+- A floating, always-on-top **iPhone window** that reloads when you save, keeps your `@State`,
+  and lets you tap, scroll and type.
+- A built-in **MCP server**: Claude Code, Cursor or Codex can take screenshots (light and dark),
+  read the UI tree, tap, type, navigate and read diagnostics — on the same window you see.
+- It **never refuses to preview**: what it does not understand (`import UIKit`, `Map`, a missing
+  image…) renders as a clean placeholder with a structured diagnostic.
 
 How: an error-tolerant Swift parser feeds an interpreter for the slice of Swift that UI code
-uses, a re-implementation of SwiftUI's runtime and layout protocol, and a deterministic CPU
-rasterizer. Anything it does not understand renders as a clean placeholder with a diagnostic —
-it never refuses to preview. Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+uses, a re-implementation of SwiftUI's runtime and layout, and a deterministic CPU rasterizer.
+Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
-## What works today
+## Quickstart (60 seconds)
+1. **Install** — download `swiftpeek-0.1.0-x86_64-pc-windows-msvc.zip` from the Releases page,
+   extract it to a folder of your choice (for example `C:\Tools\SwiftPeek`) and add that folder
+   to your `PATH`. (Scoop and winget packages follow the first release.)
+2. **Preview** — open a SwiftUI file that has a `#Preview` (or a `PreviewProvider`):
+   ```text
+   swiftpeek ContentView.swift
+   ```
+   Edit and save in any editor: the window updates. Drop another `.swift` file on it to switch.
+3. **Connect your agent** — run once, then restart the agent:
+   ```text
+   swiftpeek setup claude      # or: cursor, codex (prints the change it makes; --dry-run)
+   swiftpeek doctor            # checks the engine, the window and the agent configuration
+   ```
+   Then ask, for example: *"Open ContentView.swift in SwiftPeek, take light and dark
+   screenshots, add an item called Milk and check it appears in the list."*
+
+## Commands
 ```text
-swiftpeek [file.swift]                # floating iPhone window, reloads on save (Windows)
+swiftpeek [file.swift]                # floating iPhone window, reloads on save
 swiftpeek mcp                         # MCP server for agents, driving that window
-swiftpeek mcp --headless              # the same tools without a window
-swiftpeek setup claude|cursor|codex   # add the MCP server to an agent (shows the diff)
-swiftpeek doctor [file.swift]         # check the engine, the app and agent configurations
+swiftpeek mcp --headless              # the same tools without a window (CI, remote agents)
+swiftpeek setup claude|cursor|codex   # add the MCP server to an agent (--project, --exe, --dry-run)
+swiftpeek doctor [--json] [file]      # check the engine, the app and agent configurations
 swiftpeek render <file.swift> -o out.png [--device iphone-se-3] [--dark]
 swiftpeek eval <file.swift>           # view tree of the first #Preview
 swiftpeek parse | index ...           # front-end inspection (see `swiftpeek --help`)
+swiftpeek quit                        # close the window app
 ```
-MCP tools and error codes: [`docs/mcp.md`](docs/mcp.md).
+In the window: hover for the toolbar (previews, device, appearance, reset, pin, zoom), right
+click for the menu; Ctrl+D dark / light, Ctrl+R reset state, Ctrl+T always on top, Ctrl+C copy
+the screen, Ctrl+V paste into a field, Ctrl+= / Ctrl+− / Ctrl+0 zoom, Esc back. MCP tools and
+error codes: [`docs/mcp.md`](docs/mcp.md); diagnostics: [`docs/diagnostics.md`](docs/diagnostics.md).
 
-## Building
+## What to expect from v0.1
+SwiftPeek targets the SwiftUI that app screens use: stacks, lists, forms, navigation, sheets
+and alerts, controls, `@State` / `@Observable` / `@Binding` / `@AppStorage`, SF Symbols (1 310
+mapped to open icon sets), light and dark, iPhone 16 Pro and iPhone SE. It is an approximation of
+iOS, not a simulator: fonts are Inter (no Apple fonts are shipped), and layout follows SwiftUI's
+rules as observed. Unsupported APIs degrade instead of failing; please
+[report them](.github/ISSUE_TEMPLATE/swiftui_support.yml) with a small example. When something
+goes wrong, `swiftpeek doctor --json` is the first thing to attach to an issue.
+
+## Building from source
 Requires Rust (the version is pinned in `rust-toolchain.toml`) and, on Windows, the MSVC build
 tools (tree-sitter compiles a small C parser).
 ```text
 cargo build
 cargo test --workspace
-cargo xtask parse-report        # parse quality over fixtures/
+cargo build --release -p swiftpeek -p xtask
+target/release/xtask budgets target/release/swiftpeek.exe   # size, startup, idle CPU, RAM
 ```
+Releases: [`docs/release.md`](docs/release.md) and [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Project layout
 `crates/` (engine crates, platform-independent and `#![forbid(unsafe_code)]`; `shell-win` is
 the only Win32 crate), `fixtures/` (acceptance scenarios and a corpus of realistic screens, each
-with an `EXPECTED.md`), `spikes/` (Stage 1 measurements behind ADR-0003..0005), `docs/`.
+with an `EXPECTED.md`), `packaging/` (Scoop and winget templates), `spikes/` (Stage 1
+measurements behind ADR-0003..0005), `docs/` (architecture, ADRs, roadmap, stage handoffs).
 
 ## Contributing
 See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).

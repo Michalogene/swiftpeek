@@ -1,0 +1,83 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(enum DigestFrequency @3:1
+  (: String CaseIterable Identifiable)
+  (case @4:5 (never = "Never"))
+  (case @5:5 (daily = "Daily"))
+  (case @6:5 (weekly = "Weekly"))
+  (var @7:5 id : String (get rawValue)))
+(struct NotificationSettingsView @10:1
+  (: View)
+  (var @11:5 @State private allowNotifications = true)
+  (var @12:5 @State private showPreviews = true)
+  (var @13:5 @State private sounds = true)
+  (var @14:5 @State private badges = false)
+  (var @15:5 @State private digest : DigestFrequency = .daily)
+  (var @16:5 @State private quietHoursStart = 22)
+  (var @17:5 (@AppStorage "mentionsOnly") private mentionsOnly = false)
+  (var @19:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call List
+                      (trailing
+                        (closure
+                          (call Section
+                            (trailing
+                              (closure
+                                (call Toggle
+                                  (isOn: $allowNotifications)
+                                  (trailing (closure (call Label "Allow Notifications" (systemImage: "bell.badge.fill")))))))
+                            (trailing footer: (closure (call Text "You can change this later in Settings."))))
+                          (if @30:17
+                            (cond allowNotifications)
+                            (then
+                              (call Section "Alerts"
+                                (trailing
+                                  (closure
+                                    (call Toggle "Show Previews" (isOn: $showPreviews))
+                                    (call Toggle "Sounds" (isOn: $sounds))
+                                    (call Toggle "Badges" (isOn: $badges))
+                                    (call Toggle "Mentions Only" (isOn: $mentionsOnly)))))
+                              (call Section "Summary"
+                                (trailing
+                                  (closure
+                                    (call Picker "Digest"
+                                      (selection: $digest)
+                                      (trailing
+                                        (closure
+                                          (call ForEach
+                                            (. DigestFrequency allCases)
+                                            (trailing
+                                              (closure (params (frequency)) (call (. (call Text (. frequency rawValue)) tag) frequency)))))))
+                                    (call Stepper
+                                      (value: $quietHoursStart)
+                                      (in: (... 18 23))
+                                      (trailing
+                                        (closure (call LabeledContent "Quiet hours from" (value: (str (\ quietHoursStart) ":00")))))))))))
+                          (call Section
+                            (trailing
+                              (closure
+                                (call NavigationLink
+                                  (trailing
+                                    (closure
+                                      (call
+                                        (.
+                                          (call List
+                                            (trailing (closure (call Text "Messages") (call Text "Calendar") (call Text "Reminders"))))
+                                          navigationTitle)
+                                        "Apps")))
+                                  (trailing label: (closure (call LabeledContent "Per-App Settings" (value: "3")))))))))))
+                    navigationTitle)
+                  "Notifications")
+                animation)
+              .default
+              (value: allowNotifications))))))))
+(#Preview (trailing (closure (call NotificationSettingsView))))

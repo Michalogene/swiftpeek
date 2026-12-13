@@ -1,0 +1,14 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 3072  lines: 90
+nodes: 971 (633 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  enum AppTheme
+    10  struct AccentSwatch
+    29  struct AppearanceSettingsView
+    83  #Preview Light
+    87  #Preview Dark
+diagnostics: none

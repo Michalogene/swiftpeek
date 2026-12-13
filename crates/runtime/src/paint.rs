@@ -151,6 +151,121 @@ pub(crate) fn paint_of(fill: &Fill, frame: Rect) -> Paint {
     }
 }
 
+/// The rectangle of a circle (largest centred square) or an ellipse (the frame) in `f`.
+fn ellipse_rect(circle: bool, f: Rect) -> Rect {
+    if !circle {
+        return f;
+    }
+    let d = f.width.min(f.height);
+    Rect::new(f.x + (f.width - d) / 2.0, f.y + (f.height - d) / 2.0, d, d)
+}
+
+/// The four quarter-arc cubics of the ellipse in `r`, clockwise from its trailing point
+/// (the same outline the rasterizer draws for `Shape::Ellipse`).
+fn ellipse_quarters(r: Rect) -> [[Point; 4]; 4] {
+    let (cx, cy) = (r.x + r.width / 2.0, r.y + r.height / 2.0);
+    let (rx, ry) = (r.width / 2.0, r.height / 2.0);
+    let (kx, ky) = (rx * KAPPA, ry * KAPPA);
+    let p = Point::new;
+    [
+        [
+            p(cx + rx, cy),
+            p(cx + rx, cy + ky),
+            p(cx + kx, cy + ry),
+            p(cx, cy + ry),
+        ],
+        [
+            p(cx, cy + ry),
+            p(cx - kx, cy + ry),
+            p(cx - rx, cy + ky),
+            p(cx - rx, cy),
+        ],
+        [
+            p(cx - rx, cy),
+            p(cx - rx, cy - ky),
+            p(cx - kx, cy - ry),
+            p(cx, cy - ry),
+        ],
+        [
+            p(cx, cy - ry),
+            p(cx + kx, cy - ry),
+            p(cx + rx, cy - ky),
+            p(cx + rx, cy),
+        ],
+    ]
+}
+
+fn lerp(a: Point, b: Point, t: f32) -> Point {
+    Point::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
+}
+
+/// The part `t0…t1` of a cubic (de Casteljau; no trigonometry, so rendering stays
+/// deterministic across platforms).
+fn sub_cubic(c: [Point; 4], t0: f32, t1: f32) -> [Point; 4] {
+    let split_after = |c: [Point; 4], t: f32| {
+        let [p0, p1, p2, p3] = c;
+        let (a, b, d) = (lerp(p0, p1, t), lerp(p1, p2, t), lerp(p2, p3, t));
+        let (e, g) = (lerp(a, b, t), lerp(b, d, t));
+        let m = lerp(e, g, t);
+        [m, g, d, p3]
+    };
+    let split_before = |c: [Point; 4], t: f32| {
+        let [p0, p1, p2, p3] = c;
+        let (a, b, d) = (lerp(p0, p1, t), lerp(p1, p2, t), lerp(p2, p3, t));
+        let (e, g) = (lerp(a, b, t), lerp(b, d, t));
+        [p0, a, e, lerp(e, g, t)]
+    };
+    let tail = split_after(c, t0);
+    let rel = if t0 < 1.0 {
+        (t1 - t0) / (1.0 - t0)
+    } else {
+        0.0
+    };
+    split_before(tail, rel.clamp(0.0, 1.0))
+}
+
+/// The open path of the outline of the ellipse in `r` between the fractions `from` and `to`
+/// (a quarter of the outline per Bézier segment, its parameter standing for the angle), its
+/// start moved by `turns` quarter turns clockwise.
+pub(crate) fn arc_path(r: Rect, from: f32, to: f32, turns: u8) -> Vec<PathEl> {
+    let quarters = ellipse_quarters(r);
+    let (s0, s1) = (from.clamp(0.0, 1.0) * 4.0, to.clamp(0.0, 1.0) * 4.0);
+    let mut els = Vec::new();
+    if s1 - s0 <= f32::EPSILON {
+        return els;
+    }
+    for q in 0u8..4 {
+        let (lo, hi) = (f32::from(q), f32::from(q) + 1.0);
+        let (a, b) = (s0.max(lo), s1.min(hi));
+        if b <= a {
+            continue;
+        }
+        let Some(cubic) = quarters.get(usize::from((q + turns) % 4)).copied() else {
+            continue;
+        };
+        let [p0, p1, p2, p3] = sub_cubic(cubic, a - lo, b - lo);
+        if els.is_empty() {
+            els.push(PathEl::MoveTo(p0));
+        }
+        els.push(PathEl::CurveTo(p1, p2, p3));
+    }
+    els
+}
+
+/// The two end points of an arc path (round caps).
+fn path_ends(els: &[PathEl]) -> Option<(Point, Point)> {
+    let start = match els.first()? {
+        PathEl::MoveTo(p) => *p,
+        _ => return None,
+    };
+    let end = match els.last()? {
+        PathEl::CurveTo(_, _, p) | PathEl::LineTo(p) | PathEl::QuadTo(_, p) => *p,
+        PathEl::MoveTo(p) => *p,
+        PathEl::Close => start,
+    };
+    Some((start, end))
+}
+
 /// The render shape of a view shape in `f`.
 pub(crate) fn shape_in(shape: ShapeKind, f: Rect) -> Shape {
     match shape {
@@ -170,6 +285,13 @@ pub(crate) fn shape_in(shape: ShapeKind, f: Rect) -> Shape {
             ))
         }
         ShapeKind::Ellipse => Shape::Ellipse(f),
+        ShapeKind::Arc {
+            circle,
+            from,
+            to,
+            turns,
+            ..
+        } => Shape::Path(arc_path(ellipse_rect(circle, f), from, to, turns)),
         ShapeKind::Capsule => Shape::RoundedRect {
             rect: f,
             radius: f.width.min(f.height) / 2.0,
@@ -252,8 +374,28 @@ impl Painter<'_> {
                     } else {
                         f
                     };
+                    let outline = shape_in(*shape, r);
+                    // Round caps: a disc of the line width at each end of an open arc.
+                    if let ShapeKind::Arc {
+                        round_caps: true, ..
+                    } = shape
+                        && let Shape::Path(els) = &outline
+                        && let Some((a, b)) = path_ends(els)
+                    {
+                        for p in [a, b] {
+                            self.items.push(Item::Fill {
+                                shape: Shape::Ellipse(Rect::new(
+                                    p.x - width / 2.0,
+                                    p.y - width / 2.0,
+                                    *width,
+                                    *width,
+                                )),
+                                paint: paint_of(style, f),
+                            });
+                        }
+                    }
                     self.items.push(Item::Stroke {
-                        shape: shape_in(*shape, r),
+                        shape: outline,
                         paint: paint_of(style, f),
                         width: *width,
                     });
@@ -328,9 +470,10 @@ impl Painter<'_> {
                 Draw::Shape { shape, .. } | Draw::Clip(shape) => {
                     return match shape {
                         ShapeKind::RoundedRect { radius, .. } => *radius,
-                        ShapeKind::Capsule | ShapeKind::Circle | ShapeKind::Ellipse => {
-                            f.width.min(f.height) / 2.0
-                        }
+                        ShapeKind::Capsule
+                        | ShapeKind::Circle
+                        | ShapeKind::Ellipse
+                        | ShapeKind::Arc { .. } => f.width.min(f.height) / 2.0,
                         ShapeKind::Rect => 0.0,
                     };
                 }

@@ -9,6 +9,24 @@ script_tests! {
     struct_memberwise_defaults: "struct P { var x = 0; var y = 5 }\nprint(P().y, P(x: 1).x, P(y: 2).y)" => "5 1 2";
     struct_description: "struct P { var x: Int; var y: Int }\nprint(P(x: 1, y: 2))" => "P(x: 1, y: 2)";
     struct_value_semantics: "struct P { var x: Int }\nvar a = P(x: 1)\nvar b = a\nb.x = 9\nprint(a.x, b.x)" => "1 9";
+    method_sharing_a_property_name: r#"
+struct Item { var name: String; var tag: Int }
+final class Store {
+    var items = [Item(name: "a", tag: 1), Item(name: "b", tag: 2), Item(name: "c", tag: 1)]
+    var count: Int { items.count }
+    func items(tagged tag: Int) -> [Item] { items.filter { $0.tag == tag } }
+}
+struct Box {
+    var items = [1, 2, 3]
+    func items(over n: Int) -> [Int] { items.filter { $0 > n } }
+    mutating func add() { items.append(items(over: 0).count + 1) }
+}
+let s = Store()
+print(s.items.count, s.items(tagged: 1).map(\.name), s.count)
+var b = Box()
+b.add()
+print(b.items, b.items(over: 2))
+"# => "3 [\"a\", \"c\"] 3\n[1, 2, 3, 4] [3, 4]";
     struct_method: "struct R { var w: Int; var h: Int\n func area() -> Int { w * h } }\nprint(R(w: 3, h: 4).area())" => "12";
     struct_mutating_method: r#"
 struct Counter {
