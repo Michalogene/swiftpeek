@@ -206,6 +206,8 @@ fn run_cmd(root: &Path, args: &[&str]) -> Result<(), String> {
             &derived_s,
             "-quiet",
             "CODE_SIGNING_ALLOWED=NO",
+            // The harness has no app icon.
+            "ASSETCATALOG_COMPILER_APPICON_NAME=",
             "build",
         ],
         Some(&harness),
