@@ -15,8 +15,8 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | 4 | Runtime core, layout, text, render (headless) | v0.1 | ✅ done (Linux unverified) |
 | 5 | Containers, lists, symbols & visual fidelity | v0.1 | ✅ done (Linux unverified) |
 | 6 | Interactivity, state & navigation | v0.1 | ✅ done (Linux unverified) |
-| 7 | Engine, MCP server & graceful degradation | v0.1 | ✅ done (MCP Inspector check pending) |
-| 8 | Windows app: floating iPhone, hot reload, IPC | v0.1 | 🟨 8a done (app, IPC, bridge, hot reload) · 8b next |
+| 7 | Engine, MCP server & graceful degradation | v0.1 | ✅ done (MCP Inspector checked in 8b) |
+| 8 | Windows app: floating iPhone, hot reload, IPC | v0.1 | ✅ done |
 | 9 | Hardening & v0.1.0 release | v0.1 | ⬜ |
 | 10 | HIG checks & richer diagnostics | v0.2 | ⬜ |
 | 11 | Differential conformance vs real SwiftUI | v0.2 | ⬜ |
@@ -156,9 +156,12 @@ Split in two (see `docs/handoff/STAGE-08a.md`, ADR-0012):
 - **8a ✅** — window (layered, DPI, toolbar, input, IME text, clipboard, drop), device frame,
   watcher + hot reload keeping state by view identity, last-good-render banner, single
   instance + named pipe, `swiftpeek mcp` bridge auto-launching the app; e2e via bridge green.
-- **8b** — `swiftpeek setup claude|cursor|codex`, `swiftpeek doctor`, MCP Inspector check
+- **8b ✅** — `swiftpeek setup claude|cursor|codex`, `swiftpeek doctor`, MCP Inspector check
   (download needs the maintainer's OK), startup / idle CPU measured on a release build, manual
   checklist written and passed.
+*Delivered (ADR-0013)*: setup / doctor, Inspector check (headless + bridge), first preview frame
+187–225 ms and 0 % idle CPU on a release build after two startup fixes, `docs/manual-checklist.md`
+run (see `docs/handoff/STAGE-08b.md`).
 
 ## Stage 9 — Hardening & v0.1.0 release
 **Goal**: something thousands of developers can trust.

@@ -830,3 +830,22 @@ fn overlay_composites_straight_alpha() {
     assert_eq!(dst.rgba[3], 255);
     assert!((127..=129).contains(&dst.rgba[0]) && (126..=128).contains(&dst.rgba[2]));
 }
+
+#[test]
+fn rasterization_can_be_left_to_the_client() {
+    let src = "import SwiftUI\nstruct V: View {\n    @State var n = 0\n    var body: some View { Button(\"Count \\(n)\") { n += 1 } }\n}\n#Preview { V() }\n";
+    let mut on = session_on(src, se());
+    let mut off = session_on(src, se());
+    off.set_rasterize(false);
+    let a = on.render();
+    let b = off.render();
+    // Same display list, so the client's own rasterization gives the same pixels.
+    assert_eq!(a.list, b.list);
+    assert_eq!((b.frame.width, b.frame.height), (0, 0));
+    assert!(b.frame.rgba.is_empty());
+    assert_eq!(swiftpeek_render::rasterize(&b.list, 2.0), a.frame);
+    // A render of an unchanged state gives an equal list; a change gives another one.
+    assert_eq!(off.render().list, b.list);
+    assert!(off.tap("Count 0"));
+    assert_ne!(off.render().list, b.list);
+}

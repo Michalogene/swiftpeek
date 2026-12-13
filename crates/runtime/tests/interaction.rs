@@ -719,3 +719,43 @@ struct Root: View {
         assert!(!s.render().shows_text("in the sheet"));
     });
 }
+
+#[test]
+fn pushing_a_screen_resigns_the_focused_field() {
+    run(|| {
+        let mut s = inline(
+            r#"
+import SwiftUI
+struct Root: View {
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+    var body: some View {
+        NavigationStack {
+            VStack {
+                TextField("Title", text: $draft).focused($focused)
+                Text(focused ? "focused" : "not focused")
+                NavigationLink("Next") { Text("second screen") }
+            }
+            .navigationTitle("Home")
+        }
+    }
+}
+#Preview { Root() }
+"#,
+        );
+        s.render();
+        assert!(s.tap("Title"));
+        assert!(s.type_text(None, "abc", false, false));
+        assert!(s.render().shows_text("focused"));
+        assert!(s.tap("Next"));
+        let r = s.render();
+        assert!(r.shows_text("second screen"));
+        assert_eq!(s.focused(), None);
+        // Typing goes nowhere, and Escape goes back (the field no longer takes it).
+        assert!(!s.type_text(None, "x", false, false));
+        assert!(s.key(Key::Escape));
+        let r = s.render();
+        assert!(!r.shows_text("second screen") && r.shows_text("not focused"));
+        assert!(r.shows_text("abc"));
+    });
+}

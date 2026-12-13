@@ -26,7 +26,11 @@ pub mod watch;
 mod window;
 
 #[cfg(windows)]
-pub use crate::app::{AppOptions, run_app};
+pub use crate::app::{AppOptions, run_app, timing};
+
+/// Startup milestones (`SWIFTPEEK_TIMING=1`) are a Windows app feature; a no-op elsewhere.
+#[cfg(not(windows))]
+pub fn timing(_event: &'static str) {}
 
 /// Name of this crate.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");

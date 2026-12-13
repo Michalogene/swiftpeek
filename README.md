@@ -17,6 +17,8 @@ it never refuses to preview. Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 swiftpeek [file.swift]                # floating iPhone window, reloads on save (Windows)
 swiftpeek mcp                         # MCP server for agents, driving that window
 swiftpeek mcp --headless              # the same tools without a window
+swiftpeek setup claude|cursor|codex   # add the MCP server to an agent (shows the diff)
+swiftpeek doctor [file.swift]         # check the engine, the app and agent configurations
 swiftpeek render <file.swift> -o out.png [--device iphone-se-3] [--dark]
 swiftpeek eval <file.swift>           # view tree of the first #Preview
 swiftpeek parse | index ...           # front-end inspection (see `swiftpeek --help`)

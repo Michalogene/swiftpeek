@@ -1,12 +1,15 @@
 //! `swiftpeek` — the single SwiftPeek binary (CLI dispatch).
 //!
 //! Commands: `--version`, `parse`, `index`, `eval`, `render`, the window app (`swiftpeek
-//! [file]`, `app`, `quit`) and the MCP server (`mcp`: a bridge to the app; `mcp --headless`:
-//! the engine in-process). `setup` and `doctor` arrive in Stage 8b.
+//! [file]`, `app`, `quit`), the MCP server (`mcp`: a bridge to the app; `mcp --headless`: the
+//! engine in-process), agent configuration (`setup`) and checks (`doctor`).
 
 #![forbid(unsafe_code)]
 // The CLI talks to the terminal by design.
 #![allow(clippy::print_stdout, clippy::print_stderr)]
+
+mod doctor;
+mod setup;
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -48,12 +51,26 @@ Usage:
                                     agents); stdout carries only protocol messages
   swiftpeek mcp --headless          The same tools with the engine in-process and no window
                                     (CI, remote agents)
+  swiftpeek setup <agent> [options] Add SwiftPeek's MCP server (this binary, `mcp`) to an
+                                    agent's configuration: claude (~/.claude.json), cursor
+                                    (~/.cursor/mcp.json) or codex (~/.codex/config.toml).
+                                    Shows the change as a diff; an equivalent entry is left
+                                    alone, a different one is only replaced with --force
+      --project                     Project scope in the current directory: .mcp.json
+                                    (claude) or .cursor/mcp.json (cursor)
+      --dry-run                     Show the diff, write nothing
+      --force                       Replace a different existing `swiftpeek` server
+  swiftpeek doctor [--json] [file.swift]
+                                    Check the installation: version, engine self-test, the
+                                    running app (never started by doctor), agent
+                                    configurations, and the project and previews of <file>
   swiftpeek --help                  Print this help
 
 Environment: SWIFTPEEK_INSTANCE=<name> selects an independent app instance;
 SWIFTPEEK_HIDDEN=1 keeps the app's window hidden (tests).
 
-Exit codes: 0 = success, 1 = errors found (syntax or runtime errors), 2 = usage or I/O error.";
+Exit codes: 0 = success, 1 = errors found (syntax or runtime errors; doctor failures;
+setup refused to replace an entry), 2 = usage or I/O error.";
 
 /// Engine crates linked into this binary, reported by `--version --verbose`.
 const COMPONENTS: &[&str] = &[
@@ -75,6 +92,7 @@ const COMPONENTS: &[&str] = &[
 ];
 
 fn main() -> ExitCode {
+    swiftpeek_shell_win::timing("main entered");
     let args: Vec<String> = std::env::args().skip(1).collect();
     // The front-end recurses up to `MAX_DEPTH` levels: run on a thread with a large stack
     // instead of the 1 MiB main thread of Windows (ADR-0006).
@@ -133,6 +151,8 @@ fn run(args: &[String]) -> ExitCode {
         ["app"] => app_command(None),
         ["app", file] => app_command(Some(file)),
         ["quit"] => quit_command(),
+        ["setup", rest @ ..] => setup_command(rest),
+        ["doctor", rest @ ..] => doctor_command(rest),
         [file] if !file.starts_with('-') && file.ends_with(".swift") => window_command(Some(file)),
         _ => {
             eprintln!(
@@ -141,6 +161,57 @@ fn run(args: &[String]) -> ExitCode {
             );
             ExitCode::from(2)
         }
+    }
+}
+
+/// The path of this executable (the command agents are configured to run).
+fn this_exe() -> std::path::PathBuf {
+    std::env::current_exe().unwrap_or_else(|_| "swiftpeek.exe".into())
+}
+
+/// `swiftpeek setup <claude|cursor|codex> [--project] [--dry-run] [--force]`.
+fn setup_command(args: &[&str]) -> ExitCode {
+    let parsed = match setup::parse_args(args) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!(
+                "error: {e}\n\nUsage: swiftpeek setup <claude|cursor|codex> [--project] [--dry-run] [--force]"
+            );
+            return ExitCode::from(2);
+        }
+    };
+    let mut out = String::new();
+    let result = setup::run(&parsed, &this_exe(), &setup::Env::from_process(), &mut out);
+    print!("{out}");
+    match result {
+        Ok(setup::Outcome::Refused) => ExitCode::from(1),
+        Ok(_) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: {e}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+/// `swiftpeek doctor [--json] [file.swift]`.
+fn doctor_command(args: &[&str]) -> ExitCode {
+    let parsed = match doctor::parse_args(args) {
+        Ok(a) => a,
+        Err(e) => {
+            eprintln!("error: {e}\n\nUsage: swiftpeek doctor [--json] [file.swift]");
+            return ExitCode::from(2);
+        }
+    };
+    let checks = doctor::checks(&this_exe(), &setup::Env::from_process(), parsed.file);
+    if parsed.json {
+        println!("{:#}", doctor::render_json(&checks));
+    } else {
+        print!("{}", doctor::render_text(&checks));
+    }
+    if doctor::counts(&checks).0 > 0 {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
     }
 }
 

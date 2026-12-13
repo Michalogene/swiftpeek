@@ -31,13 +31,13 @@ use windows_sys::Win32::Graphics::Gdi::{
 };
 use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::UI::HiDpi::{
-    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForSystem, GetDpiForWindow,
-    SetProcessDpiAwarenessContext,
+    DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForMonitor, GetDpiForSystem, GetDpiForWindow,
+    MDT_EFFECTIVE_DPI, SetProcessDpiAwarenessContext,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    GetKeyState, ReleaseCapture, SetCapture, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT,
-    TrackMouseEvent, VK_BACK, VK_CONTROL, VK_DELETE, VK_END, VK_ESCAPE, VK_HOME, VK_LEFT,
-    VK_RETURN, VK_RIGHT,
+    GetKeyState, MAPVK_VK_TO_CHAR, MapVirtualKeyW, ReleaseCapture, SetCapture, TME_LEAVE,
+    TME_NONCLIENT, TRACKMOUSEEVENT, TrackMouseEvent, VK_BACK, VK_CONTROL, VK_DELETE, VK_END,
+    VK_ESCAPE, VK_HOME, VK_LEFT, VK_RETURN, VK_RIGHT,
 };
 use windows_sys::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, HDROP};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
@@ -54,7 +54,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::app::{
-    App, WM_APP_FRAME, WM_APP_QUIT, WM_APP_SHOW, WindowFrame, absolute, open_request,
+    App, WM_APP_FRAME, WM_APP_QUIT, WM_APP_SHOW, WindowFrame, absolute, dropped_file, open_request,
 };
 use crate::clipboard;
 use crate::sys::wide;
@@ -102,17 +102,17 @@ const TOOLS: [Tool; 9] = [
 ];
 
 /// Menu command ids.
-mod cmd {
-    pub(super) const PREVIEW: usize = 1000;
-    pub(super) const DEVICE: usize = 1100;
-    pub(super) const DARK: usize = 1200;
-    pub(super) const RESET: usize = 1201;
-    pub(super) const TOPMOST: usize = 1202;
-    pub(super) const COPY: usize = 1203;
-    pub(super) const ZOOM_IN: usize = 1204;
-    pub(super) const ZOOM_OUT: usize = 1205;
-    pub(super) const ZOOM_RESET: usize = 1206;
-    pub(super) const CLOSE: usize = 1207;
+pub(crate) mod cmd {
+    pub(crate) const PREVIEW: usize = 1000;
+    pub(crate) const DEVICE: usize = 1100;
+    pub(crate) const DARK: usize = 1200;
+    pub(crate) const RESET: usize = 1201;
+    pub(crate) const TOPMOST: usize = 1202;
+    pub(crate) const COPY: usize = 1203;
+    pub(crate) const ZOOM_IN: usize = 1204;
+    pub(crate) const ZOOM_OUT: usize = 1205;
+    pub(crate) const ZOOM_RESET: usize = 1206;
+    pub(crate) const CLOSE: usize = 1207;
 }
 
 /// Which menu to open.
@@ -261,13 +261,81 @@ fn work_area() -> RECT {
 }
 
 /// The work area of the monitor under the mouse (where the user is looking).
-fn cursor_work_area() -> RECT {
+/// The work area and effective DPI of the monitor under the mouse.
+fn cursor_monitor() -> (RECT, u32) {
     let mut p = POINT { x: 0, y: 0 };
     // SAFETY: writes the cursor position to `p`.
     unsafe { GetCursorPos(&raw mut p) };
     // SAFETY: no preconditions; never null with MONITOR_DEFAULTTOPRIMARY.
     let mon = unsafe { MonitorFromPoint(p, MONITOR_DEFAULTTOPRIMARY) };
-    monitor_work(mon).unwrap_or_else(work_area)
+    let (mut dx, mut dy) = (0u32, 0u32);
+    // SAFETY: `mon` is a valid monitor handle; two valid out pointers.
+    let ok = unsafe { GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &raw mut dx, &raw mut dy) } == 0;
+    let dpi = if ok && dx > 0 {
+        dx
+    } else {
+        // SAFETY: no preconditions.
+        unsafe { GetDpiForSystem() }
+    };
+    (monitor_work(mon).unwrap_or_else(work_area), dpi)
+}
+
+/// Where the window opens and at which scale, known before it exists so that the engine
+/// can render the first frame while the window is being created (startup budget).
+#[derive(Clone, Copy)]
+pub(crate) struct Placement {
+    work: RECT,
+    dpi: u32,
+    zoom: f32,
+}
+
+impl std::fmt::Debug for Placement {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let w = &self.work;
+        f.debug_struct("Placement")
+            .field("work", &(w.left, w.top, w.right, w.bottom))
+            .field("dpi", &self.dpi)
+            .field("zoom", &self.zoom)
+            .finish()
+    }
+}
+
+impl Placement {
+    /// Pixels per point.
+    pub(crate) fn scale(&self) -> f32 {
+        self.dpi as f32 / 96.0 * self.zoom
+    }
+}
+
+/// The zoom that fits the device and its toolbar in 92 % of the work area's height.
+/// The zoom command of Ctrl + a key: by the character the key types in the active layout
+/// (`-` is the `6` key on AZERTY, `+` / `=` vary too), or by the key itself (numeric keypad,
+/// the `0` key, US `=` / `-`).
+pub(crate) fn zoom_shortcut(vk: u16, ch: char) -> Option<usize> {
+    match (vk, ch) {
+        (0x6B | 0xBB, _) | (_, '+' | '=') => Some(cmd::ZOOM_IN),
+        (0x6D | 0xBD, _) | (_, '-') => Some(cmd::ZOOM_OUT),
+        (0x30 | 0x60, _) | (_, '0') => Some(cmd::ZOOM_RESET),
+        _ => None,
+    }
+}
+
+fn fit_zoom(work: &RECT, dpi: u32) -> f32 {
+    let device = swiftpeek_devices::default_device();
+    let geo = swiftpeek_runtime::bezel::geometry(device);
+    let height_pt = geo.size.height + TOOLBAR;
+    let avail = (work.bottom - work.top) as f32 * 0.92;
+    (avail / (height_pt * dpi as f32 / 96.0)).clamp(ZOOM_MIN, 1.0)
+}
+
+/// The placement on the monitor under the mouse (call after [`init_dpi`]).
+pub(crate) fn initial_placement() -> Placement {
+    let (work, dpi) = cursor_monitor();
+    Placement {
+        work,
+        dpi,
+        zoom: fit_zoom(&work, dpi),
+    }
 }
 
 /// The work area of the monitor nearest to `hwnd`.
@@ -313,7 +381,7 @@ pub(crate) fn clamp_to_work(x: i32, y: i32, w: i32, h: i32, work: &RECT) -> (i32
 const EDGE: i32 = 24;
 
 /// Creates the window and runs the message loop until it is closed.
-pub(crate) fn run(app: &Arc<App>, hidden: bool) -> i32 {
+pub(crate) fn run(app: &Arc<App>, hidden: bool, placement: Placement) -> i32 {
     let class = wide("SwiftPeekWindow");
     // SAFETY: the module handle of this executable.
     let instance = unsafe { GetModuleHandleW(std::ptr::null()) };
@@ -334,7 +402,7 @@ pub(crate) fn run(app: &Arc<App>, hidden: bool) -> i32 {
     };
     // SAFETY: `wc` is fully initialised and `class` outlives the registration call.
     unsafe { RegisterClassExW(&raw const wc) };
-    let work = cursor_work_area();
+    let work = placement.work;
     let title = wide("SwiftPeek");
     // SAFETY: the class was registered above; a borderless layered popup, initially
     // hidden; its size is set by the first `UpdateLayeredWindow`.
@@ -362,15 +430,14 @@ pub(crate) fn run(app: &Arc<App>, hidden: bool) -> i32 {
     unsafe { DragAcceptFiles(hwnd, 1) };
     // SAFETY: `hwnd` is valid.
     let dpi = match unsafe { GetDpiForWindow(hwnd) } {
-        // SAFETY: no preconditions.
-        0 => unsafe { GetDpiForSystem() },
+        0 => placement.dpi,
         d => d,
     };
-    let device = swiftpeek_devices::default_device();
-    let geo = swiftpeek_runtime::bezel::geometry(device);
-    let height_pt = geo.size.height + TOOLBAR;
-    let avail = (work.bottom - work.top) as f32 * 0.92;
-    let zoom = (avail / (height_pt * dpi as f32 / 96.0)).clamp(ZOOM_MIN, 1.0);
+    let zoom = if dpi == placement.dpi {
+        placement.zoom
+    } else {
+        fit_zoom(&work, dpi)
+    };
     let ui = Ui {
         hwnd,
         app: Arc::clone(app),
@@ -390,11 +457,17 @@ pub(crate) fn run(app: &Arc<App>, hidden: bool) -> i32 {
         size: (0, 0),
         shown: false,
     };
+    // Same as the placement's unless the window landed on a monitor of another DPI (then the
+    // engine renders again: the scale is part of its frame key).
     app.shared.set_scale(ui.scale());
+    crate::app::timing("window created");
     UI.with(|c| *c.borrow_mut() = Some(ui));
     app.shared.hwnd.store(hwnd as usize, Ordering::Release);
-    // The first frame (the empty screen or the opened file).
-    app.shared.force.store(true, Ordering::Release);
+    // The first frame (the empty screen or the opened file): one the engine rendered while the
+    // window was being created waits in the slot (nobody could be told); otherwise the engine
+    // renders it now (nothing published yet) and posts it.
+    // SAFETY: `hwnd` is our window; `PostMessageW` only queues a message.
+    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(hwnd, WM_APP_FRAME, 0, 0) };
     app.engine.post(|_: &mut Engine| {});
     // SAFETY: a standard message loop on the thread that owns the window.
     let mut msg: MSG = unsafe { std::mem::zeroed() };
@@ -785,10 +858,12 @@ impl Ui {
             0x44 => self.command(cmd::DARK),
             0x52 => self.command(cmd::RESET),
             0x54 => self.command(cmd::TOPMOST),
-            0xBB | 0x6B => self.command(cmd::ZOOM_IN),
-            0xBD | 0x6D => self.command(cmd::ZOOM_OUT),
-            0x30 | 0x60 => self.command(cmd::ZOOM_RESET),
-            _ => None,
+            _ => {
+                // SAFETY: a pure lookup in the active keyboard layout.
+                let ch = unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_CHAR) };
+                zoom_shortcut(vk, char::from_u32(ch & 0xffff).unwrap_or('\0'))
+                    .and_then(|id| self.command(id))
+            }
         }
     }
 
@@ -816,16 +891,23 @@ impl Ui {
     }
 
     fn drop_files(&mut self, hdrop: HDROP) {
-        let mut buf = [0u16; 1024];
-        // SAFETY: `hdrop` comes from WM_DROPFILES; index 0 is the first file; the buffer
-        // length is passed.
-        let n = unsafe { DragQueryFileW(hdrop, 0, buf.as_mut_ptr(), 1024) } as usize;
+        // SAFETY: `hdrop` comes from WM_DROPFILES; index `u32::MAX` asks for the count.
+        let count = unsafe { DragQueryFileW(hdrop, u32::MAX, std::ptr::null_mut(), 0) };
+        let mut paths = Vec::new();
+        for i in 0..count.min(64) {
+            let mut buf = [0u16; 1024];
+            // SAFETY: `i` < count; the buffer length is passed.
+            let n = unsafe { DragQueryFileW(hdrop, i, buf.as_mut_ptr(), 1024) } as usize;
+            if n > 0 {
+                let p = String::from_utf16_lossy(buf.get(..n).unwrap_or_default());
+                paths.push(absolute(std::path::Path::new(&p)));
+            }
+        }
         // SAFETY: releases the drop handle once.
         unsafe { DragFinish(hdrop) };
-        if n > 0 {
-            let path = String::from_utf16_lossy(buf.get(..n).unwrap_or_default());
-            let path = absolute(std::path::Path::new(&path)).display().to_string();
-            self.post_request(open_request(&path, None));
+        match dropped_file(&paths) {
+            Some(file) => self.post_request(open_request(&file.display().to_string(), None)),
+            None => crate::app::log(&format!("dropped items hold no Swift file: {paths:?}")),
         }
     }
 
@@ -840,8 +922,13 @@ impl Ui {
         // SAFETY: sets our window's title (shown in the taskbar).
         unsafe { SetWindowTextW(self.hwnd, t.as_ptr()) };
         let old = self.size;
+        let preview = frame.has_preview;
         self.frame = Some(frame);
         self.present();
+        crate::app::timing("first frame presented");
+        if preview {
+            crate::app::timing("first preview frame presented");
+        }
         let mut after = None;
         if !self.shown && !self.hidden {
             self.shown = true;
@@ -1239,7 +1326,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
         }),
         WM_MOUSEWHEEL | WM_MOUSEHWHEEL => with_ui(|u| {
             let delta = hiword(wp) as f32 / 120.0;
-            if msg == WM_MOUSEWHEEL && ctrl() {
+            // `MK_CONTROL` in the message: the modifier state when the wheel turned (the
+            // thread's key state can lag behind injected or remote input).
+            const MK_CONTROL: usize = 0x0008;
+            if msg == WM_MOUSEWHEEL && (wp & MK_CONTROL != 0 || ctrl()) {
                 let z = if delta > 0.0 {
                     u.zoom * ZOOM_STEP
                 } else {

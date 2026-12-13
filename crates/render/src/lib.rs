@@ -194,6 +194,21 @@ pub struct GlyphRun {
     pub glyphs: Vec<Glyph>,
 }
 
+impl PartialEq for GlyphRun {
+    /// Same font (the same loaded font data and collection index), size, variations, skew
+    /// and glyphs. Fonts are compared by identity: comparing their bytes would cost more than
+    /// rasterizing.
+    fn eq(&self, other: &Self) -> bool {
+        (self.font.data.id() == other.font.data.id()
+            || self.font.data.data().as_ptr() == other.font.data.data().as_ptr())
+            && self.font.index == other.font.index
+            && self.size == other.size
+            && self.coords == other.coords
+            && self.skew == other.skew
+            && self.glyphs == other.glyphs
+    }
+}
+
 /// An RGBA image (straight alpha, 8 bits per channel).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Image {
@@ -206,7 +221,7 @@ pub struct Image {
 }
 
 /// A drawing command.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Item {
     /// Fill a shape.
     Fill {
@@ -258,7 +273,9 @@ pub enum Item {
 }
 
 /// What to draw on a screen of `size` points.
-#[derive(Debug, Clone, Default)]
+/// Equal lists rasterize to equal pixels (the rasterizer is deterministic), so comparing
+/// lists tells whether a screen changed without rasterizing it.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct DisplayList {
     /// Size in points.
     pub size: Size,

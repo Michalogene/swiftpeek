@@ -279,7 +279,8 @@ returned to every client. A screenshot is always of a settled generation.
   Hot reload keeps `@State` / `@AppStorage` by view identity when the property's initial value
   is unchanged (`Interp::port_value`). The device frame is drawn by `runtime::bezel`. Momentum
   and animations are applied instantly in the window; the IME composition window is not
-  positioned yet. `setup` / `doctor`, budget measurements and the manual checklist: Stage 8b.
+  positioned yet. Stage 8b (ADR-0013): `setup` / `doctor`, `SWIFTPEEK_TIMING=1` startup
+  milestones, budgets measured on a release build, manual checklist in `docs/manual-checklist.md`.
 
 ### 4.10 MCP server (`crates/mcp`)
 - MCP over stdio, protocol revision negotiated at `initialize` (latest stable at implementation
@@ -397,8 +398,12 @@ Rules: `#![forbid(unsafe_code)]` in every crate except `shell-win`; every crate 
 
 - GitHub Releases (x86_64 and aarch64 `.zip` with one `.exe`), winget, Scoop, `cargo install`.
   Static CRT. Code signing through SignPath Foundation (free for OSS) to avoid SmartScreen.
-- `swiftpeek setup claude` → `claude mcp add swiftpeek -- <exe> mcp`; `setup cursor` →
-  `.cursor/mcp.json`; `setup codex` → `[mcp_servers.swiftpeek]` in `~/.codex/config.toml`.
+- `swiftpeek setup claude` → `mcpServers.swiftpeek` in `~/.claude.json` (`--project`:
+  `.mcp.json`); `setup cursor` → `~/.cursor/mcp.json` (`--project`: `.cursor/mcp.json`);
+  `setup codex` → `[mcp_servers.swiftpeek]` in `~/.codex/config.toml`. The entry is
+  `<exe> mcp`; edits are format-preserving, shown as a diff, idempotent, and a different
+  existing entry is only replaced with `--force` (ADR-0013). `swiftpeek doctor` checks the
+  engine, the running app (without launching it) and every agent configuration.
 - A short `AGENTS.md`-style guide teaching agents the efficient loop:
   `open_preview → screenshot(both) → get_ui_tree → act → get_diagnostics`.
 

@@ -166,6 +166,55 @@ mod windows {
     }
 
     #[test]
+    fn dropped_folders_open_their_first_preview() {
+        use crate::app::dropped_file;
+        use std::fs;
+        let dir = std::env::temp_dir().join(format!("swiftpeek-drop-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join(".build")).unwrap();
+        fs::create_dir_all(dir.join("Sources")).unwrap();
+        fs::write(dir.join(".build/A.swift"), "#Preview { Text(\"x\") }").unwrap();
+        fs::write(dir.join("Sources/Helper.swift"), "struct H {}").unwrap();
+        fs::write(dir.join("Sources/View.swift"), "#Preview { Text(\"v\") }").unwrap();
+        fs::write(dir.join("notes.txt"), "").unwrap();
+        // A folder: its first Swift file with a preview, build directories skipped.
+        assert_eq!(
+            dropped_file(std::slice::from_ref(&dir)),
+            Some(dir.join("Sources/View.swift"))
+        );
+        // Files: the first Swift file wins over other files and folders.
+        let helper = dir.join("Sources/Helper.swift");
+        assert_eq!(
+            dropped_file(&[dir.join("notes.txt"), dir.clone(), helper.clone()]),
+            Some(helper)
+        );
+        // Nothing Swift: nothing to open.
+        assert_eq!(dropped_file(&[dir.join("notes.txt")]), None);
+        fs::remove_file(dir.join("Sources/View.swift")).unwrap();
+        assert_eq!(
+            dropped_file(&[dir.join("Sources")]),
+            Some(dir.join("Sources/Helper.swift"))
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn zoom_shortcuts_follow_the_keyboard_layout() {
+        use crate::window::{cmd, zoom_shortcut};
+        // US: `=` / `-` keys (VK_OEM_PLUS / VK_OEM_MINUS), numeric keypad, `0`.
+        assert_eq!(zoom_shortcut(0xBB, '='), Some(cmd::ZOOM_IN));
+        assert_eq!(zoom_shortcut(0xBD, '-'), Some(cmd::ZOOM_OUT));
+        assert_eq!(zoom_shortcut(0x6B, '\0'), Some(cmd::ZOOM_IN));
+        assert_eq!(zoom_shortcut(0x6D, '\0'), Some(cmd::ZOOM_OUT));
+        assert_eq!(zoom_shortcut(0x30, '0'), Some(cmd::ZOOM_RESET));
+        // AZERTY: `-` is the `6` key, `0` types `\u{e0}`.
+        assert_eq!(zoom_shortcut(0x36, '-'), Some(cmd::ZOOM_OUT));
+        assert_eq!(zoom_shortcut(0x30, '\u{e0}'), Some(cmd::ZOOM_RESET));
+        assert_eq!(zoom_shortcut(0x36, '6'), None);
+        assert_eq!(zoom_shortcut(0x41, 'a'), None);
+    }
+
+    #[test]
     fn toolbar_icons_exist() {
         for name in [
             "list.bullet",

@@ -92,6 +92,11 @@ impl Shared {
         if s.is_finite() && s > 0.0 { s } else { 1.0 }
     }
 
+    /// `true` once the window has set its scale.
+    pub(crate) fn scale_known(&self) -> bool {
+        self.scale_bits.load(Ordering::Relaxed) != 0
+    }
+
     pub(crate) fn set_scale(&self, s: f32) {
         self.scale_bits.store(s.to_bits(), Ordering::Relaxed);
     }
@@ -129,6 +134,7 @@ struct Published {
 /// Runs the app until its window closes. Returns the process exit code.
 #[must_use]
 pub fn run_app(opts: &AppOptions) -> i32 {
+    timing("app started");
     let inst = match Instance::current(opts.instance.as_deref()) {
         Ok(i) => i,
         Err(e) => {
@@ -162,16 +168,22 @@ pub fn run_app(opts: &AppOptions) -> i32 {
             return 2;
         }
     };
+    timing("pipe created");
     window::init_dpi();
+    let placement = window::initial_placement();
     let shared = Arc::new(Shared::default());
-    shared.set_scale(1.0);
+    shared.set_scale(placement.scale());
     let (root_tx, root_rx) = mpsc::channel::<PathBuf>();
     let hook_shared = Arc::clone(&shared);
     let mut published = Published::default();
     let mut text: Option<TextSystem> = None;
     let cwd = std::env::current_dir().unwrap_or_default();
     let engine = match EngineHandle::spawn_with_hook(
-        move || Engine::new(cwd),
+        move || {
+            let engine = Engine::new(cwd);
+            timing("engine created");
+            engine
+        },
         move |e: &mut Engine| {
             let view = e.view();
             if let Some(root) = &view.root
@@ -179,6 +191,11 @@ pub fn run_app(opts: &AppOptions) -> i32 {
             {
                 published.root = Some(root.clone());
                 let _ = root_tx.send(root.clone());
+            }
+            // Nothing to draw before the window knows its scale (the file may be opened
+            // while the window is still being created): it asks for a frame once it does.
+            if !hook_shared.scale_known() {
+                return;
             }
             let scale = hook_shared.scale();
             let key = (
@@ -193,8 +210,13 @@ pub fn run_app(opts: &AppOptions) -> i32 {
                 return;
             }
             published.key = Some(key);
+            if view.list.is_some() {
+                timing("preview evaluated");
+            }
             let text = text.get_or_insert_with(TextSystem::new);
+            timing("text system ready");
             let frame = render_frame(&view, scale, text);
+            timing("first frame rendered");
             if let Ok(mut slot) = hook_shared.frame.lock() {
                 *slot = Some(frame);
             }
@@ -259,7 +281,7 @@ pub fn run_app(opts: &AppOptions) -> i32 {
             let _ = e.execute(open_request(&path, None));
         });
     }
-    window::run(&app, opts.hidden)
+    window::run(&app, opts.hidden, placement)
 }
 
 /// The request opening `path` (preview `n`).
@@ -299,6 +321,47 @@ pub(crate) fn relevant(p: &Path) -> bool {
     ) || p
         .components()
         .any(|c| c.as_os_str().to_string_lossy().ends_with(".xcassets"))
+}
+
+/// The file to open for paths dropped on the window: the first Swift file, or the first Swift
+/// file with a preview (`#Preview` / `PreviewProvider`) inside a dropped folder (searched in
+/// name order, hidden and build directories skipped; else its first Swift file).
+pub(crate) fn dropped_file(paths: &[PathBuf]) -> Option<PathBuf> {
+    fn is_swift(p: &Path) -> bool {
+        p.extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("swift"))
+    }
+    fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
+        let mut entries: Vec<_> = rd.filter_map(Result::ok).map(|e| e.path()).collect();
+        entries.sort();
+        for p in entries {
+            if p.is_dir() {
+                if depth < 8 && relevant(&p.join("x.swift")) {
+                    walk(&p, depth + 1, out);
+                }
+            } else if is_swift(&p) && out.len() < 2000 {
+                out.push(p);
+            }
+        }
+    }
+    if let Some(f) = paths.iter().find(|p| p.is_file() && is_swift(p)) {
+        return Some(f.clone());
+    }
+    let dir = paths.iter().find(|p| p.is_dir())?;
+    let mut files = Vec::new();
+    walk(dir, 0, &mut files);
+    let has_preview = |p: &&PathBuf| {
+        std::fs::read_to_string(p)
+            .is_ok_and(|s| s.contains("#Preview") || s.contains("PreviewProvider"))
+    };
+    files
+        .iter()
+        .find(has_preview)
+        .or_else(|| files.first())
+        .cloned()
 }
 
 /// The screen of `view` (or the empty screen) at `scale`, in the device frame.
@@ -440,4 +503,70 @@ pub(crate) fn absolute(p: &Path) -> PathBuf {
 #[allow(clippy::print_stderr)]
 pub(crate) fn log(msg: &str) {
     eprintln!("swiftpeek: {msg}");
+}
+
+/// Logs a startup milestone with the time since the process was created (budget
+/// measurements, ARCHITECTURE §1): `SWIFTPEEK_TIMING=1` writes to stderr, any other value is a
+/// file the lines are appended to (the app started by `swiftpeek` or the bridge has no
+/// stderr). Each event is logged once; nothing happens when the variable is unset.
+pub fn timing(event: &'static str) {
+    static TARGET: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    static SEEN: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+    let Some(target) = TARGET.get_or_init(|| {
+        std::env::var("SWIFTPEEK_TIMING")
+            .ok()
+            .filter(|v| !v.is_empty())
+    }) else {
+        return;
+    };
+    if let Ok(mut seen) = SEEN.lock() {
+        if seen.contains(&event) {
+            return;
+        }
+        seen.push(event);
+    }
+    let line = match since_process_start() {
+        Some(ms) => format!("timing: {event} at {ms:.1} ms (pid {})", std::process::id()),
+        None => format!("timing: {event} (process start time unavailable)"),
+    };
+    if target == "1" {
+        log(&line);
+    } else if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(target)
+    {
+        let _ = writeln!(f, "swiftpeek: {line}");
+    }
+}
+
+/// Milliseconds since this process was created (wall clock; diagnostics only).
+fn since_process_start() -> Option<f64> {
+    use windows_sys::Win32::Foundation::FILETIME;
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+    let zero = FILETIME {
+        dwLowDateTime: 0,
+        dwHighDateTime: 0,
+    };
+    let (mut created, mut exited, mut kernel, mut user) = (zero, zero, zero, zero);
+    // SAFETY: the pseudo-handle of this process and four valid out pointers.
+    let ok = unsafe {
+        GetProcessTimes(
+            GetCurrentProcess(),
+            &raw mut created,
+            &raw mut exited,
+            &raw mut kernel,
+            &raw mut user,
+        )
+    };
+    if ok == 0 {
+        return None;
+    }
+    // FILETIME counts 100 ns since 1601-01-01; the Unix epoch is 11 644 473 600 s later.
+    let created = (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?;
+    let now = u64::try_from(now.as_nanos() / 100).ok()? + 116_444_736_000_000_000;
+    Some(now.saturating_sub(created) as f64 / 10_000.0)
 }

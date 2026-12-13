@@ -1,0 +1,44 @@
+# Manual checklist — the window app
+
+The window's behaviour that automated tests cannot see (hover, real mouse and keyboard,
+IME, other applications' clipboards, monitors) is checked by hand before each release and
+after any change to `crates/shell-win` (ROADMAP Stage 8 "Done when"). Automated coverage of
+the same features: `crates/shell-win/src/tests.rs`, `crates/swiftpeek/tests/app_e2e.rs`,
+`crates/swiftpeek/tests/setup_doctor.rs`, `crates/engine` (hot reload, window input).
+
+## How to run it
+1. Build the binary under test (`cargo build -p swiftpeek`, or the release build), and close
+   any running app: `swiftpeek quit`.
+2. Use a scratch copy of the acceptance fixture so edits do not touch the repository:
+   copy `fixtures/acceptance/01_two_screen_app/` to a temporary folder (with an empty `.git`
+   folder inside, so the project root is that folder and not the whole repository).
+3. Open it: `swiftpeek <scratch>\ContentView.swift`.
+4. Go through the table; write **pass**, **fail** (with an issue) or **n/a** (with the
+   reason) and the date in the result column of a copy of this file, or in the stage handoff.
+
+## Checklist
+
+| # | Area | Step | Expected |
+|---|---|---|---|
+| W1 | Launch | `swiftpeek <file>` with no app running | Returns at once with "SwiftPeek … is running (pid N)"; a floating iPhone (rounded silhouette, no window border, transparent around the device) appears top-right of the monitor under the mouse, fully inside its work area, on top of other windows |
+| W2 | Launch | Run `swiftpeek <file>` again | No second window; the running one comes to the front and shows the file (single instance) |
+| W3 | Toolbar | Move the mouse over the device, then away | A pill toolbar appears above the device on hover and disappears when the mouse leaves |
+| W4 | Toolbar | Click each button: previews (list), device, appearance, reset, pin, copy, zoom −, zoom +, close | Previews / device open a menu and switch; appearance toggles light/dark; reset restores the initial state; pin toggles always-on-top (icon state follows); copy puts a screenshot on the clipboard; zoom changes the size in steps; close quits the app |
+| W5 | Menu | Right-click the device | Context menu with previews, devices, appearance, reset, pin, copy, zoom, close; each entry works |
+| W6 | Shortcuts | With the window focused: Ctrl+D, Ctrl+R, Ctrl+T, Ctrl+C, Ctrl+= / Ctrl+−, Ctrl+0 | Dark toggle, reset, pin toggle, copy screenshot, zoom in / out, zoom reset |
+| W7 | Drag | Drag the device by its bezel (outside the screen) | The window moves with the mouse |
+| W8 | Tap | Click a button of the preview (`Add` / counter) | The preview reacts once per click (taps hit the right element) |
+| W9 | Scroll | Drag inside a scrollable list; use the mouse wheel over it | The content scrolls (drag follows the pointer; wheel scrolls by steps); no window move |
+| W10 | Zoom | Ctrl+wheel over the device | The window zooms in / out around its top-right corner and stays inside the work area |
+| W11 | Text | Click the text field, type `héllo wörld`, Backspace, ←/→, Home/End, Enter | Characters appear (accents included), editing keys work, Enter submits |
+| W12 | IME | Switch to an IME (e.g. Japanese or Pinyin), compose and commit a word in the text field | The committed text appears in the field (the candidate window may show away from the caret: known issue) |
+| W13 | Clipboard | Ctrl+C in the window, paste into Paint / a chat app; copy text elsewhere and Ctrl+V in the focused text field | The pasted image is the screen at device resolution (white behind transparent pixels); the text is typed into the field |
+| W14 | Drop | Drag a `.swift` file from Explorer onto the device | The window opens that file's first preview |
+| W15 | Navigation | Tap a row that pushes a detail screen, then press Esc | Push transition result shown; Esc goes back |
+| W16 | DPI | Move the window to a monitor with another scale (e.g. 100 % ↔ 150 %), or change the scale in Settings | The device keeps its physical size proportion and stays sharp (re-rendered at the new DPI); it stays inside the work area |
+| W17 | Hot reload | Change a `@State` value through the UI (counter, text), then edit a label in the file and save | The preview reloads within a fraction of a second; the counter / text keep their values |
+| W18 | Reload reset | Change the initial value of that `@State` in the file and save | That property is reset to its new initial value; other state is kept |
+| W19 | Broken save | Save the file with a syntax error (delete a `}`) | The last good render stays, with a banner saying the preview is stale; fixing the file removes the banner |
+| W20 | Agents | With the window open, run two MCP clients (`swiftpeek mcp`, e.g. two Inspector CLI calls or Claude Code + Inspector): `open_preview`, `tap`, `screenshot` | Both drive the same window; the window shows the agents' actions; generations increase for both |
+| W21 | Idle | Leave the window alone for 30 s (mouse away) | 0 % CPU in Task Manager / `Get-Process` |
+| W22 | Quit | `swiftpeek quit` | The window closes; `swiftpeek doctor` reports the app is not running |

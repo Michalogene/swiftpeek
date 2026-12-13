@@ -11,10 +11,25 @@ stdout. Design: ADR-0011 (server), ADR-0012 (bridge), ARCHITECTURE §3 and §4.1
 - `swiftpeek mcp --headless` runs the engine in-process, without a window (CI, remote agents,
   and the only mode on other platforms).
 
-Example client configuration (any MCP client that launches stdio servers):
+Configure an agent with `swiftpeek setup claude|cursor|codex` (user scope; `--project` for
+`.mcp.json` / `.cursor/mcp.json` in the current directory): it adds the entry below with the
+absolute path of the running `swiftpeek.exe`, prints the diff, leaves an equivalent entry
+alone and replaces a different one only with `--force` (`--dry-run` writes nothing; ADR-0013).
+`swiftpeek doctor` then shows what each agent will launch. By hand, for any MCP client that
+launches stdio servers:
 ```json
-{ "mcpServers": { "swiftpeek": { "command": "swiftpeek", "args": ["mcp"] } } }
+{ "mcpServers": { "swiftpeek": { "command": "C:\\path\\to\\swiftpeek.exe", "args": ["mcp"] } } }
 ```
+Codex (`~/.codex/config.toml`):
+```toml
+[mcp_servers.swiftpeek]
+command = 'C:\path\to\swiftpeek.exe'
+args = ["mcp"]
+```
+
+Checked with the official MCP Inspector (`npx @modelcontextprotocol/inspector@2.19.0 --cli
+swiftpeek.exe mcp [--headless] --method tools/list`, and `tools/call` of `open_preview` and
+`screenshot`), headless and through the bridge (Stage 8b).
 
 ## Protocol versions
 | Era | Versions | How |

@@ -95,7 +95,8 @@ pub struct Rendered {
     pub frames: Vec<Rect>,
     /// The display list.
     pub list: DisplayList,
-    /// The rasterized frame at the device scale.
+    /// The rasterized frame at the device scale (empty when the session's rasterization is
+    /// off, see [`Session::set_rasterize`]).
     pub frame: Frame,
     /// Interpreter and runtime diagnostics.
     pub diagnostics: Vec<Diagnostic>,
@@ -269,6 +270,9 @@ pub struct Session {
     last: Option<(ViewTree, Vec<Rect>)>,
     animations: bool,
     opened_urls: Vec<String>,
+    /// Rasterize in [`Self::render`] (off for clients that rasterize the display list
+    /// themselves, at their own scale).
+    rasterize: bool,
 }
 
 impl Session {
@@ -320,7 +324,15 @@ impl Session {
             last: None,
             animations: false,
             opened_urls: Vec::new(),
+            rasterize: true,
         })
+    }
+
+    /// Whether [`Self::render`] rasterizes the display list into [`Rendered::frame`] (on by
+    /// default). The engine turns it off: it rasterizes only for screenshots and the window,
+    /// at their scale, instead of a full device-scale frame after every action.
+    pub fn set_rasterize(&mut self, on: bool) {
+        self.rasterize = on;
     }
 
     /// The render options.
@@ -696,7 +708,15 @@ impl Session {
             background: system_color("systemBackground", scheme).unwrap_or(Color::WHITE),
             items,
         };
-        let frame = swiftpeek_render::rasterize(&list, screen.scale);
+        let frame = if self.rasterize {
+            swiftpeek_render::rasterize(&list, screen.scale)
+        } else {
+            Frame {
+                width: 0,
+                height: 0,
+                rgba: Vec::new(),
+            }
+        };
 
         let mut all = self.interp.diagnostics();
         all.append(&mut diagnostics);
@@ -1310,6 +1330,11 @@ impl Session {
                 true
             }
         };
+        // The pushed screen covers the focused field: like UIKit, the field resigns (keys and
+        // Escape then go to the new screen, not to a field that is no longer visible).
+        if ok {
+            self.focus(None);
+        }
         if ok && self.animations {
             self.ui.transition = Some(Transition {
                 kind: TransitionKind::Push,

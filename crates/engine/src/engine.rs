@@ -349,6 +349,7 @@ impl Engine {
                 json!({ "previews": previews }),
             );
         };
+        session.set_rasterize(false);
         if !same {
             self.refs.clear();
         }
@@ -505,8 +506,8 @@ impl Engine {
         let rendered = settle(&mut a.session);
         let snap = ui::snapshot(&rendered, &mut a.session, &mut self.refs);
         let diff = ui::diff(&a.snap, &snap);
-        let changed =
-            rendered.tree != a.rendered.tree || rendered.frame.rgba != a.rendered.frame.rgba;
+        // Equal display lists give equal pixels: no rasterization needed to know.
+        let changed = rendered.tree != a.rendered.tree || rendered.list != a.rendered.list;
         a.rendered = rendered;
         a.snap = snap;
         if changed {
@@ -872,18 +873,17 @@ impl Engine {
             Appearance::Dark => vec![Scheme::Dark],
             Appearance::Both => vec![Scheme::Light, Scheme::Dark],
         };
-        let device_scale = f32::from(a.session.options().device.scale);
         let mut images = Vec::new();
         let mut sizes = Vec::new();
         let mut switched = false;
         for s in schemes {
             let frame = if s == current {
-                raster(&a.rendered, scale, device_scale)
+                raster(&a.rendered, scale)
             } else {
                 a.session.set_scheme(s);
                 switched = true;
                 let r = settle(&mut a.session);
-                raster(&r, scale, device_scale)
+                raster(&r, scale)
             };
             let frame = if framed {
                 swiftpeek_runtime::bezel::framed(&frame, a.session.options().device, scale)
@@ -1217,13 +1217,9 @@ fn settle(session: &mut Session) -> Rendered {
     r
 }
 
-/// The frame of `r` at `scale` (the rendered one when the scale is the device's).
-fn raster(r: &Rendered, scale: f32, device_scale: f32) -> swiftpeek_render::Frame {
-    if (scale - device_scale).abs() < f32::EPSILON {
-        r.frame.clone()
-    } else {
-        swiftpeek_render::rasterize(&r.list, scale)
-    }
+/// The frame of `r` at `scale` (sessions of the engine do not rasterize: screenshots do).
+fn raster(r: &Rendered, scale: f32) -> swiftpeek_render::Frame {
+    swiftpeek_render::rasterize(&r.list, scale)
 }
 
 /// How far to scroll so that `[t, t + tl]` fits in `[s, s + sl]` (with an 8 pt margin).
