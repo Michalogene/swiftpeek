@@ -33,12 +33,16 @@ source: crates/syntax/tests/fixtures.rs
                                 (call
                                   (.
                                     (call
-                                      (. (call RoundedRectangle (cornerRadius: 8)) fill)
-                                      (call (. .blue opacity) (+ 0.2 (* (call Double i) 0.1))))
-                                    frame)
-                                  (height: 50))
-                                overlay)
-                              (call Text (str (\ i))))))))))
+                                      (.
+                                        (call
+                                          (. (call RoundedRectangle (cornerRadius: 8)) fill)
+                                          (call (. .blue opacity) (+ 0.2 (* (call Double i) 0.1))))
+                                        frame)
+                                      (height: 50))
+                                    overlay)
+                                  (call Text (str (\ i))))
+                                accessibilityIdentifier)
+                              (str "adaptive-" (\ i)))))))))
                 (call LazyVGrid
                   (columns: fixed)
                   (alignment: .leading)
@@ -52,9 +56,13 @@ source: crates/syntax/tests/fixtures.rs
                             (params (i))
                             (call
                               (.
-                                (call (. (call Text (str "Cell " (\ i))) frame) (maxWidth: .infinity) (alignment: .leading))
-                                background)
-                              (call (. (. Color green) opacity) 0.2))))))))
+                                (call
+                                  (.
+                                    (call (. (call Text (str "Cell " (\ i))) frame) (maxWidth: .infinity) (alignment: .leading))
+                                    background)
+                                  (call (. (. Color green) opacity) 0.2))
+                                accessibilityIdentifier)
+                              (str "fixed-" (\ i)))))))))
                 (call ScrollView .horizontal
                   (trailing
                     (closure

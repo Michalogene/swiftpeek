@@ -21,7 +21,11 @@ source: crates/syntax/tests/fixtures.rs
                     (closure
                       (params (i))
                       (call
-                        (. (call (. (subscript colors i) frame) (height: 24)) overlay)
+                        (.
+                          (call
+                            (. (call (. (subscript colors i) frame) (height: 24)) accessibilityIdentifier)
+                            (str "color-" (\ i)))
+                          overlay)
                         (alignment: .leading)
                         (trailing
                           (closure
@@ -30,6 +34,6 @@ source: crates/syntax/tests/fixtures.rs
                               .leading
                               8)))))))
                 (call (. (. Color primary) frame) (height: 12))
-                (call (. (. Color secondary) frame) (height: 12)))))
+                (call (. (call (. (. Color secondary) frame) (height: 12)) accessibilityIdentifier) "secondary"))))
           padding)))))
 (#Preview (trailing (closure (call SystemColorsView))))

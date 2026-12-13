@@ -13,7 +13,13 @@ source: crates/syntax/tests/fixtures.rs
             (call VStack
               (trailing
                 (closure
-                  (call (. (call (. (call Text "Under the island") font) .headline) offset) (y: (prefix- 50)))
+                  (call
+                    (.
+                      (call (. (call (. (call Text "Under the island") font) .headline) offset) (y: (prefix- 50)))
+                      accessibilityIdentifier)
+                    "under-island")
                   (call Spacer)
-                  (call (. (call Text "Under the home indicator") offset) (y: 30)))))))))))
+                  (call
+                    (. (call (. (call Text "Under the home indicator") offset) (y: 30)) accessibilityIdentifier)
+                    "under-home-indicator"))))))))))
 (#Preview (trailing (closure (call SafeAreaView))))

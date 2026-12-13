@@ -1,11 +1,11 @@
 ---
 source: crates/syntax/tests/fixtures.rs
 ---
-bytes: 633  lines: 25
-nodes: 217 (142 named)
+bytes: 852  lines: 28
+nodes: 273 (178 named)
 errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
 top-level:
      1  import SwiftUI
      3  struct PlainListView
-    23  #Preview
+    26  #Preview
 diagnostics: none

@@ -10,14 +10,22 @@ source: crates/syntax/tests/fixtures.rs
         (spacing: 20)
         (trailing
           (closure
-            (call Image "checker")
-            (call (. (call (. (call Image "checker") resizable)) frame) (width: 160) (height: 160))
+            (call (. (call Image "checker") accessibilityIdentifier) "natural")
+            (call
+              (.
+                (call (. (call (. (call Image "checker") resizable)) frame) (width: 160) (height: 160))
+                accessibilityIdentifier)
+              "resized")
             (call
               (.
                 (call
-                  (. (call (. (call (. (call Image "checker") resizable)) scaledToFit)) frame)
-                  (width: 200)
-                  (height: 80))
-                background)
-              (call (. (. Color gray) opacity) 0.2))))))))
+                  (.
+                    (call
+                      (. (call (. (call (. (call Image "checker") resizable)) scaledToFit)) frame)
+                      (width: 200)
+                      (height: 80))
+                    background)
+                  (call (. (. Color gray) opacity) 0.2))
+                accessibilityIdentifier)
+              "fit")))))))
 (#Preview (trailing (closure (call ImageAssetView))))

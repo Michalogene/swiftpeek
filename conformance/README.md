@@ -1,0 +1,69 @@
+# Differential conformance harness
+
+SwiftPeek re-implements SwiftUI layout. This harness checks it against the real thing: an iOS
+app lays out the same fixtures with SwiftUI in the iOS Simulator and records the frames of
+their views; SwiftPeek lays them out too, and a report lists the drifts. Design: ADR-0016.
+
+## How views are matched
+
+Fixtures name the views to compare with `.accessibilityIdentifier("…")` (a plain SwiftUI
+modifier, so the fixtures stay ordinary SwiftUI). `cargo xtask conformance prepare` copies
+`fixtures/layout/*.swift` and `fixtures/hig/*.swift` into `harness/Generated/` with:
+
+- every `.accessibilityIdentifier(` replaced by `.conformanceIdentifier(`, which sets the same
+  identifier and records the view's global frame with a background `GeometryReader`
+  (`harness/Sources/Probe.swift`);
+- every `#Preview { … }` moved into a registry entry the app iterates;
+- top-level names that clash between fixtures renamed in the later file.
+
+The app (`harness/Sources/Runner.swift`) shows each preview full screen in a
+`UIHostingController`, waits for it to settle, and writes `Documents/conformance.json`
+(format `swiftpeek-conformance/1`, see `crates/conformance/src/reference.rs`) with:
+
+- the screen, scale, safe-area insets, status bar frame and display corner radius;
+- the frames of an inline and a large navigation bar, a toolbar and a tab bar;
+- `UIFont.preferredFont(forTextStyle:)` metrics of every text style;
+- per preview, the probe frame of each identified view (and its accessibility frame when
+  unambiguous, as a cross-check).
+
+`cargo xtask conformance compare` renders the same previews with SwiftPeek on the same
+device and compares the frames: exact within ±0.5 pt; for views that draw text or symbols,
+x and width within max(3 pt, 6 %) (Inter is not SF Pro), y and height still ±0.5 pt.
+
+## Running it
+
+On macOS with Xcode 16 or later, an iOS 18 simulator runtime and
+[XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`):
+
+```sh
+cargo xtask conformance run --out target/conformance      # build, run on both devices
+cargo xtask conformance compare target/conformance/iphone-16-pro.json \
+    target/conformance/iphone-se-3.json --markdown target/conformance/report.md
+```
+
+`run` creates a fresh simulator per device (`iPhone 16 Pro`, `iPhone SE (3rd generation)`),
+installs and launches the app, waits for its result, then deletes the simulator. Next to each
+`<device>.json` it leaves the app log and the simulator's device type profile
+(`<device>-devicetype.json`, for maintainers: never commit Apple files or images).
+
+The GitHub workflow `.github/workflows/conformance.yml` does the same on `macos-15` and
+publishes the report in the job summary and as the `conformance` artifact.
+
+`prepare` and `compare` run on any OS: a reference recorded on a Mac can be compared on
+Windows.
+
+## Recording references
+
+Commit a run's `iphone-16-pro.json` and `iphone-se-3.json` in `fixtures/conformance/`. The
+test `recorded_reference_reports` of `swiftpeek-conformance` then keeps their reports as
+reviewed snapshots: every layout change shows which views it moves towards or away from
+SwiftUI. Re-record when the fixtures change (`prepare` keeps the harness in step with them)
+or when moving to a new iOS version.
+
+## Adding views to compare
+
+Add `.accessibilityIdentifier("kebab-case-id")` at the end of the modifier chain whose frame
+should match. Avoid it on `Spacer`, on `Picker` options and inside `.tabItem` labels (the
+probe is a background and would change them). An identifier used in a `ForEach` may repeat or
+interpolate (`"row-\(i)"`). The test `every_fixture_identifier_is_found_by_swiftpeek` checks
+that SwiftPeek lays out every literal identifier.

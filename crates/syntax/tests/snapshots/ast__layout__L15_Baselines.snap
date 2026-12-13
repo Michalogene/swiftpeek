@@ -12,43 +12,65 @@ source: crates/syntax/tests/fixtures.rs
           (closure
             (call
               (.
-                (call HStack
-                  (alignment: .firstTextBaseline)
-                  (trailing
-                    (closure
-                      (call (. (call Text "42") font) (call .system (size: 56) (weight: .bold)))
-                      (call (. (call Text "points") font) .title3)
-                      (call (. (call Text "today") font) .caption))))
-                background)
-              (call (. (. Color yellow) opacity) 0.3))
+                (call
+                  (.
+                    (call HStack
+                      (alignment: .firstTextBaseline)
+                      (trailing
+                        (closure
+                          (call
+                            (.
+                              (call (. (call Text "42") font) (call .system (size: 56) (weight: .bold)))
+                              accessibilityIdentifier)
+                            "first-42")
+                          (call (. (call (. (call Text "points") font) .title3) accessibilityIdentifier) "first-points")
+                          (call (. (call (. (call Text "today") font) .caption) accessibilityIdentifier) "first-today"))))
+                    background)
+                  (call (. (. Color yellow) opacity) 0.3))
+                accessibilityIdentifier)
+              "first-baseline")
             (call
               (.
-                (call HStack
-                  (alignment: .top)
-                  (trailing
-                    (closure
-                      (call (. (call Text "Top") font) .largeTitle)
-                      (call (. (call Text "aligned") font) .footnote))))
-                background)
-              (call (. (. Color green) opacity) 0.3))
+                (call
+                  (.
+                    (call HStack
+                      (alignment: .top)
+                      (trailing
+                        (closure
+                          (call (. (call (. (call Text "Top") font) .largeTitle) accessibilityIdentifier) "top-big")
+                          (call (. (call Text "aligned") font) .footnote))))
+                    background)
+                  (call (. (. Color green) opacity) 0.3))
+                accessibilityIdentifier)
+              "top-aligned")
             (call
               (.
-                (call HStack
-                  (alignment: .bottom)
-                  (trailing
-                    (closure
-                      (call (. (call Text "Bottom") font) .largeTitle)
-                      (call (. (call Text "aligned") font) .footnote))))
-                background)
-              (call (. (. Color blue) opacity) 0.3))
+                (call
+                  (.
+                    (call HStack
+                      (alignment: .bottom)
+                      (trailing
+                        (closure
+                          (call (. (call (. (call Text "Bottom") font) .largeTitle) accessibilityIdentifier) "bottom-big")
+                          (call (. (call Text "aligned") font) .footnote))))
+                    background)
+                  (call (. (. Color blue) opacity) 0.3))
+                accessibilityIdentifier)
+              "bottom-aligned")
             (call
               (.
-                (call HStack
-                  (alignment: .lastTextBaseline)
-                  (trailing
-                    (closure
-                      (call (. (call Text "Two lines\nof text") font) .title)
-                      (call (. (call Text "last") font) .caption))))
-                background)
-              (call (. (. Color pink) opacity) 0.3))))))))
+                (call
+                  (.
+                    (call HStack
+                      (alignment: .lastTextBaseline)
+                      (trailing
+                        (closure
+                          (call
+                            (. (call (. (call Text "Two lines\nof text") font) .title) accessibilityIdentifier)
+                            "last-two-lines")
+                          (call (. (call (. (call Text "last") font) .caption) accessibilityIdentifier) "last-small"))))
+                    background)
+                  (call (. (. Color pink) opacity) 0.3))
+                accessibilityIdentifier)
+              "last-baseline")))))))
 (#Preview (trailing (closure (call BaselinesView))))

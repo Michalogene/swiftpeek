@@ -9,18 +9,18 @@ LayoutPriorityView @ 8 241.5 359.5×204
         .background @ 31 257.5 159.5×44
           Text("The first label is quite long and wraps") @ 31 257.5 159.5×44
           Fill @ 31 257.5 159.5×44
-        .background @ 198.5 257.5 145.5×44
+        .background #second-equal @ 198.5 257.5 145.5×44
           Text("The second label is long too") @ 198.5 257.5 145.5×44
           Fill @ 198.5 257.5 145.5×44
       HStack @ 24 321.5 327.5×66
         .background @ 24 321.5 102×66
           Text("The first label is quite long and wraps") @ 24 321.5 102×66
           Fill @ 24 321.5 102×66
-        .background @ 134 343.5 217.5×22
+        .background #second-priority @ 134 343.5 217.5×22
           Text("The second label has priority") @ 134 343.5 217.5×22
           Fill @ 134 343.5 217.5×22
-      .background @ 45 407.5 285.5×22
+      .background #truncated-row @ 45 407.5 285.5×22
         HStack @ 45 407.5 285.5×22
           Text("Truncated with a line limit of one") @ 45 407.5 243×22
-          Text("Kept") @ 296 407.5 34.5×22
+          Text("Kept") #kept @ 296 407.5 34.5×22
         Fill @ 45 407.5 285.5×22

@@ -1,0 +1,461 @@
+//! `cargo xtask conformance …`: differential conformance against real SwiftUI (ADR-0016,
+//! `conformance/README.md`).
+//!
+//! - `prepare [--out DIR]` — the harness sources for `fixtures/layout` and `fixtures/hig`
+//!   (default `conformance/harness/Generated/`). Any OS.
+//! - `run [--out DIR] [--ios MAJOR] [--devices id,id] [--timeout SECONDS]` — macOS with Xcode
+//!   and XcodeGen: prepares, generates the Xcode project, builds the harness for the
+//!   simulator, runs it on a fresh simulator of each device and copies what it recorded to
+//!   `DIR/<device>.json` (default `target/conformance`), with the app log and the simulator's
+//!   device type profile next to it.
+//! - `compare <reference.json>… [--fixtures DIR] [--markdown FILE] [--json FILE]
+//!   [--fail-on-drift]` — renders the same previews with SwiftPeek and writes the drift
+//!   report (Markdown on stdout without `--markdown`). Any OS.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+use swiftpeek_conformance::compare::Tolerance;
+use swiftpeek_conformance::generate::{FixtureSource, generate};
+use swiftpeek_conformance::report::{DeviceReport, json, markdown};
+use swiftpeek_conformance::{DEVICES, FIXTURE_SETS, reference};
+
+const BUNDLE_ID: &str = "org.swiftpeek.conformance";
+
+/// Runs `conformance <args>`; `false` on failure (after printing why).
+pub(crate) fn run(root: &Path, args: &[&str]) -> bool {
+    let result = match args {
+        ["prepare", rest @ ..] => prepare_cmd(root, rest),
+        ["run", rest @ ..] => run_cmd(root, rest),
+        ["compare", rest @ ..] => compare_cmd(root, rest),
+        _ => Err(
+            "usage: cargo xtask conformance prepare [--out DIR]\n       \
+                  | run [--out DIR] [--ios MAJOR] [--devices id,id] [--timeout SECONDS]\n       \
+                  | compare <reference.json>... [--fixtures DIR] [--markdown FILE] [--json FILE] \
+                  [--fail-on-drift]"
+                .to_owned(),
+        ),
+    };
+    match result {
+        Ok(()) => true,
+        Err(e) => {
+            eprintln!("conformance: {e}");
+            false
+        }
+    }
+}
+
+/// `--flag value` pairs and positional arguments of a command line.
+struct Args<'a> {
+    pairs: Vec<(&'a str, &'a str)>,
+    rest: Vec<&'a str>,
+}
+
+/// Splits `args` into `--flag value` pairs (for `flags`) and positional arguments.
+fn split<'a>(args: &[&'a str], flags: &[&str]) -> Result<Args<'a>, String> {
+    let mut pairs = Vec::new();
+    let mut rest = Vec::new();
+    let mut it = args.iter();
+    while let Some(&a) = it.next() {
+        if flags.contains(&a) {
+            let v = it.next().ok_or_else(|| format!("{a} needs a value"))?;
+            pairs.push((a, *v));
+        } else if a.starts_with("--") && a != "--fail-on-drift" {
+            return Err(format!("unknown option {a}"));
+        } else {
+            rest.push(a);
+        }
+    }
+    Ok(Args { pairs, rest })
+}
+
+fn value<'a>(pairs: &[(&str, &'a str)], flag: &str) -> Option<&'a str> {
+    pairs
+        .iter()
+        .rev()
+        .find(|(f, _)| *f == flag)
+        .map(|(_, v)| *v)
+}
+
+// ---------------------------------------------------------------------------------------
+// prepare
+
+fn prepare_cmd(root: &Path, args: &[&str]) -> Result<(), String> {
+    let Args { pairs, rest } = split(args, &["--out"])?;
+    if !rest.is_empty() {
+        return Err(format!("unexpected arguments {rest:?}"));
+    }
+    let out = value(&pairs, "--out").map_or_else(|| default_generated(root), PathBuf::from);
+    prepare(root, &out)
+}
+
+fn default_generated(root: &Path) -> PathBuf {
+    root.join("conformance/harness/Generated")
+}
+
+fn prepare(root: &Path, out: &Path) -> Result<(), String> {
+    let mut sources = Vec::new();
+    for set in FIXTURE_SETS {
+        let dir = root.join("fixtures").join(set);
+        let entries = std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        for e in entries {
+            let p = e.map_err(|e| e.to_string())?.path();
+            if p.extension().is_some_and(|x| x == "swift") {
+                let name = p.file_name().map(|n| n.to_string_lossy().into_owned());
+                let source =
+                    std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+                sources.push(FixtureSource {
+                    rel: format!("{set}/{}", name.unwrap_or_default()),
+                    source,
+                });
+            }
+        }
+    }
+    let generated = swiftpeek_interp::on_large_stack(move || generate(&sources))
+        .ok_or("the generator thread failed")?;
+    std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    // Stale files of fixtures that no longer exist.
+    if let Ok(entries) = std::fs::read_dir(out) {
+        for e in entries.flatten() {
+            let p = e.path();
+            if p.extension().is_some_and(|x| x == "swift") {
+                std::fs::remove_file(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            }
+        }
+    }
+    for f in &generated.files {
+        let p = out.join(&f.name);
+        std::fs::write(&p, &f.contents).map_err(|e| format!("{}: {e}", p.display()))?;
+    }
+    println!(
+        "wrote {} files ({} previews) to {}",
+        generated.files.len(),
+        generated.entries.len(),
+        out.display()
+    );
+    for r in &generated.renamed {
+        println!("  renamed {r}");
+    }
+    for s in &generated.skipped {
+        println!("  skipped {s}");
+    }
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------------------
+// run (macOS)
+
+fn run_cmd(root: &Path, args: &[&str]) -> Result<(), String> {
+    let Args { pairs, rest } = split(args, &["--out", "--ios", "--devices", "--timeout"])?;
+    if !rest.is_empty() {
+        return Err(format!("unexpected arguments {rest:?}"));
+    }
+    if !cfg!(target_os = "macos") {
+        return Err(
+            "`run` needs macOS with Xcode, the iOS Simulator and XcodeGen; \
+                    `prepare` and `compare` run anywhere"
+                .to_owned(),
+        );
+    }
+    let out = value(&pairs, "--out").map_or_else(|| root.join("target/conformance"), PathBuf::from);
+    let ios = value(&pairs, "--ios").unwrap_or("18");
+    let timeout = value(&pairs, "--timeout")
+        .map_or(Ok(600), str::parse::<u64>)
+        .map_err(|e| format!("--timeout: {e}"))?;
+    let wanted: Vec<&str> = value(&pairs, "--devices").map_or_else(
+        || DEVICES.iter().map(|d| d.0).collect(),
+        |d| d.split(',').collect(),
+    );
+    std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+
+    prepare(root, &default_generated(root))?;
+    let harness = root.join("conformance/harness");
+    let xcode = tool("xcodebuild", &["-version"], None)?;
+    let xcode = xcode
+        .lines()
+        .next()
+        .unwrap_or("")
+        .trim_start_matches("Xcode ")
+        .to_owned();
+    println!("Xcode {xcode}");
+    tool(
+        "xcodegen",
+        &["generate", "--spec", "project.yml"],
+        Some(&harness),
+    )?;
+    let derived = out.join("DerivedData");
+    let derived_s = derived.to_string_lossy().into_owned();
+    tool(
+        "xcodebuild",
+        &[
+            "-project",
+            "ConformanceHarness.xcodeproj",
+            "-scheme",
+            "ConformanceHarness",
+            "-configuration",
+            "Debug",
+            "-sdk",
+            "iphonesimulator",
+            "-destination",
+            "generic/platform=iOS Simulator",
+            "-derivedDataPath",
+            &derived_s,
+            "-quiet",
+            "CODE_SIGNING_ALLOWED=NO",
+            "build",
+        ],
+        Some(&harness),
+    )?;
+    let app = derived.join("Build/Products/Debug-iphonesimulator/ConformanceHarness.app");
+    if !app.is_dir() {
+        return Err(format!("no app at {}", app.display()));
+    }
+
+    let runtimes: Value = json_of(&tool(
+        "xcrun",
+        &["simctl", "list", "runtimes", "--json"],
+        None,
+    )?)?;
+    let (runtime_id, runtime_name) = pick_runtime(&runtimes, ios)?;
+    println!("runtime {runtime_name} ({runtime_id})");
+    let types: Value = json_of(&tool(
+        "xcrun",
+        &["simctl", "list", "devicetypes", "--json"],
+        None,
+    )?)?;
+
+    let mut failures = Vec::new();
+    for id in wanted {
+        let Some(&(_, type_name)) = DEVICES.iter().find(|d| d.0 == id) else {
+            failures.push(format!("{id}: unknown device"));
+            continue;
+        };
+        let Some(device_type) = types
+            .get("devicetypes")
+            .and_then(Value::as_array)
+            .and_then(|a| {
+                a.iter()
+                    .find(|t| t.get("name").and_then(Value::as_str) == Some(type_name))
+            })
+        else {
+            failures.push(format!(
+                "{id}: no simulator device type named {type_name:?}"
+            ));
+            continue;
+        };
+        let type_id = device_type
+            .get("identifier")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        if let Some(bundle) = device_type.get("bundlePath").and_then(Value::as_str) {
+            let plist = Path::new(bundle).join("Contents/Resources/profile.plist");
+            let dest = out.join(format!("{id}-devicetype.json"));
+            let _ = tool(
+                "plutil",
+                &[
+                    "-convert",
+                    "json",
+                    "-o",
+                    &dest.to_string_lossy(),
+                    &plist.to_string_lossy(),
+                ],
+                None,
+            );
+        }
+        match run_device(id, type_id, &runtime_id, &app, &out, &xcode, timeout) {
+            Ok(path) => println!("{id}: {}", path.display()),
+            Err(e) => failures.push(format!("{id}: {e}")),
+        }
+    }
+    if failures.is_empty() {
+        Ok(())
+    } else {
+        Err(failures.join("\n"))
+    }
+}
+
+/// Creates a simulator, runs the harness on it and copies the reference; the simulator is
+/// deleted whatever happens.
+fn run_device(
+    id: &str,
+    type_id: &str,
+    runtime_id: &str,
+    app: &Path,
+    out: &Path,
+    xcode: &str,
+    timeout: u64,
+) -> Result<PathBuf, String> {
+    let name = format!("SwiftPeek conformance {id}");
+    let udid = tool(
+        "xcrun",
+        &["simctl", "create", &name, type_id, runtime_id],
+        None,
+    )?
+    .trim()
+    .to_owned();
+    let result = (|| {
+        tool("xcrun", &["simctl", "boot", &udid], None)?;
+        tool("xcrun", &["simctl", "bootstatus", &udid, "-b"], None)?;
+        tool(
+            "xcrun",
+            &["simctl", "install", &udid, &app.to_string_lossy()],
+            None,
+        )?;
+        let log = out.join(format!("{id}-app.log"));
+        let log_s = log.to_string_lossy().into_owned();
+        let status = Command::new("xcrun")
+            .args([
+                "simctl",
+                "launch",
+                &format!("--stdout={log_s}"),
+                &format!("--stderr={log_s}"),
+                &udid,
+                BUNDLE_ID,
+            ])
+            .env("SIMCTL_CHILD_SWIFTPEEK_DEVICE", id)
+            .env("SIMCTL_CHILD_SWIFTPEEK_XCODE", xcode)
+            .status()
+            .map_err(|e| format!("xcrun simctl launch: {e}"))?;
+        if !status.success() {
+            return Err(format!("xcrun simctl launch: {status}"));
+        }
+        let container = tool(
+            "xcrun",
+            &["simctl", "get_app_container", &udid, BUNDLE_ID, "data"],
+            None,
+        )?;
+        let docs = Path::new(container.trim()).join("Documents");
+        let start = Instant::now();
+        while !docs.join("conformance.done").is_file() {
+            if start.elapsed() > Duration::from_secs(timeout) {
+                return Err(format!(
+                    "no result after {timeout} s (see {})",
+                    log.display()
+                ));
+            }
+            std::thread::sleep(Duration::from_secs(2));
+        }
+        let dest = out.join(format!("{id}.json"));
+        std::fs::copy(docs.join("conformance.json"), &dest)
+            .map_err(|e| format!("{}: {e}", dest.display()))?;
+        Ok(dest)
+    })();
+    let _ = tool("xcrun", &["simctl", "shutdown", &udid], None);
+    let _ = tool("xcrun", &["simctl", "delete", &udid], None);
+    result
+}
+
+/// The newest available iOS runtime whose version starts with `major` (else the newest iOS
+/// runtime, with a warning): `(identifier, name)`.
+fn pick_runtime(runtimes: &Value, major: &str) -> Result<(String, String), String> {
+    let mut ios: Vec<(Vec<u32>, String, String)> = runtimes
+        .get("runtimes")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter(|r| r.get("isAvailable").and_then(Value::as_bool) != Some(false))
+                .filter(|r| {
+                    r.get("platform").and_then(Value::as_str) == Some("iOS")
+                        || r.get("name")
+                            .and_then(Value::as_str)
+                            .is_some_and(|n| n.starts_with("iOS"))
+                })
+                .filter_map(|r| {
+                    let version = r.get("version")?.as_str()?;
+                    let parts = version
+                        .split('.')
+                        .map(|p| p.parse::<u32>().unwrap_or(0))
+                        .collect();
+                    Some((
+                        parts,
+                        r.get("identifier")?.as_str()?.to_owned(),
+                        r.get("name")?.as_str()?.to_owned(),
+                    ))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    ios.sort();
+    let want: u32 = major
+        .parse()
+        .map_err(|_| format!("--ios {major}: not a number"))?;
+    if let Some((_, id, name)) = ios.iter().rev().find(|r| r.0.first() == Some(&want)) {
+        return Ok((id.clone(), name.clone()));
+    }
+    let (_, id, name) = ios.last().ok_or("no iOS simulator runtime is installed")?;
+    eprintln!("warning: no iOS {major} runtime; using {name}");
+    Ok((id.clone(), name.clone()))
+}
+
+fn json_of(text: &str) -> Result<Value, String> {
+    serde_json::from_str(text).map_err(|e| format!("invalid JSON from simctl: {e}"))
+}
+
+/// Runs a tool and returns its standard output; an error with its standard error otherwise.
+fn tool(program: &str, args: &[&str], dir: Option<&Path>) -> Result<String, String> {
+    let mut c = Command::new(program);
+    c.args(args);
+    if let Some(d) = dir {
+        c.current_dir(d);
+    }
+    let o = c
+        .output()
+        .map_err(|e| format!("{program}: {e} (is it installed?)"))?;
+    if o.status.success() {
+        Ok(String::from_utf8_lossy(&o.stdout).into_owned())
+    } else {
+        Err(format!(
+            "{program} {}: {}\n{}{}",
+            args.join(" "),
+            o.status,
+            String::from_utf8_lossy(&o.stdout),
+            String::from_utf8_lossy(&o.stderr)
+        ))
+    }
+}
+
+// ---------------------------------------------------------------------------------------
+// compare
+
+fn compare_cmd(root: &Path, args: &[&str]) -> Result<(), String> {
+    let Args { pairs, rest: files } = split(args, &["--fixtures", "--markdown", "--json"])?;
+    let fail_on_drift = files.contains(&"--fail-on-drift");
+    let files: Vec<&str> = files
+        .into_iter()
+        .filter(|f| *f != "--fail-on-drift")
+        .collect();
+    if files.is_empty() {
+        return Err("compare needs at least one reference file".to_owned());
+    }
+    let fixtures = value(&pairs, "--fixtures").map_or_else(|| root.join("fixtures"), PathBuf::from);
+    let mut reports = Vec::new();
+    for f in &files {
+        let text = std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))?;
+        let r = reference::parse(&text).map_err(|e| format!("{f}: {e}"))?;
+        reports.push(DeviceReport::build(r, &fixtures, Tolerance::default()));
+    }
+    let md = markdown(&reports);
+    match value(&pairs, "--markdown") {
+        Some(p) => std::fs::write(p, &md).map_err(|e| format!("{p}: {e}"))?,
+        None => print!("{md}"),
+    }
+    if let Some(p) = value(&pairs, "--json") {
+        std::fs::write(p, json(&reports)).map_err(|e| format!("{p}: {e}"))?;
+    }
+    let mut problems = 0;
+    for r in &reports {
+        let counts: Vec<String> = r
+            .counts()
+            .iter()
+            .map(|(v, n)| format!("{} {n}", v.as_str()))
+            .collect();
+        eprintln!("{}: {}", r.reference.device, counts.join(", "));
+        problems += r.problems();
+    }
+    if fail_on_drift && problems > 0 {
+        return Err(format!("{problems} views drift or are missing"));
+    }
+    Ok(())
+}

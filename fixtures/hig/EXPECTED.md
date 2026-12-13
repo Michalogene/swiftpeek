@@ -14,3 +14,7 @@ the reviewed findings as snapshots.
 | `Truncated.swift` | `hig.text-truncated` |
 | `Overlap.swift` | `hig.overlap` |
 | `TopLayer.swift` | only the top layer (an open sheet) is checked |
+
+The `accessibilityIdentifier`s name the views whose frames the differential conformance harness
+compares with SwiftUI in the iOS Simulator (`conformance/README.md`, ADR-0016); they do not
+change what is reported.

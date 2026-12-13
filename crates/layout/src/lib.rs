@@ -163,6 +163,10 @@ pub struct Node {
     pub priority: f32,
     /// Safe-area edges this view extends into (`ignoresSafeArea`).
     pub ignores_safe_area: Edges,
+    /// The view lays its content out again in the extended frame, so its children reach the
+    /// screen edges too (a view modified by `ignoresSafeArea()`). `false`: only the frame
+    /// grows after layout (backgrounds, system chrome).
+    pub extends_content: bool,
 }
 
 impl Node {
@@ -174,6 +178,7 @@ impl Node {
             children: Vec::new(),
             priority: 0.0,
             ignores_safe_area: Edges::NONE,
+            extends_content: false,
         }
     }
 }
@@ -284,9 +289,10 @@ pub struct Screen {
 /// Lays out `tree` from `root` on `screen`; returns the absolute frame of every node (nodes
 /// not reached keep an empty frame at the origin).
 pub fn layout(tree: &Tree, root: NodeId, screen: &Screen, measure: &mut dyn Measure) -> Vec<Rect> {
-    let mut engine = Engine::new(tree, measure, screen.scale);
-    let ignores = tree.get(root).map_or(Edges::NONE, |n| n.ignores_safe_area);
     let full = Rect::from_origin_size(Point::default(), screen.size);
+    let mut engine = Engine::new(tree, measure, screen.scale);
+    engine.safe = Some((screen.safe_area, full));
+    let ignores = tree.get(root).map_or(Edges::NONE, |n| n.ignores_safe_area);
     let area = expand(screen.safe_area, full, ignores);
     let proposal = Proposal::size(area.size());
     let size = engine.size(root, proposal, 0).sanitized();
@@ -479,6 +485,8 @@ struct Engine<'a> {
     /// The axis of the stack each node is a direct child of.
     stack_axis: Vec<Option<Axis>>,
     frames: Vec<Rect>,
+    /// Safe area and full screen, when placing (views that extend their content need them).
+    safe: Option<(Rect, Rect)>,
 }
 
 impl<'a> Engine<'a> {
@@ -517,6 +525,7 @@ impl<'a> Engine<'a> {
             cache: HashMap::new(),
             stack_axis,
             frames: vec![Rect::default(); tree.nodes.len()],
+            safe: None,
         }
     }
 
@@ -1213,12 +1222,45 @@ impl<'a> Engine<'a> {
         (size, places)
     }
 
+    /// A view modified by `ignoresSafeArea()` whose frame touches the safe area on an ignored
+    /// edge is laid out again in the frame extended to the screen edge, so its content moves
+    /// into the extended region (SwiftUI lays the children of such a view out in the larger
+    /// frame). Only when the view accepts the larger size: content that does not grow keeps
+    /// its place, and its frame alone is extended after layout.
+    fn extended(
+        &mut self,
+        id: NodeId,
+        origin: Point,
+        size: Size,
+        depth: usize,
+    ) -> Option<(Point, Size, Vec<Placement>)> {
+        const EPS: f32 = 0.5;
+        let (safe, full) = self.safe?;
+        let node = self.node(id)?;
+        if !node.extends_content || node.ignores_safe_area.is_empty() {
+            return None;
+        }
+        let frame = Rect::from_origin_size(origin, size.sanitized());
+        let ext = extend_to_screen(frame, safe, full, node.ignores_safe_area);
+        if (ext.width - frame.width).abs() < EPS && (ext.height - frame.height).abs() < EPS {
+            return None;
+        }
+        let p = Proposal::size(ext.size());
+        let (s, places) = self.arrange(id, p, depth);
+        let accepts = (s.width - ext.width).abs() < EPS && (s.height - ext.height).abs() < EPS;
+        accepts.then(|| (Point::new(ext.x, ext.y), s, places))
+    }
+
     /// Records the absolute frame of `id` and places its children.
     fn place(&mut self, id: NodeId, origin: Point, p: Proposal, depth: usize) {
         if depth > MAX_DEPTH {
             return;
         }
-        let (size, places) = self.arrange(id, p, depth);
+        let (mut size, mut places) = self.arrange(id, p, depth);
+        let mut origin = origin;
+        if let Some((o, s, ps)) = self.extended(id, origin, size, depth) {
+            (origin, size, places) = (o, s, ps);
+        }
         if let Some(f) = self.frames.get_mut(id) {
             *f = Rect::from_origin_size(origin, size.sanitized());
         }

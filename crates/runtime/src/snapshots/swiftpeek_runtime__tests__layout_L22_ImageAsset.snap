@@ -4,10 +4,10 @@ expression: r.layout_dump()
 ---
 ImageAssetView @ 87.5 187.5 200×312
   VStack(spacing: 20) @ 87.5 187.5 200×312
-    Image("checker") @ 171.5 187.5 32×32
-    .frame(width: 160, height: 160) @ 107.5 239.5 160×160
+    Image("checker") #natural @ 171.5 187.5 32×32
+    .frame(width: 160, height: 160) #resized @ 107.5 239.5 160×160
       Image("checker", resizable: true) @ 107.5 239.5 160×160
-    .background @ 87.5 419.5 200×80
+    .background #fit @ 87.5 419.5 200×80
       .frame(width: 200, height: 80) @ 87.5 419.5 200×80
         .scaledToFit @ 147.5 419.5 80×80
           Image("checker", resizable: true) @ 147.5 419.5 80×80

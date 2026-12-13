@@ -1,11 +1,11 @@
 ---
 source: crates/syntax/tests/fixtures.rs
 ---
-bytes: 740  lines: 23
-nodes: 182 (122 named)
+bytes: 903  lines: 26
+nodes: 224 (149 named)
 errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
 top-level:
      1  import SwiftUI
      5  struct TruncatedView
-    21  #Preview
+    24  #Preview
 diagnostics: none

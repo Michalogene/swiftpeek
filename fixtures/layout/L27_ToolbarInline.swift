@@ -6,7 +6,7 @@ struct ToolbarView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(1..<12) { i in
-                        Text("Paragraph \(i)")
+                        Text("Paragraph \(i)").accessibilityIdentifier("paragraph-\(i)")
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -17,10 +17,10 @@ struct ToolbarView: View {
             .searchable(text: .constant(""), prompt: "Find a note")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {}
+                    Button("Cancel") {}.accessibilityIdentifier("cancel")
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {}
+                    Button("Done") {}.accessibilityIdentifier("done")
                 }
                 ToolbarItemGroup(placement: .bottomBar) {
                     Button("Share", systemImage: "square.and.arrow.up") {}

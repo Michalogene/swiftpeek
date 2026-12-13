@@ -16,7 +16,7 @@ PlainListView @ 0 20 375×647
                 Row @ 0 54 375×44
                   .padding @ 0 54 375×44
                     HStack @ 16 65 343×22
-                      Label("Inbox") @ 16 65 81.5×22
+                      Label("Inbox") #inbox @ 16 65 81.5×22
                         .frame @ 16 67 28×18.5
                           Image(systemName: "tray") @ 21 67 18.5×18.5
                         Text("Inbox") @ 56 65 41.5×22
@@ -26,7 +26,7 @@ PlainListView @ 0 20 375×647
                   Divider @ 56 98 319×0.5
                 Row @ 0 98.5 375×44
                   .padding @ 0 98.5 117×44
-                    Label("Drafts") @ 16 109.5 85×22
+                    Label("Drafts") #drafts @ 16 109.5 85×22
                       .frame @ 16 111.5 28×18.5
                         Image(systemName: "doc") @ 21 111.5 18.5×18.5
                       Text("Drafts") @ 56 109.5 45×22
@@ -34,11 +34,11 @@ PlainListView @ 0 20 375×647
                   Divider @ 56 142.5 319×0.5
                 Row @ 0 143 375×44
                   .padding @ 0 143 212×44
-                    Text("Hidden separator below") @ 16 154 180×22
+                    Text("Hidden separator below") #hidden-separator @ 16 154 180×22
                 .background @ 0 187 375×44
                   Row @ 0 187 375×44
                     .padding @ 0 187 185.5×44
-                      Text("Custom background") @ 16 198 153.5×22
+                      Text("Custom background") #custom-background @ 16 198 153.5×22
                   RowBackground @ 0 187 375×44
           .padding @ 0 231 375×44
             Section @ 0 231 375×44

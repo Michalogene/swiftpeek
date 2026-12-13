@@ -1,11 +1,11 @@
 ---
 source: crates/syntax/tests/fixtures.rs
 ---
-bytes: 752  lines: 30
-nodes: 267 (180 named)
+bytes: 1173  lines: 33
+nodes: 407 (270 named)
 errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
 top-level:
      1  import SwiftUI
      3  struct VStackAlignmentView
-    28  #Preview
+    31  #Preview
 diagnostics: none

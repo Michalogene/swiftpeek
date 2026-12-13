@@ -19,12 +19,20 @@ source: crates/syntax/tests/fixtures.rs
                       (call Section "Account"
                         (trailing
                           (closure
-                            (call TextField "Name" (text: $name))
-                            (call Toggle "Notifications" (isOn: $notifications))
+                            (call (. (call TextField "Name" (text: $name)) accessibilityIdentifier) "name-field")
+                            (call
+                              (. (call Toggle "Notifications" (isOn: $notifications)) accessibilityIdentifier)
+                              "notifications")
                             (call NavigationLink "Privacy" (trailing (closure (call Text "Privacy")))))))
                       (call Section
-                        (trailing (closure (call Button "Sign Out" (role: .destructive) (trailing (closure)))))
-                        (trailing footer: (closure (call Text "You can sign in again at any time.")))))))
+                        (trailing
+                          (closure
+                            (call
+                              (. (call Button "Sign Out" (role: .destructive) (trailing (closure))) accessibilityIdentifier)
+                              "sign-out")))
+                        (trailing footer:
+                          (closure
+                            (call (. (call Text "You can sign in again at any time.") accessibilityIdentifier) "footer")))))))
                 navigationTitle)
               "Settings")))))))
 (#Preview (trailing (closure (call CleanView))))

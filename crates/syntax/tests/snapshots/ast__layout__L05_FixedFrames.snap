@@ -12,28 +12,46 @@ source: crates/syntax/tests/fixtures.rs
           (closure
             (call
               (.
-                (call (. (call Text "Top leading") frame) (width: 240) (height: 60) (alignment: .topLeading))
-                background)
-              (call (. (. Color yellow) opacity) 0.4))
-            (call
-              (. (call (. (call Text "Center") frame) (width: 240) (height: 60)) background)
-              (call (. (. Color green) opacity) 0.4))
+                (call
+                  (.
+                    (call (. (call Text "Top leading") frame) (width: 240) (height: 60) (alignment: .topLeading))
+                    background)
+                  (call (. (. Color yellow) opacity) 0.4))
+                accessibilityIdentifier)
+              "top-leading")
             (call
               (.
                 (call
-                  (. (call Text "Bottom trailing") frame)
-                  (width: 240)
-                  (height: 60)
-                  (alignment: .bottomTrailing))
-                background)
-              (call (. (. Color blue) opacity) 0.4))
+                  (. (call (. (call Text "Center") frame) (width: 240) (height: 60)) background)
+                  (call (. (. Color green) opacity) 0.4))
+                accessibilityIdentifier)
+              "center")
             (call
               (.
                 (call
-                  (. (call Text "This text is far too long to fit in such a narrow frame") frame)
-                  (width: 120)
-                  (height: 50))
-                background)
-              (call (. (. Color red) opacity) 0.3))
-            (call (. (. Color purple) frame) (width: 60) (height: 30))))))))
+                  (.
+                    (call
+                      (. (call Text "Bottom trailing") frame)
+                      (width: 240)
+                      (height: 60)
+                      (alignment: .bottomTrailing))
+                    background)
+                  (call (. (. Color blue) opacity) 0.4))
+                accessibilityIdentifier)
+              "bottom-trailing")
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (. (call Text "This text is far too long to fit in such a narrow frame") frame)
+                      (width: 120)
+                      (height: 50))
+                    background)
+                  (call (. (. Color red) opacity) 0.3))
+                accessibilityIdentifier)
+              "too-long")
+            (call
+              (. (call (. (. Color purple) frame) (width: 60) (height: 30)) accessibilityIdentifier)
+              "purple")))))))
 (#Preview (trailing (closure (call FixedFramesView))))

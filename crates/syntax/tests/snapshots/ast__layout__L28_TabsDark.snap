@@ -28,10 +28,18 @@ source: crates/syntax/tests/fixtures.rs
                           (spacing: 16)
                           (trailing
                             (closure
-                              (call ContentUnavailableView "No Results"
-                                (systemImage: "magnifyingglass")
-                                (description: (call Text "Try a different search.")))
-                              (call GroupBox "Storage" (trailing (closure (call ProgressView (value: 0.8))))))))
+                              (call
+                                (.
+                                  (call ContentUnavailableView "No Results"
+                                    (systemImage: "magnifyingglass")
+                                    (description: (call Text "Try a different search.")))
+                                  accessibilityIdentifier)
+                                "unavailable")
+                              (call
+                                (.
+                                  (call GroupBox "Storage" (trailing (closure (call ProgressView (value: 0.8)))))
+                                  accessibilityIdentifier)
+                                "group-box"))))
                         padding))
                     tabItem)
                   (trailing (closure (call Label "Search" (systemImage: "magnifyingglass")))))

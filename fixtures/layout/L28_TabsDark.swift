@@ -11,9 +11,11 @@ struct TabsView: View {
             VStack(spacing: 16) {
                 ContentUnavailableView("No Results", systemImage: "magnifyingglass",
                                        description: Text("Try a different search."))
+                    .accessibilityIdentifier("unavailable")
                 GroupBox("Storage") {
                     ProgressView(value: 0.8)
                 }
+                .accessibilityIdentifier("group-box")
             }
             .padding()
             .tabItem { Label("Search", systemImage: "magnifyingglass") }

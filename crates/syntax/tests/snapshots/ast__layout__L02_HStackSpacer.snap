@@ -8,36 +8,58 @@ source: crates/syntax/tests/fixtures.rs
     (get
       (call
         (.
-          (call VStack
-            (spacing: 16)
-            (trailing
-              (closure
-                (call
-                  (.
-                    (call HStack (trailing (closure (call Text "Left") (call Spacer) (call Text "Right"))))
-                    background)
-                  (call (. (. Color orange) opacity) 0.3))
-                (call
-                  (.
-                    (call HStack (trailing (closure (call Spacer) (call Text "Centered by two spacers") (call Spacer))))
-                    background)
-                  (call (. (. Color mint) opacity) 0.3))
-                (call
-                  (.
+          (call
+            (.
+              (call VStack
+                (spacing: 16)
+                (trailing
+                  (closure
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call HStack
+                              (trailing
+                                (closure
+                                  (call (. (call Text "Left") accessibilityIdentifier) "left")
+                                  (call Spacer)
+                                  (call (. (call Text "Right") accessibilityIdentifier) "right"))))
+                            background)
+                          (call (. (. Color orange) opacity) 0.3))
+                        accessibilityIdentifier)
+                      "left-right")
                     (call
                       (.
                         (call HStack
-                          (spacing: 0)
                           (trailing
                             (closure
-                              (call (. (. Color red) frame) (width: 40) (height: 40))
-                              (call Spacer (minLength: 100))
-                              (call (. (. Color blue) frame) (width: 40) (height: 40)))))
-                        frame)
-                      (width: 200))
-                    background)
-                  (call (. (. Color gray) opacity) 0.2))
-                (call Spacer)
-                (call Text "Pushed to the bottom"))))
-          padding)))))
+                              (call Spacer)
+                              (call (. (call Text "Centered by two spacers") accessibilityIdentifier) "centered")
+                              (call Spacer))))
+                        background)
+                      (call (. (. Color mint) opacity) 0.3))
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call HStack
+                                  (spacing: 0)
+                                  (trailing
+                                    (closure
+                                      (call (. (call (. (. Color red) frame) (width: 40) (height: 40)) accessibilityIdentifier) "red")
+                                      (call Spacer (minLength: 100))
+                                      (call (. (call (. (. Color blue) frame) (width: 40) (height: 40)) accessibilityIdentifier) "blue"))))
+                                frame)
+                              (width: 200))
+                            background)
+                          (call (. (. Color gray) opacity) 0.2))
+                        accessibilityIdentifier)
+                      "fixed-row")
+                    (call Spacer)
+                    (call (. (call Text "Pushed to the bottom") accessibilityIdentifier) "bottom"))))
+              padding))
+          accessibilityIdentifier)
+        "root"))))
 (#Preview (trailing (closure (call HStackSpacerView))))

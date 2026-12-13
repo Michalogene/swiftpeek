@@ -4,24 +4,24 @@ expression: r.layout_dump()
 ---
 BaselinesView @ 101.5 198.5 172.5×290
   VStack(spacing: 24) @ 101.5 198.5 172.5×290
-    .background @ 101.5 198.5 172.5×68
+    .background #first-baseline @ 101.5 198.5 172.5×68
       HStack @ 101.5 198.5 172.5×68
-        Text("42") @ 101.5 198.5 71×68
-        Text("points") @ 180.5 233 53.5×25
-        Text("today") @ 242 240.5 32×16
+        Text("42") #first-42 @ 101.5 198.5 71×68
+        Text("points") #first-points @ 180.5 233 53.5×25
+        Text("today") #first-today @ 242 240.5 32×16
       Fill @ 101.5 198.5 172.5×68
-    .background @ 133.5 290.5 108.5×41
+    .background #top-aligned @ 133.5 290.5 108.5×41
       HStack @ 133.5 290.5 108.5×41
-        Text("Top") @ 133.5 290.5 56×41
+        Text("Top") #top-big @ 133.5 290.5 56×41
         Text("aligned") @ 197.5 290.5 44.5×18
       Fill @ 133.5 290.5 108.5×41
-    .background @ 106.5 355.5 162.5×41
+    .background #bottom-aligned @ 106.5 355.5 162.5×41
       HStack @ 106.5 355.5 162.5×41
-        Text("Bottom") @ 106.5 355.5 110×41
+        Text("Bottom") #bottom-big @ 106.5 355.5 110×41
         Text("aligned") @ 224.5 378.5 44.5×18
       Fill @ 106.5 355.5 162.5×41
-    .background @ 114.5 420.5 146.5×68
+    .background #last-baseline @ 114.5 420.5 146.5×68
       HStack @ 114.5 420.5 146.5×68
-        Text("Two lines\nof text") @ 114.5 420.5 118.5×68
-        Text("last") @ 241 469.5 20×16
+        Text("Two lines\nof text") #last-two-lines @ 114.5 420.5 118.5×68
+        Text("last") #last-small @ 241 469.5 20×16
       Fill @ 114.5 420.5 146.5×68

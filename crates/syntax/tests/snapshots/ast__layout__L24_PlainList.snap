@@ -14,10 +14,18 @@ source: crates/syntax/tests/fixtures.rs
                 (call Section "Recent"
                   (trailing
                     (closure
-                      (call (. (call Label "Inbox" (systemImage: "tray")) badge) 4)
-                      (call Label "Drafts" (systemImage: "doc"))
-                      (call (. (call Text "Hidden separator below") listRowSeparator) .hidden)
-                      (call (. (call Text "Custom background") listRowBackground) (call (. (. Color yellow) opacity) 0.3)))))
+                      (call
+                        (. (call (. (call Label "Inbox" (systemImage: "tray")) badge) 4) accessibilityIdentifier)
+                        "inbox")
+                      (call (. (call Label "Drafts" (systemImage: "doc")) accessibilityIdentifier) "drafts")
+                      (call
+                        (. (call (. (call Text "Hidden separator below") listRowSeparator) .hidden) accessibilityIdentifier)
+                        "hidden-separator")
+                      (call
+                        (.
+                          (call (. (call Text "Custom background") listRowBackground) (call (. (. Color yellow) opacity) 0.3))
+                          accessibilityIdentifier)
+                        "custom-background"))))
                 (call NavigationLink "Settings" (trailing (closure (call Text "Detail")))))))
           listStyle)
         .plain))))

@@ -1,11 +1,11 @@
 ---
 source: crates/syntax/tests/fixtures.rs
 ---
-bytes: 870  lines: 27
-nodes: 327 (225 named)
+bytes: 1137  lines: 32
+nodes: 397 (270 named)
 errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
 top-level:
      1  import SwiftUI
      3  struct FlexibleFramesView
-    25  #Preview
+    30  #Preview
 diagnostics: none

@@ -29,7 +29,12 @@ source: crates/syntax/tests/fixtures.rs
                                             (spacing: 12)
                                             (trailing
                                               (closure
-                                                (call ForEach (..< 1 12) (trailing (closure (params (i)) (call Text (str "Paragraph " (\ i)))))))))
+                                                (call ForEach
+                                                  (..< 1 12)
+                                                  (trailing
+                                                    (closure
+                                                      (params (i))
+                                                      (call (. (call Text (str "Paragraph " (\ i))) accessibilityIdentifier) (str "paragraph-" (\ i)))))))))
                                           frame)
                                         (maxWidth: .infinity)
                                         (alignment: .leading))
@@ -46,10 +51,12 @@ source: crates/syntax/tests/fixtures.rs
                 (closure
                   (call ToolbarItem
                     (placement: .cancellationAction)
-                    (trailing (closure (call Button "Cancel" (trailing (closure))))))
+                    (trailing
+                      (closure (call (. (call Button "Cancel" (trailing (closure))) accessibilityIdentifier) "cancel"))))
                   (call ToolbarItem
                     (placement: .confirmationAction)
-                    (trailing (closure (call Button "Done" (trailing (closure))))))
+                    (trailing
+                      (closure (call (. (call Button "Done" (trailing (closure))) accessibilityIdentifier) "done"))))
                   (call ToolbarItemGroup
                     (placement: .bottomBar)
                     (trailing

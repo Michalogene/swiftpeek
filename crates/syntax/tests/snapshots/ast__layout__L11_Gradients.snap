@@ -14,34 +14,50 @@ source: crates/syntax/tests/fixtures.rs
               (closure
                 (call
                   (.
-                    (call LinearGradient (colors: (array .blue .purple)) (startPoint: .leading) (endPoint: .trailing))
-                    frame)
-                  (height: 100))
-                (call
-                  (.
                     (call
                       (.
-                        (call LinearGradient (colors: (array .orange .red .pink)) (startPoint: .top) (endPoint: .bottom))
+                        (call LinearGradient (colors: (array .blue .purple)) (startPoint: .leading) (endPoint: .trailing))
                         frame)
                       (height: 100))
-                    clipShape)
-                  (call RoundedRectangle (cornerRadius: 20) (style: .continuous)))
+                    accessibilityIdentifier)
+                  "linear")
                 (call
                   (.
                     (call
                       (.
-                        (call RadialGradient
-                          (colors: (array .yellow .orange))
-                          (center: .center)
-                          (startRadius: 0)
-                          (endRadius: 80))
-                        frame)
-                      (width: 160)
-                      (height: 160))
-                    clipShape)
-                  (call Circle))
+                        (call
+                          (.
+                            (call LinearGradient (colors: (array .orange .red .pink)) (startPoint: .top) (endPoint: .bottom))
+                            frame)
+                          (height: 100))
+                        clipShape)
+                      (call RoundedRectangle (cornerRadius: 20) (style: .continuous)))
+                    accessibilityIdentifier)
+                  "clipped-linear")
                 (call
-                  (. (call (. (call Text "Gradient text") font) (call (. .largeTitle bold))) foregroundStyle)
-                  (call LinearGradient (colors: (array .green .blue)) (startPoint: .leading) (endPoint: .trailing))))))
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call RadialGradient
+                              (colors: (array .yellow .orange))
+                              (center: .center)
+                              (startRadius: 0)
+                              (endRadius: 80))
+                            frame)
+                          (width: 160)
+                          (height: 160))
+                        clipShape)
+                      (call Circle))
+                    accessibilityIdentifier)
+                  "radial")
+                (call
+                  (.
+                    (call
+                      (. (call (. (call Text "Gradient text") font) (call (. .largeTitle bold))) foregroundStyle)
+                      (call LinearGradient (colors: (array .green .blue)) (startPoint: .leading) (endPoint: .trailing)))
+                    accessibilityIdentifier)
+                  "gradient-text"))))
           padding)))))
 (#Preview (trailing (closure (call GradientsView))))

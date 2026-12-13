@@ -5,17 +5,17 @@ expression: r.layout_dump()
 AspectRatioView @ 0 57 375×573
   .padding(16) @ 0 57 375×573
     VStack(spacing: 16) @ 16 73 343×541
-      .aspectRatio @ 16 73 343×193
+      .aspectRatio #fit-16-9 @ 16 73 343×193
         Color(#ff9500ff) @ 16 73 343×193
-      .frame(height: 120) @ 127.5 282 120×120
+      .frame(height: 120) #fit-square @ 127.5 282 120×120
         .aspectRatio @ 127.5 282 120×120
           Color(#30b0c7ff) @ 127.5 282 120×120
-      .background @ 87.5 418 200×80
+      .background #circle-fit @ 87.5 418 200×80
         .frame(width: 200, height: 80) @ 87.5 418 200×80
           .scaledToFit @ 147.5 418 80×80
             Circle(fill: #af52deff) @ 147.5 418 80×80
         Fill @ 87.5 418 200×80
-      .clipped(Rectangle) @ 137.5 514 100×100
+      .clipped(Rectangle) #fill-clipped @ 137.5 514 100×100
         .frame(width: 100, height: 100) @ 137.5 514 100×100
           .aspectRatio @ 87.5 514 200×100
             Rectangle(fill: #34c759ff) @ 87.5 514 200×100

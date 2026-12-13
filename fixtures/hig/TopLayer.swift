@@ -12,6 +12,7 @@ struct TopLayerView: View {
         .sheet(isPresented: $shown) {
             Button("Sheet tiny") {}
                 .font(.caption)
+                .accessibilityIdentifier("sheet-button")
         }
     }
 }

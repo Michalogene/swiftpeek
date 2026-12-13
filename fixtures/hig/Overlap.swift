@@ -6,9 +6,10 @@ struct OverlapView: View {
     var body: some View {
         VStack(spacing: 40) {
             ZStack {
-                Text("Title")
+                Text("Title").accessibilityIdentifier("title")
                 Text("Subtitle")
                     .offset(y: 6)
+                    .accessibilityIdentifier("subtitle")
             }
             HStack(spacing: 0) {
                 Button {
@@ -22,6 +23,7 @@ struct OverlapView: View {
                         .frame(width: 80, height: 44)
                 }
                 .offset(x: -20)
+                .accessibilityIdentifier("right-button")
             }
             ZStack {
                 Text("Echo")

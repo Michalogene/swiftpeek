@@ -12,23 +12,46 @@ source: crates/syntax/tests/fixtures.rs
           (closure
             (call
               (.
-                (call VStack
-                  (alignment: .leading)
-                  (spacing: 8)
-                  (trailing (closure (call Text "Leading") (call Text "A longer line of text") (call Text "Short"))))
-                background)
-              (call (. (. Color yellow) opacity) 0.3))
+                (call
+                  (.
+                    (call VStack
+                      (alignment: .leading)
+                      (spacing: 8)
+                      (trailing
+                        (closure
+                          (call (. (call Text "Leading") accessibilityIdentifier) "leading-1")
+                          (call (. (call Text "A longer line of text") accessibilityIdentifier) "leading-2")
+                          (call (. (call Text "Short") accessibilityIdentifier) "leading-3"))))
+                    background)
+                  (call (. (. Color yellow) opacity) 0.3))
+                accessibilityIdentifier)
+              "leading-stack")
             (call
               (.
-                (call VStack
-                  (alignment: .trailing)
-                  (spacing: 0)
-                  (trailing (closure (call Text "Trailing") (call Text "No spacing between lines"))))
-                background)
-              (call (. (. Color green) opacity) 0.3))
+                (call
+                  (.
+                    (call VStack
+                      (alignment: .trailing)
+                      (spacing: 0)
+                      (trailing
+                        (closure
+                          (call (. (call Text "Trailing") accessibilityIdentifier) "trailing-1")
+                          (call (. (call Text "No spacing between lines") accessibilityIdentifier) "trailing-2"))))
+                    background)
+                  (call (. (. Color green) opacity) 0.3))
+                accessibilityIdentifier)
+              "trailing-stack")
             (call
               (.
-                (call VStack (trailing (closure (call Text "Centered") (call Text "Default spacing"))))
-                background)
-              (call (. (. Color blue) opacity) 0.3))))))))
+                (call
+                  (.
+                    (call VStack
+                      (trailing
+                        (closure
+                          (call (. (call Text "Centered") accessibilityIdentifier) "center-1")
+                          (call (. (call Text "Default spacing") accessibilityIdentifier) "center-2"))))
+                    background)
+                  (call (. (. Color blue) opacity) 0.3))
+                accessibilityIdentifier)
+              "center-stack")))))))
 (#Preview (trailing (closure (call VStackAlignmentView))))

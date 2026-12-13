@@ -1,0 +1,25 @@
+[package]
+name = "swiftpeek-conformance"
+description = "SwiftPeek: differential conformance against real SwiftUI (iOS Simulator harness sources, frame comparison, drift report)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+swiftpeek-syntax.workspace = true
+swiftpeek-index.workspace = true
+swiftpeek-interp.workspace = true
+swiftpeek-runtime.workspace = true
+swiftpeek-layout.workspace = true
+swiftpeek-devices.workspace = true
+swiftpeek-text.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+insta.workspace = true
+
+[lints]
+workspace = true

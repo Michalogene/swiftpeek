@@ -1,11 +1,11 @@
 ---
 source: crates/syntax/tests/fixtures.rs
 ---
-bytes: 1003  lines: 38
-nodes: 283 (189 named)
+bytes: 1150  lines: 40
+nodes: 325 (216 named)
 errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
 top-level:
      1  import SwiftUI
      5  struct OverlapView
-    36  #Preview
+    38  #Preview
 diagnostics: none

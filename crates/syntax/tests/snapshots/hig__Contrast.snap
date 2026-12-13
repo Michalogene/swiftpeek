@@ -1,11 +1,11 @@
 ---
 source: crates/syntax/tests/fixtures.rs
 ---
-bytes: 920  lines: 29
-nodes: 275 (182 named)
+bytes: 1075  lines: 31
+nodes: 317 (209 named)
 errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
 top-level:
      1  import SwiftUI
      5  struct ContrastView
-    27  #Preview
+    29  #Preview
 diagnostics: none

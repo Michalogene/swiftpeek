@@ -7,13 +7,13 @@ TabsView @ 0 20 375×647
     TabContent @ 0 20 375×598
       .padding(16) @ 0 20 375×598
         VStack(spacing: 16) @ 16 36 343×566
-          ContentUnavailableView @ 16 36 343×482
+          ContentUnavailableView #unavailable @ 16 36 343×482
             .padding @ 80.5 216.5 214×121
               VStack @ 112.5 216.5 150×121
                 Image(systemName: "magnifyingglass") @ 161 216.5 53×53
                 Text("No Results") @ 132.5 279.5 110×28
                 Text("Try a different search.") @ 112.5 317.5 150×20
-          GroupBox @ 16 534 343×68
+          GroupBox #group-box @ 16 534 343×68
             .background @ 16 534 343×68
               .padding @ 16 534 343×68
                 .frame @ 32 550 311×36

@@ -18,35 +18,53 @@ source: crates/syntax/tests/fixtures.rs
               (closure
                 (call
                   (.
-                    (call Picker "Mode"
-                      (selection: $mode)
-                      (trailing
-                        (closure
-                          (call (. (call Text "Day") tag) 0)
-                          (call (. (call Text "Week") tag) 1)
-                          (call (. (call Text "Month") tag) 2))))
-                    pickerStyle)
-                  .segmented)
-                (call Slider (value: $volume))
-                (call Stepper (str "Count: " (\ count)) (value: $count) (in: (... 0 5)))
-                (call Toggle "Wi-Fi" (isOn: $wifi))
-                (call ProgressView (value: 0.3))
-                (call ProgressView)
+                    (call
+                      (.
+                        (call Picker "Mode"
+                          (selection: $mode)
+                          (trailing
+                            (closure
+                              (call (. (call Text "Day") tag) 0)
+                              (call (. (call Text "Week") tag) 1)
+                              (call (. (call Text "Month") tag) 2))))
+                        pickerStyle)
+                      .segmented)
+                    accessibilityIdentifier)
+                  "segmented")
+                (call (. (call Slider (value: $volume)) accessibilityIdentifier) "slider")
+                (call
+                  (. (call Stepper (str "Count: " (\ count)) (value: $count) (in: (... 0 5))) accessibilityIdentifier)
+                  "stepper")
+                (call (. (call Toggle "Wi-Fi" (isOn: $wifi)) accessibilityIdentifier) "toggle")
+                (call (. (call ProgressView (value: 0.3)) accessibilityIdentifier) "linear-progress")
+                (call (. (call ProgressView) accessibilityIdentifier) "spinner")
                 (call HStack
                   (spacing: 24)
                   (trailing
                     (closure
                       (call
                         (.
-                          (call Gauge
-                            (value: 0.7)
-                            (trailing (closure (call Text "CPU")))
-                            (trailing currentValueLabel: (closure (call Text "70"))))
-                          gaugeStyle)
-                        .accessoryCircularCapacity)
-                      (call (. (call Button "Bordered" (trailing (closure))) buttonStyle) .bordered)
+                          (call
+                            (.
+                              (call Gauge
+                                (value: 0.7)
+                                (trailing (closure (call Text "CPU")))
+                                (trailing currentValueLabel: (closure (call Text "70"))))
+                              gaugeStyle)
+                            .accessoryCircularCapacity)
+                          accessibilityIdentifier)
+                        "gauge")
                       (call
-                        (. (call (. (call Button "Go" (trailing (closure))) buttonStyle) .borderedProminent) controlSize)
-                        .small)))))))
+                        (.
+                          (call (. (call Button "Bordered" (trailing (closure))) buttonStyle) .bordered)
+                          accessibilityIdentifier)
+                        "bordered")
+                      (call
+                        (.
+                          (call
+                            (. (call (. (call Button "Go" (trailing (closure))) buttonStyle) .borderedProminent) controlSize)
+                            .small)
+                          accessibilityIdentifier)
+                        "prominent-small")))))))
           padding)))))
 (#Preview (trailing (closure (call ControlsView))))

@@ -13,5 +13,9 @@ source: crates/syntax/tests/fixtures.rs
             (trailing (closure (call (. (call Button "Behind" (trailing (closure))) font) .caption))))
           sheet)
         (isPresented: $shown)
-        (trailing (closure (call (. (call Button "Sheet tiny" (trailing (closure))) font) .caption)))))))
+        (trailing
+          (closure
+            (call
+              (. (call (. (call Button "Sheet tiny" (trailing (closure))) font) .caption) accessibilityIdentifier)
+              "sheet-button")))))))
 (#Preview (trailing (closure (call TopLayerView))))

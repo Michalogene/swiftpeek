@@ -1,0 +1,11 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 692  lines: 23
+nodes: 174 (117 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     5  struct IgnoresSafeAreaContentView
+    21  #Preview
+diagnostics: none

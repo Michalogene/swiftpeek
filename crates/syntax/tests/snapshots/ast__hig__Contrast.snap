@@ -10,13 +10,21 @@ source: crates/syntax/tests/fixtures.rs
         (spacing: 16)
         (trailing
           (closure
-            (call Text "Readable")
+            (call (. (call Text "Readable") accessibilityIdentifier) "readable")
             (call (. (call Text "Pale on white") foregroundStyle) (call Color (white: 0.85)))
             (call
-              (. (call (. (call (. (call Text "White on blue") foregroundStyle) .white) padding)) background)
-              (call Color (red: 0) (green: 0.3) (blue: 0.7)))
+              (.
+                (call
+                  (. (call (. (call (. (call Text "White on blue") foregroundStyle) .white) padding)) background)
+                  (call Color (red: 0) (green: 0.3) (blue: 0.7)))
+                accessibilityIdentifier)
+              "white-on-blue")
             (call
-              (. (call (. (call (. (call Text "Gray on gradient") foregroundStyle) .gray) padding)) background)
-              (call LinearGradient (colors: (array .white .gray)) (startPoint: .leading) (endPoint: .trailing)))
+              (.
+                (call
+                  (. (call (. (call (. (call Text "Gray on gradient") foregroundStyle) .gray) padding)) background)
+                  (call LinearGradient (colors: (array .white .gray)) (startPoint: .leading) (endPoint: .trailing)))
+                accessibilityIdentifier)
+              "gray-on-gradient")
             (call (. (call Button "Disabled" (trailing (closure))) disabled) true)))))))
 (#Preview (trailing (closure (call ContrastView))))

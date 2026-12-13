@@ -15,23 +15,41 @@ source: crates/syntax/tests/fixtures.rs
               (trailing
                 (closure
                   (call (. (call (. (. Color red) frame) (width: 60) (height: 60)) opacity) 1)
-                  (call (. (call (. (. Color red) frame) (width: 60) (height: 60)) opacity) 0.6)
+                  (call
+                    (.
+                      (call (. (call (. (. Color red) frame) (width: 60) (height: 60)) opacity) 0.6)
+                      accessibilityIdentifier)
+                    "red-60")
                   (call (. (call (. (. Color red) frame) (width: 60) (height: 60)) opacity) 0.25))))
-            (call (. (call (. (. Color blue) frame) (width: 120) (height: 120)) clipShape) (call Circle))
-            (call (. (call (. (. Color green) frame) (width: 160) (height: 80)) cornerRadius) 20)
+            (call
+              (.
+                (call (. (call (. (. Color blue) frame) (width: 120) (height: 120)) clipShape) (call Circle))
+                accessibilityIdentifier)
+              "blue-circle")
+            (call
+              (.
+                (call (. (call (. (. Color green) frame) (width: 160) (height: 80)) cornerRadius) 20)
+                accessibilityIdentifier)
+              "green-corner")
             (call
               (.
                 (call
                   (.
-                    (call (. (call RoundedRectangle (cornerRadius: 16) (style: .continuous)) fill) (. Color white))
-                    frame)
-                  (width: 200)
-                  (height: 80))
-                shadow)
-              (color: (call (. .black opacity) 0.25))
-              (radius: 10)
-              (x: 0)
-              (y: 6))
-            (call (. (call Text "Hidden") hidden))
-            (call (. (call Text "Offset") offset) (x: 40) (y: (prefix- 10)))))))))
+                    (call
+                      (.
+                        (call (. (call RoundedRectangle (cornerRadius: 16) (style: .continuous)) fill) (. Color white))
+                        frame)
+                      (width: 200)
+                      (height: 80))
+                    shadow)
+                  (color: (call (. .black opacity) 0.25))
+                  (radius: 10)
+                  (x: 0)
+                  (y: 6))
+                accessibilityIdentifier)
+              "shadowed")
+            (call (. (call (. (call Text "Hidden") hidden)) accessibilityIdentifier) "hidden")
+            (call
+              (. (call (. (call Text "Offset") offset) (x: 40) (y: (prefix- 10))) accessibilityIdentifier)
+              "offset")))))))
 (#Preview (trailing (closure (call EffectsView))))

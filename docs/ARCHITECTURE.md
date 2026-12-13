@@ -346,6 +346,17 @@ ratio measured on the rendered pixels behind the text), `hig.text-truncated`, `h
   (Ctrl+H), so screenshots stay byte-identical; `swiftpeek render --hig[-overlay]` runs them
   from the CLI.
 
+### 4.13 Differential conformance (`crates/conformance`, `conformance/harness`, v0.2)
+- **Status (Stage 11a, ADR-0016)**: fixtures name the views to compare with
+  `accessibilityIdentifier`. `cargo xtask conformance prepare` generates an iOS app from
+  `fixtures/layout` and `fixtures/hig` (identifiers become frame probes, previews a registry);
+  `run` builds it with XcodeGen + `xcodebuild` and records, in fresh iPhone 16 Pro and SE
+  simulators, every probe frame plus safe area, status bar, bar frames and `UIFont` metrics
+  (`swiftpeek-conformance/1` JSON); `compare` lays the same previews out with SwiftPeek and
+  writes a Markdown / JSON drift report (±0.5 pt; text: x and width within max(3 pt, 6 %)).
+  `.github/workflows/conformance.yml` runs it on `macos-15`; committed references in
+  `fixtures/conformance/` become reviewed report snapshots on every OS.
+
 ---
 
 ## 5. Workspace layout
@@ -365,6 +376,7 @@ swiftpeek/
 │  ├─ render/    display list, rasterizer, PNG
 │  ├─ devices/   device profiles (data files: size, scale, safe areas, corner radius, island)
 │  ├─ lint/      HIG checks
+│  ├─ conformance/ differential conformance: harness sources, frame comparison, drift report
 │  ├─ engine/    sessions, actor, virtual clock, settle, determinism
 │  ├─ protocol/  shared command/response types (serde) for MCP and IPC
 │  ├─ mcp/       MCP stdio server
@@ -372,7 +384,8 @@ swiftpeek/
 │  ├─ agentconf/ agent MCP configuration files: format-preserving JSON / TOML planning (setup, doctor)
 │  └─ swiftpeek/ the binary (CLI dispatch)
 ├─ assets/       fonts/ and symbols/ sources + their licenses
-├─ fixtures/     acceptance/, corpus/ (real & AI-generated screens), layout/
+├─ fixtures/     acceptance/, corpus/ (real & AI-generated screens), layout/, hig/, conformance/
+├─ conformance/  iOS Simulator harness app (XcodeGen spec, Swift sources) — macOS CI only
 ├─ tests/        end-to-end MCP sessions
 ├─ fuzz/         cargo-fuzz targets
 ├─ packaging/    Scoop and winget manifest templates (filled in by `xtask dist`)

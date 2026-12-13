@@ -11,20 +11,36 @@ source: crates/syntax/tests/fixtures.rs
         (spacing: 6)
         (trailing
           (closure
-            (call (. (call Text "Large Title") font) .largeTitle)
-            (call (. (call Text "Title") font) .title)
-            (call (. (call Text "Title 2") font) .title2)
-            (call (. (call Text "Title 3") font) .title3)
-            (call (. (call Text "Headline") font) .headline)
-            (call Text "Body")
-            (call (. (call Text "Callout") font) .callout)
-            (call (. (call Text "Subheadline") font) .subheadline)
-            (call (. (call Text "Footnote") font) .footnote)
-            (call (. (call Text "Caption") font) .caption)
-            (call (. (call Text "Caption 2") font) .caption2)
             (call
-              (. (call (. (call Text "Bold italic 20") font) (call .system (size: 20) (weight: .bold))) italic))
-            (call (. (call Text "Ultralight 28") font) (call .system (size: 28) (weight: .ultraLight)))
+              (. (call (. (call Text "Large Title") font) .largeTitle) accessibilityIdentifier)
+              "largeTitle")
+            (call (. (call (. (call Text "Title") font) .title) accessibilityIdentifier) "title")
+            (call (. (call (. (call Text "Title 2") font) .title2) accessibilityIdentifier) "title2")
+            (call (. (call (. (call Text "Title 3") font) .title3) accessibilityIdentifier) "title3")
+            (call (. (call (. (call Text "Headline") font) .headline) accessibilityIdentifier) "headline")
+            (call (. (call Text "Body") accessibilityIdentifier) "body")
+            (call (. (call (. (call Text "Callout") font) .callout) accessibilityIdentifier) "callout")
+            (call
+              (. (call (. (call Text "Subheadline") font) .subheadline) accessibilityIdentifier)
+              "subheadline")
+            (call (. (call (. (call Text "Footnote") font) .footnote) accessibilityIdentifier) "footnote")
+            (call (. (call (. (call Text "Caption") font) .caption) accessibilityIdentifier) "caption")
+            (call (. (call (. (call Text "Caption 2") font) .caption2) accessibilityIdentifier) "caption2")
+            (call
+              (.
+                (call
+                  (. (call (. (call Text "Bold italic 20") font) (call .system (size: 20) (weight: .bold))) italic))
+                accessibilityIdentifier)
+              "bold-italic-20")
+            (call
+              (.
+                (call (. (call Text "Ultralight 28") font) (call .system (size: 28) (weight: .ultraLight)))
+                accessibilityIdentifier)
+              "ultralight-28")
             (call (. (call (. (call Text "Underlined and struck") underline)) strikethrough))
-            (call (. (call (. (call Text "uppercase tracking") textCase) .uppercase) tracking) 2)))))))
+            (call
+              (.
+                (call (. (call (. (call Text "uppercase tracking") textCase) .uppercase) tracking) 2)
+                accessibilityIdentifier)
+              "tracking")))))))
 (#Preview (trailing (closure (call TextStylesView))))

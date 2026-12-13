@@ -9,12 +9,13 @@ struct SystemColorsView: View {
             ForEach(0..<colors.count, id: \.self) { i in
                 colors[i]
                     .frame(height: 24)
+                    .accessibilityIdentifier("color-\(i)")
                     .overlay(alignment: .leading) {
                         Text("\(i)").font(.caption).foregroundStyle(.white).padding(.leading, 8)
                     }
             }
             Color.primary.frame(height: 12)
-            Color.secondary.frame(height: 12)
+            Color.secondary.frame(height: 12).accessibilityIdentifier("secondary")
         }
         .padding()
     }

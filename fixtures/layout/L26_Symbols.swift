@@ -15,12 +15,13 @@ struct SymbolsView: View {
                 }
             }
             HStack(spacing: 16) {
-                Image(systemName: "heart").font(.title.weight(.bold))
+                Image(systemName: "heart").font(.title.weight(.bold)).accessibilityIdentifier("heart-bold")
                 Image(systemName: "heart").font(.title.weight(.ultraLight))
                 Image(systemName: "checkmark.seal.fill")
                     .font(.largeTitle)
                     .foregroundStyle(.white, .blue)
-                Image(systemName: "star.fill").foregroundStyle(.yellow).imageScale(.large)
+                    .accessibilityIdentifier("seal")
+                Image(systemName: "star.fill").foregroundStyle(.yellow).imageScale(.large).accessibilityIdentifier("star-large")
             }
         }
         .padding()

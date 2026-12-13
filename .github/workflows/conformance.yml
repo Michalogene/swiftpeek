@@ -1,0 +1,65 @@
+name: Conformance (iOS Simulator)
+
+# Differential conformance against real SwiftUI (ADR-0016, conformance/README.md): the
+# harness app lays out fixtures/layout and fixtures/hig in the iOS Simulator and records the
+# frames of their identified views; `cargo xtask conformance compare` lays the same previews
+# out with SwiftPeek and writes the drift report (job summary + artifact). The job reports;
+# it does not fail on drifts until the references are committed in fixtures/conformance/.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ios:
+        description: iOS runtime major version to run on (the newest installed one if absent)
+        default: "18"
+  push:
+    branches: [main]
+    paths:
+      - crates/layout/**
+      - crates/runtime/**
+      - crates/text/**
+      - crates/devices/**
+      - crates/conformance/**
+      - fixtures/layout/**
+      - fixtures/hig/**
+      - conformance/**
+      - xtask/src/conformance.rs
+      - .github/workflows/conformance.yml
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  simulator:
+    name: SwiftUI frames vs SwiftPeek
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show active-toolchain
+      - uses: Swatinem/rust-cache@v2
+      - name: Tools
+        run: |
+          brew install xcodegen
+          xcodebuild -version
+          xcrun simctl list runtimes
+      - name: Record the simulator frames
+        run: cargo xtask conformance run --out target/conformance --ios "${{ inputs.ios || '18' }}"
+      - name: Compare with SwiftPeek
+        run: |
+          cargo xtask conformance compare target/conformance/iphone-16-pro.json \
+            target/conformance/iphone-se-3.json \
+            --markdown target/conformance/report.md --json target/conformance/report.json
+          cat target/conformance/report.md >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance
+          path: |
+            target/conformance/*.json
+            target/conformance/*.md
+            target/conformance/*.log

@@ -14,10 +14,22 @@ source: crates/syntax/tests/fixtures.rs
             (spacing: 20)
             (trailing
               (closure
-                (call Text paragraph)
-                (call (. (call Text paragraph) multilineTextAlignment) .center)
-                (call (. (call (. (call Text paragraph) multilineTextAlignment) .trailing) frame) (width: 220))
-                (call (. (call (. (call Text paragraph) lineLimit) 2) foregroundStyle) .secondary)
-                (call (. (call (. (call Text paragraph) lineLimit) 1) font) .footnote))))
+                (call (. (call Text paragraph) accessibilityIdentifier) "leading")
+                (call
+                  (. (call (. (call Text paragraph) multilineTextAlignment) .center) accessibilityIdentifier)
+                  "center")
+                (call
+                  (.
+                    (call (. (call (. (call Text paragraph) multilineTextAlignment) .trailing) frame) (width: 220))
+                    accessibilityIdentifier)
+                  "trailing-220")
+                (call
+                  (.
+                    (call (. (call (. (call Text paragraph) lineLimit) 2) foregroundStyle) .secondary)
+                    accessibilityIdentifier)
+                  "line-limit-2")
+                (call
+                  (. (call (. (call (. (call Text paragraph) lineLimit) 1) font) .footnote) accessibilityIdentifier)
+                  "line-limit-1"))))
           padding)))))
 (#Preview (trailing (closure (call TextWrappingView))))

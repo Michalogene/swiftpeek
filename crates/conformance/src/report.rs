@@ -1,0 +1,365 @@
+//! The drift report: per device, the device geometry and text metrics next to SwiftPeek's,
+//! counts per verdict, and a table of every view that is not exact.
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::path::Path;
+
+use serde_json::{Value, json};
+use swiftpeek_devices::DeviceProfile;
+use swiftpeek_layout::Rect;
+use swiftpeek_runtime::num;
+use swiftpeek_text::{TextStyle, style_spec};
+
+use crate::compare::{Entry, Tolerance, Verdict, compare};
+use crate::ours::measure;
+use crate::reference::Reference;
+
+/// One compared preview.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FixtureResult {
+    /// Fixture path under `fixtures/`.
+    pub file: String,
+    /// Preview index.
+    pub preview: usize,
+    /// The simulator's status (`ok`, or why it did not measure the preview).
+    pub status: String,
+    /// Why SwiftPeek could not render it.
+    pub error: Option<String>,
+    /// The compared views.
+    pub entries: Vec<Entry>,
+}
+
+/// The comparison for one simulated device.
+#[derive(Debug, Clone)]
+pub struct DeviceReport {
+    /// What the simulator recorded.
+    pub reference: Reference,
+    /// SwiftPeek's profile of that device (`None`: unknown id).
+    pub device: Option<&'static DeviceProfile>,
+    /// Tolerance used.
+    pub tolerance: Tolerance,
+    /// Per preview.
+    pub fixtures: Vec<FixtureResult>,
+}
+
+impl DeviceReport {
+    /// Renders every preview of `reference` with SwiftPeek (fixtures under `fixtures`) and
+    /// compares the frames.
+    #[must_use]
+    pub fn build(reference: Reference, fixtures: &Path, tolerance: Tolerance) -> Self {
+        let device = swiftpeek_devices::by_id(&reference.device);
+        let results = reference
+            .fixtures
+            .iter()
+            .map(|f| {
+                let mut result = FixtureResult {
+                    file: f.file.clone(),
+                    preview: f.preview,
+                    status: f.status.clone(),
+                    error: None,
+                    entries: Vec::new(),
+                };
+                let Some(device) = device else {
+                    result.error = Some(format!("unknown device {:?}", reference.device));
+                    return result;
+                };
+                if f.status != "ok" {
+                    return result;
+                }
+                match measure(fixtures, &f.file, f.preview, device) {
+                    Ok(ours) => result.entries = compare(&f.frames, &ours, &tolerance),
+                    Err(e) => result.error = Some(e),
+                }
+                result
+            })
+            .collect();
+        Self {
+            reference,
+            device,
+            tolerance,
+            fixtures: results,
+        }
+    }
+
+    /// Number of views per verdict.
+    #[must_use]
+    pub fn counts(&self) -> BTreeMap<Verdict, usize> {
+        let mut c: BTreeMap<Verdict, usize> = Verdict::ALL.iter().map(|v| (*v, 0)).collect();
+        for e in self.fixtures.iter().flat_map(|f| &f.entries) {
+            *c.entry(e.verdict).or_default() += 1;
+        }
+        c
+    }
+
+    /// Number of views outside the tolerance or missing on one side.
+    #[must_use]
+    pub fn problems(&self) -> usize {
+        let c = self.counts();
+        [
+            Verdict::Drift,
+            Verdict::MissingOurs,
+            Verdict::MissingReference,
+        ]
+        .iter()
+        .map(|v| c.get(v).copied().unwrap_or(0))
+        .sum()
+    }
+}
+
+/// The Markdown report of several devices.
+#[must_use]
+pub fn markdown(reports: &[DeviceReport]) -> String {
+    let mut s = String::from("# Differential conformance report\n\n");
+    let tol = reports.first().map(|r| r.tolerance).unwrap_or_default();
+    let _ = writeln!(
+        s,
+        "Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` and \
+         `fixtures/hig`, laid out by SwiftPeek and by SwiftUI in the iOS Simulator \
+         (`conformance/harness`). Δ = SwiftPeek − simulator. Tolerance: {} pt; views that draw \
+         text or symbols: x and width within max({} pt, {} %), y and height {} pt.\n",
+        num(tol.strict),
+        num(tol.text_abs),
+        num(tol.text_rel * 100.0),
+        num(tol.strict),
+    );
+    s.push_str("| device | system | previews | views |");
+    for v in Verdict::ALL {
+        let _ = write!(s, " {} |", v.as_str());
+    }
+    s.push_str("\n|---|---|---|---|");
+    for _ in Verdict::ALL {
+        s.push_str("---|");
+    }
+    s.push('\n');
+    for r in reports {
+        let c = r.counts();
+        let _ = write!(
+            s,
+            "| `{}` | {} | {} | {} |",
+            r.reference.device,
+            r.reference.system,
+            r.fixtures.len(),
+            c.values().sum::<usize>()
+        );
+        for v in Verdict::ALL {
+            let _ = write!(s, " {} |", c.get(&v).copied().unwrap_or(0));
+        }
+        s.push('\n');
+    }
+    for r in reports {
+        device_section(&mut s, r);
+    }
+    s
+}
+
+fn device_section(s: &mut String, r: &DeviceReport) {
+    let name = r.device.map_or(r.reference.device.as_str(), |d| d.name);
+    let _ = writeln!(s, "\n## {name} (`{}`)\n", r.reference.device);
+    s.push_str("### Device\n\n| property | SwiftPeek | simulator |\n|---|---|---|\n");
+    let d = r.device;
+    let screen = r.reference.screen;
+    let _ = writeln!(
+        s,
+        "| screen | {} | {} |",
+        d.map_or_else(dash, |d| format!(
+            "{}×{} @{}x",
+            num(d.screen.width),
+            num(d.screen.height),
+            d.scale
+        )),
+        screen.map_or_else(dash, |sc| format!(
+            "{}×{} @{}x",
+            num(sc.width),
+            num(sc.height),
+            num(sc.scale)
+        )),
+    );
+    let _ = writeln!(
+        s,
+        "| safe area (top, left, bottom, right) | {} | {} |",
+        d.map_or_else(dash, |d| {
+            let i = d.safe_area_portrait;
+            insets([i.top, i.left, i.bottom, i.right])
+        }),
+        r.reference.safe_area.map_or_else(dash, insets),
+    );
+    let _ = writeln!(
+        s,
+        "| status bar height | {} | {} |",
+        d.map_or_else(dash, |d| num(d.status_bar_height)),
+        r.reference.status_bar.map_or_else(dash, |b| num(b.height)),
+    );
+    let _ = writeln!(
+        s,
+        "| display corner radius | {} | {} |",
+        d.map_or_else(dash, |d| format!(
+            "{} ({:?})",
+            num(d.display_corner_radius),
+            d.display_corner_radius_confidence
+        )),
+        screen
+            .and_then(|sc| sc.corner_radius)
+            .map_or_else(dash, num),
+    );
+    for (bar, f) in &r.reference.chrome {
+        let _ = writeln!(s, "| {bar} | — | {} |", rect(*f));
+    }
+    if !r.reference.fonts.is_empty() {
+        s.push_str(
+            "\n### Text styles\n\n| style | size | SwiftPeek line height | simulator line \
+             height | ascender | descender | leading |\n|---|---|---|---|---|---|---|\n",
+        );
+        for f in &r.reference.fonts {
+            let ours = TextStyle::from_name(&f.style)
+                .map(style_spec)
+                .and_then(|spec| spec.line_height.map(|h| (spec.size, h)));
+            let size = match ours {
+                Some((size, _)) if (size - f.point_size).abs() > 0.01 => {
+                    format!("{} (simulator {})", num(size), num(f.point_size))
+                }
+                _ => num(f.point_size),
+            };
+            let _ = writeln!(
+                s,
+                "| {} | {size} | {} | {} | {} | {} | {} |",
+                f.style,
+                ours.map_or_else(dash, |(_, h)| num(h)),
+                num(f.line_height),
+                num(f.ascender),
+                num(f.descender),
+                num(f.leading),
+            );
+        }
+    }
+    s.push_str("\n### Views\n");
+    let mut exact = 0usize;
+    for f in &r.fixtures {
+        let shown: Vec<&Entry> = f
+            .entries
+            .iter()
+            .filter(|e| e.verdict != Verdict::Exact)
+            .collect();
+        let problem = f.status != "ok" || f.error.is_some();
+        if shown.is_empty() && !problem {
+            exact += 1;
+            continue;
+        }
+        let _ = writeln!(s, "\n#### {} #{}\n", f.file, f.preview);
+        if f.status != "ok" {
+            let _ = writeln!(s, "Not measured by the simulator: {}\n", f.status);
+        }
+        if let Some(e) = &f.error {
+            let _ = writeln!(s, "Not rendered by SwiftPeek: {e}\n");
+        }
+        if shown.is_empty() {
+            continue;
+        }
+        s.push_str("| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |\n");
+        s.push_str("|---|---|---|---|---|---|---|---|\n");
+        for e in shown {
+            let delta = e
+                .delta()
+                .map_or_else(|| "| | | |".to_owned(), |d| d.map(num).join(" | "));
+            let mut verdict = e.verdict.as_str().to_owned();
+            if e.text && e.verdict != Verdict::Text {
+                verdict.push_str(" · text");
+            }
+            if e.ax_differs {
+                verdict.push_str(" · ax≠probe");
+            }
+            let _ = writeln!(
+                s,
+                "| `{}` | {verdict} | {} | {} | {delta} |",
+                e.id,
+                e.ours.map_or_else(dash, rect),
+                e.reference.map_or_else(dash, rect),
+            );
+        }
+    }
+    let _ = writeln!(
+        s,
+        "\n{exact} of {} previews have every view within the strict tolerance.",
+        r.fixtures.len()
+    );
+}
+
+/// The JSON report of several devices (every view, exact ones included).
+#[must_use]
+pub fn json(reports: &[DeviceReport]) -> String {
+    let devices: Vec<Value> = reports
+        .iter()
+        .map(|r| {
+            let counts: serde_json::Map<String, Value> = r
+                .counts()
+                .into_iter()
+                .map(|(v, n)| (v.as_str().to_owned(), json!(n)))
+                .collect();
+            let fixtures: Vec<Value> = r
+                .fixtures
+                .iter()
+                .map(|f| {
+                    let entries: Vec<Value> = f
+                        .entries
+                        .iter()
+                        .map(|e| {
+                            json!({
+                                "id": e.id,
+                                "verdict": e.verdict.as_str(),
+                                "text": e.text,
+                                "axDiffers": e.ax_differs,
+                                "swiftpeek": e.ours.map(rect_json),
+                                "simulator": e.reference.map(rect_json),
+                                "delta": e.delta().map(|d| d.map(round2).to_vec()),
+                            })
+                        })
+                        .collect();
+                    json!({
+                        "file": f.file,
+                        "preview": f.preview,
+                        "status": f.status,
+                        "error": f.error,
+                        "entries": entries,
+                    })
+                })
+                .collect();
+            json!({
+                "device": r.reference.device,
+                "system": r.reference.system,
+                "counts": counts,
+                "fixtures": fixtures,
+            })
+        })
+        .collect();
+    let v = json!({
+        "format": "swiftpeek-conformance-report/1",
+        "devices": devices,
+    });
+    serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
+}
+
+fn dash() -> String {
+    "—".to_owned()
+}
+
+fn insets(i: [f32; 4]) -> String {
+    i.map(num).join(", ")
+}
+
+fn rect(r: Rect) -> String {
+    format!(
+        "{} {} {}×{}",
+        num(r.x),
+        num(r.y),
+        num(r.width),
+        num(r.height)
+    )
+}
+
+fn round2(v: f32) -> f64 {
+    (f64::from(v) * 100.0).round() / 100.0
+}
+
+fn rect_json(r: Rect) -> Vec<f64> {
+    vec![round2(r.x), round2(r.y), round2(r.width), round2(r.height)]
+}

@@ -3,16 +3,17 @@ import SwiftUI
 struct DividersView: View {
     var body: some View {
         VStack(spacing: 12) {
-            Text("Above")
+            Text("Above").accessibilityIdentifier("above")
             Divider()
-            Text("Below")
+            Text("Below").accessibilityIdentifier("below")
             HStack(spacing: 12) {
-                Text("Left")
+                Text("Left").accessibilityIdentifier("left")
                 Divider()
-                Text("Right")
+                Text("Right").accessibilityIdentifier("right")
             }
             .frame(height: 40)
-            Divider().padding(.horizontal, 40)
+            .accessibilityIdentifier("hstack")
+            Divider().padding(.horizontal, 40).accessibilityIdentifier("padded-divider")
         }
         .padding()
     }

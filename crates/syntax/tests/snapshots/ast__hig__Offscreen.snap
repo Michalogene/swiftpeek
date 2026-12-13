@@ -16,10 +16,14 @@ source: crates/syntax/tests/fixtures.rs
                 (call
                   (.
                     (call
-                      (. (call (. (call Text "A headline that is far too wide for this screen") font) .title) fixedSize))
-                    frame)
-                  (width: 360)
-                  (alignment: .leading))
+                      (.
+                        (call
+                          (. (call (. (call Text "A headline that is far too wide for this screen") font) .title) fixedSize))
+                        frame)
+                      (width: 360)
+                      (alignment: .leading))
+                    accessibilityIdentifier)
+                  "headline")
                 (call ScrollView .horizontal
                   (trailing
                     (closure
@@ -28,12 +32,21 @@ source: crates/syntax/tests/fixtures.rs
                           (closure
                             (call ForEach
                               (..< 0 12)
-                              (trailing (closure (params (i)) (call (. (call Text (str "Scrollable " (\ i))) padding)))))))))))
+                              (trailing
+                                (closure
+                                  (params (i))
+                                  (call
+                                    (. (call (. (call Text (str "Scrollable " (\ i))) padding)) accessibilityIdentifier)
+                                    (str "scrollable-" (\ i))))))))))))
                 (call
                   (.
                     (call
-                      (. (call (. (call (. (call Image (systemName: "photo")) resizable)) scaledToFill)) frame)
-                      (height: 120))
-                    clipped)))))
+                      (.
+                        (call
+                          (. (call (. (call (. (call Image (systemName: "photo")) resizable)) scaledToFill)) frame)
+                          (height: 120))
+                        clipped))
+                    accessibilityIdentifier)
+                  "photo"))))
           padding)))))
 (#Preview (trailing (closure (call OffscreenView))))

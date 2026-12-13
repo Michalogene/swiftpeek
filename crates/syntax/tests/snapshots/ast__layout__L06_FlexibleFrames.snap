@@ -14,22 +14,42 @@ source: crates/syntax/tests/fixtures.rs
               (closure
                 (call
                   (.
-                    (call (. (call Text "Full width, leading") frame) (maxWidth: .infinity) (alignment: .leading))
-                    background)
-                  (call (. (. Color cyan) opacity) 0.3))
+                    (call
+                      (.
+                        (call (. (call Text "Full width, leading") frame) (maxWidth: .infinity) (alignment: .leading))
+                        background)
+                      (call (. (. Color cyan) opacity) 0.3))
+                    accessibilityIdentifier)
+                  "leading")
                 (call
                   (.
-                    (call (. (call Text "Full width, trailing") frame) (maxWidth: .infinity) (alignment: .trailing))
-                    background)
-                  (call (. (. Color cyan) opacity) 0.3))
-                (call
-                  (. (call (. (call Text "Min height 80") frame) (minHeight: 80)) background)
-                  (call (. (. Color orange) opacity) 0.3))
+                    (call
+                      (.
+                        (call (. (call Text "Full width, trailing") frame) (maxWidth: .infinity) (alignment: .trailing))
+                        background)
+                      (call (. (. Color cyan) opacity) 0.3))
+                    accessibilityIdentifier)
+                  "trailing")
                 (call
                   (.
-                    (call (. (call Text "Between 100 and 150 wide") frame) (minWidth: 100) (maxWidth: 150))
-                    background)
-                  (call (. (. Color green) opacity) 0.3))
-                (call (. (. Color indigo) frame) (maxWidth: .infinity) (maxHeight: .infinity)))))
+                    (call
+                      (. (call (. (call Text "Min height 80") frame) (minHeight: 80)) background)
+                      (call (. (. Color orange) opacity) 0.3))
+                    accessibilityIdentifier)
+                  "min-height")
+                (call
+                  (.
+                    (call
+                      (.
+                        (call (. (call Text "Between 100 and 150 wide") frame) (minWidth: 100) (maxWidth: 150))
+                        background)
+                      (call (. (. Color green) opacity) 0.3))
+                    accessibilityIdentifier)
+                  "min-max-width")
+                (call
+                  (.
+                    (call (. (. Color indigo) frame) (maxWidth: .infinity) (maxHeight: .infinity))
+                    accessibilityIdentifier)
+                  "fill"))))
           padding)))))
 (#Preview (trailing (closure (call FlexibleFramesView))))

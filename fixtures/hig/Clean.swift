@@ -9,16 +9,16 @@ struct CleanView: View {
         NavigationStack {
             List {
                 Section("Account") {
-                    TextField("Name", text: $name)
-                    Toggle("Notifications", isOn: $notifications)
+                    TextField("Name", text: $name).accessibilityIdentifier("name-field")
+                    Toggle("Notifications", isOn: $notifications).accessibilityIdentifier("notifications")
                     NavigationLink("Privacy") {
                         Text("Privacy")
                     }
                 }
                 Section {
-                    Button("Sign Out", role: .destructive) {}
+                    Button("Sign Out", role: .destructive) {}.accessibilityIdentifier("sign-out")
                 } footer: {
-                    Text("You can sign in again at any time.")
+                    Text("You can sign in again at any time.").accessibilityIdentifier("footer")
                 }
             }
             .navigationTitle("Settings")

@@ -28,6 +28,7 @@ swiftpeek-symbols = { path = "crates/symbols" }
 swiftpeek-render = { path = "crates/render" }
 swiftpeek-devices = { path = "crates/devices" }
 swiftpeek-lint = { path = "crates/lint" }
+swiftpeek-conformance = { path = "crates/conformance" }
 swiftpeek-engine = { path = "crates/engine" }
 swiftpeek-protocol = { path = "crates/protocol" }
 swiftpeek-mcp = { path = "crates/mcp" }

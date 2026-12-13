@@ -1,8 +1,8 @@
 ---
 source: crates/syntax/tests/fixtures.rs
 ---
-bytes: 950  lines: 27
-nodes: 475 (316 named)
+bytes: 1457  lines: 27
+nodes: 671 (442 named)
 errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
 top-level:
      1  import SwiftUI

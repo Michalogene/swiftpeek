@@ -1,11 +1,11 @@
 ---
 source: crates/syntax/tests/fixtures.rs
 ---
-bytes: 455  lines: 23
-nodes: 175 (116 named)
+bytes: 675  lines: 24
+nodes: 259 (170 named)
 errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
 top-level:
      1  import SwiftUI
      3  struct DividersView
-    21  #Preview
+    22  #Preview
 diagnostics: none

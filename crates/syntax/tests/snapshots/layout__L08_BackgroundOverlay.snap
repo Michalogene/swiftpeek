@@ -1,11 +1,11 @@
 ---
 source: crates/syntax/tests/fixtures.rs
 ---
-bytes: 1105  lines: 37
-nodes: 431 (297 named)
+bytes: 1321  lines: 41
+nodes: 487 (333 named)
 errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
 top-level:
      1  import SwiftUI
      3  struct BackgroundOverlayView
-    35  #Preview
+    39  #Preview
 diagnostics: none

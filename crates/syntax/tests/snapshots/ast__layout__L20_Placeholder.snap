@@ -14,10 +14,22 @@ source: crates/syntax/tests/fixtures.rs
             (spacing: 16)
             (trailing
               (closure
-                (call (. (call Text "Unsupported views keep their modifiers") font) .headline)
                 (call
-                  (. (call (. (call Map) frame) (height: 220)) clipShape)
-                  (call RoundedRectangle (cornerRadius: 12)))
-                (call (. (call (. (call Image "missing-photo") resizable)) frame) (width: 120) (height: 80)))))
+                  (.
+                    (call (. (call Text "Unsupported views keep their modifiers") font) .headline)
+                    accessibilityIdentifier)
+                  "headline")
+                (call
+                  (.
+                    (call
+                      (. (call (. (call Map) frame) (height: 220)) clipShape)
+                      (call RoundedRectangle (cornerRadius: 12)))
+                    accessibilityIdentifier)
+                  "map")
+                (call
+                  (.
+                    (call (. (call (. (call Image "missing-photo") resizable)) frame) (width: 120) (height: 80))
+                    accessibilityIdentifier)
+                  "missing-image"))))
           padding)))))
 (#Preview (trailing (closure (call PlaceholderView))))

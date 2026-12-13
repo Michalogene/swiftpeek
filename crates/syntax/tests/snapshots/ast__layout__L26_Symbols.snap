@@ -27,14 +27,26 @@ source: crates/syntax/tests/fixtures.rs
                   (spacing: 16)
                   (trailing
                     (closure
-                      (call (. (call Image (systemName: "heart")) font) (call (. .title weight) .bold))
+                      (call
+                        (.
+                          (call (. (call Image (systemName: "heart")) font) (call (. .title weight) .bold))
+                          accessibilityIdentifier)
+                        "heart-bold")
                       (call (. (call Image (systemName: "heart")) font) (call (. .title weight) .ultraLight))
                       (call
-                        (. (call (. (call Image (systemName: "checkmark.seal.fill")) font) .largeTitle) foregroundStyle)
-                        .white
-                        .blue)
+                        (.
+                          (call
+                            (. (call (. (call Image (systemName: "checkmark.seal.fill")) font) .largeTitle) foregroundStyle)
+                            .white
+                            .blue)
+                          accessibilityIdentifier)
+                        "seal")
                       (call
-                        (. (call (. (call Image (systemName: "star.fill")) foregroundStyle) .yellow) imageScale)
-                        .large)))))))
+                        (.
+                          (call
+                            (. (call (. (call Image (systemName: "star.fill")) foregroundStyle) .yellow) imageScale)
+                            .large)
+                          accessibilityIdentifier)
+                        "star-large")))))))
           padding)))))
 (#Preview (trailing (closure (call SymbolsView))))

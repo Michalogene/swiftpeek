@@ -1,11 +1,11 @@
 ---
 source: crates/syntax/tests/fixtures.rs
 ---
-bytes: 741  lines: 28
-nodes: 278 (193 named)
+bytes: 961  lines: 32
+nodes: 334 (229 named)
 errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
 top-level:
      1  import SwiftUI
      3  struct AspectRatioView
-    26  #Preview
+    30  #Preview
 diagnostics: none

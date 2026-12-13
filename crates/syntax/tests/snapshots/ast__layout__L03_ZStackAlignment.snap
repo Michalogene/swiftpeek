@@ -14,20 +14,44 @@ source: crates/syntax/tests/fixtures.rs
               (alignment: .bottomTrailing)
               (trailing
                 (closure
-                  (call (. (call (. (call Rectangle) fill) (. Color indigo)) frame) (width: 200) (height: 140))
-                  (call (. (call (. (call Circle) fill) (. Color yellow)) frame) (width: 50) (height: 50)))))
+                  (call
+                    (.
+                      (call (. (call (. (call Rectangle) fill) (. Color indigo)) frame) (width: 200) (height: 140))
+                      accessibilityIdentifier)
+                    "indigo")
+                  (call
+                    (.
+                      (call (. (call (. (call Circle) fill) (. Color yellow)) frame) (width: 50) (height: 50))
+                      accessibilityIdentifier)
+                    "yellow"))))
             (call ZStack
               (alignment: .topLeading)
               (trailing
                 (closure
                   (call
-                    (. (call (. (call RoundedRectangle (cornerRadius: 12)) fill) (. Color teal)) frame)
-                    (width: 200)
-                    (height: 100))
-                  (call (. (call (. (call Text "Top leading") foregroundStyle) .white) padding) 8))))
+                    (.
+                      (call
+                        (. (call (. (call RoundedRectangle (cornerRadius: 12)) fill) (. Color teal)) frame)
+                        (width: 200)
+                        (height: 100))
+                      accessibilityIdentifier)
+                    "teal")
+                  (call
+                    (.
+                      (call (. (call (. (call Text "Top leading") foregroundStyle) .white) padding) 8)
+                      accessibilityIdentifier)
+                    "top-leading"))))
             (call ZStack
               (trailing
                 (closure
-                  (call (. (call (. (call Circle) fill) (. Color pink)) frame) (width: 120) (height: 120))
-                  (call (. (call (. (call Text "Center") font) .headline) foregroundColor) .white))))))))))
+                  (call
+                    (.
+                      (call (. (call (. (call Circle) fill) (. Color pink)) frame) (width: 120) (height: 120))
+                      accessibilityIdentifier)
+                    "pink")
+                  (call
+                    (.
+                      (call (. (call (. (call Text "Center") font) .headline) foregroundColor) .white)
+                      accessibilityIdentifier)
+                    "center"))))))))))
 (#Preview (trailing (closure (call ZStackAlignmentView))))

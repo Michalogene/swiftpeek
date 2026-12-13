@@ -1,0 +1,4 @@
+# Written by `cargo xtask conformance prepare` / `run`.
+/Generated/
+/Info.plist
+/ConformanceHarness.xcodeproj/

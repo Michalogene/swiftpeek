@@ -1436,6 +1436,7 @@ impl<'a> Builder<'a> {
                 for &k in &kids {
                     if let Some(node) = self.tree.nodes.get_mut(k) {
                         node.ignores_safe_area = node.ignores_safe_area.union(edges);
+                        node.extends_content = true;
                     }
                 }
                 return kids;

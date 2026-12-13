@@ -1,0 +1,43 @@
+# XcodeGen spec of the SwiftPeek differential conformance harness (an iOS app that lays out
+# the fixtures with real SwiftUI and records their frames). `cargo xtask conformance run`
+# generates the Xcode project from it; `cargo xtask conformance prepare` writes `Generated/`.
+name: ConformanceHarness
+options:
+  bundleIdPrefix: org.swiftpeek
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGN_IDENTITY: ""
+    ENABLE_PREVIEWS: "NO"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  ConformanceHarness:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+      - path: Generated
+      # Image assets of the layout fixtures (L22_ImageAsset).
+      - path: ../../fixtures/layout/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.swiftpeek.conformance
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: SwiftPeek Conformance
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+schemes:
+  ConformanceHarness:
+    build:
+      targets:
+        ConformanceHarness: all

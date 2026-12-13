@@ -5,8 +5,10 @@ Source of truth: `crates/devices/src/lib.rs`. Every number has a confidence leve
 - **Official** — published by Apple (technical specifications, developer documentation).
 - **Measured** — read from devices or the iOS Simulator and reported consistently by the
   developer community.
-- **Estimated** — not published; derived from related measurements. To be measured in the iOS
-  Simulator by the differential harness of Stage 11 (`UIScreen`, `safeAreaInsets`, screenshots).
+- **Estimated** — not published; derived from related measurements. The differential harness
+  (`cargo xtask conformance run`, ADR-0016) records the simulator's safe area, status bar,
+  display corner radius and bar frames; its report puts them next to these values. The
+  Dynamic Island and home indicator rectangles are not exposed by any API.
 
 All values are in points (pt), portrait, unless stated otherwise. Verified on 2026-12-10.
 

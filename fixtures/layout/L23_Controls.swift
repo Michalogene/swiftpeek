@@ -14,11 +14,12 @@ struct ControlsView: View {
                 Text("Month").tag(2)
             }
             .pickerStyle(.segmented)
-            Slider(value: $volume)
-            Stepper("Count: \(count)", value: $count, in: 0...5)
-            Toggle("Wi-Fi", isOn: $wifi)
-            ProgressView(value: 0.3)
-            ProgressView()
+            .accessibilityIdentifier("segmented")
+            Slider(value: $volume).accessibilityIdentifier("slider")
+            Stepper("Count: \(count)", value: $count, in: 0...5).accessibilityIdentifier("stepper")
+            Toggle("Wi-Fi", isOn: $wifi).accessibilityIdentifier("toggle")
+            ProgressView(value: 0.3).accessibilityIdentifier("linear-progress")
+            ProgressView().accessibilityIdentifier("spinner")
             HStack(spacing: 24) {
                 Gauge(value: 0.7) {
                     Text("CPU")
@@ -26,11 +27,14 @@ struct ControlsView: View {
                     Text("70")
                 }
                 .gaugeStyle(.accessoryCircularCapacity)
+                .accessibilityIdentifier("gauge")
                 Button("Bordered") {}
                     .buttonStyle(.bordered)
+                    .accessibilityIdentifier("bordered")
                 Button("Go") {}
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
+                    .accessibilityIdentifier("prominent-small")
             }
         }
         .padding()

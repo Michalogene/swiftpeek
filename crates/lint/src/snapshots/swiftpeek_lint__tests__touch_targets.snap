@@ -4,4 +4,4 @@ expression: lines(&fs)
 ---
 hig.touch-target warning [28.33×22] TouchTargets.swift:11:13 | Button “Edit” is 28.33×22 pt; touch targets should be at least 44×44 pt.
 hig.touch-target warning [18.67×18.67] TouchTargets.swift:12:13 | Button “xmark” is 18.67×18.67 pt; touch targets should be at least 44×44 pt.
-hig.touch-target warning [30×30] TouchTargets.swift:24:13 | View with `.onTapGesture` “star” is 30×30 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [30×30] TouchTargets.swift:26:13 | View with `.onTapGesture` “star” is 30×30 pt; touch targets should be at least 44×44 pt.

@@ -9,19 +9,27 @@ source: crates/syntax/tests/fixtures.rs
       (call ZStack
         (trailing
           (closure
-            (call (. (. Color blue) ignoresSafeArea))
+            (call (. (call (. (. Color blue) ignoresSafeArea)) accessibilityIdentifier) "background")
             (call
               (.
                 (call
                   (.
-                    (call VStack
-                      (trailing
-                        (closure
-                          (call (. (call Text "Top of the safe area") foregroundStyle) .white)
-                          (call Spacer)
-                          (call (. (call Text "Bottom of the safe area") foregroundStyle) .white))))
-                    frame)
-                  (maxWidth: .infinity))
-                background)
-              (call (. (. Color white) opacity) 0.15))))))))
+                    (call
+                      (.
+                        (call VStack
+                          (trailing
+                            (closure
+                              (call
+                                (. (call (. (call Text "Top of the safe area") foregroundStyle) .white) accessibilityIdentifier)
+                                "top")
+                              (call Spacer)
+                              (call
+                                (. (call (. (call Text "Bottom of the safe area") foregroundStyle) .white) accessibilityIdentifier)
+                                "bottom"))))
+                        frame)
+                      (maxWidth: .infinity))
+                    background)
+                  (call (. (. Color white) opacity) 0.15))
+                accessibilityIdentifier)
+              "stack")))))))
 (#Preview (trailing (closure (call SafeAreaView))))

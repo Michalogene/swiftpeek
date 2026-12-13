@@ -19,6 +19,14 @@ All notable changes to SwiftPeek are listed here. The format follows
   the screen) and `offscreen: true`.
 - Window: an optional HIG overlay (Ctrl+H, toolbar, menu) with the number of findings in the
   title; screenshots and copies never contain it.
+- Differential conformance against real SwiftUI: an iOS Simulator harness
+  (`conformance/`, `cargo xtask conformance prepare | run | compare`, macOS CI workflow)
+  records the frames of the fixtures' identified views, the safe area, bars and text metrics,
+  and a report lists where SwiftPeek's layout drifts.
+
+### Fixed
+- `ignoresSafeArea()` on a container now lays its content out in the extended frame: its
+  children reach the screen edges, as in SwiftUI (only the container's frame grew before).
 
 ## [0.1.0] — 2026-12-13
 

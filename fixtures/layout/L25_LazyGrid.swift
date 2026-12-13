@@ -12,6 +12,7 @@ struct GridView: View {
                         .fill(.blue.opacity(0.2 + Double(i) * 0.1))
                         .frame(height: 50)
                         .overlay(Text("\(i)"))
+                        .accessibilityIdentifier("adaptive-\(i)")
                 }
             }
             LazyVGrid(columns: fixed, alignment: .leading, spacing: 6) {
@@ -19,6 +20,7 @@ struct GridView: View {
                     Text("Cell \(i)")
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(Color.green.opacity(0.2))
+                        .accessibilityIdentifier("fixed-\(i)")
                 }
             }
             ScrollView(.horizontal) {

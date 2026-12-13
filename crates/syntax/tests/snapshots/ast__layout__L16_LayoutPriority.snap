@@ -19,8 +19,12 @@ source: crates/syntax/tests/fixtures.rs
                         (. (call Text "The first label is quite long and wraps") background)
                         (call (. (. Color yellow) opacity) 0.3))
                       (call
-                        (. (call Text "The second label is long too") background)
-                        (call (. (. Color green) opacity) 0.3)))))
+                        (.
+                          (call
+                            (. (call Text "The second label is long too") background)
+                            (call (. (. Color green) opacity) 0.3))
+                          accessibilityIdentifier)
+                        "second-equal"))))
                 (call HStack
                   (trailing
                     (closure
@@ -28,16 +32,24 @@ source: crates/syntax/tests/fixtures.rs
                         (. (call Text "The first label is quite long and wraps") background)
                         (call (. (. Color yellow) opacity) 0.3))
                       (call
-                        (. (call (. (call Text "The second label has priority") layoutPriority) 1) background)
-                        (call (. (. Color green) opacity) 0.3)))))
+                        (.
+                          (call
+                            (. (call (. (call Text "The second label has priority") layoutPriority) 1) background)
+                            (call (. (. Color green) opacity) 0.3))
+                          accessibilityIdentifier)
+                        "second-priority"))))
                 (call
                   (.
-                    (call HStack
-                      (trailing
-                        (closure
-                          (call (. (call Text "Truncated with a line limit of one") lineLimit) 1)
-                          (call (. (call Text "Kept") layoutPriority) 1))))
-                    background)
-                  (call (. (. Color blue) opacity) 0.2)))))
+                    (call
+                      (.
+                        (call HStack
+                          (trailing
+                            (closure
+                              (call (. (call Text "Truncated with a line limit of one") lineLimit) 1)
+                              (call (. (call (. (call Text "Kept") layoutPriority) 1) accessibilityIdentifier) "kept"))))
+                        background)
+                      (call (. (. Color blue) opacity) 0.2))
+                    accessibilityIdentifier)
+                  "truncated-row"))))
           padding)))))
 (#Preview (trailing (closure (call LayoutPriorityView))))

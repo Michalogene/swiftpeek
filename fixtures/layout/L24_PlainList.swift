@@ -6,11 +6,14 @@ struct PlainListView: View {
             Section("Recent") {
                 Label("Inbox", systemImage: "tray")
                     .badge(4)
-                Label("Drafts", systemImage: "doc")
+                    .accessibilityIdentifier("inbox")
+                Label("Drafts", systemImage: "doc").accessibilityIdentifier("drafts")
                 Text("Hidden separator below")
                     .listRowSeparator(.hidden)
+                    .accessibilityIdentifier("hidden-separator")
                 Text("Custom background")
                     .listRowBackground(Color.yellow.opacity(0.3))
+                    .accessibilityIdentifier("custom-background")
             }
             NavigationLink("Settings") {
                 Text("Detail")

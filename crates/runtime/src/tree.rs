@@ -360,6 +360,9 @@ pub struct ViewNode {
     pub priority: f32,
     /// `ignoresSafeArea` edges.
     pub ignores_safe_area: Edges,
+    /// The content is laid out again in the extended frame (a user `ignoresSafeArea()`);
+    /// `false`: only the frame grows (backgrounds and system chrome).
+    pub extends_content: bool,
     /// Drawing.
     pub draw: Draw,
     /// Children in order.
@@ -406,6 +409,7 @@ impl ViewNode {
             layout,
             priority: 0.0,
             ignores_safe_area: Edges::NONE,
+            extends_content: false,
             draw,
             children: Vec::new(),
             tappable: false,

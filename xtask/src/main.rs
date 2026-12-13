@@ -13,6 +13,8 @@
 //!   fuzzer for parse + lower, evaluation, rendering and agent configuration planning (see
 //!   `fuzz.rs`); `fuzz --replay <file>…` re-checks
 //!   saved inputs.
+//! - `conformance prepare|run|compare …` — differential conformance against SwiftUI in the
+//!   iOS Simulator (see `conformance.rs`, ADR-0016).
 
 #![forbid(unsafe_code)]
 #![allow(clippy::print_stdout, clippy::print_stderr)]
@@ -22,6 +24,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 mod budgets;
+mod conformance;
 mod dist;
 mod fuzz;
 mod symbols;
@@ -64,6 +67,13 @@ fn main() -> ExitCode {
             Some(options) => exit_for(fuzz::fuzz(&workspace_root(), &options)),
             None => usage(),
         },
+        ["conformance", rest @ ..] => {
+            if conformance::run(&workspace_root(), rest) {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
         ["symbols", rest @ ..] => {
             if symbols::run(&workspace_root(), rest) {
                 ExitCode::SUCCESS
@@ -116,7 +126,8 @@ fn usage() -> ExitCode {
          | dist <exe> [--repo owner/name] [--out dir] [--target triple]\n       \
          | fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|render|setup|all]\n       \
          | fuzz [--target parse|eval|render|setup|all] --replay <file>...\n       \
-         | symbols [--check | --import <phosphor-pkg> <lucide-pkg>]"
+         | symbols [--check | --import <phosphor-pkg> <lucide-pkg>]\n       \
+         | conformance prepare|run|compare ... (see xtask/src/conformance.rs)"
     );
     ExitCode::from(2)
 }

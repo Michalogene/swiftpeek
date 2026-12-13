@@ -9,11 +9,13 @@ struct OffscreenView: View {
                 .font(.title)
                 .fixedSize()
                 .frame(width: 360, alignment: .leading)
+                .accessibilityIdentifier("headline")
             ScrollView(.horizontal) {
                 HStack {
                     ForEach(0..<12) { i in
                         Text("Scrollable \(i)")
                             .padding()
+                            .accessibilityIdentifier("scrollable-\(i)")
                     }
                 }
             }
@@ -22,6 +24,7 @@ struct OffscreenView: View {
                 .scaledToFill()
                 .frame(height: 120)
                 .clipped()
+                .accessibilityIdentifier("photo")
         }
         .padding()
     }

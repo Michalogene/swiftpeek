@@ -10,11 +10,11 @@ ToolbarView @ 0 20 375×647
           .padding @ 0 31 375×22
             HStack @ 16 31 343×22
               HStack @ 16 31 53×22
-                Button @ 16 31 53×22
+                Button #cancel @ 16 31 53×22
                   Text("Cancel") @ 16 31 53×22
               Spacer @ 69 42 249×0
               HStack @ 318 31 41×22
-                Button @ 318 31 41×22
+                Button #done @ 318 31 41×22
                   Text("Done") @ 318 31 41×22
         .padding @ 84.5 31 206×22
           Text("Notes") @ 164.5 31 46×22
@@ -33,17 +33,17 @@ ToolbarView @ 0 20 375×647
             .padding(16) @ 0 110 375×394
               .frame(maxWidth: infinity) @ 16 126 343×362
                 VStack(spacing: 12) @ 16 126 99×362
-                  Text("Paragraph 1") @ 16 126 89×22
-                  Text("Paragraph 2") @ 16 160 92.5×22
-                  Text("Paragraph 3") @ 16 194 92.5×22
-                  Text("Paragraph 4") @ 16 228 93×22
-                  Text("Paragraph 5") @ 16 262 92×22
-                  Text("Paragraph 6") @ 16 296 92.5×22
-                  Text("Paragraph 7") @ 16 330 91.5×22
-                  Text("Paragraph 8") @ 16 364 92.5×22
-                  Text("Paragraph 9") @ 16 398 92.5×22
-                  Text("Paragraph 10") @ 16 432 99×22
-                  Text("Paragraph 11") @ 16 466 95×22
+                  Text("Paragraph 1") #paragraph-1 @ 16 126 89×22
+                  Text("Paragraph 2") #paragraph-2 @ 16 160 92.5×22
+                  Text("Paragraph 3") #paragraph-3 @ 16 194 92.5×22
+                  Text("Paragraph 4") #paragraph-4 @ 16 228 93×22
+                  Text("Paragraph 5") #paragraph-5 @ 16 262 92×22
+                  Text("Paragraph 6") #paragraph-6 @ 16 296 92.5×22
+                  Text("Paragraph 7") #paragraph-7 @ 16 330 91.5×22
+                  Text("Paragraph 8") #paragraph-8 @ 16 364 92.5×22
+                  Text("Paragraph 9") #paragraph-9 @ 16 398 92.5×22
+                  Text("Paragraph 10") #paragraph-10 @ 16 432 99×22
+                  Text("Paragraph 11") #paragraph-11 @ 16 466 95×22
       .overlay @ 0 618 375×49
         .background @ 0 618 375×49
           BottomBar @ 0 618 375×49

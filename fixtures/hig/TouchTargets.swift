@@ -8,7 +8,7 @@ struct TouchTargetsView: View {
 
     var body: some View {
         VStack(spacing: 24) {
-            Button("Edit") {}
+            Button("Edit") {}.accessibilityIdentifier("edit")
             Button {
             } label: {
                 Image(systemName: "xmark")
@@ -17,13 +17,16 @@ struct TouchTargetsView: View {
             } label: {
                 Text("Large")
                     .frame(minWidth: 44, minHeight: 44)
+                    .accessibilityIdentifier("large-label")
             }
-            Toggle("Wi-Fi", isOn: $on)
+            Toggle("Wi-Fi", isOn: $on).accessibilityIdentifier("toggle")
             Button("Bordered") {}
                 .buttonStyle(.bordered)
+                .accessibilityIdentifier("bordered")
             Image(systemName: "star")
                 .frame(width: 30, height: 30)
                 .onTapGesture {}
+                .accessibilityIdentifier("star")
             Button("Disabled") {}
                 .disabled(true)
         }

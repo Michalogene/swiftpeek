@@ -18,8 +18,12 @@ source: crates/syntax/tests/fixtures.rs
                       (spacing: 12)
                       (trailing
                         (closure
-                          (call (. (call Rectangle) fill) (. Color red))
-                          (call (. (call RoundedRectangle (cornerRadius: 16)) fill) (. Color orange))
+                          (call (. (call (. (call Rectangle) fill) (. Color red)) accessibilityIdentifier) "rectangle")
+                          (call
+                            (.
+                              (call (. (call RoundedRectangle (cornerRadius: 16)) fill) (. Color orange))
+                              accessibilityIdentifier)
+                            "rounded")
                           (call (. (call RoundedRectangle (cornerRadius: 16) (style: .continuous)) fill) (. Color yellow)))))
                     frame)
                   (height: 80))
@@ -29,9 +33,9 @@ source: crates/syntax/tests/fixtures.rs
                       (spacing: 12)
                       (trailing
                         (closure
-                          (call (. (call Circle) fill) (. Color green))
+                          (call (. (call (. (call Circle) fill) (. Color green)) accessibilityIdentifier) "circle")
                           (call (. (call Ellipse) fill) (. Color teal))
-                          (call (. (call Capsule) fill) (. Color blue)))))
+                          (call (. (call (. (call Capsule) fill) (. Color blue)) accessibilityIdentifier) "capsule"))))
                     frame)
                   (height: 80))
                 (call
@@ -40,7 +44,9 @@ source: crates/syntax/tests/fixtures.rs
                       (spacing: 12)
                       (trailing
                         (closure
-                          (call (. (call Circle) stroke) (. Color purple) (lineWidth: 4))
+                          (call
+                            (. (call (. (call Circle) stroke) (. Color purple) (lineWidth: 4)) accessibilityIdentifier)
+                            "stroked-circle")
                           (call (. (call RoundedRectangle (cornerRadius: 12)) strokeBorder) (. Color pink) (lineWidth: 6))
                           (call (. (call Capsule) stroke) (lineWidth: 2)))))
                     frame)

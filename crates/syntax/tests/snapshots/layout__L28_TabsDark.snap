@@ -1,11 +1,11 @@
 ---
 source: crates/syntax/tests/fixtures.rs
 ---
-bytes: 888  lines: 31
-nodes: 315 (207 named)
+bytes: 1002  lines: 33
+nodes: 343 (225 named)
 errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
 top-level:
      1  import SwiftUI
      3  struct TabsView
-    29  #Preview
+    31  #Preview
 diagnostics: none

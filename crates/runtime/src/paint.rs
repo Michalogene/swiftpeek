@@ -17,6 +17,7 @@ pub(crate) fn layout_tree(tree: &ViewTree) -> Tree {
         node.children = n.children.clone();
         node.priority = n.priority;
         node.ignores_safe_area = n.ignores_safe_area;
+        node.extends_content = n.extends_content;
         t.push(node);
     }
     t.grids.clone_from(&tree.grids);

@@ -1,0 +1,50 @@
+---
+source: crates/conformance/src/tests.rs
+expression: "markdown(std::slice::from_ref(&report))"
+---
+# Differential conformance report
+
+Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` and `fixtures/hig`, laid out by SwiftPeek and by SwiftUI in the iOS Simulator (`conformance/harness`). Δ = SwiftPeek − simulator. Tolerance: 0.5 pt; views that draw text or symbols: x and width within max(3 pt, 6 %), y and height 0.5 pt.
+
+| device | system | previews | views | exact | text | drift | missing-swiftpeek | missing-simulator | offscreen |
+|---|---|---|---|---|---|---|---|---|---|
+| `iphone-16-pro` | iOS 18.4 · iPhone 16 Pro | 3 | 10 | 7 | 1 | 1 | 0 | 1 | 0 |
+
+## iPhone 16 Pro (`iphone-16-pro`)
+
+### Device
+
+| property | SwiftPeek | simulator |
+|---|---|---|
+| screen | 402×874 @3x | 402×874 @3x |
+| safe area (top, left, bottom, right) | 62, 0, 34, 0 | 62, 0, 34, 0 |
+| status bar height | 54 | 54 |
+| display corner radius | 62 (Estimated) | 55 |
+
+### Text styles
+
+| style | size | SwiftPeek line height | simulator line height | ascender | descender | leading |
+|---|---|---|---|---|---|---|
+| body | 17 | 22 | 20.29 | 16.2 | -4.09 | 0 |
+
+### Views
+
+#### layout/L01_VStackAlignment.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `leading-1` | drift · text | 128.33 338 60.67×22 | 128.33 338 58.67×20.33 | 0 | 0 | 2 | 1.67 |
+| `trailing-2` | text | 104 466 194.33×22 | 104 466 190.33×22 | 0 | 0 | 4 | 0 |
+| `center-2` | missing-simulator · text | 142.33 542 117.67×22 | — | | | | | |
+
+#### layout/L20_Placeholder.swift #0
+
+Not measured by the simulator: skipped: MapKit
+
+
+#### layout/Missing.swift #0
+
+Not rendered by SwiftPeek: layout/Missing.swift: not found
+
+
+0 of 3 previews have every view within the strict tolerance.

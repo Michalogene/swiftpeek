@@ -11,7 +11,10 @@ source: crates/syntax/tests/fixtures.rs
         (trailing
           (closure
             (call ZStack
-              (trailing (closure (call Text "Title") (call (. (call Text "Subtitle") offset) (y: 6)))))
+              (trailing
+                (closure
+                  (call (. (call Text "Title") accessibilityIdentifier) "title")
+                  (call (. (call (. (call Text "Subtitle") offset) (y: 6)) accessibilityIdentifier) "subtitle"))))
             (call HStack
               (spacing: 0)
               (trailing
@@ -21,11 +24,15 @@ source: crates/syntax/tests/fixtures.rs
                     (trailing label: (closure (call (. (call Text "Left") frame) (width: 80) (height: 44)))))
                   (call
                     (.
-                      (call Button
-                        (trailing (closure))
-                        (trailing label: (closure (call (. (call Text "Right") frame) (width: 80) (height: 44)))))
-                      offset)
-                    (x: (prefix- 20))))))
+                      (call
+                        (.
+                          (call Button
+                            (trailing (closure))
+                            (trailing label: (closure (call (. (call Text "Right") frame) (width: 80) (height: 44)))))
+                          offset)
+                        (x: (prefix- 20)))
+                      accessibilityIdentifier)
+                    "right-button"))))
             (call ZStack
               (trailing
                 (closure

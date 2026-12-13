@@ -5,13 +5,13 @@ expression: r.layout_dump()
 DividersView @ 0 261 375×165
   .padding(16) @ 0 261 375×165
     VStack(spacing: 12) @ 16 277 343×133
-      Text("Above") @ 163.5 277 48.5×22
+      Text("Above") #above @ 163.5 277 48.5×22
       Divider @ 16 311 343×0.5
-      Text("Below") @ 164.5 323.5 46.5×22
-      .frame(height: 40) @ 141.5 357.5 92.5×40
+      Text("Below") #below @ 164.5 323.5 46.5×22
+      .frame(height: 40) #hstack @ 141.5 357.5 92.5×40
         HStack(spacing: 12) @ 141.5 357.5 92.5×40
-          Text("Left") @ 141.5 366.5 29×22
+          Text("Left") #left @ 141.5 366.5 29×22
           Divider @ 182.5 357.5 0.5×40
-          Text("Right") @ 195 366.5 39×22
-      .padding(0, 40, 0, 40) @ 16 409.5 343×0.5
+          Text("Right") #right @ 195 366.5 39×22
+      .padding(0, 40, 0, 40) #padded-divider @ 16 409.5 343×0.5
         Divider @ 56 409.5 263×0.5

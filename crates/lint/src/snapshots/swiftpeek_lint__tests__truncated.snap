@@ -3,5 +3,5 @@ source: crates/lint/src/tests.rs
 expression: lines(&fs)
 ---
 hig.text-truncated info […] Truncated.swift:8:13 | Text “This sentence is much too long to fit o…” is truncated by its `.lineLimit(1)`.
-hig.text-truncated warning […] Truncated.swift:10:13 | Text “A paragraph that needs two or three lin…” is truncated because its frame is too short.
-hig.text-truncated warning [cut] Truncated.swift:12:13 | Text “Clipped label” is cut by a clip: 50×22 pt of its 97.67×22 pt are visible.
+hig.text-truncated warning […] Truncated.swift:11:13 | Text “A paragraph that needs two or three lin…” is truncated because its frame is too short.
+hig.text-truncated warning [cut] Truncated.swift:14:13 | Text “Clipped label” is cut by a clip: 50×22 pt of its 97.67×22 pt are visible.

@@ -5,18 +5,18 @@ expression: r.layout_dump()
 BackgroundOverlayView @ 132 210.5 111.5×266
   VStack(spacing: 32) @ 132 210.5 111.5×266
     .overlay @ 132 210.5 111.5×76
-      .background @ 132 210.5 111.5×76
+      .background #badge @ 132 210.5 111.5×76
         .padding(24) @ 132 210.5 111.5×76
           Text("Badge") @ 156 234.5 63.5×28
         Fill(cornerRadius: 16) @ 132 210.5 111.5×76
-      .offset(8, -8) @ 219.5 210.5 24×24
+      .offset(8, -8) #badge-dot @ 219.5 210.5 24×24
         .frame(width: 24, height: 24) @ 227.5 202.5 24×24
           Circle(fill: #ff3b30ff) @ 227.5 202.5 24×24
-    .border @ 140.5 318.5 94×46
+    .border #bordered @ 140.5 318.5 94×46
       .padding(12) @ 140.5 318.5 94×46
         Text("Bordered") @ 152.5 330.5 70×22
       Rectangle @ 140.5 318.5 94×46
-    .background @ 147.5 396.5 80×80
+    .background #circle @ 147.5 396.5 80×80
       .overlay @ 147.5 396.5 80×80
         .frame(width: 80, height: 80) @ 147.5 396.5 80×80
           Circle(fill: #ff9500ff) @ 147.5 396.5 80×80

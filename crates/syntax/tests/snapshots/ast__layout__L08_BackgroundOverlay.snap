@@ -15,31 +15,47 @@ source: crates/syntax/tests/fixtures.rs
                 (call
                   (.
                     (call
-                      (. (call (. (call (. (call Text "Badge") font) .title2) padding) 24) background)
-                      (. Color blue)
-                      (in: (call RoundedRectangle (cornerRadius: 16) (style: .continuous))))
-                    foregroundStyle)
-                  .white)
+                      (.
+                        (call
+                          (. (call (. (call (. (call Text "Badge") font) .title2) padding) 24) background)
+                          (. Color blue)
+                          (in: (call RoundedRectangle (cornerRadius: 16) (style: .continuous))))
+                        foregroundStyle)
+                      .white)
+                    accessibilityIdentifier)
+                  "badge")
                 overlay)
               (alignment: .topTrailing)
               (trailing
                 (closure
                   (call
-                    (. (call (. (call (. (call Circle) fill) (. Color red)) frame) (width: 24) (height: 24)) offset)
-                    (x: 8)
-                    (y: (prefix- 8))))))
-            (call (. (call (. (call Text "Bordered") padding) 12) border) (. Color green) (width: 3))
+                    (.
+                      (call
+                        (. (call (. (call (. (call Circle) fill) (. Color red)) frame) (width: 24) (height: 24)) offset)
+                        (x: 8)
+                        (y: (prefix- 8)))
+                      accessibilityIdentifier)
+                    "badge-dot"))))
+            (call
+              (.
+                (call (. (call (. (call Text "Bordered") padding) 12) border) (. Color green) (width: 3))
+                accessibilityIdentifier)
+              "bordered")
             (call
               (.
                 (call
-                  (. (call (. (call (. (call Circle) fill) (. Color orange)) frame) (width: 80) (height: 80)) overlay)
+                  (.
+                    (call
+                      (. (call (. (call (. (call Circle) fill) (. Color orange)) frame) (width: 80) (height: 80)) overlay)
+                      (trailing
+                        (closure (call (. (call (. (call (. (call Text "42") font) .title) bold)) foregroundStyle) .white))))
+                    background)
                   (trailing
-                    (closure (call (. (call (. (call (. (call Text "42") font) .title) bold)) foregroundStyle) .white))))
-                background)
-              (trailing
-                (closure
-                  (call
-                    (. (call (. (call Rectangle) fill) (call (. (. Color gray) opacity) 0.3)) frame)
-                    (width: 120)
-                    (height: 40)))))))))))
+                    (closure
+                      (call
+                        (. (call (. (call Rectangle) fill) (call (. (. Color gray) opacity) 0.3)) frame)
+                        (width: 120)
+                        (height: 40)))))
+                accessibilityIdentifier)
+              "circle")))))))
 (#Preview (trailing (closure (call BackgroundOverlayView))))

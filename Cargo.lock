@@ -848,6 +848,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "swiftpeek-conformance"
+version = "0.1.0"
+dependencies = [
+ "insta",
+ "serde_json",
+ "swiftpeek-devices",
+ "swiftpeek-index",
+ "swiftpeek-interp",
+ "swiftpeek-layout",
+ "swiftpeek-runtime",
+ "swiftpeek-syntax",
+ "swiftpeek-text",
+]
+
+[[package]]
 name = "swiftpeek-devices"
 version = "0.1.0"
 
@@ -1171,7 +1186,9 @@ dependencies = [
  "crc32fast",
  "kurbo",
  "miniz_oxide 0.8.9",
+ "serde_json",
  "swiftpeek-agentconf",
+ "swiftpeek-conformance",
  "swiftpeek-interp",
  "swiftpeek-runtime",
  "swiftpeek-syntax",

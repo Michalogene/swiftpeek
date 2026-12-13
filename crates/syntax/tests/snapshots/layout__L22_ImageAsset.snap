@@ -1,11 +1,11 @@
 ---
 source: crates/syntax/tests/fixtures.rs
 ---
-bytes: 479  lines: 21
-nodes: 185 (125 named)
+bytes: 631  lines: 24
+nodes: 227 (152 named)
 errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
 top-level:
      1  import SwiftUI
      3  struct ImageAssetView
-    19  #Preview
+    22  #Preview
 diagnostics: none

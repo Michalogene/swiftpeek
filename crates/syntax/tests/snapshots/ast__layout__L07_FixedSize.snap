@@ -13,23 +13,39 @@ source: crates/syntax/tests/fixtures.rs
         (trailing
           (closure
             (call
-              (. (call (. (call Text long) frame) (width: 160)) background)
-              (call (. (. Color yellow) opacity) 0.3))
-            (call
               (.
                 (call
-                  (. (call (. (call Text long) fixedSize) (horizontal: false) (vertical: true)) frame)
-                  (width: 160)
-                  (height: 40))
-                background)
-              (call (. (. Color green) opacity) 0.3))
+                  (. (call (. (call Text long) frame) (width: 160)) background)
+                  (call (. (. Color yellow) opacity) 0.3))
+                accessibilityIdentifier)
+              "wrapped")
             (call
               (.
                 (call
                   (.
-                    (call HStack (trailing (closure (call (. (call Text "Fixed") fixedSize)) (call Text long))))
-                    frame)
-                  (width: 220))
-                background)
-              (call (. (. Color blue) opacity) 0.2))))))))
+                    (call
+                      (. (call (. (call Text long) fixedSize) (horizontal: false) (vertical: true)) frame)
+                      (width: 160)
+                      (height: 40))
+                    background)
+                  (call (. (. Color green) opacity) 0.3))
+                accessibilityIdentifier)
+              "fixed-vertical")
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call HStack
+                          (trailing
+                            (closure
+                              (call (. (call (. (call Text "Fixed") fixedSize)) accessibilityIdentifier) "fixed")
+                              (call Text long))))
+                        frame)
+                      (width: 220))
+                    background)
+                  (call (. (. Color blue) opacity) 0.2))
+                accessibilityIdentifier)
+              "hstack")))))))
 (#Preview (trailing (closure (call FixedSizeView))))

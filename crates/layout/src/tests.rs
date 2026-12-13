@@ -372,6 +372,70 @@ fn ignores_safe_area_extends_touching_frames() {
     assert_eq!(f[z], r(0.0, 50.0, 400.0, 720.0));
 }
 
+/// `VStack { Text; Spacer(); Text }` inside a `ZStack`, the stack possibly ignoring the safe
+/// area on `edges` (`extends`: a user `ignoresSafeArea()`; otherwise a frame-only extension).
+fn stack_in_zstack(b: &mut B, edges: Edges, extends: bool) -> (NodeId, NodeId, NodeId, NodeId) {
+    let top = b.text(3);
+    let sp = b.node(Kind::Spacer { min_length: None }, &[]);
+    let bottom = b.text(2);
+    let v = b.vstack(0.0, &[top, sp, bottom]);
+    b.tree.nodes[v].ignores_safe_area = edges;
+    b.tree.nodes[v].extends_content = extends;
+    let z = b.node(
+        Kind::ZStack {
+            alignment: Alignment::CENTER,
+        },
+        &[v],
+    );
+    (z, v, top, bottom)
+}
+
+#[test]
+fn ignores_safe_area_lays_the_content_out_in_the_extended_frame() {
+    let mut b = B::new();
+    let (z, v, top, bottom) = stack_in_zstack(&mut b, Edges::ALL, true);
+    let f = b.run(z);
+    assert_eq!(f[v], r(185.0, 0.0, 30.0, 800.0));
+    assert_eq!(f[top], r(185.0, 0.0, 30.0, 20.0));
+    assert_eq!(f[bottom], r(190.0, 780.0, 20.0, 20.0));
+    // The container that does not ignore the safe area keeps its frame.
+    assert_eq!(f[z], r(185.0, 50.0, 30.0, 720.0));
+}
+
+#[test]
+fn ignoring_one_edge_extends_the_content_on_that_edge_only() {
+    let mut b = B::new();
+    let (z, v, top, bottom) = stack_in_zstack(&mut b, Edges::TOP, true);
+    let f = b.run(z);
+    assert_eq!(f[v], r(185.0, 0.0, 30.0, 770.0));
+    assert_eq!(f[top].y, 0.0);
+    assert_eq!(f[bottom].max_y(), 770.0);
+}
+
+#[test]
+fn a_frame_only_extension_keeps_the_children_in_the_safe_area() {
+    let mut b = B::new();
+    let (z, v, top, bottom) = stack_in_zstack(&mut b, Edges::ALL, false);
+    let f = b.run(z);
+    assert_eq!(f[v], r(185.0, 0.0, 30.0, 800.0));
+    assert_eq!(f[top].y, 50.0);
+    assert_eq!(f[bottom].max_y(), 770.0);
+}
+
+#[test]
+fn content_that_does_not_grow_keeps_its_place() {
+    let mut b = B::new();
+    let t = b.text(3);
+    b.tree.nodes[t].ignores_safe_area = Edges::ALL;
+    b.tree.nodes[t].extends_content = true;
+    let sp = b.node(Kind::Spacer { min_length: None }, &[]);
+    let v = b.vstack(0.0, &[t, sp]);
+    let f = b.run(v);
+    // Its frame alone is extended to the top edge, as before.
+    assert_eq!(f[t], r(185.0, 0.0, 30.0, 70.0));
+    assert_eq!(f[sp].y, 70.0);
+}
+
 #[test]
 fn root_ignoring_the_safe_area_gets_the_screen() {
     let mut b = B::new();

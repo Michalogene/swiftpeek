@@ -1,0 +1,65 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+InsetGroupedListView @ 0 20 375×647
+  .background @ 0 20 375×647
+    List(style: insetGrouped) @ 0 20 375×647
+      .padding @ 0 20 375×447
+        VStack @ 0 40 375×407
+          .padding @ 0 40 375×227.5
+            Section @ 20 40 335×227.5
+              .padding @ 20 40 84×25
+                Text("HEADER") #header @ 36 40 52×18
+              .clipShape @ 20 65 335×177.5
+                .background @ 20 65 335×177.5
+                  VStack @ 20 65 335×177.5
+                    Row @ 20 65 335×44
+                      .padding @ 20 65 100.5×44
+                        Text("Plain row") #plain @ 36 76 68.5×22
+                    .padding @ 20 109 335×0.5
+                      Divider @ 36 109 319×0.5
+                    Row @ 20 109.5 335×44
+                      .padding @ 20 109.5 145.5×44
+                        Label("Label row") #label @ 36 120.5 113.5×22
+                          .frame @ 36 122.5 28×18.5
+                            Image(systemName: "star") @ 41 122.5 18.5×18.5
+                          Text("Label row") @ 76 120.5 73.5×22
+                    .padding @ 20 153.5 335×0.5
+                      Divider @ 76 153.5 279×0.5
+                    Row @ 20 154 335×44
+                      .padding @ 20 154 335×44
+                        HStack #value-row @ 36 165 303×22
+                          Text("Leading") @ 36 165 60.5×22
+                          Spacer @ 104.5 176 184.5×0
+                          Text("Value") @ 297 165 42×22
+                    .padding @ 20 198 335×0.5
+                      Divider @ 36 198 319×0.5
+                    Row @ 20 198.5 335×44
+                      .padding @ 20 204.5 335×32
+                        .opacity(0.3) #fill @ 36 215.5 303×10
+                          Color(#ffcc00ff) @ 36 215.5 303×10
+                  SectionBackground(cornerRadius: 10) @ 20 65 335×177.5
+              .padding @ 20 242.5 221.5×25
+                Text("A footer under the first section.") #footer @ 36 249.5 189.5×18
+          .padding @ 0 302.5 375×144.5
+            Section @ 20 302.5 335×144.5
+              .padding @ 20 302.5 86.5×25
+                Text("SECOND") @ 36 302.5 54.5×18
+              .clipShape @ 20 327.5 335×119.5
+                .background @ 20 327.5 335×119.5
+                  VStack @ 20 327.5 335×119.5
+                    Row @ 20 327.5 335×66
+                      .padding @ 20 327.5 317.5×66
+                        Text("A row with enough text to wrap onto a second line of the list") #wrapped @ 36 338.5 285.5×44
+                    .padding @ 20 393.5 335×0.5
+                      Divider @ 36 393.5 319×0.5
+                    Row @ 20 394 335×53
+                      .padding @ 20 394 335×53
+                        Toggle(isOn: true) #toggle @ 36 405 303×31
+                          HStack @ 36 405 303×31
+                            Text("Toggle") @ 36 409.5 51.5×22
+                            Spacer @ 95.5 420.5 184.5×0
+                            Switch @ 288 405 51×31
+                  SectionBackground(cornerRadius: 10) @ 20 327.5 335×119.5
+    ListBackground @ 0 0 375×667

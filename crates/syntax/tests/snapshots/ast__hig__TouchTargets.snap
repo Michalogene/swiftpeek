@@ -13,16 +13,28 @@ source: crates/syntax/tests/fixtures.rs
             (spacing: 24)
             (trailing
               (closure
-                (call Button "Edit" (trailing (closure)))
+                (call (. (call Button "Edit" (trailing (closure))) accessibilityIdentifier) "edit")
                 (call Button (trailing (closure)) (trailing label: (closure (call Image (systemName: "xmark")))))
                 (call Button
                   (trailing (closure))
-                  (trailing label: (closure (call (. (call Text "Large") frame) (minWidth: 44) (minHeight: 44)))))
-                (call Toggle "Wi-Fi" (isOn: $on))
-                (call (. (call Button "Bordered" (trailing (closure))) buttonStyle) .bordered)
+                  (trailing label:
+                    (closure
+                      (call
+                        (. (call (. (call Text "Large") frame) (minWidth: 44) (minHeight: 44)) accessibilityIdentifier)
+                        "large-label"))))
+                (call (. (call Toggle "Wi-Fi" (isOn: $on)) accessibilityIdentifier) "toggle")
                 (call
-                  (. (call (. (call Image (systemName: "star")) frame) (width: 30) (height: 30)) onTapGesture)
-                  (trailing (closure)))
+                  (.
+                    (call (. (call Button "Bordered" (trailing (closure))) buttonStyle) .bordered)
+                    accessibilityIdentifier)
+                  "bordered")
+                (call
+                  (.
+                    (call
+                      (. (call (. (call Image (systemName: "star")) frame) (width: 30) (height: 30)) onTapGesture)
+                      (trailing (closure)))
+                    accessibilityIdentifier)
+                  "star")
                 (call (. (call Button "Disabled" (trailing (closure))) disabled) true))))
           padding)))))
 (#Preview (trailing (closure (call TouchTargetsView))))
