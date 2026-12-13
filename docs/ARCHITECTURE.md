@@ -335,6 +335,16 @@ documented in `docs/diagnostics.md`.
 `hig.touch-target` (interactive hit area < 44×44 pt), `hig.safe-area` (content under the Dynamic
 Island / home indicator), `hig.offscreen` (content clipped by the screen), `hig.contrast` (WCAG
 ratio measured on the rendered pixels behind the text), `hig.text-truncated`, `hig.overlap`.
+- **Status (Stage 10, ADR-0015)**: `swiftpeek_lint::check(&Rendered, &DeviceProfile)` runs the
+  six checks on a settled render: layout frames, *visible frames* (`runtime::visible`: frames
+  cut by clip shapes, scroll viewports and the screen), the painter's truncated texts and a
+  glyph-free raster at scale 2 for contrast (8-bit luminance table, no `powf`). Only the top
+  presentation layer is checked; system chrome and system controls are left out. The engine
+  computes them on demand for `get_diagnostics` (cached per generation, device and
+  appearance), never in action diffs; the UI tree exposes `visibleFrame` / `offscreen`. The
+  window draws them with `swiftpeek_lint::overlay` on its own copy of the display list
+  (Ctrl+H), so screenshots stay byte-identical; `swiftpeek render --hig[-overlay]` runs them
+  from the CLI.
 
 ---
 

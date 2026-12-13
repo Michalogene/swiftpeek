@@ -1,0 +1,28 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct TouchTargetsView @6:1
+  (: View)
+  (var @7:5 @State private on = true)
+  (var @9:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (spacing: 24)
+            (trailing
+              (closure
+                (call Button "Edit" (trailing (closure)))
+                (call Button (trailing (closure)) (trailing label: (closure (call Image (systemName: "xmark")))))
+                (call Button
+                  (trailing (closure))
+                  (trailing label: (closure (call (. (call Text "Large") frame) (minWidth: 44) (minHeight: 44)))))
+                (call Toggle "Wi-Fi" (isOn: $on))
+                (call (. (call Button "Bordered" (trailing (closure))) buttonStyle) .bordered)
+                (call
+                  (. (call (. (call Image (systemName: "star")) frame) (width: 30) (height: 30)) onTapGesture)
+                  (trailing (closure)))
+                (call (. (call Button "Disabled" (trailing (closure))) disabled) true))))
+          padding)))))
+(#Preview (trailing (closure (call TouchTargetsView))))

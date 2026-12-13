@@ -260,3 +260,58 @@ mod windows {
         }
     }
 }
+
+#[cfg(windows)]
+#[test]
+fn window_title_counts_hig_findings_only_with_the_overlay() {
+    use crate::window::window_title;
+    assert_eq!(window_title(None, None), "SwiftPeek");
+    assert_eq!(window_title(Some("A.swift"), None), "SwiftPeek — A.swift");
+    assert_eq!(
+        window_title(Some("A.swift"), Some(1)),
+        "SwiftPeek — A.swift — HIG: 1 finding"
+    );
+    assert_eq!(
+        window_title(Some("A.swift"), Some(0)),
+        "SwiftPeek — A.swift — HIG: 0 findings"
+    );
+}
+
+/// The HIG overlay changes the window's pixels only: the engine's screenshot PNG is the same
+/// before and after the findings are computed and drawn.
+#[cfg(windows)]
+#[test]
+fn hig_overlay_draws_in_the_window_and_never_in_screenshots() {
+    use swiftpeek_engine::{Engine, EngineHandle};
+    use swiftpeek_protocol::{json, parse_request};
+
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/hig");
+    let path = root.join("TouchTargets.swift").display().to_string();
+    let engine = EngineHandle::<Engine>::spawn().unwrap();
+    let open = parse_request(
+        "open_preview",
+        &json!({ "path": path, "root": root.display().to_string() }),
+    )
+    .unwrap();
+    assert!(!engine.call(open).is_error);
+    let shot = || {
+        let req = parse_request("screenshot", &json!({ "scale": 1 })).unwrap();
+        engine.call(req).images[0].bytes.clone()
+    };
+    let before = shot();
+    let (plain, overlaid, findings) = engine
+        .run(|e: &mut Engine| {
+            let view = e.view();
+            let findings = e.hig_findings();
+            let mut text = swiftpeek_text::TextSystem::new();
+            let plain = crate::app::render_frame(&view, 1.0, &mut text, None);
+            let overlaid = crate::app::render_frame(&view, 1.0, &mut text, Some(&findings));
+            (plain, overlaid, findings.len())
+        })
+        .unwrap();
+    assert_eq!(findings, 3);
+    assert_eq!(plain.hig, None);
+    assert_eq!(overlaid.hig, Some(3));
+    assert_ne!(plain.rgba, overlaid.rgba);
+    assert_eq!(before, shot());
+}

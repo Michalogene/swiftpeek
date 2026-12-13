@@ -53,16 +53,28 @@ Every tool result has a text block (a one-line summary, then the data as compact
 |---|---|---|
 | `open_preview` | `path`, `preview?` (index or name), `view?` (a `View` type), `root?` | `previews`, `active`, `generation`, `reloaded`, `stale`, `state` (`kept` / `reset` cells on a reload), `title`, `diagnostics` counts, first `warnings`, `note` |
 | `screenshot` | `appearance?: current\|light\|dark\|both`, `scale?` (0.5–3, default 2), `frame?` (draw the device around the screen) | sizes, `frame`; PNG image block(s) |
-| `get_ui_tree` | `root?` (target), `depth?`, `include?: [frames, hidden, state, source, nodes]` | `elements` (refs, roles, labels, values, ids, frames, flags), `navigation`, `presentations`, `focused` |
+| `get_ui_tree` | `root?` (target), `depth?`, `include?: [frames, hidden, state, source, nodes]` | `elements` (refs, roles, labels, values, ids, frames, `visibleFrame` / `offscreen`, flags), `navigation`, `presentations`, `focused` |
 | `tap` | `target` | action result |
 | `type_text` | `target?` (default: focused field), `text`, `replace?`, `submit?` | action result |
 | `press_key` | `key` (`return`, `escape`, `backspace`, `delete`, `left`, `right`, `home`, `end`) in the focused field; `escape` with no field focused goes back | action result |
 | `scroll` | `target?` (scroll view), `direction` + `amount?`, or `to` (target to bring into view) | action result |
 | `navigate_back` | — | action result (pops the stack or dismisses the top presentation) |
 | `set_environment` | `device?`, `appearance?`, `dynamic_type?`, `locale?` | action result (+ `ignored` for values not modelled yet) |
-| `get_diagnostics` | `severity?` (minimum), `category?` | `diagnostics` (each with `element` when it maps to one) |
+| `get_diagnostics` | `severity?` (minimum), `category?` (one or an array), `code?` (code or prefix: `hig.contrast`, `hig`, `runtime.`), `element?` (a ref) | `diagnostics` (each with `element` when it maps to one; HIG ones also carry `frame`), `counts`, `byCategory` |
 | `reset_state` | — | action result (state, navigation, focus cleared) |
 | `capabilities` | — | version, theme, devices, appearances, dynamic types, locales, modules (supported / stubbed), views, modifiers, mapped symbol count |
+
+**Frames**: `frame` is the layout frame `[x, y, width, height]` in points. When only part of
+it is drawn — cut by `.clipped()` / `clipShape`, a scroll view or list viewport, or the
+screen — the element also has `visibleFrame`, the part that is; `offscreen: true` means none
+of it is (scrolled out, clipped away, off screen). A `scaledToFill` image in a 200 pt
+`.clipped()` frame has a larger `frame` and a 200 pt high `visibleFrame`.
+
+**HIG checks** (`category: "hig"`, ADR-0015): computed for the current settled screen when
+`get_diagnostics` is asked for them (no `category`, or one that includes `hig`), cached per
+generation, and never part of action diffs. Each names the `element` and the `frame` (screen
+points) concerned. Codes: `docs/diagnostics.md`. In the window, Ctrl+H (or the checklist
+button of the toolbar) draws them over the screen; screenshots never contain them.
 
 **Action result**: `generation`, `reacted` (the target handled the input; `false` for a
 disabled control), `changed` (the settled UI tree or pixels differ), `target` (the element

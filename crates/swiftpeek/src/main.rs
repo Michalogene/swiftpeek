@@ -46,6 +46,10 @@ Usage:
                                     indicator
       --tree                        Print the UI tree (frames in points) as JSON
       --layout                      Print the view tree with frames as indented text
+      --hig                         Also run the HIG checks (touch targets, safe area,
+                                    offscreen, contrast, truncation, overlaps) and list them
+                                    with the diagnostics; --hig-overlay also draws them on
+                                    the PNG
   swiftpeek mcp                     Run the MCP server on stdin / stdout, driving the window
                                     app (started if needed, shared with the person and other
                                     agents); stdout carries only protocol messages
@@ -516,6 +520,8 @@ struct RenderArgs<'a> {
     options: swiftpeek_runtime::RenderOptions,
     tree: bool,
     layout: bool,
+    hig: bool,
+    hig_overlay: bool,
 }
 
 fn parse_render_args<'a>(args: &[&'a str]) -> Result<RenderArgs<'a>, String> {
@@ -526,6 +532,8 @@ fn parse_render_args<'a>(args: &[&'a str]) -> Result<RenderArgs<'a>, String> {
         options: swiftpeek_runtime::RenderOptions::default(),
         tree: false,
         layout: false,
+        hig: false,
+        hig_overlay: false,
     };
     let mut file = None;
     let mut it = args.iter();
@@ -552,6 +560,11 @@ fn parse_render_args<'a>(args: &[&'a str]) -> Result<RenderArgs<'a>, String> {
             "--no-chrome" => r.options.chrome = false,
             "--tree" => r.tree = true,
             "--layout" => r.layout = true,
+            "--hig" => r.hig = true,
+            "--hig-overlay" => {
+                r.hig = true;
+                r.hig_overlay = true;
+            }
             f if !f.starts_with('-') && file.is_none() => file = Some(f),
             other => return Err(format!("unexpected argument `{other}`")),
         }
@@ -592,7 +605,20 @@ fn render_command(args: &[&str]) -> ExitCode {
         return ExitCode::from(2);
     };
     let elapsed = start.elapsed();
-    let png = match swiftpeek_render::encode_png(&rendered.frame) {
+    let findings = if r.hig {
+        swiftpeek_lint::check(&rendered, r.options.device)
+    } else {
+        Vec::new()
+    };
+    let frame = if r.hig_overlay {
+        let mut list = rendered.list.clone();
+        let mut text = swiftpeek_text::TextSystem::new();
+        swiftpeek_lint::overlay(&mut list, &findings, &mut text);
+        swiftpeek_render::rasterize(&list, f32::from(r.options.device.scale))
+    } else {
+        rendered.frame.clone()
+    };
+    let png = match swiftpeek_render::encode_png(&frame) {
         Ok(png) => png,
         Err(e) => {
             eprintln!("error: {e}");
@@ -620,6 +646,25 @@ fn render_command(args: &[&str]) -> ExitCode {
     }
     for d in &rendered.diagnostics {
         eprintln!("// {d}");
+    }
+    for f in &findings {
+        let d = swiftpeek_index::Diagnostic {
+            code: f.code,
+            severity: f.severity,
+            category: swiftpeek_index::Category::Hig,
+            message: f.message.clone(),
+            file: f
+                .source
+                .as_ref()
+                .map(|s| s.file.clone())
+                .unwrap_or_default(),
+            range: f.source.as_ref().map(|s| s.range),
+            hint: f.hint.clone(),
+        };
+        eprintln!("// {d}");
+    }
+    if r.hig {
+        eprintln!("{} HIG finding(s)", findings.len());
     }
     eprintln!(
         "rendered preview {} of {key} on {} ({}) to {} ({}×{} px) in {:.1} ms",

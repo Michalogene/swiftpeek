@@ -71,6 +71,8 @@ pub(crate) struct WindowFrame {
     pub(crate) has_preview: bool,
     /// The caret of the focused field (screen points), for the IME windows.
     pub(crate) caret: Option<swiftpeek_layout::Rect>,
+    /// HIG findings drawn over the screen (`None`: the overlay is off).
+    pub(crate) hig: Option<usize>,
 }
 
 /// State shared by the window, the engine hook, the pipe and the watcher.
@@ -84,6 +86,8 @@ pub(crate) struct Shared {
     pub(crate) force: AtomicBool,
     /// The window handle (0 before it exists).
     pub(crate) hwnd: AtomicUsize,
+    /// Draw the HIG findings over the screen (window only; screenshots never show them).
+    pub(crate) overlay: AtomicBool,
     /// A pending drag (from, to), merged while the engine is busy.
     pub(crate) drag: Mutex<Option<(swiftpeek_layout::Point, swiftpeek_layout::Point)>>,
 }
@@ -126,10 +130,14 @@ impl std::fmt::Debug for App {
     }
 }
 
+/// What a published frame shows: generation, stale message, device, appearance, scale bits,
+/// HIG overlay.
+type FrameKey = (u64, Option<String>, &'static str, &'static str, u32, bool);
+
 /// What the hook published last.
 #[derive(Default)]
 struct Published {
-    key: Option<(u64, Option<String>, &'static str, &'static str, u32)>,
+    key: Option<FrameKey>,
     root: Option<PathBuf>,
 }
 
@@ -200,12 +208,14 @@ pub fn run_app(opts: &AppOptions) -> i32 {
                 return;
             }
             let scale = hook_shared.scale();
+            let overlay = hook_shared.overlay.load(Ordering::Acquire);
             let key = (
                 view.generation,
                 view.stale.clone(),
                 view.device.id,
                 view.scheme.as_str(),
                 scale.to_bits(),
+                overlay,
             );
             let forced = hook_shared.force.swap(false, Ordering::AcqRel);
             if !forced && published.key.as_ref() == Some(&key) {
@@ -217,7 +227,8 @@ pub fn run_app(opts: &AppOptions) -> i32 {
             }
             let text = text.get_or_insert_with(TextSystem::new);
             timing("text system ready");
-            let frame = render_frame(&view, scale, text);
+            let findings = (overlay && view.list.is_some()).then(|| e.hig_findings());
+            let frame = render_frame(&view, scale, text, findings.as_deref());
             timing("first frame rendered");
             if let Ok(mut slot) = hook_shared.frame.lock() {
                 *slot = Some(frame);
@@ -367,7 +378,13 @@ pub(crate) fn dropped_file(paths: &[PathBuf]) -> Option<PathBuf> {
 }
 
 /// The screen of `view` (or the empty screen) at `scale`, in the device frame.
-fn render_frame(view: &View, scale: f32, text: &mut TextSystem) -> WindowFrame {
+/// The window frame of `view`; `hig`: findings to draw over the screen (overlay on).
+pub(crate) fn render_frame(
+    view: &View,
+    scale: f32,
+    text: &mut TextSystem,
+    hig: Option<&[swiftpeek_lint::Finding]>,
+) -> WindowFrame {
     let device = view.device;
     let mut list = match &view.list {
         Some(l) => l.clone(),
@@ -383,6 +400,9 @@ fn render_frame(view: &View, scale: f32, text: &mut TextSystem) -> WindowFrame {
             text,
         ),
     };
+    if let Some(findings) = hig {
+        swiftpeek_lint::overlay(&mut list, findings, text);
+    }
     if let Some(msg) = &view.stale {
         bezel::banner(&mut list, device, msg, text);
     }
@@ -402,6 +422,7 @@ fn render_frame(view: &View, scale: f32, text: &mut TextSystem) -> WindowFrame {
         preview: view.preview,
         has_preview: view.list.is_some(),
         caret: view.caret,
+        hig: hig.map(<[_]>::len),
     }
 }
 

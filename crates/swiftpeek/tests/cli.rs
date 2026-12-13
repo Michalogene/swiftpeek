@@ -345,6 +345,49 @@ fn render_options_select_device_scheme_and_layout_dump() {
 }
 
 #[test]
+fn render_lists_hig_findings_and_can_draw_them() {
+    let dir = temp_dir("render-hig");
+    let plain = dir.join("plain.png");
+    let drawn = dir.join("drawn.png");
+    let file = fixture("hig/TouchTargets.swift");
+    let out = swiftpeek()
+        .args(["render", "--hig", "-o"])
+        .arg(&plain)
+        .arg(&file)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(out.status.success(), "{stderr}");
+    assert_eq!(stderr.matches("hig.touch-target").count(), 3, "{stderr}");
+    assert!(stderr.contains("3 HIG finding(s)"), "{stderr}");
+    let out = swiftpeek()
+        .args(["render", "--hig-overlay", "-o"])
+        .arg(&drawn)
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    // The overlay is drawn only when asked for.
+    let none = dir.join("none.png");
+    let out = swiftpeek()
+        .args(["render", "-o"])
+        .arg(&none)
+        .arg(&file)
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(!stderr.contains("hig."), "{stderr}");
+    assert_eq!(
+        std::fs::read(&plain).unwrap(),
+        std::fs::read(&none).unwrap()
+    );
+    assert_ne!(
+        std::fs::read(&plain).unwrap(),
+        std::fs::read(&drawn).unwrap()
+    );
+}
+
+#[test]
 fn render_rejects_bad_arguments() {
     for args in [
         vec!["render"],

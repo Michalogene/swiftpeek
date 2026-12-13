@@ -194,8 +194,14 @@ fn unsupported_apis_degrade_with_located_diagnostics() {
         let asset = list.iter().find(|x| x["code"] == "asset.missing").unwrap();
         assert!(asset["element"].as_str().is_some(), "{asset}");
         let tree = flatten(&c.tree());
-        let placeholders = tree.iter().filter(|e| e["role"] == "placeholder").count();
-        assert_eq!(placeholders, 2, "{tree:?}");
+        let placeholders: Vec<&Json> = tree.iter().filter(|e| e["role"] == "placeholder").collect();
+        assert_eq!(placeholders.len(), 2, "{tree:?}");
+        // The `scaledToFill` asset placeholder is laid out larger than the 200 pt `.clipped()`
+        // frame that shows it: its visible frame says what is drawn (Stage 9 live finding).
+        let hero = placeholders[0];
+        assert!(hero["frame"][3].as_f64().unwrap() > 200.0, "{hero}");
+        assert_eq!(hero["visibleFrame"][3], 200, "{hero}");
+        assert!(hero["visibleFrame"][1].as_f64().unwrap() >= 0.0, "{hero}");
         let out = c.call("tap", json!({ "target": { "id": "favoriteButton" } }));
         assert_eq!(out["reacted"], true);
         let label = flatten(&c.tree())
@@ -594,4 +600,88 @@ struct Screen: View {
         assert!(shows(c, "Value: 3 3"));
     });
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn hig_diagnostics_name_elements_and_filter() {
+    with_engine(|c| {
+        let open = c.open("hig", "TouchTargets.swift");
+        // HIG checks run on demand: opening reports no HIG count.
+        assert_eq!(open["diagnostics"]["warning"], 0, "{open}");
+        let d = c.call("get_diagnostics", json!({ "category": "hig" }));
+        let list = d["diagnostics"].as_array().unwrap();
+        assert_eq!(list.len(), 3, "{d}");
+        assert_eq!(d["byCategory"]["hig"], 3, "{d}");
+        let tree = flatten(&c.tree());
+        for x in list {
+            assert_eq!(x["category"], "hig");
+            assert_eq!(x["code"], "hig.touch-target");
+            assert_eq!(x["file"], "TouchTargets.swift");
+            assert!(x["range"]["start"]["line"].as_u64().unwrap() > 0, "{x}");
+            assert_eq!(x["frame"].as_array().unwrap().len(), 4, "{x}");
+            // The ref names an element of the tree.
+            let r = x["element"].as_str().unwrap();
+            assert!(tree.iter().any(|e| e["ref"] == r), "{x}");
+        }
+        let edit = list
+            .iter()
+            .find(|x| x["message"].as_str().unwrap().contains("“Edit”"))
+            .unwrap();
+        let edit_ref = edit["element"].as_str().unwrap();
+        let el = tree.iter().find(|e| e["ref"] == edit_ref).unwrap();
+        assert_eq!(el["label"], "Edit", "{el}");
+        // Filters: element, code prefix, several categories, no match.
+        let one = c.call("get_diagnostics", json!({ "element": edit_ref }));
+        assert_eq!(one["diagnostics"].as_array().unwrap().len(), 1, "{one}");
+        let by_code = c.call("get_diagnostics", json!({ "code": "hig.touch-target" }));
+        assert_eq!(by_code["diagnostics"].as_array().unwrap().len(), 3);
+        let by_prefix = c.call("get_diagnostics", json!({ "code": "hig" }));
+        assert_eq!(by_prefix["diagnostics"].as_array().unwrap().len(), 3);
+        let none = c.call("get_diagnostics", json!({ "code": "hig.contrast" }));
+        assert_eq!(none["diagnostics"].as_array().unwrap().len(), 0);
+        let not_partial = c.call("get_diagnostics", json!({ "code": "hig.touch" }));
+        assert_eq!(not_partial["diagnostics"].as_array().unwrap().len(), 0);
+        let several = c.call("get_diagnostics", json!({ "category": ["asset", "hig"] }));
+        assert_eq!(several["diagnostics"].as_array().unwrap().len(), 3);
+        let other = c.call("get_diagnostics", json!({ "category": "runtime" }));
+        assert_eq!(other["diagnostics"].as_array().unwrap().len(), 0);
+        assert!(other["byCategory"].get("hig").is_none(), "{other}");
+        // Actions do not report HIG findings in their diff.
+        let tap = c.call("tap", json!({ "target": "Large" }));
+        assert!(tap.get("diagnostics").is_none(), "{tap}");
+        // Bad category.
+        let bad = parse_request("get_diagnostics", &json!({ "category": ["hig", "nope"] }));
+        assert!(bad.is_err());
+        // Findings follow the screen: the same answer twice (cached), and after a change of
+        // appearance they are computed again.
+        let again = c.call("get_diagnostics", json!({ "category": "hig" }));
+        assert_eq!(again["diagnostics"], d["diagnostics"]);
+        c.call("set_environment", json!({ "appearance": "dark" }));
+        let dark = c.call("get_diagnostics", json!({ "category": "hig" }));
+        assert_eq!(dark["diagnostics"].as_array().unwrap().len(), 3);
+    });
+}
+
+#[test]
+fn hig_checks_follow_navigation() {
+    with_engine(|c| {
+        c.open("acceptance/01_two_screen_app", "ContentView.swift");
+        // The task list follows the HIG (rows are 44 pt targets).
+        let list = c.call("get_diagnostics", json!({ "category": "hig" }));
+        assert_eq!(list["diagnostics"].as_array().unwrap().len(), 0, "{list}");
+        c.call("tap", json!({ "target": "Buy milk" }));
+        // On the detail screen, findings concern its own elements only (the covered list is
+        // not checked), and each names a visible element.
+        let tree = flatten(&c.tree());
+        let d = c.call("get_diagnostics", json!({ "category": "hig" }));
+        for x in d["diagnostics"].as_array().unwrap() {
+            let r = x["element"].as_str().unwrap();
+            let el = tree.iter().find(|e| e["ref"] == r).unwrap();
+            assert!(el.get("hidden").is_none(), "{x} {el}");
+            assert!(
+                !x["message"].as_str().unwrap().contains("Call Alice"),
+                "{x}"
+            );
+        }
+    });
 }

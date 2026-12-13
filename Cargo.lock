@@ -861,6 +861,7 @@ dependencies = [
  "swiftpeek-index",
  "swiftpeek-interp",
  "swiftpeek-layout",
+ "swiftpeek-lint",
  "swiftpeek-protocol",
  "swiftpeek-render",
  "swiftpeek-runtime",
@@ -893,6 +894,16 @@ version = "0.1.0"
 [[package]]
 name = "swiftpeek-lint"
 version = "0.1.0"
+dependencies = [
+ "insta",
+ "swiftpeek-devices",
+ "swiftpeek-index",
+ "swiftpeek-interp",
+ "swiftpeek-layout",
+ "swiftpeek-render",
+ "swiftpeek-runtime",
+ "swiftpeek-text",
+]
 
 [[package]]
 name = "swiftpeek-mcp"
@@ -941,6 +952,7 @@ dependencies = [
  "swiftpeek-devices",
  "swiftpeek-engine",
  "swiftpeek-layout",
+ "swiftpeek-lint",
  "swiftpeek-protocol",
  "swiftpeek-render",
  "swiftpeek-runtime",

@@ -64,6 +64,23 @@ Since Stage 7, rendering diagnostics carry the file and range of the call that b
 | `runtime.missing-environment-object` | warning | runtime | A view reads an `@EnvironmentObject` / `@Environment(Model.self)` that no ancestor provides with `.environmentObject(_:)` / `.environment(_:)`; the property stays a placeholder. |
 | `navigation.no-destination` | warning | runtime | A value was pushed on a `NavigationStack` (`NavigationLink(value:)`, the `path` binding) but no `navigationDestination(for:)` of the stack matches its type; the screen shows a placeholder. |
 
+## HIG checks (`crates/lint`, category `hig`)
+Computed on demand by `get_diagnostics` (and `swiftpeek render --hig`) on the settled screen:
+its frames, visible frames and pixels (ADR-0015). Only the top layer is checked (the open
+sheet, alert or menu, else the screen); system chrome (bars, tab bar, alerts, menus) and the
+parts of system controls (toggles, steppers, sliders, pickers, segmented controls) follow
+Apple's metrics and are left out. Each diagnostic names the `element` and the `frame`
+concerned; at most 25 per code.
+
+| Code | Severity | Meaning |
+|---|---|---|
+| `hig.touch-target` | warning | A tappable view (button, link, `onTapGesture`…) whose hit area is under 44×44 pt. In a list, the row is the hit area. Buttons with a system style (`.bordered`, `.borderedProminent`), text fields and disabled controls are not checked. |
+| `hig.safe-area` | warning | Text, a symbol, a field or a tappable view drawn under the Dynamic Island, the status bar or the home indicator. Content of a scroll view that is scrolled, and scroll content passing under the home indicator, are expected. |
+| `hig.offscreen` | warning | Content that extends past an edge of the screen along an axis no enclosing scroll view scrolls (it can never be seen). Content cut by its own `.clipped()` is not offscreen. |
+| `hig.contrast` | warning / info | WCAG 2 contrast ratio of a text against the pixels drawn behind it (the screen rasterized without glyphs, 10th percentile of the samples under the text). Under 3:1: warning. Under 4.5:1 for text smaller than 18 pt (14 pt bold): info, except for Apple's label and tint colors, which sit there by design. Disabled controls and field text are not checked. |
+| `hig.text-truncated` | warning / info | A text drawn with "…": info when its `.lineLimit` asks for it or a bar shortens it, warning when its frame is too short. Also a text cut by a clip (`.clipped()`, `clipShape`): warning. |
+| `hig.overlap` | warning | A text drawn over another text (the same string twice, an echo effect, is not reported), or two tappable views whose hit areas overlap (taps there go to the one on top). |
+
 ## Last good render (`crates/engine`)
 When a file that is already previewed is reopened with syntax errors, the engine keeps the
 previous session and its last good render: the result says `stale: true`, and the syntax

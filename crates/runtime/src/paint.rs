@@ -111,6 +111,8 @@ pub(crate) struct Painter<'a> {
     /// safe area shows its content down to the screen edge, under the home indicator.
     pub(crate) safe_bottom: f32,
     pub(crate) screen_bottom: f32,
+    /// Text nodes drawn truncated (a line limit or a frame too short for the paragraph).
+    pub(crate) truncated: Vec<NodeId>,
 }
 
 /// A render paint for a fill over `frame`.
@@ -351,7 +353,11 @@ impl Painter<'_> {
                     });
                 }
             }
-            Draw::Text(t) => self.text(t, f),
+            Draw::Text(t) => {
+                if self.text(t, f) {
+                    self.truncated.push(id);
+                }
+            }
             Draw::Shape {
                 shape,
                 fill,
@@ -487,7 +493,8 @@ impl Painter<'_> {
         0.0
     }
 
-    fn text(&mut self, t: &TextDraw, f: Rect) {
+    /// Draws a paragraph; `true` if it had to be truncated.
+    fn text(&mut self, t: &TextDraw, f: Rect) -> bool {
         let width = f.width + 1.0 / self.scale + 0.01;
         let l = fit_text(self.text, t, Some(width), Some(f.height), self.scale);
         let paint = paint_of(&t.fill, f);
@@ -540,6 +547,7 @@ impl Painter<'_> {
                 paint,
             });
         }
+        l.truncated
     }
 
     /// An SF Symbol: the mapped open-source glyph (`crates/symbols`) scaled into the frame,

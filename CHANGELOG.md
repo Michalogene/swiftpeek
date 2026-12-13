@@ -4,6 +4,22 @@ All notable changes to SwiftPeek are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- HIG checks on the rendered screen (`crates/lint`): touch targets under 44×44 pt, content
+  under the Dynamic Island / status bar / home indicator, offscreen content, text contrast
+  measured on the pixels (WCAG 2), truncated or clipped text, overlapping texts and hit
+  areas. Over MCP they are `get_diagnostics` diagnostics of category `hig`, each with the
+  element ref and the frame concerned; `swiftpeek render --hig` lists them and
+  `--hig-overlay` draws them on the PNG.
+- `get_diagnostics` filters: `category` accepts an array, new `code` (code or prefix) and
+  `element` (ref) filters; results add `byCategory` counts.
+- UI tree: `visibleFrame` (the part of the frame that is drawn, cut by clips, scroll views and
+  the screen) and `offscreen: true`.
+- Window: an optional HIG overlay (Ctrl+H, toolbar, menu) with the number of findings in the
+  title; screenshots and copies never contain it.
+
 ## [0.1.0] — 2026-12-13
 
 First public release: preview SwiftUI screens on Windows and let AI agents drive them.

@@ -1,0 +1,28 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct TruncatedView @5:1
+  (: View)
+  (var @6:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (alignment: .leading)
+            (spacing: 20)
+            (trailing
+              (closure
+                (call
+                  (. (call Text "This sentence is much too long to fit on a single line of the screen") lineLimit)
+                  1)
+                (call
+                  (. (call Text "A paragraph that needs two or three lines but only gets a short frame") frame)
+                  (width: 160)
+                  (height: 20))
+                (call
+                  (.
+                    (call (. (call (. (call Text "Clipped label") fixedSize)) frame) (width: 50) (alignment: .leading))
+                    clipped)))))
+          padding)))))
+(#Preview (trailing (closure (call TruncatedView))))

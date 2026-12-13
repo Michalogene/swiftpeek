@@ -80,7 +80,7 @@ pub fn tool_specs() -> Vec<Json> {
         tool(
             "get_ui_tree",
             "Get UI tree",
-            "The semantic UI tree of the screen: elements with a stable ref (e12), role (button, link, text, textField, toggle, image, list, navigation…), label, value, accessibility id, frame in points [x, y, width, height] and enabled state; plus the navigation stacks and presentations (sheets, alerts, menus). Refs stay stable while the view's identity is stable.",
+            "The semantic UI tree of the screen: elements with a stable ref (e12), role (button, link, text, textField, toggle, image, list, navigation…), label, value, accessibility id, frame in points [x, y, width, height] (the layout frame), visibleFrame when only part of it is drawn (cut by .clipped(), a scroll view or the screen), offscreen: true when none of it is (scrolled out or clipped away), and enabled state; plus the navigation stacks and presentations (sheets, alerts, menus). Refs stay stable while the view's identity is stable.",
             json!({
                 "root": target_schema("Only the subtree of this element"),
                 "depth": { "type": "integer", "minimum": 0, "description": "Most levels below the root." },
@@ -154,10 +154,18 @@ pub fn tool_specs() -> Vec<Json> {
         tool(
             "get_diagnostics",
             "Get diagnostics",
-            "Structured diagnostics of the project and the current render: code, severity, category, message, file, range (1-based lines and columns), hint, and the ref of the element they concern. Unsupported APIs (UIKit, MapKit…), missing assets and runtime faults are reported here while the rest of the screen keeps rendering.",
+            "Structured diagnostics of the project and the current render: code, severity, category, message, file, range (1-based lines and columns), hint, and the ref of the element they concern. Unsupported APIs (UIKit, MapKit…), missing assets and runtime faults are reported here while the rest of the screen keeps rendering. Category hig holds Human Interface Guidelines checks of the screen as rendered (touch targets under 44×44 pt, content under the Dynamic Island / status bar / home indicator, offscreen content, low text contrast measured on the pixels, truncated text, overlaps), each with the element ref and the frame concerned; they are computed when asked for here, not in action diffs.",
             json!({
                 "severity": { "type": "string", "enum": ["error", "warning", "info"], "description": "Minimum severity." },
-                "category": { "type": "string", "enum": ["syntax", "semantic", "runtime", "layout", "asset", "hig"] }
+                "category": {
+                    "description": "Only these categories (one or an array).",
+                    "anyOf": [
+                        { "type": "string", "enum": ["syntax", "semantic", "runtime", "layout", "asset", "hig"] },
+                        { "type": "array", "items": { "type": "string", "enum": ["syntax", "semantic", "runtime", "layout", "asset", "hig"] } }
+                    ]
+                },
+                "code": { "type": "string", "description": "Only this code or code prefix (hig.contrast, hig.touch-target, runtime.)." },
+                "element": { "type": "string", "description": "Only diagnostics about this element ref (e12)." }
             }),
             &[],
         ),

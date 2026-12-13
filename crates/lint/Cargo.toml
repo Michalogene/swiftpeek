@@ -1,12 +1,24 @@
 [package]
 name = "swiftpeek-lint"
-description = "SwiftPeek: hIG checks on the semantic tree and the display list (v0.2)."
+description = "SwiftPeek: Human Interface Guidelines checks on the rendered screen (frames and pixels)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish.workspace = true
+
+[dependencies]
+swiftpeek-runtime.workspace = true
+swiftpeek-layout.workspace = true
+swiftpeek-render.workspace = true
+swiftpeek-devices.workspace = true
+swiftpeek-index.workspace = true
+swiftpeek-text.workspace = true
+
+[dev-dependencies]
+swiftpeek-interp.workspace = true
+insta.workspace = true
 
 [lints]
 workspace = true

@@ -22,4 +22,5 @@ swiftpeek-render.workspace = true
 swiftpeek-devices.workspace = true
 swiftpeek-symbols.workspace = true
 swiftpeek-protocol.workspace = true
+swiftpeek-lint.workspace = true
 serde_json.workspace = true

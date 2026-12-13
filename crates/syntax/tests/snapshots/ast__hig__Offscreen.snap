@@ -1,0 +1,39 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct OffscreenView @5:1
+  (: View)
+  (var @6:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (alignment: .leading)
+            (spacing: 20)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (. (call (. (call Text "A headline that is far too wide for this screen") font) .title) fixedSize))
+                    frame)
+                  (width: 360)
+                  (alignment: .leading))
+                (call ScrollView .horizontal
+                  (trailing
+                    (closure
+                      (call HStack
+                        (trailing
+                          (closure
+                            (call ForEach
+                              (..< 0 12)
+                              (trailing (closure (params (i)) (call (. (call Text (str "Scrollable " (\ i))) padding)))))))))))
+                (call
+                  (.
+                    (call
+                      (. (call (. (call (. (call Image (systemName: "photo")) resizable)) scaledToFill)) frame)
+                      (height: 120))
+                    clipped)))))
+          padding)))))
+(#Preview (trailing (closure (call OffscreenView))))

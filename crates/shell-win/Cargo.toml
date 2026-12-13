@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 swiftpeek-engine.workspace = true
+swiftpeek-lint.workspace = true
 swiftpeek-protocol.workspace = true
 swiftpeek-runtime.workspace = true
 swiftpeek-render.workspace = true

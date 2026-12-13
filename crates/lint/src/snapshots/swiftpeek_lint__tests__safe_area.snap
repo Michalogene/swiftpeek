@@ -1,0 +1,6 @@
+---
+source: crates/lint/src/tests.rs
+expression: lines(&fs)
+---
+hig.safe-area warning [island] SafeArea.swift:10:17 | Text “Under the island” is drawn under the Dynamic Island.
+hig.safe-area warning [home] SafeArea.swift:14:17 | Text “Under the home indicator” is drawn under the home indicator.

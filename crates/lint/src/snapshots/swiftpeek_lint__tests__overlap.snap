@@ -1,0 +1,6 @@
+---
+source: crates/lint/src/tests.rs
+expression: lines(&fs)
+---
+hig.overlap warning [overlap] Overlap.swift:10:17 | Text “Subtitle” is drawn over Text “Title” (32.33×16 pt overlap).
+hig.overlap warning [overlap] Overlap.swift:19:17 | The hit areas of Button “Left” and Button “Right” overlap (20×44 pt); taps there go to the one on top.

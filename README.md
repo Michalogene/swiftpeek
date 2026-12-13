@@ -46,7 +46,7 @@ swiftpeek parse | index ...           # front-end inspection (see `swiftpeek --h
 swiftpeek quit                        # close the window app
 ```
 In the window: hover for the toolbar (previews, device, appearance, reset, pin, zoom), right
-click for the menu; Ctrl+D dark / light, Ctrl+R reset state, Ctrl+T always on top, Ctrl+C copy
+click for the menu; Ctrl+D dark / light, Ctrl+R reset state, Ctrl+T always on top, Ctrl+H HIG overlay, Ctrl+C copy
 the screen, Ctrl+V paste into a field, Ctrl+= / Ctrl+− / Ctrl+0 zoom, Esc back. MCP tools and
 error codes: [`docs/mcp.md`](docs/mcp.md); diagnostics: [`docs/diagnostics.md`](docs/diagnostics.md).
 

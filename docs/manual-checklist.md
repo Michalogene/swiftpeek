@@ -26,6 +26,7 @@ the same features: `crates/shell-win/src/tests.rs`, `crates/swiftpeek/tests/app_
 | W4 | Toolbar | Click each button: previews (list), device, appearance, reset, pin, copy, zoom −, zoom +, close | Previews / device open a menu and switch; appearance toggles light/dark; reset restores the initial state; pin toggles always-on-top (icon state follows); copy puts a screenshot on the clipboard; zoom changes the size in steps; close quits the app |
 | W5 | Menu | Right-click the device | Context menu with previews, devices, appearance, reset, pin, copy, zoom, close; each entry works |
 | W6 | Shortcuts | With the window focused: Ctrl+D, Ctrl+R, Ctrl+T, Ctrl+C, Ctrl+= / Ctrl+−, Ctrl+0 | Dark toggle, reset, pin toggle, copy screenshot, zoom in / out, zoom reset |
+| W6b | HIG overlay | Open `fixtures/hig/TouchTargets.swift`; press Ctrl+H (or the checklist toolbar button); Ctrl+C; Ctrl+H again | Orange outlines with size tags on "Edit", the xmark and the star; the title ends with "HIG: 3 findings"; the copied image has no outline; the second Ctrl+H removes them |
 | W7 | Drag | Drag the device by its bezel (outside the screen) | The window moves with the mouse |
 | W8 | Tap | Click a button of the preview (`Add` / counter) | The preview reacts once per click (taps hit the right element) |
 | W9 | Scroll | Drag inside a scrollable list; use the mouse wheel over it | The content scrolls (drag follows the pointer; wheel scrolls by steps); no window move |

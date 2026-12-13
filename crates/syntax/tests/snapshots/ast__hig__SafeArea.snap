@@ -1,0 +1,19 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct SafeAreaView @5:1
+  (: View)
+  (var @6:5 body : some View
+    (get
+      (call ZStack
+        (trailing
+          (closure
+            (call (. (. Color blue) ignoresSafeArea))
+            (call VStack
+              (trailing
+                (closure
+                  (call (. (call (. (call Text "Under the island") font) .headline) offset) (y: (prefix- 50)))
+                  (call Spacer)
+                  (call (. (call Text "Under the home indicator") offset) (y: 30)))))))))))
+(#Preview (trailing (closure (call SafeAreaView))))

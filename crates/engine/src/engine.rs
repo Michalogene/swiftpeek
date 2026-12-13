@@ -25,6 +25,9 @@ const DEFAULT_SCALE: f32 = 2.0;
 /// Key of the in-memory preview made for `open_preview {view}`.
 const VIEW_PREVIEW_KEY: &str = ".swiftpeek/ViewPreview.swift";
 
+/// What HIG findings were computed for: generation, device id, appearance.
+type HigKey = (u64, &'static str, &'static str);
+
 /// The open preview.
 struct Active {
     index: ProjectIndex,
@@ -47,6 +50,9 @@ struct Active {
     stale: Vec<Diagnostic>,
     /// Names of the file's previews.
     previews: Vec<String>,
+    /// HIG findings of `rendered`, computed on demand: (generation, device, appearance) they
+    /// were computed for, and the findings.
+    hig: Option<(HigKey, Vec<swiftpeek_lint::Finding>)>,
 }
 
 /// The engine. It is single-threaded (the interpreter holds `Rc`s and recurses deeply): run
@@ -148,9 +154,17 @@ impl Engine {
                 depth,
                 include,
             } => self.ui_tree(root.as_ref(), depth, include),
-            Command::GetDiagnostics { severity, category } => {
-                self.diagnostics(severity.as_deref(), category.as_deref())
-            }
+            Command::GetDiagnostics {
+                severity,
+                categories,
+                code,
+                element,
+            } => self.diagnostics(
+                severity.as_deref(),
+                &categories,
+                code.as_deref(),
+                element.as_deref(),
+            ),
             Command::Tap { target } => self.tap(&target),
             Command::TypeText {
                 target,
@@ -373,6 +387,7 @@ impl Engine {
             snap,
             stale: Vec::new(),
             previews: previews.clone(),
+            hig: None,
         });
         self.generation += 1;
         let all = self.all_diagnostics();
@@ -1058,28 +1073,118 @@ impl Engine {
         diag_json(d, element.as_deref())
     }
 
-    fn diagnostics(&self, severity: Option<&str>, category: Option<&str>) -> Outcome {
+    /// The HIG findings of the current render (computed once per generation, device and
+    /// appearance).
+    fn hig(&mut self) -> &[swiftpeek_lint::Finding] {
+        let key = (self.generation, self.device.id, self.scheme.as_str());
+        let Some(a) = self.active.as_mut() else {
+            return &[];
+        };
+        if a.hig.as_ref().is_none_or(|(k, _)| *k != key) {
+            let findings = swiftpeek_lint::check(&a.rendered, a.session.options().device);
+            a.hig = Some((key, findings));
+        }
+        a.hig.as_ref().map_or(&[], |(_, f)| f.as_slice())
+    }
+
+    /// The HIG findings of the current render, for the window's overlay.
+    pub fn hig_findings(&mut self) -> Vec<swiftpeek_lint::Finding> {
+        self.hig().to_vec()
+    }
+
+    /// A HIG finding as a diagnostic: its element and the frame concerned are added.
+    fn hig_json(&self, f: &swiftpeek_lint::Finding) -> Json {
+        let d = Diagnostic {
+            code: f.code,
+            severity: f.severity,
+            category: Category::Hig,
+            message: f.message.clone(),
+            file: f
+                .source
+                .as_ref()
+                .map(|s| s.file.clone())
+                .unwrap_or_default(),
+            range: f.source.as_ref().map(|s| s.range),
+            hint: f.hint.clone(),
+        };
+        let element = self.active.as_ref().and_then(|a| {
+            a.snap
+                .element_of(f.node)
+                .and_then(|e| a.snap.elements.get(e))
+                .map(|e| e.r#ref.clone())
+        });
+        let mut j = diag_json(&d, element.as_deref());
+        if let Json::Object(m) = &mut j {
+            m.insert("frame".into(), ui::frame_json(f.rect));
+        }
+        j
+    }
+
+    fn diagnostics(
+        &mut self,
+        severity: Option<&str>,
+        categories: &[String],
+        code: Option<&str>,
+        element: Option<&str>,
+    ) -> Outcome {
         let min = severity.map_or(2, rank_of);
+        let wants = |c: &str| categories.is_empty() || categories.iter().any(|x| x == c);
+        let hig: Vec<swiftpeek_lint::Finding> = if wants("hig") {
+            self.hig().to_vec()
+        } else {
+            Vec::new()
+        };
         let all = self.all_diagnostics();
-        let list: Vec<Json> = all
+        let code_ok = |c: &str| {
+            code.is_none_or(|p| {
+                c == p
+                    || (p.ends_with('.') && c.starts_with(p))
+                    || c.strip_prefix(p).is_some_and(|rest| rest.starts_with('.'))
+            })
+        };
+        let mut entries: Vec<(Severity, &'static str, Json)> = all
             .iter()
-            .filter(|d| rank(d.severity) <= min)
-            .filter(|d| category.is_none_or(|c| d.category.as_str() == c))
-            .map(|d| self.diag_with_element(d))
+            .map(|d| (d.severity, d.category.as_str(), self.diag_with_element(d)))
+            .collect();
+        entries.extend(
+            hig.iter()
+                .map(|f| (f.severity, Category::Hig.as_str(), self.hig_json(f))),
+        );
+        let mut by_category = Map::new();
+        for (_, c, _) in &entries {
+            let n = by_category.get(*c).and_then(Json::as_u64).unwrap_or(0);
+            by_category.insert((*c).to_owned(), Json::from(n + 1));
+        }
+        let severities: Vec<Severity> = entries.iter().map(|e| e.0).collect();
+        let list: Vec<Json> = entries
+            .into_iter()
+            .filter(|(s, c, j)| {
+                rank(*s) <= min
+                    && wants(c)
+                    && code_ok(j.get("code").and_then(Json::as_str).unwrap_or(""))
+                    && element.is_none_or(|e| j.get("element").and_then(Json::as_str) == Some(e))
+            })
+            .map(|(_, _, j)| j)
             .collect();
         let mut data = self.status_json();
-        let counts = severity_counts(&all);
+        let counts = counts_of(&severities);
         if let Json::Object(m) = &mut data {
             m.insert("counts".into(), counts.clone());
+            m.insert("byCategory".into(), Json::Object(by_category));
             m.insert("diagnostics".into(), Json::Array(list.clone()));
         }
         Outcome::ok(
             format!(
-                "{} diagnostic(s) shown; project total: {} error(s), {} warning(s), {} info.",
+                "{} diagnostic(s) shown; total: {} error(s), {} warning(s), {} info{}.",
                 list.len(),
                 counts.get("error").unwrap_or(&Json::Null),
                 counts.get("warning").unwrap_or(&Json::Null),
-                counts.get("info").unwrap_or(&Json::Null)
+                counts.get("info").unwrap_or(&Json::Null),
+                if wants("hig") {
+                    format!(" ({} from HIG checks)", hig.len())
+                } else {
+                    String::new()
+                }
             ),
             data,
         )
@@ -1501,7 +1606,11 @@ fn rank_of(s: &str) -> u8 {
 }
 
 fn severity_counts(all: &[Diagnostic]) -> Json {
-    let count = |s: Severity| all.iter().filter(|d| d.severity == s).count();
+    counts_of(&all.iter().map(|d| d.severity).collect::<Vec<_>>())
+}
+
+fn counts_of(all: &[Severity]) -> Json {
+    let count = |s: Severity| all.iter().filter(|&&d| d == s).count();
     json!({
         "error": count(Severity::Error),
         "warning": count(Severity::Warning),

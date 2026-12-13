@@ -18,7 +18,7 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | 7 | Engine, MCP server & graceful degradation | v0.1 | ✅ done (MCP Inspector checked in 8b) |
 | 8 | Windows app: floating iPhone, hot reload, IPC | v0.1 | ✅ done |
 | 9 | Hardening & v0.1.0 release | v0.1 | ✅ done (not published: awaiting OK) |
-| 10 | HIG checks & richer diagnostics | v0.2 | ⬜ |
+| 10 | HIG checks & richer diagnostics | v0.2 | ✅ done |
 | 11 | Differential conformance vs real SwiftUI | v0.2 | ⬜ |
 | 12 | API coverage II | v0.2 | ⬜ |
 | 13 | iOS 26 chrome, devices, Dynamic Type, localization | v0.3 | ⬜ |
@@ -180,6 +180,16 @@ Local tag `v0.1.0`; publishing waits for the maintainer (`docs/release.md`).
 ## Stage 10 — HIG checks & richer diagnostics (v0.2)
 Touch targets, safe area / Dynamic Island overlap, offscreen content, contrast on rendered
 pixels, truncated text, overlaps; overlays in the window; `get_diagnostics` categories.
+**Done when**: the six checks run on the rendered screen with fixtures that must and must not
+be reported, a clean screen has no finding, the corpus findings are reviewed as a snapshot,
+`get_diagnostics` filters by category / code / element with element refs, the UI tree has
+visible frames, and the window overlay never reaches screenshots.
+*Delivered (ADR-0015)*: `runtime::visible` (visible frames; `visibleFrame` / `offscreen` in
+the UI tree), `crates/lint` (six checks, calibrated on the corpus: 141 findings in 15 of the
+31 corpus/acceptance projects, light + dark, from 354 before calibration), `fixtures/hig/`, on-demand `hig`
+diagnostics with `element` and `frame`, `get_diagnostics` `category[]` / `code` / `element`
+filters and `byCategory`, the window overlay (Ctrl+H) and `swiftpeek render --hig[-overlay]`
+(see `docs/handoff/STAGE-10.md`).
 
 ## Stage 11 — Differential conformance vs real SwiftUI (v0.2)
 macOS CI job: iOS Simulator harness dumps frames for the layout fixtures; comparison report;

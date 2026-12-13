@@ -1,0 +1,174 @@
+---
+source: crates/lint/src/tests.rs
+expression: report
+---
+## acceptance/02_unsupported_apis/StoreView.swift #0 light
+hig.touch-target warning [105×22] StoreView.swift:56:17 | Button “Copy address” is 105×22 pt; touch targets should be at least 44×44 pt.
+## acceptance/02_unsupported_apis/StoreView.swift #0 dark
+hig.touch-target warning [105×22] StoreView.swift:56:17 | Button “Copy address” is 105×22 pt; touch targets should be at least 44×44 pt.
+## corpus/02_login_form/LoginView.swift #0 light
+hig.touch-target warning [108.67×18] LoginView.swift:77:13 | Button “Forgot password?” is 108.67×18 pt; touch targets should be at least 44×44 pt.
+## corpus/02_login_form/LoginView.swift #0 dark
+hig.touch-target warning [108.67×18] LoginView.swift:77:13 | Button “Forgot password?” is 108.67×18 pt; touch targets should be at least 44×44 pt.
+## corpus/04_profile_header/ProfileView.swift #0 light
+hig.contrast warning [2.81:1] ProfileView.swift:32:29 | Text “JA” has a contrast ratio of 2.81:1 against what is drawn behind it; large text needs at least 3:1.
+## corpus/04_profile_header/ProfileView.swift #0 dark
+hig.contrast warning [2.65:1] ProfileView.swift:32:29 | Text “JA” has a contrast ratio of 2.65:1 against what is drawn behind it; large text needs at least 3:1.
+## corpus/05_todo_observable/TodoListView.swift #0 light
+hig.contrast warning [2.24:1] TodoListView.swift:95:17 | Text “Review pull request” has a contrast ratio of 2.24:1 against what is drawn behind it; 17 pt text needs at least 4.5:1.
+## corpus/05_todo_observable/TodoListView.swift #0 dark
+hig.contrast warning [2.43:1] TodoListView.swift:95:17 | Text “Review pull request” has a contrast ratio of 2.43:1 against what is drawn behind it; 17 pt text needs at least 4.5:1.
+## corpus/06_weather_card/WeatherView.swift #0 light
+hig.contrast warning [1.41:1] WeatherView.swift:47:21 | Text “HOURLY FORECAST” has a contrast ratio of 1.41:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [1.61:1] WeatherView.swift:56:37 | Text “Now” has a contrast ratio of 1.61:1 against what is drawn behind it; 15 pt text needs at least 4.5:1.
+hig.contrast warning [1.57:1] WeatherView.swift:62:37 | Text “21°” has a contrast ratio of 1.57:1 against what is drawn behind it; large text needs at least 3:1.
+hig.contrast warning [1.61:1] WeatherView.swift:56:37 | Text “14” has a contrast ratio of 1.61:1 against what is drawn behind it; 15 pt text needs at least 4.5:1.
+hig.contrast warning [1.57:1] WeatherView.swift:62:37 | Text “22°” has a contrast ratio of 1.57:1 against what is drawn behind it; large text needs at least 3:1.
+hig.contrast warning [1.61:1] WeatherView.swift:56:37 | Text “15” has a contrast ratio of 1.61:1 against what is drawn behind it; 15 pt text needs at least 4.5:1.
+hig.contrast warning [1.57:1] WeatherView.swift:62:37 | Text “23°” has a contrast ratio of 1.57:1 against what is drawn behind it; large text needs at least 3:1.
+hig.contrast warning [1.61:1] WeatherView.swift:56:37 | Text “16” has a contrast ratio of 1.61:1 against what is drawn behind it; 15 pt text needs at least 4.5:1.
+hig.contrast warning [1.57:1] WeatherView.swift:62:37 | Text “23°” has a contrast ratio of 1.57:1 against what is drawn behind it; large text needs at least 3:1.
+hig.contrast warning [1.61:1] WeatherView.swift:56:37 | Text “17” has a contrast ratio of 1.61:1 against what is drawn behind it; 15 pt text needs at least 4.5:1.
+hig.contrast warning [1.57:1] WeatherView.swift:62:37 | Text “22°” has a contrast ratio of 1.57:1 against what is drawn behind it; large text needs at least 3:1.
+hig.contrast warning [1.61:1] WeatherView.swift:56:37 | Text “18” has a contrast ratio of 1.61:1 against what is drawn behind it; 15 pt text needs at least 4.5:1.
+hig.contrast warning [1.57:1] WeatherView.swift:62:37 | Text “20°” has a contrast ratio of 1.57:1 against what is drawn behind it; large text needs at least 3:1.
+hig.contrast warning [1.61:1] WeatherView.swift:56:37 | Text “19” has a contrast ratio of 1.61:1 against what is drawn behind it; 15 pt text needs at least 4.5:1.
+hig.contrast warning [1.57:1] WeatherView.swift:62:37 | Text “18°” has a contrast ratio of 1.57:1 against what is drawn behind it; large text needs at least 3:1.
+## corpus/08_product_grid/ProductGridView.swift #0 light
+hig.touch-target warning [34.67×34.67] ProductGridView.swift:39:37 | Button “heart” is 34.67×34.67 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34.67×34.67] ProductGridView.swift:39:37 | Button “heart.fill” is 34.67×34.67 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34.67×34.67] ProductGridView.swift:39:37 | Button “heart” is 34.67×34.67 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34.67×34.67] ProductGridView.swift:39:37 | Button “heart” is 34.67×34.67 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34.67×34.67] ProductGridView.swift:39:37 | Button “heart” is 34.67×34.67 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34.67×34.67] ProductGridView.swift:39:37 | Button “heart” is 34.67×34.67 pt; touch targets should be at least 44×44 pt.
+## corpus/08_product_grid/ProductGridView.swift #0 dark
+hig.touch-target warning [34.67×34.67] ProductGridView.swift:39:37 | Button “heart” is 34.67×34.67 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34.67×34.67] ProductGridView.swift:39:37 | Button “heart.fill” is 34.67×34.67 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34.67×34.67] ProductGridView.swift:39:37 | Button “heart” is 34.67×34.67 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34.67×34.67] ProductGridView.swift:39:37 | Button “heart” is 34.67×34.67 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34.67×34.67] ProductGridView.swift:39:37 | Button “heart” is 34.67×34.67 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34.67×34.67] ProductGridView.swift:39:37 | Button “heart” is 34.67×34.67 pt; touch targets should be at least 44×44 pt.
+## corpus/10_onboarding_pages/OnboardingView.swift #0 light
+hig.touch-target warning [32.67×22] OnboardingView.swift:25:17 | Button “Skip” is 32.67×22 pt; touch targets should be at least 44×44 pt.
+## corpus/10_onboarding_pages/OnboardingView.swift #0 dark
+hig.touch-target warning [32.67×22] OnboardingView.swift:25:17 | Button “Skip” is 32.67×22 pt; touch targets should be at least 44×44 pt.
+## corpus/15_music_player/PlayerView.swift #0 light
+hig.touch-target warning [24.33×24.33] PlayerView.swift:45:21 | Button “heart” is 24.33×24.33 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [30.67×30.67] PlayerView.swift:66:21 | Button “backward.fill” is 30.67×30.67 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [30.67×30.67] PlayerView.swift:76:21 | Button “forward.fill” is 30.67×30.67 pt; touch targets should be at least 44×44 pt.
+## corpus/15_music_player/PlayerView.swift #0 dark
+hig.touch-target warning [24.33×24.33] PlayerView.swift:45:21 | Button “heart” is 24.33×24.33 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [30.67×30.67] PlayerView.swift:66:21 | Button “backward.fill” is 30.67×30.67 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [30.67×30.67] PlayerView.swift:76:21 | Button “forward.fill” is 30.67×30.67 pt; touch targets should be at least 44×44 pt.
+## corpus/17_custom_components/Components.swift #0 light
+hig.touch-target warning [108×36] Components.swift:88:25 | Button “Tapped 0×” is 108×36 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [71.67×36] Components.swift:90:25 | Button “Reset” is 71.67×36 pt; touch targets should be at least 44×44 pt.
+hig.contrast warning [2.2:1] Components.swift:61:13 | Text “7” has a contrast ratio of 2.2:1 against what is drawn behind it; large text needs at least 3:1.
+hig.contrast warning [2.22:1] Components.swift:61:13 | Text “42” has a contrast ratio of 2.22:1 against what is drawn behind it; large text needs at least 3:1.
+## corpus/17_custom_components/Components.swift #0 dark
+hig.touch-target warning [108×36] Components.swift:88:25 | Button “Tapped 0×” is 108×36 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [71.67×36] Components.swift:90:25 | Button “Reset” is 71.67×36 pt; touch targets should be at least 44×44 pt.
+## corpus/18_half_typed/HalfTypedView.swift #0 light
+hig.touch-target warning [64.67×22] HalfTypedView.swift:17:13 | Button “Count: 0” is 64.67×22 pt; touch targets should be at least 44×44 pt.
+## corpus/18_half_typed/HalfTypedView.swift #0 dark
+hig.touch-target warning [64.67×22] HalfTypedView.swift:17:13 | Button “Count: 0” is 64.67×22 pt; touch targets should be at least 44×44 pt.
+## corpus/19_swift_language/LanguageFeaturesView.swift #0 light
+hig.contrast warning [1.72:1] LanguageFeaturesView.swift:98:25 | Text “Belt” has a contrast ratio of 1.72:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [1.72:1] LanguageFeaturesView.swift:98:25 | Text “Boots, Scarf, Socks” has a contrast ratio of 1.72:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [1.72:1] LanguageFeaturesView.swift:98:25 | Text “Gloves” has a contrast ratio of 1.72:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [1.72:1] LanguageFeaturesView.swift:98:25 | Text “Jacket” has a contrast ratio of 1.72:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [1.72:1] LanguageFeaturesView.swift:98:25 | Text “Hat, Socks” has a contrast ratio of 1.72:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+## corpus/19_swift_language/LanguageFeaturesView.swift #0 dark
+hig.contrast warning [2.48:1] LanguageFeaturesView.swift:98:25 | Text “Belt” has a contrast ratio of 2.48:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [2.48:1] LanguageFeaturesView.swift:98:25 | Text “Boots, Scarf, Socks” has a contrast ratio of 2.48:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [2.48:1] LanguageFeaturesView.swift:98:25 | Text “Gloves” has a contrast ratio of 2.48:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [2.48:1] LanguageFeaturesView.swift:98:25 | Text “Jacket” has a contrast ratio of 2.48:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [2.48:1] LanguageFeaturesView.swift:98:25 | Text “Hat, Socks” has a contrast ratio of 2.48:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+## corpus/22_recipe_detail/RecipeDetailView.swift #0 light
+hig.touch-target warning [16.67×16.67] RecipeDetailView.swift:52:21 | Button “heart” is 16.67×16.67 pt; touch targets should be at least 44×44 pt.
+hig.contrast warning [1.61:1] RecipeDetailView.swift:41:21 | Text “Lemon Ricotta Pancakes” has a contrast ratio of 1.61:1 against what is drawn behind it; large text needs at least 3:1.
+## corpus/22_recipe_detail/RecipeDetailView.swift #0 dark
+hig.touch-target warning [16.67×16.67] RecipeDetailView.swift:52:21 | Button “heart” is 16.67×16.67 pt; touch targets should be at least 44×44 pt.
+hig.contrast warning [2.09:1] RecipeDetailView.swift:41:21 | Text “Lemon Ricotta Pancakes” has a contrast ratio of 2.09:1 against what is drawn behind it; large text needs at least 3:1.
+## corpus/26_habit_tracker/HabitTrackerView.swift #0 light
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “M” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “T” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “W” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “T” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “F” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “S” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “S” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “M” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “T” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “W” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “T” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “F” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “S” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “S” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “M” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “T” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “W” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “T” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “F” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “S” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “S” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.contrast warning [2.12:1] HabitTrackerView.swift:59:41 | Text “M” has a contrast ratio of 2.12:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [2.12:1] HabitTrackerView.swift:59:41 | Text “T” has a contrast ratio of 2.12:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [2.12:1] HabitTrackerView.swift:59:41 | Text “T” has a contrast ratio of 2.12:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [2.12:1] HabitTrackerView.swift:59:41 | Text “F” has a contrast ratio of 2.12:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [2.12:1] HabitTrackerView.swift:59:41 | Text “M” has a contrast ratio of 2.12:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [2.12:1] HabitTrackerView.swift:59:41 | Text “W” has a contrast ratio of 2.12:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [2.12:1] HabitTrackerView.swift:59:41 | Text “T” has a contrast ratio of 2.12:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [2.12:1] HabitTrackerView.swift:59:41 | Text “S” has a contrast ratio of 2.12:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [2.12:1] HabitTrackerView.swift:59:41 | Text “W” has a contrast ratio of 2.12:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [2.12:1] HabitTrackerView.swift:59:41 | Text “T” has a contrast ratio of 2.12:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [2.12:1] HabitTrackerView.swift:59:41 | Text “F” has a contrast ratio of 2.12:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [2.12:1] HabitTrackerView.swift:59:41 | Text “S” has a contrast ratio of 2.12:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+## corpus/26_habit_tracker/HabitTrackerView.swift #0 dark
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “M” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “T” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “W” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “T” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “F” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “S” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “S” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “M” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “T” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “W” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “T” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “F” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “S” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “S” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “M” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “T” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “W” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “T” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “F” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “S” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “S” is 34×34 pt; touch targets should be at least 44×44 pt.
+hig.contrast warning [1.51:1] HabitTrackerView.swift:59:41 | Text “M” has a contrast ratio of 1.51:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [1.51:1] HabitTrackerView.swift:59:41 | Text “T” has a contrast ratio of 1.51:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [1.51:1] HabitTrackerView.swift:59:41 | Text “T” has a contrast ratio of 1.51:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [1.51:1] HabitTrackerView.swift:59:41 | Text “F” has a contrast ratio of 1.51:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [1.51:1] HabitTrackerView.swift:59:41 | Text “M” has a contrast ratio of 1.51:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [1.51:1] HabitTrackerView.swift:59:41 | Text “W” has a contrast ratio of 1.51:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [1.51:1] HabitTrackerView.swift:59:41 | Text “T” has a contrast ratio of 1.51:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [1.51:1] HabitTrackerView.swift:59:41 | Text “S” has a contrast ratio of 1.51:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [1.51:1] HabitTrackerView.swift:59:41 | Text “W” has a contrast ratio of 1.51:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [1.51:1] HabitTrackerView.swift:59:41 | Text “T” has a contrast ratio of 1.51:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [1.51:1] HabitTrackerView.swift:59:41 | Text “F” has a contrast ratio of 1.51:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+hig.contrast warning [1.51:1] HabitTrackerView.swift:59:41 | Text “S” has a contrast ratio of 1.51:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
+## corpus/27_photo_feed/FeedView.swift #0 light
+hig.touch-target warning [22×22] FeedView.swift:58:17 | Button “heart” is 22×22 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [22×22] FeedView.swift:68:17 | Button “bookmark” is 22×22 pt; touch targets should be at least 44×44 pt.
+hig.contrast warning [2.35:1] FeedView.swift:24:25 | Text “M” has a contrast ratio of 2.35:1 against what is drawn behind it; 17 pt text needs at least 4.5:1.
+hig.contrast warning [2.03:1] FeedView.swift:24:25 | Text “T” has a contrast ratio of 2.03:1 against what is drawn behind it; 17 pt text needs at least 4.5:1.
+## corpus/27_photo_feed/FeedView.swift #0 dark
+hig.touch-target warning [22×22] FeedView.swift:58:17 | Button “heart” is 22×22 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [22×22] FeedView.swift:68:17 | Button “bookmark” is 22×22 pt; touch targets should be at least 44×44 pt.
+hig.contrast warning [2.35:1] FeedView.swift:24:25 | Text “M” has a contrast ratio of 2.35:1 against what is drawn behind it; 17 pt text needs at least 4.5:1.
+hig.contrast warning [2.03:1] FeedView.swift:24:25 | Text “T” has a contrast ratio of 2.03:1 against what is drawn behind it; 17 pt text needs at least 4.5:1.
+## corpus/28_order_tracking/OrderTrackingView.swift #0 light
+hig.touch-target warning [65×22] OrderTrackingView.swift:82:21 | Button “Previous” is 65×22 pt; touch targets should be at least 44×44 pt.
+## corpus/28_order_tracking/OrderTrackingView.swift #0 dark
+hig.touch-target warning [65×22] OrderTrackingView.swift:82:21 | Button “Previous” is 65×22 pt; touch targets should be at least 44×44 pt.

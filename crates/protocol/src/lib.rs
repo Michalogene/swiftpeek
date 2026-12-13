@@ -235,8 +235,13 @@ pub enum Command {
     GetDiagnostics {
         /// Minimum severity (`error`, `warning`, `info`).
         severity: Option<String>,
-        /// Category (`syntax`, `semantic`, `runtime`, `layout`, `asset`, `hig`).
-        category: Option<String>,
+        /// Categories to keep (`syntax`, `semantic`, `runtime`, `layout`, `asset`, `hig`);
+        /// empty: all.
+        categories: Vec<String>,
+        /// Code or code prefix to keep (`hig.contrast`, `hig`, `runtime.`).
+        code: Option<String>,
+        /// Only diagnostics about this element (a ref from the UI tree, `e12`).
+        element: Option<String>,
     },
     /// Forget all view state and navigation.
     ResetState,
@@ -697,26 +702,46 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
             )
         }
         "get_diagnostics" => {
-            let a = Args::new(tool, args, &["severity", "category"])?;
+            let a = Args::new(tool, args, &["severity", "category", "code", "element"])?;
             let severity = a.string("severity")?;
             if let Some(s) = &severity
                 && !matches!(s.as_str(), "error" | "warning" | "info")
             {
                 return Err(a.bad("severity", "`error`, `warning` or `info`"));
             }
-            let category = a.string("category")?;
-            if let Some(c) = &category
-                && !matches!(
-                    c.as_str(),
-                    "syntax" | "semantic" | "runtime" | "layout" | "asset" | "hig"
-                )
-            {
-                return Err(a.bad(
-                    "category",
-                    "`syntax`, `semantic`, `runtime`, `layout`, `asset` or `hig`",
-                ));
+            const CATEGORIES: &[&str] =
+                &["syntax", "semantic", "runtime", "layout", "asset", "hig"];
+            let expected =
+                "`syntax`, `semantic`, `runtime`, `layout`, `asset` or `hig`, or an array of them";
+            let categories: Vec<String> = match a.get("category") {
+                None => Vec::new(),
+                Some(Json::String(s)) => vec![s.clone()],
+                Some(Json::Array(items)) => {
+                    let mut v = Vec::new();
+                    for i in items {
+                        match i {
+                            Json::String(s) => v.push(s.clone()),
+                            _ => return Err(a.bad("category", expected)),
+                        }
+                    }
+                    v
+                }
+                Some(_) => return Err(a.bad("category", expected)),
+            };
+            if categories.iter().any(|c| !CATEGORIES.contains(&c.as_str())) {
+                return Err(a.bad("category", expected));
             }
-            (Command::GetDiagnostics { severity, category }, false)
+            let code = a.string("code")?;
+            let element = a.string("element")?;
+            (
+                Command::GetDiagnostics {
+                    severity,
+                    categories,
+                    code,
+                    element,
+                },
+                false,
+            )
         }
         "reset_state" => {
             let a = Args::new(tool, args, &[SHOT])?;

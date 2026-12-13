@@ -88,18 +88,20 @@ enum Tool {
     Reset,
     Pin,
     Copy,
+    Hig,
     ZoomOut,
     ZoomIn,
     Close,
 }
 
-const TOOLS: [Tool; 9] = [
+const TOOLS: [Tool; 10] = [
     Tool::Previews,
     Tool::Device,
     Tool::Appearance,
     Tool::Reset,
     Tool::Pin,
     Tool::Copy,
+    Tool::Hig,
     Tool::ZoomOut,
     Tool::ZoomIn,
     Tool::Close,
@@ -117,6 +119,7 @@ pub(crate) mod cmd {
     pub(crate) const ZOOM_OUT: usize = 1205;
     pub(crate) const ZOOM_RESET: usize = 1206;
     pub(crate) const CLOSE: usize = 1207;
+    pub(crate) const HIG: usize = 1208;
 }
 
 /// Which menu to open.
@@ -692,6 +695,7 @@ impl Ui {
             let on = match t {
                 Tool::Pin => self.topmost,
                 Tool::Appearance => f.scheme == Scheme::Dark,
+                Tool::Hig => self.app.shared.overlay.load(Ordering::Acquire),
                 _ => false,
             };
             if self.hot == Some(*t) || on {
@@ -788,6 +792,12 @@ impl Ui {
                 return Some(After::Topmost(self.topmost));
             }
             cmd::COPY => self.copy_screenshot(),
+            cmd::HIG => {
+                let on = !self.app.shared.overlay.load(Ordering::Acquire);
+                self.app.shared.overlay.store(on, Ordering::Release);
+                self.app.shared.force.store(true, Ordering::Release);
+                self.app.engine.post(|_: &mut Engine| {});
+            }
             cmd::ZOOM_IN => self.set_zoom(self.zoom * ZOOM_STEP),
             cmd::ZOOM_OUT => self.set_zoom(self.zoom / ZOOM_STEP),
             cmd::ZOOM_RESET => {
@@ -837,6 +847,7 @@ impl Ui {
             Tool::Reset => self.command(cmd::RESET),
             Tool::Pin => self.command(cmd::TOPMOST),
             Tool::Copy => self.command(cmd::COPY),
+            Tool::Hig => self.command(cmd::HIG),
             Tool::ZoomOut => self.command(cmd::ZOOM_OUT),
             Tool::ZoomIn => self.command(cmd::ZOOM_IN),
             Tool::Close => self.command(cmd::CLOSE),
@@ -898,6 +909,7 @@ impl Ui {
             0x44 => self.command(cmd::DARK),
             0x52 => self.command(cmd::RESET),
             0x54 => self.command(cmd::TOPMOST),
+            0x48 => self.command(cmd::HIG),
             _ => {
                 // SAFETY: a pure lookup in the active keyboard layout.
                 let ch = unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_CHAR) };
@@ -995,10 +1007,7 @@ impl Ui {
     fn new_frame(&mut self) -> Option<After> {
         let frame = self.app.shared.frame.lock().ok()?.take()?;
         // A frame of an older scale (zoom in progress): wait for the right one.
-        let title = match &frame.key {
-            Some(k) => format!("SwiftPeek — {k}"),
-            None => "SwiftPeek".to_owned(),
-        };
+        let title = window_title(frame.key.as_deref(), frame.hig);
         let t = wide(&title);
         // SAFETY: sets our window's title (shown in the taskbar).
         unsafe { SetWindowTextW(self.hwnd, t.as_ptr()) };
@@ -1023,6 +1032,21 @@ impl Ui {
         }
         after
     }
+}
+
+/// The window title: the file, and the number of HIG findings while the overlay is on.
+pub(crate) fn window_title(key: Option<&str>, hig: Option<usize>) -> String {
+    let mut t = match key {
+        Some(k) => format!("SwiftPeek — {k}"),
+        None => "SwiftPeek".to_owned(),
+    };
+    if let Some(n) = hig {
+        t.push_str(&format!(
+            " — HIG: {n} finding{}",
+            if n == 1 { "" } else { "s" }
+        ));
+    }
+    t
 }
 
 /// Copies `src` (straight RGBA, `w × h`) into `dst` (premultiplied BGRA rows of `row` bytes)
@@ -1074,6 +1098,7 @@ fn icon_name(t: Tool, scheme: Scheme, topmost: bool) -> &'static str {
         Tool::Copy => "camera",
         Tool::ZoomOut => "minus.magnifyingglass",
         Tool::ZoomIn => "plus.magnifyingglass",
+        Tool::Hig => "checklist",
         Tool::Close => "xmark",
     }
 }
@@ -1178,6 +1203,13 @@ fn run_menu(
                 "Always on top\tCtrl+T",
             );
             add(menu, MF_STRING, cmd::COPY, "Copy screenshot\tCtrl+C");
+            let hig = frame.is_some_and(|f| f.hig.is_some());
+            add(
+                menu,
+                MF_STRING | if hig { MF_CHECKED } else { 0 },
+                cmd::HIG,
+                "HIG overlay\tCtrl+H",
+            );
             add(menu, MF_SEPARATOR, 0, "");
             add(menu, MF_STRING, cmd::ZOOM_IN, "Zoom in\tCtrl++");
             add(menu, MF_STRING, cmd::ZOOM_OUT, "Zoom out\tCtrl+-");

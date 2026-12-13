@@ -29,6 +29,7 @@ mod style;
 mod theme;
 mod tree;
 mod views;
+pub mod visible;
 
 #[cfg(test)]
 mod tests;
@@ -100,6 +101,14 @@ pub struct Rendered {
     pub frame: Frame,
     /// Interpreter and runtime diagnostics.
     pub diagnostics: Vec<Diagnostic>,
+    /// The safe area of the screen, in points.
+    pub safe_area: Rect,
+    /// Text nodes drawn truncated with "…" (a `lineLimit`, or a frame too short for the
+    /// paragraph), in painting order.
+    pub truncated: Vec<NodeId>,
+    /// Number of items of [`Self::list`] drawn by the app; the rest is the system chrome
+    /// (status bar, Dynamic Island, home indicator).
+    pub content_len: usize,
 }
 
 impl Rendered {
@@ -136,6 +145,26 @@ impl Rendered {
     #[must_use]
     pub fn hit_test(&self, p: Point) -> Option<&ViewNode> {
         interact::hit_test(&self.tree, &self.frames, p).and_then(|id| self.tree.get(id))
+    }
+
+    /// The part of each node's frame that can be seen: its frame cut by the clips of its
+    /// ancestors (`.clipped()`, `clipShape`, scroll views and lists) and by the screen; `None`
+    /// for hidden nodes, nodes clipped away entirely and nodes not reachable from the root.
+    #[must_use]
+    pub fn visible_frames(&self) -> Vec<Option<Rect>> {
+        self.visible_frames_by(visible::Clips::ALL)
+    }
+
+    /// [`Self::visible_frames`] with only some kinds of clips applied.
+    #[must_use]
+    pub fn visible_frames_by(&self, clips: visible::Clips) -> Vec<Option<Rect>> {
+        visible::frames(
+            &self.tree,
+            &self.frames,
+            self.list.size,
+            self.safe_area.max_y(),
+            clips,
+        )
     }
 
     /// The nodes on screen (reachable from the root, not hidden), in tree order.
@@ -697,6 +726,7 @@ impl Session {
         let mut items = Vec::new();
         let mut unmapped = Vec::new();
         let mut approximated = Vec::new();
+        let mut truncated = Vec::new();
         if let Some(root) = tree.root {
             let mut painter = paint::Painter {
                 tree: &tree,
@@ -708,12 +738,15 @@ impl Session {
                 approximated_symbols: Vec::new(),
                 safe_bottom: screen.safe_area.max_y(),
                 screen_bottom: screen.size.height,
+                truncated: Vec::new(),
             };
             painter.paint(root, 0);
+            truncated = painter.truncated;
             items = painter.items;
             unmapped = painter.unmapped_symbols;
             approximated = painter.approximated_symbols;
         }
+        let content_len = items.len();
         if self.options.chrome {
             chrome::draw(self.options.device, scheme, &mut self.text, &mut items);
         }
@@ -775,6 +808,9 @@ impl Session {
             list,
             frame,
             diagnostics: all,
+            safe_area: screen.safe_area,
+            truncated,
+            content_len,
         }
     }
 

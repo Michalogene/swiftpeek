@@ -52,6 +52,9 @@ pub(crate) struct Element {
     pub(crate) value: Option<String>,
     pub(crate) id: Option<String>,
     pub(crate) frame: Rect,
+    /// The part of the frame that is drawn (clips of ancestors and the screen); `None` when
+    /// nothing of it is (scrolled out, clipped away, off screen) or the element is hidden.
+    pub(crate) visible: Option<Rect>,
     pub(crate) enabled: bool,
     pub(crate) focused: bool,
     pub(crate) selected: bool,
@@ -204,6 +207,17 @@ impl Snapshot {
         }
         if include.frames {
             m.insert("frame".into(), frame_json(e.frame));
+            if !e.hidden {
+                match e.visible {
+                    Some(v) if !same_rect(v, e.frame) => {
+                        m.insert("visibleFrame".into(), frame_json(v));
+                    }
+                    Some(_) => {}
+                    None => {
+                        m.insert("offscreen".into(), Json::Bool(true));
+                    }
+                }
+            }
         }
         if !e.enabled {
             m.insert("enabled".into(), Json::Bool(false));
@@ -249,6 +263,12 @@ impl Snapshot {
         }
         Some(Json::Object(m))
     }
+}
+
+/// `true` when `a` and `b` are the same rectangle to the hundredth of a point.
+fn same_rect(a: Rect, b: Rect) -> bool {
+    let close = |x: f32, y: f32| (x - y).abs() < 0.005;
+    close(a.x, b.x) && close(a.y, b.y) && close(a.width, b.width) && close(a.height, b.height)
 }
 
 /// `[x, y, width, height]` with at most two decimals.
@@ -306,11 +326,13 @@ pub(crate) fn snapshot(rendered: &Rendered, session: &mut Session, refs: &mut Re
             }
         }
     }
+    let visible = rendered.visible_frames();
     let mut b = Builder {
         rendered,
         session,
         refs,
         tap_below: &tap_below,
+        visible: &visible,
         snap: Snapshot {
             parents,
             ..Snapshot::default()
@@ -328,6 +350,7 @@ struct Builder<'a> {
     session: &'a mut Session,
     refs: &'a mut Refs,
     tap_below: &'a [bool],
+    visible: &'a [Option<Rect>],
     snap: Snapshot,
 }
 
@@ -506,6 +529,7 @@ impl Builder<'_> {
             value,
             id: n.identifier.clone(),
             frame: r.frames.get(id).copied().unwrap_or_default(),
+            visible: self.visible.get(id).copied().flatten(),
             enabled: prop("disabled").as_deref() != Some("true"),
             focused,
             selected: prop("selected").as_deref() == Some("true"),

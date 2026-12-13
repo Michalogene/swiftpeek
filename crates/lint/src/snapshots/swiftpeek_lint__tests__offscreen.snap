@@ -1,0 +1,5 @@
+---
+source: crates/lint/src/tests.rs
+expression: lines(&fs)
+---
+hig.offscreen warning [181 pt] Offscreen.swift:8:13 | Text “A headline that is far too wide for thi…” extends 180.33 pt past the right edge of the screen and no scroll view can bring it into view.
