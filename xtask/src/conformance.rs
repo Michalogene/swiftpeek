@@ -169,6 +169,8 @@ fn run_cmd(root: &Path, args: &[&str]) -> Result<(), String> {
         |d| d.split(',').collect(),
     );
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    // Absolute: `xcodebuild` runs in the harness directory, `simctl` in this one.
+    let out = std::fs::canonicalize(&out).map_err(|e| format!("{}: {e}", out.display()))?;
 
     prepare(root, &default_generated(root))?;
     let harness = root.join("conformance/harness");
@@ -204,6 +206,8 @@ fn run_cmd(root: &Path, args: &[&str]) -> Result<(), String> {
             &derived_s,
             "-quiet",
             "CODE_SIGNING_ALLOWED=NO",
+            // The harness has no app icon.
+            "ASSETCATALOG_COMPILER_APPICON_NAME=",
             "build",
         ],
         Some(&harness),

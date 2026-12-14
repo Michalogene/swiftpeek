@@ -343,20 +343,23 @@ mod tests {
             codex_home: Some(PathBuf::from(r"D:\codex")),
         };
         let t = |a, p| target(a, p, &env).unwrap().path;
-        assert_eq!(
-            t(Agent::Claude, false),
-            Path::new(r"C:\Users\u\.claude.json")
-        );
-        assert_eq!(t(Agent::Claude, true), Path::new(r"C:\proj\.mcp.json"));
+        // Joined like the code joins them, so the test holds on every OS.
+        let home = Path::new(r"C:\Users\u");
+        let proj = Path::new(r"C:\proj");
+        assert_eq!(t(Agent::Claude, false), home.join(".claude.json"));
+        assert_eq!(t(Agent::Claude, true), proj.join(".mcp.json"));
         assert_eq!(
             t(Agent::Cursor, false),
-            Path::new(r"C:\Users\u\.cursor\mcp.json")
+            home.join(".cursor").join("mcp.json")
         );
         assert_eq!(
             t(Agent::Cursor, true),
-            Path::new(r"C:\proj\.cursor\mcp.json")
+            proj.join(".cursor").join("mcp.json")
         );
-        assert_eq!(t(Agent::Codex, false), Path::new(r"D:\codex\config.toml"));
+        assert_eq!(
+            t(Agent::Codex, false),
+            Path::new(r"D:\codex").join("config.toml")
+        );
         assert!(target(Agent::Codex, true, &env).is_err());
     }
 

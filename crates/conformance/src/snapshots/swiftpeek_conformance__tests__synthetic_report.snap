@@ -19,7 +19,7 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 | screen | 402×874 @3x | 402×874 @3x |
 | safe area (top, left, bottom, right) | 62, 0, 34, 0 | 62, 0, 34, 0 |
 | status bar height | 54 | 54 |
-| display corner radius | 62 (Estimated) | 55 |
+| display corner radius | 62 (Measured) | 55 |
 
 ### Text styles
 

@@ -27,6 +27,9 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: org.swiftpeek.conformance
+        # No app icon (XcodeGen's application preset asks actool for "AppIcon"); `xtask
+        # conformance run` also clears it on the xcodebuild command line.
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
     info:
       path: Info.plist
       properties:

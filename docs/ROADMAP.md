@@ -19,7 +19,7 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | 8 | Windows app: floating iPhone, hot reload, IPC | v0.1 | ✅ done |
 | 9 | Hardening & v0.1.0 release | v0.1 | ✅ done (not published: awaiting OK) |
 | 10 | HIG checks & richer diagnostics | v0.2 | ✅ done |
-| 11 | Differential conformance vs real SwiftUI | v0.2 | 🟡 11a done (harness, comparator, first fix); 11b needs the macOS run |
+| 11 | Differential conformance vs real SwiftUI | v0.2 | 🟡 11a, 11b done (harness runs, references committed); 11c fixes the drifts |
 | 12 | API coverage II | v0.2 | ⬜ |
 | 13 | iOS 26 chrome, devices, Dynamic Type, localization | v0.3 | ⬜ |
 | 14 | Real projects at scale | v0.3 | ⬜ |
@@ -195,8 +195,8 @@ filters and `byCategory`, the window overlay (Ctrl+H) and `swiftpeek render --hi
 macOS CI job: iOS Simulator harness dumps frames for the layout fixtures; comparison report;
 fix the drifts found.
 
-Split in two (see `docs/handoff/STAGE-11a.md`, ADR-0016), because the harness can only run on
-macOS and the repository has no remote yet:
+Split in three (see `docs/handoff/STAGE-11a.md`, `STAGE-11b.md`, ADR-0016): the harness can
+only run on macOS, and the first run turned up more drifts than one conversation can fix:
 - **11a ✅** — fixtures name their views with `accessibilityIdentifier`; `crates/conformance`
   (harness generation, reference format, comparison, Markdown / JSON report);
   `conformance/harness` (XcodeGen spec, Swift app recording probe frames, safe area, bars,
@@ -204,12 +204,20 @@ macOS and the repository has no remote yet:
   `.github/workflows/conformance.yml` (`macos-15`); first known drift fixed:
   `ignoresSafeArea()` on a container lays its children out in the extended frame
   (`L29_IgnoresSafeAreaContent`); new `L30_InsetGroupedList`.
-- **11b ⬜** — with the maintainer's OK, create the GitHub repository and push; run the
-  workflow; make the harness compile and run; commit the references in
-  `fixtures/conformance/`; fix the drifts found, starting with text line heights, list rows,
-  safe-area and bar geometry; record the measured device values in `swiftpeek-devices`.
-**Done when** (11b): references for both devices are committed, their report snapshots are
-reviewed, and every remaining drift is either fixed or listed with its reason in the handoff.
+- **11b ✅** — public GitHub repository (`Michalogene/swiftpeek`); the harness builds and runs
+  on `macos-15` (Xcode 16.4, iOS 18.6); references for both devices committed in
+  `fixtures/conformance/` with reviewed report snapshots; device values confirmed (16 Pro
+  corner radius now measured); drifts analysed and ranked in the handoff; the first CI run's
+  two test failures fixed (watcher race, OS-dependent paths).
+- **11c ⬜** — fix the drifts, in the handoff's order: text line heights (SF metrics, last
+  line without leading, pixel ceiling), default text-to-text stack spacing,
+  `padding(EdgeInsets)`, shapes' square sizing, lists (inset-grouped margin, plain list
+  insets, label and `Color` rows), sheet content centring, toolbar items, symbols, controls,
+  lazy grids; then confirm `ignoresSafeArea` (L12, L29) and consider gating with
+  `--fail-on-drift` and a list of accepted drifts.
+**Done when** (11c): every drift of the recorded reports is either fixed or listed with its
+reason in the handoff, and the goldens, layout snapshots and recorded reports are re-blessed
+and reviewed.
 
 ## Stage 12 — API coverage II (v0.2)
 `Grid`, lazy grids, `GeometryReader`, `ViewThatFits`, custom `Layout`, gestures

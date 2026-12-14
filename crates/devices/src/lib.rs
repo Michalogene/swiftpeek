@@ -189,10 +189,11 @@ pub const IPHONE_16_PRO: DeviceProfile = DeviceProfile {
     safe_area_portrait: Insets::new(62.0, 0.0, 34.0, 0.0),
     safe_area_landscape: Insets::new(0.0, 62.0, 21.0, 62.0),
     status_bar_height: 54.0,
-    // Community-reported value of the private `UIScreen._displayCornerRadius`; Apple does not
-    // publish it. To be measured by the Stage 11 harness.
+    // The private `UIScreen._displayCornerRadius`, measured by the conformance harness
+    // (iOS 18.6 Simulator, fixtures/conformance/iphone-16-pro.json); Apple does not publish it.
+    // The harness also confirmed the safe areas and the 54 pt status bar.
     display_corner_radius: 62.0,
-    display_corner_radius_confidence: Confidence::Estimated,
+    display_corner_radius_confidence: Confidence::Measured,
     top_cutout: TopCutout::DynamicIsland {
         // Estimated from the 126 × 37 pt capsule of the 14/15 Pro family, centred horizontally,
         // shifted down by the 3 pt that the top safe-area inset grew on the 16 Pro (59 → 62).
@@ -227,6 +228,11 @@ pub const IPHONE_16_PRO: DeviceProfile = DeviceProfile {
         Source {
             covers: "corner radius is not published by Apple",
             url: "https://developer.apple.com/forums/thread/762419",
+        },
+        Source {
+            covers: "corner radius 62 pt, safe areas and status bar measured in the iOS 18.6 \
+                     Simulator (fixtures/conformance/iphone-16-pro.json)",
+            url: "https://github.com/Michalogene/swiftpeek/tree/main/fixtures/conformance",
         },
     ],
 };

@@ -1,0 +1,2485 @@
+{
+  "chrome" : {
+    "navigationBar" : [
+      0,
+      20,
+      375,
+      44
+    ],
+    "navigationBarLarge" : [
+      0,
+      20,
+      375,
+      96
+    ],
+    "tabBar" : [
+      0,
+      618,
+      375,
+      49
+    ],
+    "toolbar" : [
+      0,
+      618,
+      375,
+      49
+    ]
+  },
+  "device" : "iphone-se-3",
+  "fixtures" : [
+    {
+      "file" : "hig\/Clean.swift",
+      "frames" : [
+        {
+          "frame" : [
+            32,
+            372,
+            201.5,
+            16
+          ],
+          "id" : "footer"
+        },
+        {
+          "frame" : [
+            32,
+            166,
+            311,
+            22
+          ],
+          "id" : "name-field"
+        },
+        {
+          "frame" : [
+            32,
+            205.5,
+            311,
+            31
+          ],
+          "id" : "notifications"
+        },
+        {
+          "frame" : [
+            32,
+            333.75,
+            66,
+            20.5
+          ],
+          "id" : "sign-out"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "hig\/Contrast.swift",
+      "frames" : [
+        {
+          "frame" : [
+            108,
+            369.75,
+            159,
+            52.5
+          ],
+          "id" : "gray-on-gradient"
+        },
+        {
+          "frame" : [
+            152,
+            228.25,
+            71,
+            20.5
+          ],
+          "id" : "readable"
+        },
+        {
+          "frame" : [
+            119,
+            301.25,
+            137,
+            52.5
+          ],
+          "id" : "white-on-blue"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "hig\/Offscreen.swift",
+      "frames" : [
+        {
+          "frame" : [
+            7.5,
+            220.5,
+            360,
+            33.5
+          ],
+          "id" : "headline"
+        },
+        {
+          "frame" : [
+            7.5,
+            346.5,
+            343,
+            120
+          ],
+          "id" : "photo"
+        },
+        {
+          "frame" : [
+            7.5,
+            274,
+            121.5,
+            52.5
+          ],
+          "id" : "scrollable-0"
+        },
+        {
+          "frame" : [
+            137,
+            274,
+            119,
+            52.5
+          ],
+          "id" : "scrollable-1"
+        },
+        {
+          "frame" : [
+            1299.5,
+            274,
+            129,
+            52.5
+          ],
+          "id" : "scrollable-10"
+        },
+        {
+          "frame" : [
+            1436.5,
+            274,
+            126,
+            52.5
+          ],
+          "id" : "scrollable-11"
+        },
+        {
+          "frame" : [
+            264,
+            274,
+            121,
+            52.5
+          ],
+          "id" : "scrollable-2"
+        },
+        {
+          "frame" : [
+            393,
+            274,
+            121.5,
+            52.5
+          ],
+          "id" : "scrollable-3"
+        },
+        {
+          "frame" : [
+            522.5,
+            274,
+            122,
+            52.5
+          ],
+          "id" : "scrollable-4"
+        },
+        {
+          "frame" : [
+            652.5,
+            274,
+            121.5,
+            52.5
+          ],
+          "id" : "scrollable-5"
+        },
+        {
+          "frame" : [
+            782,
+            274,
+            121.5,
+            52.5
+          ],
+          "id" : "scrollable-6"
+        },
+        {
+          "frame" : [
+            911.5,
+            274,
+            120.5,
+            52.5
+          ],
+          "id" : "scrollable-7"
+        },
+        {
+          "frame" : [
+            1040,
+            274,
+            122,
+            52.5
+          ],
+          "id" : "scrollable-8"
+        },
+        {
+          "frame" : [
+            1170,
+            274,
+            121.5,
+            52.5
+          ],
+          "id" : "scrollable-9"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "hig\/Overlap.swift",
+      "frames" : [
+        {
+          "frame" : [
+            187.5,
+            321.5,
+            80,
+            44
+          ],
+          "id" : "right-button"
+        },
+        {
+          "frame" : [
+            158.25,
+            261,
+            58.5,
+            20.5
+          ],
+          "id" : "subtitle"
+        },
+        {
+          "frame" : [
+            171,
+            261,
+            33,
+            20.5
+          ],
+          "id" : "title"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "hig\/SafeArea.swift",
+      "frames" : [
+        {
+          "frame" : [
+            90.5,
+            646.5,
+            194,
+            20.5
+          ],
+          "id" : "under-home-indicator"
+        },
+        {
+          "frame" : [
+            122.25,
+            20,
+            130.5,
+            20.5
+          ],
+          "id" : "under-island"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "hig\/TopLayer.swift",
+      "frames" : [
+        {
+          "frame" : [
+            159,
+            346.25,
+            57,
+            14.5
+          ],
+          "id" : "sheet-button"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "hig\/TouchTargets.swift",
+      "frames" : [
+        {
+          "frame" : [
+            140,
+            380.5,
+            95,
+            34.5
+          ],
+          "id" : "bordered"
+        },
+        {
+          "frame" : [
+            172.75,
+            173.5,
+            29.5,
+            20.5
+          ],
+          "id" : "edit"
+        },
+        {
+          "frame" : [
+            165.5,
+            257.5,
+            44,
+            44
+          ],
+          "id" : "large-label"
+        },
+        {
+          "frame" : [
+            172.5,
+            439,
+            30,
+            30
+          ],
+          "id" : "star"
+        },
+        {
+          "frame" : [
+            16,
+            325.5,
+            343,
+            31
+          ],
+          "id" : "toggle"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "hig\/Truncated.swift",
+      "frames" : [
+        {
+          "frame" : [
+            16.25,
+            373.5,
+            50,
+            20.5
+          ],
+          "id" : "clipped"
+        },
+        {
+          "frame" : [
+            16.25,
+            293,
+            342.5,
+            20.5
+          ],
+          "id" : "line-limit"
+        },
+        {
+          "frame" : [
+            16.25,
+            333.5,
+            160,
+            20
+          ],
+          "id" : "short-frame"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L01_VStackAlignment.swift",
+      "frames" : [
+        {
+          "frame" : [
+            152.25,
+            405.25,
+            70.5,
+            20.5
+          ],
+          "id" : "center-1"
+        },
+        {
+          "frame" : [
+            128,
+            427.75,
+            119,
+            20.5
+          ],
+          "id" : "center-2"
+        },
+        {
+          "frame" : [
+            128,
+            405.25,
+            119,
+            43
+          ],
+          "id" : "center-stack"
+        },
+        {
+          "frame" : [
+            113.75,
+            238.75,
+            60.5,
+            20.5
+          ],
+          "id" : "leading-1"
+        },
+        {
+          "frame" : [
+            113.75,
+            267.25,
+            147.5,
+            20.5
+          ],
+          "id" : "leading-2"
+        },
+        {
+          "frame" : [
+            113.75,
+            295.75,
+            42,
+            20.5
+          ],
+          "id" : "leading-3"
+        },
+        {
+          "frame" : [
+            113.75,
+            238.75,
+            147.5,
+            77.5
+          ],
+          "id" : "leading-stack"
+        },
+        {
+          "frame" : [
+            230,
+            340.25,
+            55,
+            20.5
+          ],
+          "id" : "trailing-1"
+        },
+        {
+          "frame" : [
+            90,
+            360.75,
+            195,
+            20.5
+          ],
+          "id" : "trailing-2"
+        },
+        {
+          "frame" : [
+            90,
+            340.25,
+            195,
+            41
+          ],
+          "id" : "trailing-stack"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L02_HStackSpacer.swift",
+      "frames" : [
+        {
+          "frame" : [
+            247.5,
+            109,
+            40,
+            40
+          ],
+          "id" : "blue"
+        },
+        {
+          "frame" : [
+            104.75,
+            630.5,
+            165.5,
+            20.5
+          ],
+          "id" : "bottom"
+        },
+        {
+          "frame" : [
+            92.5,
+            72.5,
+            190,
+            20.5
+          ],
+          "id" : "centered"
+        },
+        {
+          "frame" : [
+            87.5,
+            109,
+            200,
+            40
+          ],
+          "id" : "fixed-row"
+        },
+        {
+          "frame" : [
+            16,
+            36,
+            30,
+            20.5
+          ],
+          "id" : "left"
+        },
+        {
+          "frame" : [
+            16,
+            36,
+            343,
+            20.5
+          ],
+          "id" : "left-right"
+        },
+        {
+          "frame" : [
+            87.5,
+            109,
+            40,
+            40
+          ],
+          "id" : "red"
+        },
+        {
+          "frame" : [
+            319,
+            36,
+            40,
+            20.5
+          ],
+          "id" : "right"
+        },
+        {
+          "frame" : [
+            0,
+            20,
+            375,
+            647
+          ],
+          "id" : "root"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L03_ZStackAlignment.swift",
+      "frames" : [
+        {
+          "frame" : [
+            160.5,
+            485.25,
+            54,
+            20.5
+          ],
+          "id" : "center"
+        },
+        {
+          "frame" : [
+            87.5,
+            131.5,
+            200,
+            140
+          ],
+          "id" : "indigo"
+        },
+        {
+          "frame" : [
+            127.5,
+            435.5,
+            120,
+            120
+          ],
+          "id" : "pink"
+        },
+        {
+          "frame" : [
+            87.5,
+            303.5,
+            200,
+            100
+          ],
+          "id" : "teal"
+        },
+        {
+          "frame" : [
+            87.5,
+            303.5,
+            104,
+            36.5
+          ],
+          "id" : "top-leading"
+        },
+        {
+          "frame" : [
+            237.5,
+            221.5,
+            50,
+            50
+          ],
+          "id" : "yellow"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L04_Padding.swift",
+      "frames" : [
+        {
+          "frame" : [
+            110.75,
+            206.25,
+            153.5,
+            52.5
+          ],
+          "id" : "default"
+        },
+        {
+          "frame" : [
+            130.25,
+            375.75,
+            114.5,
+            40.5
+          ],
+          "id" : "edge-insets"
+        },
+        {
+          "frame" : [
+            104.25,
+            270.75,
+            166.5,
+            20.5
+          ],
+          "id" : "horizontal"
+        },
+        {
+          "frame" : [
+            144,
+            428.25,
+            87,
+            52.5
+          ],
+          "id" : "nested"
+        },
+        {
+          "frame" : [
+            117.5,
+            303.25,
+            140,
+            60.5
+          ],
+          "id" : "top-leading"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L05_FixedFrames.swift",
+      "frames" : [
+        {
+          "frame" : [
+            67.5,
+            333.5,
+            240,
+            60
+          ],
+          "id" : "bottom-trailing"
+        },
+        {
+          "frame" : [
+            67.5,
+            261.5,
+            240,
+            60
+          ],
+          "id" : "center"
+        },
+        {
+          "frame" : [
+            157.5,
+            467.5,
+            60,
+            30
+          ],
+          "id" : "purple"
+        },
+        {
+          "frame" : [
+            127.5,
+            405.5,
+            120,
+            50
+          ],
+          "id" : "too-long"
+        },
+        {
+          "frame" : [
+            67.5,
+            189.5,
+            240,
+            60
+          ],
+          "id" : "top-leading"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L06_FlexibleFrames.swift",
+      "frames" : [
+        {
+          "frame" : [
+            16,
+            247.5,
+            343,
+            403.5
+          ],
+          "id" : "fill"
+        },
+        {
+          "frame" : [
+            16,
+            36,
+            343,
+            20.5
+          ],
+          "id" : "leading"
+        },
+        {
+          "frame" : [
+            135,
+            101,
+            105,
+            80
+          ],
+          "id" : "min-height"
+        },
+        {
+          "frame" : [
+            112.5,
+            193,
+            150,
+            42.5
+          ],
+          "id" : "min-max-width"
+        },
+        {
+          "frame" : [
+            16,
+            68.5,
+            343,
+            20.5
+          ],
+          "id" : "trailing"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L07_FixedSize.swift",
+      "frames" : [
+        {
+          "frame" : [
+            81.75,
+            412.5,
+            40.5,
+            20.5
+          ],
+          "id" : "fixed"
+        },
+        {
+          "frame" : [
+            77.5,
+            323.5,
+            160,
+            40
+          ],
+          "id" : "fixed-vertical"
+        },
+        {
+          "frame" : [
+            77.5,
+            379.5,
+            220,
+            86.5
+          ],
+          "id" : "hstack"
+        },
+        {
+          "frame" : [
+            77.5,
+            221,
+            160,
+            86.5
+          ],
+          "id" : "wrapped"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L08_BackgroundOverlay.swift",
+      "frames" : [
+        {
+          "frame" : [
+            132.5,
+            212,
+            110,
+            74.5
+          ],
+          "id" : "badge"
+        },
+        {
+          "frame" : [
+            218.5,
+            212,
+            24,
+            24
+          ],
+          "id" : "badge-dot"
+        },
+        {
+          "frame" : [
+            140,
+            318.5,
+            95,
+            44.5
+          ],
+          "id" : "bordered"
+        },
+        {
+          "frame" : [
+            147.5,
+            395,
+            80,
+            80
+          ],
+          "id" : "circle"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L09_Shapes.swift",
+      "frames" : [
+        {
+          "frame" : [
+            239.5,
+            303.5,
+            119.5,
+            80
+          ],
+          "id" : "capsule"
+        },
+        {
+          "frame" : [
+            16,
+            303.5,
+            80,
+            80
+          ],
+          "id" : "circle"
+        },
+        {
+          "frame" : [
+            15.999999999999993,
+            203.5,
+            106.33333333333331,
+            80
+          ],
+          "id" : "rectangle"
+        },
+        {
+          "frame" : [
+            134.33333333333331,
+            203.5,
+            106.33333333333334,
+            80
+          ],
+          "id" : "rounded"
+        },
+        {
+          "frame" : [
+            16,
+            403.5,
+            80,
+            80
+          ],
+          "id" : "stroked-circle"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L10_SystemColors.swift",
+      "frames" : [
+        {
+          "frame" : [
+            16,
+            133.5,
+            343,
+            24
+          ],
+          "id" : "color-0"
+        },
+        {
+          "frame" : [
+            16,
+            161.5,
+            343,
+            24
+          ],
+          "id" : "color-1"
+        },
+        {
+          "frame" : [
+            16,
+            413.5,
+            343,
+            24
+          ],
+          "id" : "color-10"
+        },
+        {
+          "frame" : [
+            16,
+            441.5,
+            343,
+            24
+          ],
+          "id" : "color-11"
+        },
+        {
+          "frame" : [
+            16,
+            469.5,
+            343,
+            24
+          ],
+          "id" : "color-12"
+        },
+        {
+          "frame" : [
+            16,
+            497.5,
+            343,
+            24
+          ],
+          "id" : "color-13"
+        },
+        {
+          "frame" : [
+            16,
+            189.5,
+            343,
+            24
+          ],
+          "id" : "color-2"
+        },
+        {
+          "frame" : [
+            16,
+            217.5,
+            343,
+            24
+          ],
+          "id" : "color-3"
+        },
+        {
+          "frame" : [
+            16,
+            245.5,
+            343,
+            24
+          ],
+          "id" : "color-4"
+        },
+        {
+          "frame" : [
+            16,
+            273.5,
+            343,
+            24
+          ],
+          "id" : "color-5"
+        },
+        {
+          "frame" : [
+            16,
+            301.5,
+            343,
+            24
+          ],
+          "id" : "color-6"
+        },
+        {
+          "frame" : [
+            16,
+            329.5,
+            343,
+            24
+          ],
+          "id" : "color-7"
+        },
+        {
+          "frame" : [
+            16,
+            357.5,
+            343,
+            24
+          ],
+          "id" : "color-8"
+        },
+        {
+          "frame" : [
+            16,
+            385.5,
+            343,
+            24
+          ],
+          "id" : "color-9"
+        },
+        {
+          "frame" : [
+            16,
+            541.5,
+            343,
+            12
+          ],
+          "id" : "secondary"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L11_Gradients.swift",
+      "frames" : [
+        {
+          "frame" : [
+            16,
+            235,
+            343,
+            100
+          ],
+          "id" : "clipped-linear"
+        },
+        {
+          "frame" : [
+            84.25,
+            527,
+            206.5,
+            41
+          ],
+          "id" : "gradient-text"
+        },
+        {
+          "frame" : [
+            16,
+            119,
+            343,
+            100
+          ],
+          "id" : "linear"
+        },
+        {
+          "frame" : [
+            107.5,
+            351,
+            160,
+            160
+          ],
+          "id" : "radial"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L12_SafeArea.swift",
+      "frames" : [
+        {
+          "frame" : [
+            0,
+            20,
+            375,
+            647
+          ],
+          "id" : "background"
+        },
+        {
+          "frame" : [
+            98.25,
+            646.5,
+            178.5,
+            20.5
+          ],
+          "id" : "bottom"
+        },
+        {
+          "frame" : [
+            0,
+            20,
+            375,
+            647
+          ],
+          "id" : "stack"
+        },
+        {
+          "frame" : [
+            112,
+            20,
+            151,
+            20.5
+          ],
+          "id" : "top"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L13_TextWrapping.swift",
+      "frames" : [
+        {
+          "frame" : [
+            16,
+            240,
+            343,
+            64.5
+          ],
+          "id" : "center"
+        },
+        {
+          "frame" : [
+            16,
+            155.5,
+            343,
+            64.5
+          ],
+          "id" : "leading"
+        },
+        {
+          "frame" : [
+            16,
+            515.5,
+            341.5,
+            16
+          ],
+          "id" : "line-limit-1"
+        },
+        {
+          "frame" : [
+            16,
+            453,
+            343,
+            42.5
+          ],
+          "id" : "line-limit-2"
+        },
+        {
+          "frame" : [
+            16,
+            324.5,
+            220,
+            108.5
+          ],
+          "id" : "trailing-220"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L14_TextStyles.swift",
+      "frames" : [
+        {
+          "frame" : [
+            78,
+            304,
+            39.5,
+            20.5
+          ],
+          "id" : "body"
+        },
+        {
+          "frame" : [
+            78,
+            442,
+            123,
+            24
+          ],
+          "id" : "bold-italic-20"
+        },
+        {
+          "frame" : [
+            78,
+            330.5,
+            51,
+            19.5
+          ],
+          "id" : "callout"
+        },
+        {
+          "frame" : [
+            78,
+            402,
+            44,
+            14.5
+          ],
+          "id" : "caption"
+        },
+        {
+          "frame" : [
+            78,
+            422.5,
+            51,
+            13.5
+          ],
+          "id" : "caption2"
+        },
+        {
+          "frame" : [
+            78,
+            380,
+            54.5,
+            16
+          ],
+          "id" : "footnote"
+        },
+        {
+          "frame" : [
+            78,
+            277.5,
+            70.5,
+            20.5
+          ],
+          "id" : "headline"
+        },
+        {
+          "frame" : [
+            78,
+            128.5,
+            152.5,
+            41
+          ],
+          "id" : "largeTitle"
+        },
+        {
+          "frame" : [
+            78,
+            356,
+            85,
+            18
+          ],
+          "id" : "subheadline"
+        },
+        {
+          "frame" : [
+            78,
+            175.5,
+            52,
+            33.5
+          ],
+          "id" : "title"
+        },
+        {
+          "frame" : [
+            78,
+            215,
+            58.5,
+            26.5
+          ],
+          "id" : "title2"
+        },
+        {
+          "frame" : [
+            78,
+            247.5,
+            54.5,
+            24
+          ],
+          "id" : "title3"
+        },
+        {
+          "frame" : [
+            78,
+            538,
+            219,
+            20.5
+          ],
+          "id" : "tracking"
+        },
+        {
+          "frame" : [
+            78,
+            472,
+            136.5,
+            33.5
+          ],
+          "id" : "ultralight-28"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L15_Baselines.swift",
+      "frames" : [
+        {
+          "frame" : [
+            108,
+            355.25,
+            159,
+            41
+          ],
+          "id" : "bottom-aligned"
+        },
+        {
+          "frame" : [
+            108,
+            355.25,
+            106.5,
+            41
+          ],
+          "id" : "bottom-big"
+        },
+        {
+          "frame" : [
+            101,
+            199.25,
+            71,
+            67
+          ],
+          "id" : "first-42"
+        },
+        {
+          "frame" : [
+            101,
+            199.25,
+            173,
+            67
+          ],
+          "id" : "first-baseline"
+        },
+        {
+          "frame" : [
+            180,
+            233.75,
+            54,
+            24
+          ],
+          "id" : "first-points"
+        },
+        {
+          "frame" : [
+            242,
+            241.25,
+            32,
+            14.5
+          ],
+          "id" : "first-today"
+        },
+        {
+          "frame" : [
+            117.5,
+            420.25,
+            140,
+            67.5
+          ],
+          "id" : "last-baseline"
+        },
+        {
+          "frame" : [
+            237,
+            469.25,
+            20.5,
+            14.5
+          ],
+          "id" : "last-small"
+        },
+        {
+          "frame" : [
+            117.5,
+            420.25,
+            111.5,
+            67.5
+          ],
+          "id" : "last-two-lines"
+        },
+        {
+          "frame" : [
+            134.5,
+            290.25,
+            106,
+            41
+          ],
+          "id" : "top-aligned"
+        },
+        {
+          "frame" : [
+            134.5,
+            290.25,
+            53.5,
+            41
+          ],
+          "id" : "top-big"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L16_LayoutPriority.swift",
+      "frames" : [
+        {
+          "frame" : [
+            296.75,
+            406.75,
+            35.5,
+            20.5
+          ],
+          "id" : "kept"
+        },
+        {
+          "frame" : [
+            199.5,
+            259.75,
+            151,
+            42.5
+          ],
+          "id" : "second-equal"
+        },
+        {
+          "frame" : [
+            135.75,
+            344.25,
+            219.5,
+            20.5
+          ],
+          "id" : "second-priority"
+        },
+        {
+          "frame" : [
+            42.75,
+            406.75,
+            289.5,
+            20.5
+          ],
+          "id" : "truncated-row"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L17_AspectRatio.swift",
+      "frames" : [
+        {
+          "frame" : [
+            87.5,
+            417.96875,
+            200,
+            80
+          ],
+          "id" : "circle-fit"
+        },
+        {
+          "frame" : [
+            137.5,
+            513.96875,
+            100,
+            100
+          ],
+          "id" : "fill-clipped"
+        },
+        {
+          "frame" : [
+            16,
+            73.03125,
+            343,
+            192.9375
+          ],
+          "id" : "fit-16-9"
+        },
+        {
+          "frame" : [
+            127.5,
+            281.96875,
+            120,
+            120
+          ],
+          "id" : "fit-square"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L18_Effects.swift",
+      "frames" : [
+        {
+          "frame" : [
+            127.5,
+            171,
+            120,
+            120
+          ],
+          "id" : "blue-circle"
+        },
+        {
+          "frame" : [
+            107.5,
+            319,
+            160,
+            80
+          ],
+          "id" : "green-corner"
+        },
+        {
+          "frame" : [
+            160,
+            535,
+            55,
+            20.5
+          ],
+          "id" : "hidden"
+        },
+        {
+          "frame" : [
+            163.75,
+            583.5,
+            47.5,
+            20.5
+          ],
+          "id" : "offset"
+        },
+        {
+          "frame" : [
+            157.5,
+            83,
+            60,
+            60
+          ],
+          "id" : "red-60"
+        },
+        {
+          "frame" : [
+            87.5,
+            427,
+            200,
+            80
+          ],
+          "id" : "shadowed"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L19_DarkCard.swift",
+      "frames" : [
+        {
+          "frame" : [
+            16,
+            270.5,
+            343,
+            146
+          ],
+          "id" : "card"
+        },
+        {
+          "frame" : [
+            32,
+            321,
+            208.5,
+            42.5
+          ],
+          "id" : "subtitle"
+        },
+        {
+          "frame" : [
+            32,
+            286.5,
+            111.5,
+            26.5
+          ],
+          "id" : "title"
+        },
+        {
+          "frame" : [
+            309.5,
+            380,
+            33.5,
+            20.5
+          ],
+          "id" : "value"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L20_Placeholder.swift",
+      "frames" : [
+        {
+          "frame" : [
+            16,
+            167.25,
+            316.5,
+            20.5
+          ],
+          "id" : "headline"
+        },
+        {
+          "frame" : [
+            16,
+            203.75,
+            343,
+            220
+          ],
+          "id" : "map"
+        },
+        {
+          "frame" : [
+            16,
+            439.75,
+            120,
+            80
+          ],
+          "id" : "missing-image"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L21_Dividers.swift",
+      "frames" : [
+        {
+          "frame" : [
+            163.25,
+            278.5,
+            48.5,
+            20.5
+          ],
+          "id" : "above"
+        },
+        {
+          "frame" : [
+            164.5,
+            323.5,
+            46,
+            20.5
+          ],
+          "id" : "below"
+        },
+        {
+          "frame" : [
+            140.25,
+            356,
+            94.5,
+            40
+          ],
+          "id" : "hstack"
+        },
+        {
+          "frame" : [
+            140.25,
+            365.75,
+            30,
+            20.5
+          ],
+          "id" : "left"
+        },
+        {
+          "frame" : [
+            16,
+            408,
+            343,
+            0.5
+          ],
+          "id" : "padded-divider"
+        },
+        {
+          "frame" : [
+            194.75,
+            365.75,
+            40,
+            20.5
+          ],
+          "id" : "right"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L22_ImageAsset.swift",
+      "frames" : [
+        {
+          "frame" : [
+            87.5,
+            419.5,
+            200,
+            80
+          ],
+          "id" : "fit"
+        },
+        {
+          "frame" : [
+            171.5,
+            187.5,
+            32,
+            32
+          ],
+          "id" : "natural"
+        },
+        {
+          "frame" : [
+            107.5,
+            239.5,
+            160,
+            160
+          ],
+          "id" : "resized"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L23_Controls.swift",
+      "frames" : [
+        {
+          "frame" : [
+            149,
+            448.75,
+            95,
+            34.5
+          ],
+          "id" : "bordered"
+        },
+        {
+          "frame" : [
+            67,
+            437,
+            58,
+            58
+          ],
+          "id" : "gauge"
+        },
+        {
+          "frame" : [
+            16,
+            381,
+            343,
+            4
+          ],
+          "id" : "linear-progress"
+        },
+        {
+          "frame" : [
+            268,
+            452,
+            40,
+            28
+          ],
+          "id" : "prominent-small"
+        },
+        {
+          "frame" : [
+            16,
+            192,
+            343,
+            31
+          ],
+          "id" : "segmented"
+        },
+        {
+          "frame" : [
+            16,
+            239,
+            343,
+            31
+          ],
+          "id" : "slider"
+        },
+        {
+          "frame" : [
+            177.5,
+            401,
+            20,
+            20
+          ],
+          "id" : "spinner"
+        },
+        {
+          "frame" : [
+            16,
+            286,
+            343,
+            32
+          ],
+          "id" : "stepper"
+        },
+        {
+          "frame" : [
+            16,
+            334,
+            343,
+            31
+          ],
+          "id" : "toggle"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L24_PlainList.swift",
+      "frames" : [
+        {
+          "frame" : [
+            16,
+            211.75,
+            154.5,
+            20.5
+          ],
+          "id" : "custom-background"
+        },
+        {
+          "frame" : [
+            16,
+            120.5,
+            91,
+            27
+          ],
+          "id" : "drafts"
+        },
+        {
+          "frame" : [
+            16,
+            167.75,
+            182,
+            20.5
+          ],
+          "id" : "hidden-separator"
+        },
+        {
+          "frame" : [
+            16,
+            79,
+            343,
+            22
+          ],
+          "id" : "inbox"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L25_LazyGrid.swift",
+      "frames" : [
+        {
+          "frame" : [
+            16,
+            121.16666666666669,
+            109,
+            50
+          ],
+          "id" : "adaptive-0"
+        },
+        {
+          "frame" : [
+            133,
+            121.16666666666669,
+            109,
+            50
+          ],
+          "id" : "adaptive-1"
+        },
+        {
+          "frame" : [
+            250,
+            121.16666666666669,
+            109,
+            50
+          ],
+          "id" : "adaptive-2"
+        },
+        {
+          "frame" : [
+            16,
+            179.16666666666669,
+            109,
+            50
+          ],
+          "id" : "adaptive-3"
+        },
+        {
+          "frame" : [
+            133,
+            179.16666666666669,
+            109,
+            50
+          ],
+          "id" : "adaptive-4"
+        },
+        {
+          "frame" : [
+            250,
+            179.16666666666669,
+            109,
+            50
+          ],
+          "id" : "adaptive-5"
+        },
+        {
+          "frame" : [
+            16,
+            237.16666666666669,
+            109,
+            50
+          ],
+          "id" : "adaptive-6"
+        },
+        {
+          "frame" : [
+            16,
+            307.16666666666669,
+            60,
+            20.5
+          ],
+          "id" : "fixed-0"
+        },
+        {
+          "frame" : [
+            84,
+            307.16666666666669,
+            133.5,
+            20.5
+          ],
+          "id" : "fixed-1"
+        },
+        {
+          "frame" : [
+            225.5,
+            307.16666666666669,
+            133.5,
+            20.5
+          ],
+          "id" : "fixed-2"
+        },
+        {
+          "frame" : [
+            16,
+            333.66666666666669,
+            60,
+            20.5
+          ],
+          "id" : "fixed-3"
+        },
+        {
+          "frame" : [
+            84,
+            333.66666666666669,
+            133.5,
+            20.5
+          ],
+          "id" : "fixed-4"
+        },
+        {
+          "frame" : [
+            225.5,
+            333.66666666666669,
+            133.5,
+            20.5
+          ],
+          "id" : "fixed-5"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L26_Symbols.swift",
+      "frames" : [
+        {
+          "frame" : [
+            16,
+            414.75,
+            35.5,
+            31.5
+          ],
+          "id" : "heart-bold"
+        },
+        {
+          "frame" : [
+            116.5,
+            408.5,
+            44,
+            44
+          ],
+          "id" : "seal"
+        },
+        {
+          "frame" : [
+            176.5,
+            417,
+            28,
+            27
+          ],
+          "id" : "star-large"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L27_ToolbarInline.swift",
+      "frames" : [
+        {
+          "frame" : [
+            16,
+            28,
+            60.5,
+            28.5
+          ],
+          "id" : "cancel"
+        },
+        {
+          "frame" : [
+            309,
+            28,
+            50,
+            28.5
+          ],
+          "id" : "done"
+        },
+        {
+          "frame" : [
+            16,
+            132,
+            90.5,
+            20.5
+          ],
+          "id" : "paragraph-1"
+        },
+        {
+          "frame" : [
+            16,
+            424.5,
+            100.5,
+            20.5
+          ],
+          "id" : "paragraph-10"
+        },
+        {
+          "frame" : [
+            16,
+            457,
+            98,
+            20.5
+          ],
+          "id" : "paragraph-11"
+        },
+        {
+          "frame" : [
+            16,
+            164.5,
+            93,
+            20.5
+          ],
+          "id" : "paragraph-2"
+        },
+        {
+          "frame" : [
+            16,
+            197,
+            93,
+            20.5
+          ],
+          "id" : "paragraph-3"
+        },
+        {
+          "frame" : [
+            16,
+            229.5,
+            93.5,
+            20.5
+          ],
+          "id" : "paragraph-4"
+        },
+        {
+          "frame" : [
+            16,
+            262,
+            93,
+            20.5
+          ],
+          "id" : "paragraph-5"
+        },
+        {
+          "frame" : [
+            16,
+            294.5,
+            93.5,
+            20.5
+          ],
+          "id" : "paragraph-6"
+        },
+        {
+          "frame" : [
+            16,
+            327,
+            92.5,
+            20.5
+          ],
+          "id" : "paragraph-7"
+        },
+        {
+          "frame" : [
+            16,
+            359.5,
+            93.5,
+            20.5
+          ],
+          "id" : "paragraph-8"
+        },
+        {
+          "frame" : [
+            16,
+            392,
+            93.5,
+            20.5
+          ],
+          "id" : "paragraph-9"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L28_TabsDark.swift",
+      "frames" : [
+        {
+          "frame" : [
+            16,
+            534.69091796875,
+            343,
+            67.30908203125
+          ],
+          "id" : "group-box"
+        },
+        {
+          "frame" : [
+            16,
+            36,
+            343,
+            482.69091796875
+          ],
+          "id" : "unavailable"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L29_IgnoresSafeAreaContent.swift",
+      "frames" : [
+        {
+          "frame" : [
+            113.75,
+            646.5,
+            147.5,
+            20.5
+          ],
+          "id" : "bottom"
+        },
+        {
+          "frame" : [
+            0,
+            0,
+            375,
+            667
+          ],
+          "id" : "stack"
+        },
+        {
+          "frame" : [
+            109.25,
+            0,
+            156.5,
+            20.5
+          ],
+          "id" : "top"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L30_InsetGroupedList.swift",
+      "frames" : [
+        {
+          "frame" : [
+            32,
+            195,
+            311,
+            36
+          ],
+          "id" : "fill"
+        },
+        {
+          "frame" : [
+            32,
+            241,
+            190,
+            16
+          ],
+          "id" : "footer"
+        },
+        {
+          "frame" : [
+            32,
+            37,
+            51.5,
+            16
+          ],
+          "id" : "header"
+        },
+        {
+          "frame" : [
+            32,
+            111.5,
+            117.5,
+            27
+          ],
+          "id" : "label"
+        },
+        {
+          "frame" : [
+            32,
+            70.75,
+            69,
+            20.5
+          ],
+          "id" : "plain"
+        },
+        {
+          "frame" : [
+            32,
+            379,
+            311,
+            31
+          ],
+          "id" : "toggle"
+        },
+        {
+          "frame" : [
+            32,
+            158.75,
+            311,
+            20.5
+          ],
+          "id" : "value-row"
+        },
+        {
+          "frame" : [
+            32,
+            319,
+            292.5,
+            42.5
+          ],
+          "id" : "wrapped"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    }
+  ],
+  "fonts" : [
+    {
+      "ascender" : 32.373046875,
+      "descender" : -8.201171875,
+      "leading" : 0.42578124999999778,
+      "lineHeight" : 40.57421875,
+      "pointSize" : 34,
+      "style" : "largeTitle"
+    },
+    {
+      "ascender" : 26.66015625,
+      "descender" : -6.75390625,
+      "leading" : 0.58593749999999734,
+      "lineHeight" : 33.4140625,
+      "pointSize" : 28,
+      "style" : "title"
+    },
+    {
+      "ascender" : 20.947265625,
+      "descender" : -5.306640625,
+      "leading" : 1.7460937499999996,
+      "lineHeight" : 26.25390625,
+      "pointSize" : 22,
+      "style" : "title2"
+    },
+    {
+      "ascender" : 19.04296875,
+      "descender" : -4.82421875,
+      "leading" : 1.1328125,
+      "lineHeight" : 23.8671875,
+      "pointSize" : 20,
+      "style" : "title3"
+    },
+    {
+      "ascender" : 16.1865234375,
+      "descender" : -4.1005859375,
+      "leading" : 1.7128906250000011,
+      "lineHeight" : 20.287109375,
+      "pointSize" : 17,
+      "style" : "headline"
+    },
+    {
+      "ascender" : 16.1865234375,
+      "descender" : -4.1005859375,
+      "leading" : 1.7128906250000011,
+      "lineHeight" : 20.287109375,
+      "pointSize" : 17,
+      "style" : "body"
+    },
+    {
+      "ascender" : 15.234375,
+      "descender" : -3.859375,
+      "leading" : 1.90625,
+      "lineHeight" : 19.09375,
+      "pointSize" : 16,
+      "style" : "callout"
+    },
+    {
+      "ascender" : 14.2822265625,
+      "descender" : -3.6181640625,
+      "leading" : 2.0996093749999991,
+      "lineHeight" : 17.900390625,
+      "pointSize" : 15,
+      "style" : "subheadline"
+    },
+    {
+      "ascender" : 12.3779296875,
+      "descender" : -3.1357421875,
+      "leading" : 2.4863281249999996,
+      "lineHeight" : 15.513671875,
+      "pointSize" : 13,
+      "style" : "footnote"
+    },
+    {
+      "ascender" : 11.42578125,
+      "descender" : -2.89453125,
+      "leading" : 1.6796874999999991,
+      "lineHeight" : 14.3203125,
+      "pointSize" : 12,
+      "style" : "caption"
+    },
+    {
+      "ascender" : 10.4736328125,
+      "descender" : -2.6533203125,
+      "leading" : -0.12695312499999933,
+      "lineHeight" : 13.126953125,
+      "pointSize" : 11,
+      "style" : "caption2"
+    }
+  ],
+  "format" : "swiftpeek-conformance\/1",
+  "safeArea" : {
+    "bottom" : 0,
+    "left" : 0,
+    "right" : 0,
+    "top" : 20
+  },
+  "screen" : {
+    "cornerRadius" : 0,
+    "height" : 667,
+    "scale" : 2,
+    "width" : 375
+  },
+  "statusBar" : [
+    0,
+    0,
+    375,
+    20
+  ],
+  "system" : {
+    "model" : "SwiftPeek conformance iphone-se-3",
+    "modelIdentifier" : "iPhone14,6",
+    "name" : "iOS",
+    "version" : "18.6",
+    "xcode" : "16.4"
+  }
+}

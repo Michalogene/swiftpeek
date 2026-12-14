@@ -73,6 +73,8 @@ final class ConformanceRunner {
             return
         }
         let fixture = all[i]
+        // Nothing of the previous fixture may stay on screen (a presented sheet).
+        window.rootViewController?.dismiss(animated: false)
         FrameRecorder.shared.reset()
         window.overrideUserInterfaceStyle = fixture.dark ? .dark : .light
         let host = UIHostingController(rootView: fixture.make())
@@ -80,7 +82,9 @@ final class ConformanceRunner {
         after(settle) { [self] in
             host.view.setNeedsLayout()
             host.view.layoutIfNeeded()
-            after(0.25) { [self] in
+            // A presentation (sheet) runs its transition even with animations off.
+            let extra = host.presentedViewController == nil ? 0.25 : 1.5
+            after(extra) { [self] in
                 let probes = FrameRecorder.shared.snapshot()
                 let ax = Dictionary(grouping: accessibilityFrames(in: window), by: { $0.0 })
                 let probeCounts = Dictionary(grouping: probes, by: { $0.0 }).mapValues(\.count)

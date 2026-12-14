@@ -22,9 +22,12 @@ All notable changes to SwiftPeek are listed here. The format follows
 - Differential conformance against real SwiftUI: an iOS Simulator harness
   (`conformance/`, `cargo xtask conformance prepare | run | compare`, macOS CI workflow)
   records the frames of the fixtures' identified views, the safe area, bars and text metrics,
-  and a report lists where SwiftPeek's layout drifts.
+  and a report lists where SwiftPeek's layout drifts. The first references (iOS 18.6,
+  iPhone 16 Pro and iPhone SE 3) are committed in `fixtures/conformance/`.
 
 ### Fixed
+- The Windows file watcher could miss a change made right after it started (it now returns
+  once the first change request is armed).
 - `ignoresSafeArea()` on a container now lays its content out in the extended frame: its
   children reach the screen edges, as in SwiftUI (only the container's frame grew before).
 

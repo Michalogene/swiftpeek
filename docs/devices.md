@@ -18,10 +18,10 @@ All values are in points (pt), portrait, unless stated otherwise. Verified on 20
 | Screen | 402 × 874 pt | Official / Measured | [1], [2] |
 | Scale | @3x | Official | [1], [2] |
 | Native resolution | 1206 × 2622 px (460 ppi) | Official | [2] |
-| Safe area, portrait | top 62, bottom 34, left 0, right 0 | Measured | [1] |
+| Safe area, portrait | top 62, bottom 34, left 0, right 0 | Measured | [1], [7] |
 | Safe area, landscape | top 0, bottom 21, left 62, right 62 | Measured | [1] |
-| Status bar height | 54 pt | Measured | [1] |
-| Display corner radius | 62 pt | **Estimated** (community value of the private `_displayCornerRadius`; Apple does not publish it, see [3]) | — |
+| Status bar height | 54 pt | Measured | [1], [7] |
+| Display corner radius | 62 pt | Measured (private `_displayCornerRadius`, iOS 18.6 Simulator; Apple does not publish it, see [3]) | [7] |
 | Dynamic Island | 126 × 37 pt at (138, 14) | **Estimated** (14/15 Pro capsule size, centred, shifted down by the 3 pt the top inset grew from 59 to 62) | [1], [4] |
 | Home indicator | 134 × 5 pt, 8 pt above the bottom edge | **Estimated** | — |
 
@@ -31,9 +31,9 @@ All values are in points (pt), portrait, unless stated otherwise. Verified on 20
 | Screen | 375 × 667 pt (4.7" class) | Official / Measured | [1] |
 | Scale | @2x | Official | [1] |
 | Native resolution | 750 × 1334 px | Official | [5] |
-| Safe area, portrait | top 20 (status bar), bottom 0 | Measured | [6] |
+| Safe area, portrait | top 20 (status bar), bottom 0 | Measured | [6], [7] |
 | Safe area, landscape | all 0 (status bar hidden on iPhone in landscape) | Measured | — |
-| Status bar height | 20 pt | Measured | [6] |
+| Status bar height | 20 pt | Measured | [6], [7] |
 | Display corner radius | 0 (square display) | Official | — |
 | Top cutout / home | none / physical home button | Official | — |
 
@@ -52,6 +52,10 @@ status bar is initially hidden; SwiftPeek models the normal 20 pt behaviour.
 5. Device resolution table — <https://gist.github.com/ricsantos/e7baee6885626b9cb87c021a5097623f>.
 6. Apple Developer Forums, "Incorrect safeAreaInsets.top on iPhone SE (2nd/3rd gen) – iOS 26
    Beta" — <https://developer.apple.com/forums/thread/794554>.
+7. SwiftPeek conformance harness, iOS 18.6 Simulator, Xcode 16.4 (Stage 11b) —
+   `fixtures/conformance/iphone-16-pro.json` and `iphone-se-3.json`. UIKit bars measured there:
+   inline navigation bar 44 pt and large-title bar 96 pt below the status bar; tab bar 49 pt plus
+   the bottom inset (83 pt on the 16 Pro); toolbar 49 pt above the bottom inset.
 
 ## Adding a device
 Add a `DeviceProfile` constant with its sources, append it to `ALL`, and extend this table. The
