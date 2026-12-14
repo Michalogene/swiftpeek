@@ -50,15 +50,15 @@ pub(crate) fn fit_text(
     if let Some(h) = height.filter(|h| h.is_finite())
         && l.lines > 1
         && l.height > h + slack
+        && l.line_pitch > 0.0
     {
-        #[allow(clippy::cast_precision_loss)]
-        let per_line = l.height / l.lines as f32;
-        if per_line > 0.0 {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let fit = ((h + slack) / per_line).floor().max(1.0) as usize;
-            if fit < l.lines {
-                return text.layout(&t.text, &t.font, options(Some(fit)));
-            }
+        // (fit − 1) × pitch + line height ≤ h.
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let fit = ((h + slack - l.line_height) / l.line_pitch + 1.0)
+            .floor()
+            .max(1.0) as usize;
+        if fit < l.lines {
+            return text.layout(&t.text, &t.font, options(Some(fit)));
         }
     }
     l
@@ -95,6 +95,12 @@ impl Measure for Measurer<'_> {
             Draw::Symbol { .. } => Some((size.height * 0.82, size.height * 0.82)),
             _ => None,
         }
+    }
+
+    fn is_text(&mut self, node: LayoutId) -> bool {
+        self.tree
+            .get(node)
+            .is_some_and(|n| matches!(n.draw, Draw::Text(_)))
     }
 }
 

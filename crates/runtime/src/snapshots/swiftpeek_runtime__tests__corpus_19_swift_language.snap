@@ -4,121 +4,128 @@ expression: r.layout_dump()
 ---
 LanguageFeaturesView @ 0 62 402×778
   .background @ 0 62 402×778
-    NavigationStack(title: "Orders (6)") @ 0 62 402×778
-      NavigationBar @ 0 62 402×44
-        .padding @ 0 84 402×0
-          HStack @ 16 84 370×0
-            HStack @ 16 84 0×0
-            Spacer @ 16 84 370×0
-            HStack @ 386 84 0×0
-      LargeTitle @ 0 106 402×52
-        .padding @ 0 106 194.67×52
-          Text("Orders (6)") @ 16 109 162.67×41
-      Content @ 0 158 402×682
-        .background @ 0 158 402×682
-          List(style: insetGrouped) @ 0 158 402×682
-            .padding @ 0 158 402×722
-              VStack @ 0 178 402×682
-                .padding @ 0 178 402×603
-                  Section @ 20 178 362×603
-                    .clipShape @ 20 178 362×603
-                      .background @ 20 178 362×603
-                        VStack @ 20 178 362×603
-                          Row @ 20 178 362×53
-                            .padding @ 20 178 362×53
-                              Toggle(isOn: false) @ 36 189 330×31
-                                HStack @ 36 189 330×31
-                                  Text("Delivered only") @ 36 193.67 107.33×22
-                                  Spacer @ 151.33 204.67 155.67×0
-                                  Switch @ 315 189 51×31
-                          .padding @ 20 231 362×0.33
-                            Divider @ 36 231 346×0.33
-                          Row @ 20 231.33 362×88
-                            .padding @ 20 231.33 362×88
-                              VStack(spacing: 4) @ 36 242.33 330×66
-                                HStack @ 36 242.33 330×22
-                                  Label("#106") @ 36 242.33 63×22
-                                    Image(systemName: "arrow.uturn.backward") @ 36 244 18.67×18.67
-                                    Text("#106") @ 60.67 242.33 38.33×22
-                                  Spacer @ 107 253.33 208×0
-                                  Text("1 item") @ 323 242.33 43×22
-                                Text("Returned") @ 36 268.33 62.67×20
-                                Text("Belt") @ 36 292.33 22×16
-                          .padding @ 20 319.33 362×0.33
-                            Divider @ 76 319.33 306×0.33
-                          Row @ 20 319.67 362×88
-                            .padding @ 20 319.67 362×88
-                              VStack(spacing: 4) @ 36 330.67 330×66
-                                HStack @ 36 330.67 330×22
-                                  Label("#105") @ 36 330.67 62.67×22
-                                    Image(systemName: "arrow.uturn.backward") @ 36 332.33 18.67×18.67
-                                    Text("#105") @ 60.67 330.67 38×22
-                                  Spacer @ 106.67 341.67 196×0
-                                  Text("0 items") @ 310.67 330.67 55.33×22
-                                Text("Returned: Wrong size") @ 36 356.67 147.33×20
-                                Text("") @ 36 380.67 0×16
-                          .padding @ 20 407.67 362×0.33
-                            Divider @ 76 407.67 306×0.33
-                          Row @ 20 408 362×88
-                            .padding @ 20 408 362×88
-                              VStack(spacing: 4) @ 36 419 330×66
-                                HStack @ 36 419 330×22
-                                  Label("#104") @ 36 419 63.33×22
-                                    Image(systemName: "checkmark.seal") @ 36 420.67 18.67×18.67
-                                    Text("#104") @ 60.67 419 38.67×22
-                                  Spacer @ 107.33 430 196×0
-                                  Text("5 items") @ 311.33 419 54.67×22
-                                Text("Delivered 3 days ago") @ 36 445 144.33×20
-                                Text("Boots, Scarf, Socks") @ 36 469 110.67×16
-                          .padding @ 20 496 362×0.33
-                            Divider @ 76 496 306×0.33
-                          Row @ 20 496.33 362×88
-                            .padding @ 20 496.33 362×88
-                              VStack(spacing: 4) @ 36 507.33 330×66
-                                HStack @ 36 507.33 330×22
-                                  Label("#103") @ 36 507.33 63×22
-                                    Image(systemName: "checkmark.seal") @ 36 509 18.67×18.67
-                                    Text("#103") @ 60.67 507.33 38.33×22
-                                  Spacer @ 107 518.33 196×0
-                                  Text("2 items") @ 311 507.33 55×22
-                                Text("Delivered today") @ 36 533.33 107×20
-                                Text("Gloves") @ 36 557.33 38.67×16
-                          .padding @ 20 584.33 362×0.33
-                            Divider @ 76 584.33 306×0.33
-                          Row @ 20 584.67 362×108
-                            .padding @ 20 584.67 362×108
-                              VStack(spacing: 4) @ 36 595.67 330×86
-                                HStack @ 36 595.67 330×22
-                                  Label("#102") @ 36 595.67 62.67×22
-                                    Image(systemName: "shippingbox") @ 36 597.33 18.67×18.67
-                                    Text("#102") @ 60.67 595.67 38×22
-                                  Spacer @ 106.67 606.67 208.33×0
-                                  Text("1 item") @ 323 595.67 43×22
-                                Text("Shipped with UPS (1Z999A…)") @ 36 621.67 202×20
-                                Text("“Leave at door”") @ 36 645.67 88.67×16
-                                Text("Jacket") @ 36 665.67 38×16
-                          .padding @ 20 692.67 362×0.33
-                            Divider @ 76 692.67 306×0.33
-                          Row @ 20 693 362×88
-                            .padding @ 20 693 362×88
-                              VStack(spacing: 4) @ 36 704 330×66
-                                HStack @ 36 704 330×22
-                                  Label("#101") @ 36 704 59.33×22
-                                    Image(systemName: "clock") @ 36 705.67 18.67×18.67
-                                    Text("#101") @ 60.67 704 34.67×22
-                                  Spacer @ 103.33 715 199.67×0
-                                  Text("3 items") @ 311 704 55×22
-                                Text("Waiting to ship") @ 36 730 100.67×20
-                                Text("Hat, Socks") @ 36 754 61.33×16
-                        SectionBackground(cornerRadius: 10) @ 20 178 362×603
-                .padding @ 0 816 402×44
-                  Section @ 20 816 362×44
-                    .clipShape @ 20 816 362×44
-                      .background @ 20 816 362×44
-                        VStack @ 20 816 362×44
-                          Row @ 20 816 362×44
-                            .padding @ 20 816 142.33×44
-                              Text("No description") @ 36 827 110.33×22
-                        SectionBackground(cornerRadius: 10) @ 20 816 362×44
-          ListBackground @ 0 158 402×716
+    .navigationBar @ 0 56.33 402×783.67
+      NavigationStack(title: "Orders (6)") @ 0 56.33 402×783.67
+        NavigationBar @ 0 56.33 402×44
+          .padding @ 0 78.33 402×0
+            HStack @ 16 78.33 370×0
+              HStack @ 16 78.33 0×0
+              Spacer @ 16 78.33 370×0
+              HStack @ 386 78.33 0×0
+        LargeTitle @ 0 100.33 402×51.67
+          .padding @ 0 100.33 194.67×51.67
+            Text("Orders (6)") @ 16 103.33 162.67×40.67
+        Content @ 0 152 402×688
+          .background @ 0 152 402×688
+            List(style: insetGrouped) @ 0 152 402×688
+              .padding @ 0 152 402×677.67
+                VStack @ 0 152 402×657.67
+                  .padding @ 0 152 402×596
+                    Section @ 20 172 362×558.33
+                      .clipShape @ 20 172 362×558.33
+                        .background @ 20 172 362×558.33
+                          VStack @ 20 172 362×558.33
+                            .overlay @ 20 172 362×44
+                              Row @ 20 172 362×44
+                                .padding @ 20 173 362×42.33
+                                  Toggle(isOn: false) @ 40 178.67 322×31
+                                    HStack @ 40 178.67 322×31
+                                      Text("Delivered only") @ 40 184 107.33×20.33
+                                      Spacer @ 155.33 194 147.67×0
+                                      Switch @ 311 178.67 51×31
+                              .padding @ 20 215.67 362×0.33
+                                Divider @ 40 215.67 342×0.33
+                            .overlay @ 20 216 362×82.67
+                              Row @ 20 216 362×82.67
+                                .padding @ 20 216 362×82.67
+                                  VStack(spacing: 4) @ 40 227 322×60.67
+                                    HStack @ 40 227 322×20.33
+                                      Label("#106") @ 40 227 63×20.33
+                                        Image(systemName: "arrow.uturn.backward") @ 40 228 18.67×18.67
+                                        Text("#106") @ 64.67 227 38.33×20.33
+                                      Spacer @ 111 237.33 200×0
+                                      Text("1 item") @ 319 227 43×20.33
+                                    Text("Returned") @ 40 251.33 62.67×18
+                                    Text("Belt") @ 40 273.33 22×14.33
+                              .padding @ 20 298.33 362×0.33
+                                Divider @ 84 298.33 298×0.33
+                            .overlay @ 20 298.67 362×82.67
+                              Row @ 20 298.67 362×82.67
+                                .padding @ 20 298.67 362×82.67
+                                  VStack(spacing: 4) @ 40 309.67 322×60.67
+                                    HStack @ 40 309.67 322×20.33
+                                      Label("#105") @ 40 309.67 62.67×20.33
+                                        Image(systemName: "arrow.uturn.backward") @ 40 310.67 18.67×18.67
+                                        Text("#105") @ 64.67 309.67 38×20.33
+                                      Spacer @ 110.67 320 188×0
+                                      Text("0 items") @ 306.67 309.67 55.33×20.33
+                                    Text("Returned: Wrong size") @ 40 334 147.33×18
+                                    Text("") @ 40 356 0×14.33
+                              .padding @ 20 381 362×0.33
+                                Divider @ 84 381 298×0.33
+                            .overlay @ 20 381.33 362×82.67
+                              Row @ 20 381.33 362×82.67
+                                .padding @ 20 381.33 362×82.67
+                                  VStack(spacing: 4) @ 40 392.33 322×60.67
+                                    HStack @ 40 392.33 322×20.33
+                                      Label("#104") @ 40 392.33 63.33×20.33
+                                        Image(systemName: "checkmark.seal") @ 40 393.33 18.67×18.67
+                                        Text("#104") @ 64.67 392.33 38.67×20.33
+                                      Spacer @ 111.33 402.67 188×0
+                                      Text("5 items") @ 307.33 392.33 54.67×20.33
+                                    Text("Delivered 3 days ago") @ 40 416.67 144.33×18
+                                    Text("Boots, Scarf, Socks") @ 40 438.67 110.67×14.33
+                              .padding @ 20 463.67 362×0.33
+                                Divider @ 84 463.67 298×0.33
+                            .overlay @ 20 464 362×82.67
+                              Row @ 20 464 362×82.67
+                                .padding @ 20 464 362×82.67
+                                  VStack(spacing: 4) @ 40 475 322×60.67
+                                    HStack @ 40 475 322×20.33
+                                      Label("#103") @ 40 475 63×20.33
+                                        Image(systemName: "checkmark.seal") @ 40 476 18.67×18.67
+                                        Text("#103") @ 64.67 475 38.33×20.33
+                                      Spacer @ 111 485.33 188×0
+                                      Text("2 items") @ 307 475 55×20.33
+                                    Text("Delivered today") @ 40 499.33 107×18
+                                    Text("Gloves") @ 40 521.33 38.67×14.33
+                              .padding @ 20 546.33 362×0.33
+                                Divider @ 84 546.33 298×0.33
+                            .overlay @ 20 546.67 362×101
+                              Row @ 20 546.67 362×101
+                                .padding @ 20 546.67 362×101
+                                  VStack(spacing: 4) @ 40 557.67 322×79
+                                    HStack @ 40 557.67 322×20.33
+                                      Label("#102") @ 40 557.67 62.67×20.33
+                                        Image(systemName: "shippingbox") @ 40 558.67 18.67×18.67
+                                        Text("#102") @ 64.67 557.67 38×20.33
+                                      Spacer @ 110.67 568 200.33×0
+                                      Text("1 item") @ 319 557.67 43×20.33
+                                    Text("Shipped with UPS (1Z999A…)") @ 40 582 202×18
+                                    Text("“Leave at door”") @ 40 604 88.67×14.33
+                                    Text("Jacket") @ 40 622.33 38×14.33
+                              .padding @ 20 647.33 362×0.33
+                                Divider @ 84 647.33 298×0.33
+                            Row @ 20 647.67 362×82.67
+                              .padding @ 20 647.67 362×82.67
+                                VStack(spacing: 4) @ 40 658.67 322×60.67
+                                  HStack @ 40 658.67 322×20.33
+                                    Label("#101") @ 40 658.67 59.33×20.33
+                                      Image(systemName: "clock") @ 40 659.67 18.67×18.67
+                                      Text("#101") @ 64.67 658.67 34.67×20.33
+                                    Spacer @ 107.33 669 191.67×0
+                                    Text("3 items") @ 307 658.67 55×20.33
+                                  Text("Waiting to ship") @ 40 683 100.67×18
+                                  Text("Hat, Socks") @ 40 705 61.33×14.33
+                          SectionBackground(cornerRadius: 10) @ 20 172 362×558.33
+                  .padding @ 0 748 402×61.67
+                    Section @ 20 765.67 362×44
+                      .clipShape @ 20 765.67 362×44
+                        .background @ 20 765.67 362×44
+                          VStack @ 20 765.67 362×44
+                            Row @ 20 765.67 362×44
+                              .padding @ 20 766.67 150.33×42.33
+                                Text("No description") @ 40 777.67 110.33×20.33
+                          SectionBackground(cornerRadius: 10) @ 20 765.67 362×44
+            ListBackground @ 0 152 402×722
     NavigationBackground @ 0 0 402×874

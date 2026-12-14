@@ -559,6 +559,7 @@ impl Session {
             *screen,
         );
         builder.transition = transition;
+        builder.nav_bar_top = self.options.device.navigation_bar_top;
         let env = build::Env::new(scheme);
         let nodes = builder.build(&self.root, &env, "0");
         let root = match builder.vstack_or_single("root", nodes).first() {

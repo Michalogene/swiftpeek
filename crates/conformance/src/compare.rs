@@ -39,6 +39,9 @@ pub enum Verdict {
     Text,
     /// Outside the tolerance.
     Drift,
+    /// A drift (or a missing view) listed with its reason in the accepted drifts
+    /// (`fixtures/conformance/accepted.txt`): not counted as a problem.
+    Accepted,
     /// The simulator has the view, SwiftPeek does not.
     MissingOurs,
     /// SwiftPeek shows the view, the simulator did not record it.
@@ -50,10 +53,11 @@ pub enum Verdict {
 
 impl Verdict {
     /// Every verdict, in report order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Exact,
         Self::Text,
         Self::Drift,
+        Self::Accepted,
         Self::MissingOurs,
         Self::MissingReference,
         Self::Offscreen,
@@ -66,6 +70,7 @@ impl Verdict {
             Self::Exact => "exact",
             Self::Text => "text",
             Self::Drift => "drift",
+            Self::Accepted => "accepted",
             Self::MissingOurs => "missing-swiftpeek",
             Self::MissingReference => "missing-simulator",
             Self::Offscreen => "offscreen",
@@ -90,6 +95,8 @@ pub struct Entry {
     /// the reference frame may not be the view's (a container's identifier applies to its
     /// children's accessibility elements).
     pub ax_differs: bool,
+    /// Why the drift is accepted ([`Verdict::Accepted`]).
+    pub reason: Option<String>,
 }
 
 impl Entry {
@@ -137,6 +144,7 @@ pub fn compare(reference: &[RefFrame], ours: &[OurFrame], tol: &Tolerance) -> Ve
                 text: o.map_or(text, |o| o.text),
                 verdict,
                 ax_differs: r.is_some_and(|r| r.ax.is_some_and(|ax| !close(ax, r.frame, 1.0))),
+                reason: None,
             });
         }
     }
@@ -175,4 +183,76 @@ fn close(a: Rect, b: Rect, t: f32) -> bool {
 
 fn reading_order(a: Rect, b: Rect) -> std::cmp::Ordering {
     a.y.total_cmp(&b.y).then(a.x.total_cmp(&b.x))
+}
+
+/// One accepted drift: a view of a fixture (an id ending in `*` matches a prefix), on every
+/// device or on one, with the reason.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AcceptRule {
+    /// Fixture path under `fixtures/` (`layout/L12_SafeArea.swift`).
+    pub file: String,
+    /// Identifier, or a prefix followed by `*`.
+    pub id: String,
+    /// Device id, or `None` for every device.
+    pub device: Option<String>,
+    /// Why the drift is accepted.
+    pub reason: String,
+}
+
+/// The accepted drifts (`fixtures/conformance/accepted.txt`): drifts that are understood and
+/// not fixed (the bundled Inter is not SF Pro, symbol metrics, a documented decision). With
+/// them, `cargo xtask conformance compare --fail-on-drift` fails only on new drifts.
+///
+/// One rule per line: `<file> <id> [<device>] <reason>`; `#` starts a comment.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Accepted {
+    /// The rules, in file order.
+    pub rules: Vec<AcceptRule>,
+}
+
+impl Accepted {
+    /// Parses the list (malformed lines are skipped: the list only ever relaxes verdicts).
+    #[must_use]
+    pub fn parse(text: &str) -> Self {
+        let mut rules = Vec::new();
+        for line in text.lines() {
+            let line = line.split('#').next().unwrap_or("").trim();
+            let mut parts = line.splitn(3, char::is_whitespace);
+            let (Some(file), Some(id), Some(rest)) = (parts.next(), parts.next(), parts.next())
+            else {
+                continue;
+            };
+            let rest = rest.trim();
+            let (device, reason) = match rest.strip_prefix('[').and_then(|r| r.split_once(']')) {
+                Some((d, r)) => (Some(d.trim().to_owned()), r.trim()),
+                None => (None, rest),
+            };
+            if reason.is_empty() {
+                continue;
+            }
+            rules.push(AcceptRule {
+                file: file.to_owned(),
+                id: id.to_owned(),
+                device,
+                reason: reason.to_owned(),
+            });
+        }
+        Self { rules }
+    }
+
+    /// The reason a drift of view `id` in `file` on `device` is accepted.
+    #[must_use]
+    pub fn reason(&self, device: &str, file: &str, id: &str) -> Option<&str> {
+        self.rules
+            .iter()
+            .find(|r| {
+                r.file == file
+                    && r.device.as_deref().is_none_or(|d| d == device)
+                    && match r.id.strip_suffix('*') {
+                        Some(prefix) => id.starts_with(prefix),
+                        None => r.id == id,
+                    }
+            })
+            .map(|r| r.reason.as_str())
+    }
 }

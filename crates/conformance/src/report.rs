@@ -9,9 +9,9 @@ use serde_json::{Value, json};
 use swiftpeek_devices::DeviceProfile;
 use swiftpeek_layout::Rect;
 use swiftpeek_runtime::num;
-use swiftpeek_text::{TextStyle, style_spec};
+use swiftpeek_text::{SF_LINE_HEIGHT, TextStyle, style_spec};
 
-use crate::compare::{Entry, Tolerance, Verdict, compare};
+use crate::compare::{Accepted, Entry, Tolerance, Verdict, compare};
 use crate::ours::measure;
 use crate::reference::Reference;
 
@@ -80,6 +80,27 @@ impl DeviceReport {
             tolerance,
             fixtures: results,
         }
+    }
+
+    /// Marks the drifts and missing views listed in `accepted` as [`Verdict::Accepted`].
+    #[must_use]
+    pub fn accept(mut self, accepted: &Accepted) -> Self {
+        let device = self.reference.device.clone();
+        for f in &mut self.fixtures {
+            for e in &mut f.entries {
+                if !matches!(
+                    e.verdict,
+                    Verdict::Drift | Verdict::MissingOurs | Verdict::MissingReference
+                ) {
+                    continue;
+                }
+                if let Some(reason) = accepted.reason(&device, &f.file, &e.id) {
+                    e.verdict = Verdict::Accepted;
+                    e.reason = Some(reason.to_owned());
+                }
+            }
+        }
+        self
     }
 
     /// Number of views per verdict.
@@ -208,24 +229,25 @@ fn device_section(s: &mut String, r: &DeviceReport) {
     if !r.reference.fonts.is_empty() {
         s.push_str(
             "\n### Text styles\n\n| style | size | SwiftPeek line height | simulator line \
-             height | ascender | descender | leading |\n|---|---|---|---|---|---|---|\n",
+             height | SwiftPeek line pitch | ascender | descender | leading |\n\
+             |---|---|---|---|---|---|---|---|\n",
         );
         for f in &r.reference.fonts {
-            let ours = TextStyle::from_name(&f.style)
-                .map(style_spec)
-                .and_then(|spec| spec.line_height.map(|h| (spec.size, h)));
+            let ours = TextStyle::from_name(&f.style).map(style_spec);
             let size = match ours {
-                Some((size, _)) if (size - f.point_size).abs() > 0.01 => {
-                    format!("{} (simulator {})", num(size), num(f.point_size))
+                Some(spec) if (spec.size - f.point_size).abs() > 0.01 => {
+                    format!("{} (simulator {})", num(spec.size), num(f.point_size))
                 }
                 _ => num(f.point_size),
             };
             let _ = writeln!(
                 s,
-                "| {} | {size} | {} | {} | {} | {} | {} |",
+                "| {} | {size} | {} | {} | {} | {} | {} | {} |",
                 f.style,
-                ours.map_or_else(dash, |(_, h)| num(h)),
+                ours.map_or_else(dash, |spec| num(round2_f32(spec.size * SF_LINE_HEIGHT))),
                 num(f.line_height),
+                ours.and_then(|spec| spec.line_height)
+                    .map_or_else(dash, num),
                 num(f.ascender),
                 num(f.descender),
                 num(f.leading),
@@ -276,6 +298,23 @@ fn device_section(s: &mut String, r: &DeviceReport) {
                 e.reference.map_or_else(dash, rect),
             );
         }
+        // The reasons of the accepted drifts, once per reason.
+        let mut reasons: Vec<(&str, Vec<&str>)> = Vec::new();
+        for e in &f.entries {
+            if let Some(reason) = e.reason.as_deref() {
+                match reasons.iter_mut().find(|(r, _)| *r == reason) {
+                    Some((_, ids)) => ids.push(&e.id),
+                    None => reasons.push((reason, vec![&e.id])),
+                }
+            }
+        }
+        if !reasons.is_empty() {
+            s.push('\n');
+        }
+        for (reason, ids) in reasons {
+            let ids: Vec<String> = ids.iter().map(|i| format!("`{i}`")).collect();
+            let _ = writeln!(s, "- Accepted ({}): {reason}", ids.join(", "));
+        }
     }
     let _ = writeln!(
         s,
@@ -311,6 +350,7 @@ pub fn json(reports: &[DeviceReport]) -> String {
                                 "swiftpeek": e.ours.map(rect_json),
                                 "simulator": e.reference.map(rect_json),
                                 "delta": e.delta().map(|d| d.map(round2).to_vec()),
+                                "reason": e.reason,
                             })
                         })
                         .collect();
@@ -354,6 +394,10 @@ fn rect(r: Rect) -> String {
         num(r.width),
         num(r.height)
     )
+}
+
+fn round2_f32(v: f32) -> f32 {
+    (v * 100.0).round() / 100.0
 }
 
 fn round2(v: f32) -> f64 {

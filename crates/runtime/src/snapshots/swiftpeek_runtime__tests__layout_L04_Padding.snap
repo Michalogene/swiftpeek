@@ -2,29 +2,29 @@
 source: crates/runtime/src/tests.rs
 expression: r.layout_dump()
 ---
-PaddingView @ 105 196.5 165×294
-  VStack(spacing: 12) @ 105 196.5 165×294
-    .background #default @ 111.5 196.5 152×54
-      .padding(16) @ 111.5 196.5 152×54
-        Text("Default padding") @ 127.5 212.5 120×22
-      Fill @ 111.5 196.5 152×54
-    .background #horizontal @ 105 262.5 165×22
-      .padding(0, 32, 0, 32) @ 105 262.5 165×22
-        Text("Horizontal 32") @ 137 262.5 101×22
-      Fill @ 105 262.5 165×22
-    .background #top-leading @ 118 296.5 139×62
-      .padding(0, 8, 0, 0) @ 118 296.5 139×62
-        .padding(40, 0, 0, 0) @ 126 296.5 131×62
-          Text("Top 40, leading 8") @ 126 336.5 131×22
-      Fill @ 118 296.5 139×62
-    .background #edge-insets @ 128 370.5 119.5×54
-      .padding(16) @ 128 370.5 119.5×54
-        Text("Edge insets") @ 144 386.5 87.5×22
-      Fill @ 128 370.5 119.5×54
-    .background #nested @ 144.5 436.5 86.5×54
-      .padding(12) @ 144.5 436.5 86.5×54
-        .background @ 156.5 448.5 62.5×30
-          .padding(4) @ 156.5 448.5 62.5×30
-            Text("Nested") @ 160.5 452.5 54.5×22
-          Fill @ 156.5 448.5 62.5×30
-      Fill @ 144.5 436.5 86.5×54
+PaddingView @ 105 206.5 165×274.5
+  VStack(spacing: 12) @ 105 206.5 165×274.5
+    .background #default @ 111.5 206.5 152×52.5
+      .padding(16) @ 111.5 206.5 152×52.5
+        Text("Default padding") @ 127.5 222.5 120×20.5
+      Fill @ 111.5 206.5 152×52.5
+    .background #horizontal @ 105 271 165×20.5
+      .padding(0, 32, 0, 32) @ 105 271 165×20.5
+        Text("Horizontal 32") @ 137 271 101×20.5
+      Fill @ 105 271 165×20.5
+    .background #top-leading @ 118 303.5 139×60.5
+      .padding(0, 8, 0, 0) @ 118 303.5 139×60.5
+        .padding(40, 0, 0, 0) @ 126 303.5 131×60.5
+          Text("Top 40, leading 8") @ 126 343.5 131×20.5
+      Fill @ 118 303.5 139×60.5
+    .background #edge-insets @ 131 376 113.5×40.5
+      .padding(4, 24, 16, 2) @ 131 376 113.5×40.5
+        Text("Edge insets") @ 155 380 87.5×20.5
+      Fill @ 131 376 113.5×40.5
+    .background #nested @ 144.5 428.5 86.5×52.5
+      .padding(12) @ 144.5 428.5 86.5×52.5
+        .background @ 156.5 440.5 62.5×28.5
+          .padding(4) @ 156.5 440.5 62.5×28.5
+            Text("Nested") @ 160.5 444.5 54.5×20.5
+          Fill @ 156.5 440.5 62.5×28.5
+      Fill @ 144.5 428.5 86.5×52.5

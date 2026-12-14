@@ -6,7 +6,7 @@ IgnoresSafeAreaContentView @ 0 20 375×647
   .background #stack @ 0 0 375×667
     .frame(maxWidth: infinity) @ 0 0 375×667
       VStack @ 110.5 0 154×667
-        Text("Under the status bar") #top @ 110.5 0 154×22
-        Spacer @ 187.5 30 0×607
-        Text("At the bottom edge") #bottom @ 115.5 645 144.5×22
+        Text("Under the status bar") #top @ 110.5 0 154×20.5
+        Spacer @ 187.5 28.5 0×610
+        Text("At the bottom edge") #bottom @ 115.5 646.5 144.5×20.5
     Fill @ 0 0 375×667

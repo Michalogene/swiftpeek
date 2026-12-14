@@ -21,6 +21,7 @@ All values are in points (pt), portrait, unless stated otherwise. Verified on 20
 | Safe area, portrait | top 62, bottom 34, left 0, right 0 | Measured | [1], [7] |
 | Safe area, landscape | top 0, bottom 21, left 62, right 62 | Measured | [1] |
 | Status bar height | 54 pt | Measured | [1], [7] |
+| Navigation bar top | 56.33 pt (above the 62 pt safe-area top) | Measured | [7] |
 | Display corner radius | 62 pt | Measured (private `_displayCornerRadius`, iOS 18.6 Simulator; Apple does not publish it, see [3]) | [7] |
 | Dynamic Island | 126 × 37 pt at (138, 14) | **Estimated** (14/15 Pro capsule size, centred, shifted down by the 3 pt the top inset grew from 59 to 62) | [1], [4] |
 | Home indicator | 134 × 5 pt, 8 pt above the bottom edge | **Estimated** | — |
@@ -34,6 +35,7 @@ All values are in points (pt), portrait, unless stated otherwise. Verified on 20
 | Safe area, portrait | top 20 (status bar), bottom 0 | Measured | [6], [7] |
 | Safe area, landscape | all 0 (status bar hidden on iPhone in landscape) | Measured | — |
 | Status bar height | 20 pt | Measured | [6], [7] |
+| Navigation bar top | 20 pt | Measured | [7] |
 | Display corner radius | 0 (square display) | Official | — |
 | Top cutout / home | none / physical home button | Official | — |
 

@@ -7,42 +7,42 @@ TabsView @ 0 20 375×647
     TabContent @ 0 20 375×598
       .padding(16) @ 0 20 375×598
         VStack(spacing: 16) @ 16 36 343×566
-          ContentUnavailableView #unavailable @ 16 36 343×482
-            .padding @ 80.5 216.5 214×121
-              VStack @ 112.5 216.5 150×121
-                Image(systemName: "magnifyingglass") @ 161 216.5 53×53
-                Text("No Results") @ 132.5 279.5 110×28
-                Text("Try a different search.") @ 112.5 317.5 150×20
-          GroupBox #group-box @ 16 534 343×68
-            .background @ 16 534 343×68
-              .padding @ 16 534 343×68
-                .frame @ 32 550 311×36
-                  VStack @ 32 550 311×36
-                    Text("Storage") @ 32 550 61×22
+          ContentUnavailableView #unavailable @ 16 36 343×483.5
+            .padding @ 80.5 219 214×117.5
+              VStack @ 112.5 219 150×117.5
+                Image(systemName: "magnifyingglass") @ 161 219 53×53
+                Text("No Results") @ 132.5 282 110×26.5
+                Text("Try a different search.") @ 112.5 318.5 150×18
+          GroupBox #group-box @ 16 535.5 343×66.5
+            .background @ 16 535.5 343×66.5
+              .padding @ 16 535.5 343×66.5
+                .frame @ 32 551.5 311×34.5
+                  VStack @ 32 551.5 311×34.5
+                    Text("Storage") @ 32 551.5 61×20.5
                     ProgressView(value: 0.8) @ 32 582 311×4
                       .frame @ 32 582 311×4
                         VStack @ 32 582 311×4
                           .frame @ 32 582 311×4
                             ProgressBar @ 32 582 311×4
-              GroupBoxBackground(cornerRadius: 8) @ 16 534 343×68
+              GroupBoxBackground(cornerRadius: 8) @ 16 535.5 343×66.5
     .overlay @ 0 618 375×49
       .background @ 0 618 375×49
         TabBar @ 0 618 375×49
-          .padding @ 0 618 375×46
-            HStack @ 0 624 375×40
-              TabItem("Home") @ 0 624 125×40
-                .frame @ 0 624 125×40
-                  VStack @ 48 624 29×40
+          .padding @ 0 618 375×45.5
+            HStack @ 0 624 375×39.5
+              TabItem("Home") @ 0 624 125×39.5
+                .frame @ 0 624 125×39.5
+                  VStack @ 48 624 29×39.5
                     Image(systemName: "house.fill") @ 50 624 25.5×25.5
-                    Text("Home") @ 48 651.5 29×12.5
-              TabItem("Search", selected: true) @ 125 624 125×40
-                .frame @ 125 624 125×40
-                  VStack @ 170.5 624 34.5×40
+                    Text("Home") @ 48 651.5 29×12
+              TabItem("Search", selected: true) @ 125 624 125×39.5
+                .frame @ 125 624 125×39.5
+                  VStack @ 170.5 624 34.5×39.5
                     Image(systemName: "magnifyingglass.fill") @ 175 624 25.5×25.5
-                    Text("Search") @ 170.5 651.5 34.5×12.5
-              TabItem("Profile") @ 250 624 125×40
-                .frame @ 250 624 125×40
-                  VStack @ 296.5 624 32×40
+                    Text("Search") @ 170.5 651.5 34.5×12
+              TabItem("Profile") @ 250 624 125×39.5
+                .frame @ 250 624 125×39.5
+                  VStack @ 296.5 624 32×39.5
                     .overlay @ 300 624 25.5×25.5
                       Image(systemName: "person.crop.circle.fill") @ 300 624 25.5×25.5
                       .offset @ 305.5 624 20×18
@@ -51,6 +51,6 @@ TabsView @ 0 20 375×647
                             .padding @ 317.5 620 20×18
                               Text("2") @ 323.5 621 8×16
                           Badge @ 317.5 620 20×18
-                    Text("Profile") @ 296.5 651.5 32×12.5
+                    Text("Profile") @ 296.5 651.5 32×12
         BarBackground @ 0 618 375×49
       Divider @ 0 618 375×0.5

@@ -2,24 +2,24 @@
 source: crates/runtime/src/tests.rs
 expression: r.layout_dump()
 ---
-BackgroundOverlayView @ 132 210.5 111.5×266
-  VStack(spacing: 32) @ 132 210.5 111.5×266
-    .overlay @ 132 210.5 111.5×76
-      .background #badge @ 132 210.5 111.5×76
-        .padding(24) @ 132 210.5 111.5×76
-          Text("Badge") @ 156 234.5 63.5×28
-        Fill(cornerRadius: 16) @ 132 210.5 111.5×76
-      .offset(8, -8) #badge-dot @ 219.5 210.5 24×24
-        .frame(width: 24, height: 24) @ 227.5 202.5 24×24
-          Circle(fill: #ff3b30ff) @ 227.5 202.5 24×24
-    .border #bordered @ 140.5 318.5 94×46
-      .padding(12) @ 140.5 318.5 94×46
-        Text("Bordered") @ 152.5 330.5 70×22
-      Rectangle @ 140.5 318.5 94×46
-    .background #circle @ 147.5 396.5 80×80
-      .overlay @ 147.5 396.5 80×80
-        .frame(width: 80, height: 80) @ 147.5 396.5 80×80
-          Circle(fill: #ff9500ff) @ 147.5 396.5 80×80
-        Text("42") @ 169.5 419.5 36.5×34
-      .frame(width: 120, height: 40) @ 127.5 416.5 120×40
-        Rectangle(fill: #8e8e934d) @ 127.5 416.5 120×40
+BackgroundOverlayView @ 132 212 111.5×263
+  VStack(spacing: 32) @ 132 212 111.5×263
+    .overlay @ 132 212 111.5×74.5
+      .background #badge @ 132 212 111.5×74.5
+        .padding(24) @ 132 212 111.5×74.5
+          Text("Badge") @ 156 236 63.5×26.5
+        Fill(cornerRadius: 16) @ 132 212 111.5×74.5
+      .offset(8, -8) #badge-dot @ 219.5 212 24×24
+        .frame(width: 24, height: 24) @ 227.5 204 24×24
+          Circle(fill: #ff3b30ff) @ 227.5 204 24×24
+    .border #bordered @ 140.5 318.5 94×44.5
+      .padding(12) @ 140.5 318.5 94×44.5
+        Text("Bordered") @ 152.5 330.5 70×20.5
+      Rectangle @ 140.5 318.5 94×44.5
+    .background #circle @ 147.5 395 80×80
+      .overlay @ 147.5 395 80×80
+        .frame(width: 80, height: 80) @ 147.5 395 80×80
+          Circle(fill: #ff9500ff) @ 147.5 395 80×80
+        Text("42") @ 169.5 418.5 36.5×33.5
+      .frame(width: 120, height: 40) @ 127.5 415 120×40
+        Rectangle(fill: #8e8e934d) @ 127.5 415 120×40

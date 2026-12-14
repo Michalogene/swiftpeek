@@ -6,9 +6,9 @@ expression: "markdown(std::slice::from_ref(&report))"
 
 Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` and `fixtures/hig`, laid out by SwiftPeek and by SwiftUI in the iOS Simulator (`conformance/harness`). Δ = SwiftPeek − simulator. Tolerance: 0.5 pt; views that draw text or symbols: x and width within max(3 pt, 6 %), y and height 0.5 pt.
 
-| device | system | previews | views | exact | text | drift | missing-swiftpeek | missing-simulator | offscreen |
-|---|---|---|---|---|---|---|---|---|---|
-| `iphone-16-pro` | iOS 18.4 · iPhone 16 Pro | 3 | 10 | 7 | 1 | 1 | 0 | 1 | 0 |
+| device | system | previews | views | exact | text | drift | accepted | missing-swiftpeek | missing-simulator | offscreen |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `iphone-16-pro` | iOS 18.4 · iPhone 16 Pro | 3 | 10 | 7 | 1 | 1 | 0 | 0 | 1 | 0 |
 
 ## iPhone 16 Pro (`iphone-16-pro`)
 
@@ -23,9 +23,9 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 ### Text styles
 
-| style | size | SwiftPeek line height | simulator line height | ascender | descender | leading |
-|---|---|---|---|---|---|---|
-| body | 17 | 22 | 20.29 | 16.2 | -4.09 | 0 |
+| style | size | SwiftPeek line height | simulator line height | SwiftPeek line pitch | ascender | descender | leading |
+|---|---|---|---|---|---|---|---|
+| body | 17 | 20.29 | 20.29 | 22 | 16.2 | -4.09 | 0 |
 
 ### Views
 
@@ -33,9 +33,9 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `leading-1` | drift · text | 128.33 338 60.67×22 | 128.33 338 58.67×20.33 | 0 | 0 | 2 | 1.67 |
-| `trailing-2` | text | 104 466 194.33×22 | 104 466 190.33×22 | 0 | 0 | 4 | 0 |
-| `center-2` | missing-simulator · text | 142.33 542 117.67×22 | — | | | | | |
+| `leading-1` | drift · text | 128.33 347 60.67×20.33 | 128.33 347 58.67×18.66 | 0 | 0 | 2 | 1.67 |
+| `trailing-2` | text | 104 468.33 194.33×20.33 | 104 468.33 190.33×20.33 | 0 | 0 | 4 | 0 |
+| `center-2` | missing-simulator · text | 142.33 535 117.67×20 | — | | | | | |
 
 #### layout/L20_Placeholder.swift #0
 

@@ -6,19 +6,19 @@ FixedFramesView @ 67.5 189.5 240×308
   VStack(spacing: 12) @ 67.5 189.5 240×308
     .background #top-leading @ 67.5 189.5 240×60
       .frame(width: 240, height: 60) @ 67.5 189.5 240×60
-        Text("Top leading") @ 67.5 189.5 88×22
+        Text("Top leading") @ 67.5 189.5 88×20.5
       Fill @ 67.5 189.5 240×60
     .background #center @ 67.5 261.5 240×60
       .frame(width: 240, height: 60) @ 67.5 261.5 240×60
-        Text("Center") @ 162 280.5 51×22
+        Text("Center") @ 162 281.5 51×20.5
       Fill @ 67.5 261.5 240×60
     .background #bottom-trailing @ 67.5 333.5 240×60
       .frame(width: 240, height: 60) @ 67.5 333.5 240×60
-        Text("Bottom trailing") @ 199 371.5 108.5×22
+        Text("Bottom trailing") @ 199 373 108.5×20.5
       Fill @ 67.5 333.5 240×60
     .background #too-long @ 127.5 405.5 120×50
       .frame(width: 120, height: 50) @ 127.5 405.5 120×50
-        Text("This text is far too long to fit in such a narrow frame") @ 127.5 408.5 120×44
+        Text("This text is far too long to fit in such a narrow frame") @ 127.5 409.5 120×42.5
       Fill @ 127.5 405.5 120×50
     .frame(width: 60, height: 30) #purple @ 157.5 467.5 60×30
       Color(#af52deff) @ 157.5 467.5 60×30

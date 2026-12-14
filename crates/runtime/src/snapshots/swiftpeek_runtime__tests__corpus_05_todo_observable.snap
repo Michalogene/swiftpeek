@@ -4,62 +4,67 @@ expression: r.layout_dump()
 ---
 TodoListView @ 0 62 402×778
   .background @ 0 62 402×778
-    NavigationStack(title: "Todos") @ 0 62 402×778
-      NavigationBar @ 0 62 402×44
-        .padding @ 0 72 402×24.33
-          HStack @ 16 72 370×24.33
-            HStack @ 16 73 28.33×22
-              EditButton @ 16 73 28.33×22
-                Text("Edit") @ 16 73 28.33×22
-            Spacer @ 44.33 84 317.33×0
-            HStack @ 361.67 72 24.33×24.33
-              Button @ 361.67 72 24.33×24.33
-                Image(systemName: "plus") @ 361.67 72 24.33×24.33
-      LargeTitle @ 0 106 402×52
-        .padding @ 0 106 129×52
-          Text("Todos") @ 16 109 97×41
-      Content @ 0 158 402×633
-        .background @ 0 158 402×633
-          List(style: plain) @ 0 158 402×633
-            .padding @ 0 158 402×139.67
-              VStack @ 0 158 402×139.67
-                .padding @ 0 158 402×139.67
-                  Section @ 0 158 402×139.67
-                    VStack @ 0 158 402×139.67
-                      Row @ 0 158 402×46.33
-                        .padding @ 0 158 209×46.33
-                          TodoRow @ 16 169 177×24.33
-                            Button @ 16 169 177×24.33
-                              HStack @ 16 169 177×24.33
-                                Image(systemName: "circle") @ 16 169 24.33×24.33
-                                Text("Write release notes") @ 48.33 170.33 144.67×22
-                      .padding @ 0 204.33 402×0.33
-                        Divider @ 16 204.33 386×0.33
-                      Row @ 0 204.67 402×46.33
-                        .padding @ 0 204.67 210.67×46.33
-                          TodoRow @ 16 215.67 178.67×24.33
-                            Button @ 16 215.67 178.67×24.33
-                              HStack @ 16 215.67 178.67×24.33
-                                Image(systemName: "checkmark.circle.fill") @ 16 215.67 24.33×24.33
-                                Text("Review pull request") @ 48.33 217 146.33×22
-                      .padding @ 0 251 402×0.33
-                        Divider @ 16 251 386×0.33
-                      Row @ 0 251.33 402×46.33
-                        .padding @ 0 251.33 143.67×46.33
-                          TodoRow @ 16 262.33 111.67×24.33
-                            Button @ 16 262.33 111.67×24.33
-                              HStack @ 16 262.33 111.67×24.33
-                                Image(systemName: "circle") @ 16 262.33 24.33×24.33
-                                Text("Plan sprint") @ 48.33 263.67 79.33×22
-          ListBackground @ 0 158 402×633
-      .overlay @ 0 791 402×49
-        .background @ 0 791 402×49
-          BottomBar @ 0 791 402×49
-            .padding @ 0 806.67 402×18
-              HStack @ 16 806.67 370×18
-                Spacer @ 16 815.67 149.33×0
-                Text("2 remaining") @ 165.33 806.67 71.33×18
-                Spacer @ 236.67 815.67 149.33×0
-          BarBackground @ 0 791 402×83
-        Divider @ 0 791 402×0.33
+    .navigationBar @ 0 56.33 402×783.67
+      NavigationStack(title: "Todos") @ 0 56.33 402×783.67
+        NavigationBar @ 0 56.33 402×44
+          .padding @ 0 62.33 402×32.33
+            HStack @ 16 62.33 370×32.33
+              HStack @ 16 64.33 36.33×28.33
+                EditButton @ 16 64.33 36.33×28.33
+                  .padding @ 16 64.33 36.33×28.33
+                    Text("Edit") @ 20 68.33 28.33×20.33
+              Spacer @ 52.33 78.33 301.33×0
+              HStack @ 353.67 62.33 32.33×32.33
+                Button @ 353.67 62.33 32.33×32.33
+                  .padding @ 353.67 62.33 32.33×32.33
+                    Image(systemName: "plus") @ 357.67 66.33 24.33×24.33
+        LargeTitle @ 0 100.33 402×51.67
+          .padding @ 0 100.33 129×51.67
+            Text("Todos") @ 16 103.33 97×40.67
+        Content @ 0 152 402×639
+          .background @ 0 152 402×639
+            List(style: plain) @ 0 152 402×639
+              .padding @ 0 152 402×132
+                VStack @ 0 152 402×132
+                  .padding @ 0 152 402×132
+                    Section @ 0 152 402×132
+                      VStack @ 0 152 402×132
+                        .overlay @ 0 152 402×44
+                          Row @ 0 152 402×44
+                            .padding @ 0 153 219.67×42.33
+                              TodoRow @ 20 160.67 179.67×27
+                                Button @ 20 160.67 179.67×27
+                                  HStack @ 20 160.67 179.67×27
+                                    Image(systemName: "circle") @ 20 160.67 27×27
+                                    Text("Write release notes") @ 55 164 144.67×20.33
+                          .padding @ 0 195.67 402×0.33
+                            Divider @ 20 195.67 382×0.33
+                        .overlay @ 0 196 402×44
+                          Row @ 0 196 402×44
+                            .padding @ 0 197 221.33×42.33
+                              TodoRow @ 20 204.67 181.33×27
+                                Button @ 20 204.67 181.33×27
+                                  HStack @ 20 204.67 181.33×27
+                                    Image(systemName: "checkmark.circle.fill") @ 20 204.67 27×27
+                                    Text("Review pull request") @ 55 208 146.33×20.33
+                          .padding @ 0 239.67 402×0.33
+                            Divider @ 20 239.67 382×0.33
+                        Row @ 0 240 402×44
+                          .padding @ 0 241 154.33×42.33
+                            TodoRow @ 20 248.67 114.33×27
+                              Button @ 20 248.67 114.33×27
+                                HStack @ 20 248.67 114.33×27
+                                  Image(systemName: "circle") @ 20 248.67 27×27
+                                  Text("Plan sprint") @ 55 252 79.33×20.33
+            ListBackground @ 0 152 402×639
+        .overlay @ 0 791 402×49
+          .background @ 0 791 402×49
+            BottomBar @ 0 791 402×49
+              .padding @ 0 807.67 402×15.67
+                HStack @ 16 807.67 370×15.67
+                  Spacer @ 16 815.67 149.33×0
+                  Text("2 remaining") @ 165.33 807.67 71.33×15.67
+                  Spacer @ 236.67 815.67 149.33×0
+            BarBackground @ 0 791 402×83
+          Divider @ 0 791 402×0.33
     NavigationBackground @ 0 0 402×874

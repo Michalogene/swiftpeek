@@ -8,7 +8,7 @@ SafeAreaView @ 0 20 375×647
     .background #stack @ 0 20 375×647
       .frame(maxWidth: infinity) @ 0 20 375×647
         VStack @ 100 20 175.5×647
-          Text("Top of the safe area") #top @ 112.5 20 150×22
-          Spacer @ 187.5 50 0×587
-          Text("Bottom of the safe area") #bottom @ 100 645 175.5×22
+          Text("Top of the safe area") #top @ 112.5 20 150×20.5
+          Spacer @ 187.5 48.5 0×590
+          Text("Bottom of the safe area") #bottom @ 100 646.5 175.5×20.5
       Fill @ 0 0 375×667

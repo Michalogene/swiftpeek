@@ -297,6 +297,12 @@ impl Builder<'_> {
         if depth > 0 {
             self.prop(stack, "depth", depth.to_string());
         }
+        let lift = self.screen.safe_area.y - self.nav_bar_top;
+        let stack = if lift > 0.0 {
+            self.wrap(stack, ".navigationBar", Kind::BarTop { lift }, Draw::None)
+        } else {
+            stack
+        };
         self.behind_extended(
             stack,
             Self::screen_bg(env, is_list),
@@ -627,7 +633,8 @@ impl Builder<'_> {
             "SearchFieldBackground",
         );
         self.prop(field, "prompt", quote(prompt));
-        let padded = self.padded(field, Insets::new(0.0, 16.0, 10.0, 16.0));
+        // The search bar under a navigation bar is 52 pt high (iOS 18 Simulator).
+        let padded = self.padded(field, Insets::new(6.0, 16.0, 10.0, 16.0));
         let mut node = ViewNode::new(id.clone(), "SearchField", Kind::Passthrough, Draw::None);
         node.children.push(padded);
         node.props.push(("text".to_owned(), quote(&value)));

@@ -4,36 +4,37 @@ expression: r.layout_dump()
 ---
 DashboardView @ 0 62 402×778
   .background @ 0 62 402×778
-    NavigationStack(title: "Dashboard") @ 0 62 402×778
-      NavigationBar @ 0 62 402×44
-        .padding @ 0 84 402×0
-          HStack @ 16 84 370×0
-            HStack @ 16 84 0×0
-            Spacer @ 16 84 370×0
-            HStack @ 386 84 0×0
-      LargeTitle @ 0 106 402×52
-        .padding @ 0 106 208×52
-          Text("Dashboard") @ 16 109 176×41
-      Content @ 0 158 402×682
-        ScrollView @ 0 158 402×682
-          VStack @ 0 158 402×417
-            .padding(16) @ 0 158 402×417
-              VStack(spacing: 20) @ 16 174 370×385
-                HStack(spacing: 16) @ 16 174 198.33×69
-                  Gauge(value: 0.94) @ 16 179.67 58×58
-                    ZStack @ 16 179.67 58×58
-                      GaugeRing @ 16 179.67 58×58
-                      Text("94%") @ 28 199.33 34×18.33
-                  VStack @ 90 174 124.33×69
-                    Text("This week") @ 90 174 69.67×20
-                    Text("$11,240") @ 90 202 124.33×41
-                .frame(height: 220) @ 16 263 370×220
-                  Placeholder(label: "Chart") @ 16 263 370×220
-                ProgressView(value: 0.72) @ 16 503 370×56
-                  .frame @ 16 503 370×56
-                    VStack @ 16 503 370×56
-                      Text("Inventory synced") @ 16 503 130×22
-                      .frame @ 16 531 370×4
-                        ProgressBar @ 16 531 370×4
-                      Text("72 %") @ 16 541 31.67×18
+    .navigationBar @ 0 56.33 402×783.67
+      NavigationStack(title: "Dashboard") @ 0 56.33 402×783.67
+        NavigationBar @ 0 56.33 402×44
+          .padding @ 0 78.33 402×0
+            HStack @ 16 78.33 370×0
+              HStack @ 16 78.33 0×0
+              Spacer @ 16 78.33 370×0
+              HStack @ 386 78.33 0×0
+        LargeTitle @ 0 100.33 402×51.67
+          .padding @ 0 100.33 208×51.67
+            Text("Dashboard") @ 16 103.33 176×40.67
+        Content @ 0 152 402×688
+          ScrollView @ 0 152 402×688
+            VStack @ 0 152 402×404.67
+              .padding(16) @ 0 152 402×404.67
+                VStack(spacing: 20) @ 16 168 370×372.67
+                  HStack(spacing: 16) @ 16 168 198.33×60.67
+                    Gauge(value: 0.94) @ 16 169.33 58×58
+                      ZStack @ 16 169.33 58×58
+                        GaugeRing @ 16 169.33 58×58
+                        Text("94%") @ 28 189.33 34×18
+                    VStack @ 90 168 124.33×60.67
+                      Text("This week") @ 90 168 69.67×18
+                      Text("$11,240") @ 90 188 124.33×40.67
+                  .frame(height: 220) @ 16 248.67 370×220
+                    Placeholder(label: "Chart") @ 16 248.67 370×220
+                  ProgressView(value: 0.72) @ 16 488.67 370×52
+                    .frame @ 16 488.67 370×52
+                      VStack @ 16 488.67 370×52
+                        Text("Inventory synced") @ 16 488.67 130×20.33
+                        .frame @ 16 515 370×4
+                          ProgressBar @ 16 515 370×4
+                        Text("72 %") @ 16 525 31.67×15.67
     NavigationBackground @ 0 0 402×874

@@ -128,6 +128,9 @@ pub struct DeviceProfile {
     pub safe_area_landscape: Insets,
     /// Height of the status bar in portrait.
     pub status_bar_height: f32,
+    /// Top of a navigation bar in portrait (UIKit's `UINavigationBar` frame); on Dynamic
+    /// Island phones it is above the safe-area top.
+    pub navigation_bar_top: f32,
     /// Radius of the display's rounded corners (0 for square displays).
     pub display_corner_radius: f32,
     /// Confidence of [`Self::display_corner_radius`].
@@ -189,6 +192,8 @@ pub const IPHONE_16_PRO: DeviceProfile = DeviceProfile {
     safe_area_portrait: Insets::new(62.0, 0.0, 34.0, 0.0),
     safe_area_landscape: Insets::new(0.0, 62.0, 21.0, 62.0),
     status_bar_height: 54.0,
+    // Measured by the conformance harness (iOS 18.6): the bar spans 56.33…100.33 (169 px @3x).
+    navigation_bar_top: 169.0 / 3.0,
     // The private `UIScreen._displayCornerRadius`, measured by the conformance harness
     // (iOS 18.6 Simulator, fixtures/conformance/iphone-16-pro.json); Apple does not publish it.
     // The harness also confirmed the safe areas and the 54 pt status bar.
@@ -251,6 +256,7 @@ pub const IPHONE_SE_3: DeviceProfile = DeviceProfile {
     // The status bar is hidden in landscape on iPhone: no insets at all.
     safe_area_landscape: Insets::new(0.0, 0.0, 0.0, 0.0),
     status_bar_height: 20.0,
+    navigation_bar_top: 20.0,
     display_corner_radius: 0.0,
     display_corner_radius_confidence: Confidence::Official,
     top_cutout: TopCutout::None,

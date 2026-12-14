@@ -34,6 +34,11 @@ pub type NodeId = usize;
 /// Default spacing between the children of a stack and default `Spacer` minimum length.
 pub const DEFAULT_SPACING: f32 = 8.0;
 
+/// Default spacing between two texts that follow each other in a `VStack` (measured in the
+/// iOS 18 Simulator: body text over body text, Stage 11b). SwiftUI derives it from the texts'
+/// spacing preferences; other pairs keep [`DEFAULT_SPACING`].
+pub const TEXT_TEXT_SPACING: f32 = 2.0;
+
 /// Size a flexible view (shape, color) answers for an unspecified proposal.
 pub const DEFAULT_FLEXIBLE_SIZE: f32 = 10.0;
 
@@ -66,6 +71,8 @@ pub enum Kind {
     Leaf,
     /// A view that takes the proposed size (shapes, colors, gradients, placeholders).
     Flexible,
+    /// A view that takes the largest square in the proposed size (`Circle`).
+    Square,
     /// `Spacer(minLength:)`.
     Spacer {
         /// Minimum length (default [`DEFAULT_SPACING`]).
@@ -89,6 +96,15 @@ pub enum Kind {
     },
     /// `padding`.
     Padding(Insets),
+    /// The padding of a list row, like SwiftUI's spacing preferences: `insets` on every edge,
+    /// and at least `text` between the top / bottom edge and the nearest text inside (a body
+    /// row is 11 pt from its text but 4 pt from a taller icon or a `Color`).
+    RowPadding {
+        /// Minimum insets.
+        insets: Insets,
+        /// Minimum vertical distance from the edge to a text.
+        text: f32,
+    },
     /// `frame(width:height:alignment:)`.
     Frame {
         /// Fixed width.
@@ -133,6 +149,14 @@ pub enum Kind {
     },
     /// A modifier that does not change layout (opacity, clip, foreground…): one child.
     Passthrough,
+    /// A navigation stack: like [`Kind::Passthrough`], but when its frame starts at the top of
+    /// the safe area it rises by `lift` and lays its content out in the taller frame (UIKit
+    /// puts the navigation bar 56.33 pt from the top on the iPhone 16 Pro, above the 62 pt
+    /// safe-area inset).
+    BarTop {
+        /// Points above the safe-area top.
+        lift: f32,
+    },
     /// `ScrollView`: proposes `nil` along its scroll axes, takes the proposed size and shifts
     /// its content by the scroll offset (clamped to the content).
     Scroll {
@@ -272,6 +296,12 @@ pub trait Measure {
     fn baselines(&mut self, node: NodeId, size: Size) -> Option<(f32, f32)> {
         let _ = (node, size);
         None
+    }
+
+    /// `true` if leaf `node` is a text (stacks put [`TEXT_TEXT_SPACING`] between two texts).
+    fn is_text(&mut self, node: NodeId) -> bool {
+        let _ = node;
+        false
     }
 }
 
@@ -591,6 +621,71 @@ impl<'a> Engine<'a> {
         false
     }
 
+    /// Top and bottom of the texts inside `id` laid out for `p`, from its top edge (`None`: no
+    /// text).
+    fn text_span(&mut self, id: NodeId, p: Proposal, depth: usize) -> Option<(f32, f32)> {
+        if depth > MAX_DEPTH {
+            return None;
+        }
+        let node = self.node(id)?;
+        match node.kind {
+            Kind::Leaf => {
+                if self.m.is_text(id) {
+                    let s = self.size(id, p, depth);
+                    Some((0.0, finite(s.height)))
+                } else {
+                    None
+                }
+            }
+            Kind::Flexible | Kind::Square | Kind::Spacer { .. } | Kind::Divider => None,
+            _ => {
+                let (_, places) = self.arrange(id, p, depth);
+                let mut span: Option<(f32, f32)> = None;
+                for (c, origin, cp) in places {
+                    if let Some((t, b)) = self.text_span(c, cp, depth + 1) {
+                        let (t, b) = (origin.y + t, origin.y + b);
+                        span = Some(span.map_or((t, b), |(st, sb)| (st.min(t), sb.max(b))));
+                    }
+                }
+                span
+            }
+        }
+    }
+
+    /// `true` if the top (`bottom == false`) or bottom edge of `id` is a text: through
+    /// modifiers that keep their content's spacing and through the first / last child of a
+    /// vertical stack.
+    fn edge_is_text(&mut self, id: NodeId, bottom: bool) -> bool {
+        let mut cur = id;
+        for _ in 0..MAX_DEPTH {
+            let Some(n) = self.node(cur) else {
+                return false;
+            };
+            let next = match n.kind {
+                Kind::Leaf => return self.m.is_text(cur),
+                Kind::Passthrough if n.children.len() == 1 => n.children.first(),
+                Kind::Background { .. }
+                | Kind::Overlay { .. }
+                | Kind::Offset { .. }
+                | Kind::FixedSize { .. } => n.children.first(),
+                Kind::Stack {
+                    axis: Axis::Vertical,
+                    ..
+                } if bottom => n.children.last(),
+                Kind::Stack {
+                    axis: Axis::Vertical,
+                    ..
+                } => n.children.first(),
+                _ => None,
+            };
+            match next {
+                Some(&c) => cur = c,
+                None => return false,
+            }
+        }
+        false
+    }
+
     /// The size `id` answers for `p` (cached; may be infinite when probing flexibility).
     fn size(&mut self, id: NodeId, p: Proposal, depth: usize) -> Size {
         if depth > MAX_DEPTH {
@@ -620,6 +715,11 @@ impl<'a> Engine<'a> {
                 self.m.measure(id, p)
             }
             Kind::Flexible => p.or(Size::new(DEFAULT_FLEXIBLE_SIZE, DEFAULT_FLEXIBLE_SIZE)),
+            Kind::Square => {
+                let s = p.or(Size::new(DEFAULT_FLEXIBLE_SIZE, DEFAULT_FLEXIBLE_SIZE));
+                let side = s.width.min(s.height);
+                Size::new(side, side)
+            }
             Kind::Spacer { min_length } => {
                 let min = min_length.unwrap_or(DEFAULT_SPACING).max(0.0);
                 match self.stack_axis.get(id).copied().flatten() {
@@ -652,7 +752,7 @@ impl<'a> Engine<'a> {
         let d = depth + 1;
         let children = &node.children;
         match node.kind {
-            Kind::Leaf | Kind::Flexible | Kind::Spacer { .. } | Kind::Divider => {
+            Kind::Leaf | Kind::Flexible | Kind::Square | Kind::Spacer { .. } | Kind::Divider => {
                 (self.size(id, p, depth), Vec::new())
             }
             Kind::Stack {
@@ -667,6 +767,29 @@ impl<'a> Engine<'a> {
                 let size = Size::new(w, h);
                 let places = self.aligned(children, &sizes, size, alignment, p, d);
                 (size, places)
+            }
+            Kind::RowPadding { insets, text } => {
+                let shrink = |v: Option<f32>, by: f32| v.map(|v| (v - by).max(0.0));
+                let cp = Proposal::new(
+                    shrink(p.width, insets.horizontal()),
+                    shrink(p.height, insets.vertical()),
+                );
+                let Some(&child) = children.first() else {
+                    return (
+                        Size::new(insets.horizontal(), insets.vertical()),
+                        Vec::new(),
+                    );
+                };
+                let cs = self.size(child, cp, d);
+                let (top, bottom) = match self.text_span(child, cp, d) {
+                    Some((t, b)) if cs.height.is_finite() => (
+                        insets.top.max(text - t),
+                        insets.bottom.max(text - (cs.height - b)),
+                    ),
+                    _ => (insets.top, insets.bottom),
+                };
+                let size = Size::new(cs.width + insets.horizontal(), cs.height + top + bottom);
+                (size, vec![(child, Point::new(insets.leading, top), cp)])
             }
             Kind::Padding(insets) => {
                 let shrink = |v: Option<f32>, by: f32| v.map(|v| (v - by).max(0.0));
@@ -741,7 +864,7 @@ impl<'a> Engine<'a> {
                 }
                 (size, places)
             }
-            Kind::Passthrough => self.single(children, p, d),
+            Kind::Passthrough | Kind::BarTop { .. } => self.single(children, p, d),
             Kind::AspectRatio { ratio, fill } => {
                 let Some(&child) = children.first() else {
                     return (Size::ZERO, Vec::new());
@@ -959,7 +1082,11 @@ impl<'a> Engine<'a> {
                 .m
                 .baselines(id, size)
                 .map_or(size.height, |(f, l)| if last { l } else { f }),
-            Kind::Flexible | Kind::Spacer { .. } | Kind::Divider | Kind::Geometry => size.height,
+            Kind::Flexible
+            | Kind::Square
+            | Kind::Spacer { .. }
+            | Kind::Divider
+            | Kind::Geometry => size.height,
             _ => {
                 let (_, places) = self.arrange(id, p, depth);
                 let pick = match node.kind {
@@ -996,9 +1123,26 @@ impl<'a> Engine<'a> {
         if n == 0 {
             return (Size::ZERO, Vec::new());
         }
-        let spacing = spacing.unwrap_or(DEFAULT_SPACING);
-        let spacing = if spacing.is_finite() { spacing } else { 0.0 };
-        let total_spacing = spacing * (n.saturating_sub(1)) as f32;
+        // Spacing after each child (the last one's is unused).
+        let gaps: Vec<f32> = match spacing {
+            Some(s) => vec![if s.is_finite() { s } else { 0.0 }; n],
+            None => (0..n)
+                .map(|i| {
+                    let pair = children.get(i).zip(children.get(i + 1));
+                    match pair {
+                        Some((&a, &b))
+                            if axis == Axis::Vertical
+                                && self.edge_is_text(a, true)
+                                && self.edge_is_text(b, false) =>
+                        {
+                            TEXT_TEXT_SPACING
+                        }
+                        _ => DEFAULT_SPACING,
+                    }
+                })
+                .collect(),
+        };
+        let total_spacing: f32 = gaps.iter().take(n.saturating_sub(1)).sum();
         let cross = p.main(axis.other());
         let mut props = vec![Proposal::from_axis(axis, None, cross); n];
         let mut sizes = vec![Size::ZERO; n];
@@ -1142,7 +1286,7 @@ impl<'a> Engine<'a> {
                 }
             };
             places.push((c, origin, pp));
-            pos += finite(s.main(axis)) + spacing;
+            pos += finite(s.main(axis)) + gaps.get(i).copied().unwrap_or(0.0);
         }
         (size, places)
     }
@@ -1237,6 +1381,14 @@ impl<'a> Engine<'a> {
         const EPS: f32 = 0.5;
         let (safe, full) = self.safe?;
         let node = self.node(id)?;
+        if let Kind::BarTop { lift } = node.kind {
+            if !(lift.is_finite() && lift > 0.0) || origin.y > safe.y + EPS {
+                return None;
+            }
+            let p = Proposal::size(Size::new(size.width, size.height + lift));
+            let (s, places) = self.arrange(id, p, depth);
+            return Some((Point::new(origin.x, origin.y - lift), s, places));
+        }
         if !node.extends_content || node.ignores_safe_area.is_empty() {
             return None;
         }

@@ -2,21 +2,21 @@
 source: crates/runtime/src/tests.rs
 expression: r.layout_dump()
 ---
-VStackAlignmentView @ 90.5 230.5 194.5×226
-  VStack(spacing: 24) @ 90.5 230.5 194.5×226
-    .background #leading-stack @ 115 230.5 145.5×82
-      VStack(spacing: 8) @ 115 230.5 145.5×82
-        Text("Leading") #leading-1 @ 115 230.5 60.5×22
-        Text("A longer line of text") #leading-2 @ 115 260.5 145.5×22
-        Text("Short") #leading-3 @ 115 290.5 41×22
-      Fill @ 115 230.5 145.5×82
-    .background #trailing-stack @ 90.5 336.5 194.5×44
-      VStack(spacing: 0) @ 90.5 336.5 194.5×44
-        Text("Trailing") #trailing-1 @ 230.5 336.5 54.5×22
-        Text("No spacing between lines") #trailing-2 @ 90.5 358.5 194.5×22
-      Fill @ 90.5 336.5 194.5×44
-    .background #center-stack @ 128.5 404.5 118×52
-      VStack @ 128.5 404.5 118×52
-        Text("Centered") #center-1 @ 152.5 404.5 70×22
-        Text("Default spacing") #center-2 @ 128.5 434.5 118×22
-      Fill @ 128.5 404.5 118×52
+VStackAlignmentView @ 90.5 239 194.5×209.5
+  VStack(spacing: 24) @ 90.5 239 194.5×209.5
+    .background #leading-stack @ 115 239 145.5×77.5
+      VStack(spacing: 8) @ 115 239 145.5×77.5
+        Text("Leading") #leading-1 @ 115 239 60.5×20.5
+        Text("A longer line of text") #leading-2 @ 115 267.5 145.5×20.5
+        Text("Short") #leading-3 @ 115 296 41×20.5
+      Fill @ 115 239 145.5×77.5
+    .background #trailing-stack @ 90.5 340.5 194.5×41
+      VStack(spacing: 0) @ 90.5 340.5 194.5×41
+        Text("Trailing") #trailing-1 @ 230.5 340.5 54.5×20.5
+        Text("No spacing between lines") #trailing-2 @ 90.5 361 194.5×20.5
+      Fill @ 90.5 340.5 194.5×41
+    .background #center-stack @ 128.5 405.5 118×43
+      VStack @ 128.5 405.5 118×43
+        Text("Centered") #center-1 @ 152.5 405.5 70×20.5
+        Text("Default spacing") #center-2 @ 128.5 428 118×20.5
+      Fill @ 128.5 405.5 118×43

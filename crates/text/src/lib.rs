@@ -9,6 +9,13 @@
 //!
 //! [`TextSystem::layout`] returns a [`TextLayout`]: the size of the text, its baselines and
 //! positioned glyph runs ready for the rasterizer.
+//!
+//! Vertical metrics follow SF Pro, not Inter, because SwiftUI's frames depend on them
+//! (measured in the iOS Simulator, Stage 11b): a line is [`SF_LINE_HEIGHT`] × size high with
+//! its baseline [`SF_ASCENT`] × size below its top; lines are [`FontSpec::line_height`] apart
+//! (the Dynamic Type leading, or the line height itself for `Font.system(size:)`); the last
+//! line gets no leading, so `height = (n − 1) × pitch + line height`. The caller rounds the
+//! height up to the device pixel.
 
 #![forbid(unsafe_code)]
 
@@ -34,6 +41,12 @@ pub static INTER_VARIABLE: &[u8] = include_bytes!("../../../assets/fonts/inter/I
 
 /// Family name of the bundled face.
 pub const INTER_FAMILY: &str = "Inter Variable";
+
+/// SF Pro's ascender per point of size (1950 / 2048 em, `UIFont.ascender`).
+pub const SF_ASCENT: f32 = 1950.0 / 2048.0;
+
+/// SF Pro's line height per point of size ((1950 + 494) / 2048 em, `UIFont.lineHeight`).
+pub const SF_LINE_HEIGHT: f32 = (1950.0 + 494.0) / 2048.0;
 
 /// Longest text laid out (longer strings are cut, the layout stays bounded).
 pub const MAX_TEXT_BYTES: usize = 64 * 1024;
@@ -65,7 +78,9 @@ pub struct FontSpec {
     pub italic: bool,
     /// Extra space between letters, in points (Dynamic Type tracking + `.tracking`/`.kerning`).
     pub tracking: f32,
-    /// Absolute line height in points (`None`: the font's natural line height).
+    /// Distance between consecutive baselines in points (the Dynamic Type leading; `None`:
+    /// the SF line height, as for `Font.system(size:)`). The last line is never followed by
+    /// this leading.
     pub line_height: Option<f32>,
     /// Tabular figures (`.monospacedDigit()`).
     pub monospaced_digits: bool,
@@ -142,10 +157,14 @@ pub struct GlyphRun {
 /// A laid-out paragraph.
 #[derive(Debug, Clone, Default)]
 pub struct TextLayout {
-    /// Width (widest line) and height (sum of line heights), in points.
+    /// Width (widest line), in points.
     pub width: f32,
-    /// Height in points.
+    /// Height in points: `(lines − 1) × line_pitch + line_height` (not rounded to pixels).
     pub height: f32,
+    /// Distance between consecutive baselines, in points.
+    pub line_pitch: f32,
+    /// Height of one line (SF metrics), in points.
+    pub line_height: f32,
     /// First baseline from the top.
     pub first_baseline: f32,
     /// Last baseline from the top.
@@ -240,25 +259,53 @@ impl TextSystem {
         let limit = options.line_limit.filter(|l| *l > 0);
         match limit {
             Some(limit) if full.len() > limit => {
-                // Keep the first `limit` lines and end the last one with an ellipsis.
-                let end = full
+                // Like UIKit's tail truncation: the last line keeps as many characters as fit
+                // before the "…" (not only whole words). The longest such prefix is found by
+                // a binary search over character boundaries, starting from the end of the
+                // last kept line.
+                let line_end = full
                     .get(limit - 1)
                     .map_or(text.len(), |line| line.text_range().end);
-                let mut prefix = cut(text, end).trim_end().to_owned();
-                let mut attempts = 0;
-                loop {
-                    let candidate = format!("{prefix}…");
-                    let l = self.build(&candidate, spec, max_width);
-                    if l.len() <= limit || prefix.is_empty() || attempts > 400 {
-                        let mut out = self.extract(&l, spec, options.align);
-                        out.truncated = true;
-                        return out;
+                let bounds: Vec<usize> = text
+                    .char_indices()
+                    .map(|(i, _)| i)
+                    .chain(std::iter::once(text.len()))
+                    .collect();
+                let at = |i: usize| bounds.get(i).copied().unwrap_or(0);
+                let fits = |this: &mut Self, end: usize| {
+                    let candidate = format!("{}…", cut(text, end).trim_end());
+                    let l = this.build(&candidate, spec, max_width);
+                    (l.len() <= limit).then_some(l)
+                };
+                // Invariant: bounds[lo] fits (or lo == 0), bounds[hi] does not.
+                let mut lo = 0usize;
+                let mut hi = bounds.len().saturating_sub(1);
+                // Start the search around the end of the last kept line.
+                let start = bounds.partition_point(|&b| b <= line_end).saturating_sub(1);
+                if start > 0 && start < hi {
+                    if fits(self, at(start)).is_some() {
+                        lo = start;
+                    } else {
+                        hi = start;
                     }
-                    attempts += 1;
-                    prefix.pop();
-                    let trimmed = prefix.trim_end().len();
-                    prefix.truncate(trimmed);
                 }
+                let mut steps = 0;
+                while hi > lo + 1 && steps < 64 {
+                    steps += 1;
+                    let mid = lo + (hi - lo) / 2;
+                    if fits(self, at(mid)).is_some() {
+                        lo = mid;
+                    } else {
+                        hi = mid;
+                    }
+                }
+                let l = match fits(self, at(lo)) {
+                    Some(l) => l,
+                    None => self.build("…", spec, max_width),
+                };
+                let mut out = self.extract(&l, spec, options.align);
+                out.truncated = true;
+                out
             }
             _ => self.extract(&full, spec, options.align),
         }
@@ -291,10 +338,8 @@ impl TextSystem {
         if tracking != 0.0 {
             b.push_default(StyleProperty::LetterSpacing(tracking));
         }
-        match spec.line_height.filter(|h| h.is_finite() && *h > 0.0) {
-            Some(h) => b.push_default(StyleProperty::LineHeight(LineHeight::Absolute(h))),
-            None => b.push_default(StyleProperty::LineHeight(LineHeight::MetricsRelative(1.0))),
-        }
+        // Lines are re-positioned with SF metrics in `extract`; only the breaking matters here.
+        b.push_default(StyleProperty::LineHeight(LineHeight::MetricsRelative(1.0)));
         let mut layout: Layout<()> = b.build(text);
         layout.break_all_lines(max_width);
         layout
@@ -302,18 +347,30 @@ impl TextSystem {
 
     fn extract(&self, layout: &Layout<()>, spec: &FontSpec, align: TextAlign) -> TextLayout {
         let width = finite(layout.width());
+        let size = sane(spec.size, 17.0).clamp(1.0, 1000.0);
+        let line_height = size * SF_LINE_HEIGHT;
+        let line_pitch = spec
+            .line_height
+            .filter(|h| h.is_finite() && *h > 0.0)
+            .unwrap_or(line_height);
+        let ascent = size * SF_ASCENT;
         let mut out = TextLayout {
             width,
-            height: finite(layout.height()),
+            line_pitch,
+            line_height,
             ..TextLayout::default()
         };
-        let _ = spec;
         for (i, line) in layout.lines().enumerate() {
             let m = line.metrics();
+            #[allow(clippy::cast_precision_loss)]
+            let baseline = i as f32 * line_pitch + ascent;
+            // Parley places the baseline with Inter's metrics; move every glyph of the line to
+            // the SF baseline.
+            let dy = baseline - finite(m.baseline);
             if i == 0 {
-                out.first_baseline = finite(m.baseline);
+                out.first_baseline = baseline;
             }
-            out.last_baseline = finite(m.baseline);
+            out.last_baseline = baseline;
             out.lines += 1;
             let line_width = finite(m.advance - m.hanging_advance);
             let shift = match align {
@@ -331,7 +388,7 @@ impl TextSystem {
                     .map(|g| Glyph {
                         id: g.id,
                         x: g.x + shift,
-                        y: g.y,
+                        y: g.y + dy,
                     })
                     .collect();
                 if glyphs.is_empty() {
@@ -346,8 +403,10 @@ impl TextSystem {
                 });
             }
         }
-        if out.lines == 0 {
-            out.height = 0.0;
+        if out.lines > 0 {
+            #[allow(clippy::cast_precision_loss)]
+            let gaps = (out.lines - 1) as f32;
+            out.height = finite(gaps * line_pitch + line_height);
         }
         out
     }

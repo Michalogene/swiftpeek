@@ -7,54 +7,58 @@ ToolbarView @ 0 20 375×647
     NavigationStack(title: "Notes", titleDisplayMode: inline) @ 0 20 375×647
       .overlay @ 0 20 375×44
         NavigationBar @ 0 20 375×44
-          .padding @ 0 31 375×22
-            HStack @ 16 31 343×22
-              HStack @ 16 31 53×22
-                Button #cancel @ 16 31 53×22
-                  Text("Cancel") @ 16 31 53×22
-              Spacer @ 69 42 249×0
-              HStack @ 318 31 41×22
-                Button #done @ 318 31 41×22
-                  Text("Done") @ 318 31 41×22
-        .padding @ 84.5 31 206×22
-          Text("Notes") @ 164.5 31 46×22
-      SearchField(text: "") @ 0 64 375×46
-        .padding @ 0 64 375×46
-          .background(prompt: "Find a note") @ 16 64 343×36
-            SearchField @ 16 64 343×36
-              .padding @ 16 71 122×22
-                HStack @ 24 71 106×22
-                  Image(systemName: "magnifyingglass") @ 24 74 16.5×16.5
-                  Text("Find a note") @ 46.5 71 83.5×22
-            SearchFieldBackground(cornerRadius: 10) @ 16 64 343×36
-      Content @ 0 110 375×508
-        ScrollView @ 0 110 375×508
-          VStack @ 0 110 375×394
-            .padding(16) @ 0 110 375×394
-              .frame(maxWidth: infinity) @ 16 126 343×362
-                VStack(spacing: 12) @ 16 126 99×362
-                  Text("Paragraph 1") #paragraph-1 @ 16 126 89×22
-                  Text("Paragraph 2") #paragraph-2 @ 16 160 92.5×22
-                  Text("Paragraph 3") #paragraph-3 @ 16 194 92.5×22
-                  Text("Paragraph 4") #paragraph-4 @ 16 228 93×22
-                  Text("Paragraph 5") #paragraph-5 @ 16 262 92×22
-                  Text("Paragraph 6") #paragraph-6 @ 16 296 92.5×22
-                  Text("Paragraph 7") #paragraph-7 @ 16 330 91.5×22
-                  Text("Paragraph 8") #paragraph-8 @ 16 364 92.5×22
-                  Text("Paragraph 9") #paragraph-9 @ 16 398 92.5×22
-                  Text("Paragraph 10") #paragraph-10 @ 16 432 99×22
-                  Text("Paragraph 11") #paragraph-11 @ 16 466 95×22
+          .padding @ 0 28 375×28.5
+            HStack @ 16 28 343×28.5
+              HStack @ 16 28 61×28.5
+                Button #cancel @ 16 28 61×28.5
+                  .padding @ 16 28 61×28.5
+                    Text("Cancel") @ 20 32 53×20.5
+              Spacer @ 77 42 233×0
+              HStack @ 310 28 49×28.5
+                Button #done @ 310 28 49×28.5
+                  .padding @ 310 28 49×28.5
+                    Text("Done") @ 314 32 41×20.5
+        .padding @ 84.5 32 206×20.5
+          Text("Notes") @ 164.5 32 46×20.5
+      SearchField(text: "") @ 0 64 375×52
+        .padding @ 0 64 375×52
+          .background(prompt: "Find a note") @ 16 70 343×36
+            SearchField @ 16 70 343×36
+              .padding @ 16 78 122×20.5
+                HStack @ 24 78 106×20.5
+                  Image(systemName: "magnifyingglass") @ 24 80 16.5×16.5
+                  Text("Find a note") @ 46.5 78 83.5×20.5
+            SearchFieldBackground(cornerRadius: 10) @ 16 70 343×36
+      Content @ 0 116 375×502
+        ScrollView @ 0 116 375×502
+          VStack @ 0 116 375×377.5
+            .padding(16) @ 0 116 375×377.5
+              .frame(maxWidth: infinity) @ 16 132 343×345.5
+                VStack(spacing: 12) @ 16 132 99×345.5
+                  Text("Paragraph 1") #paragraph-1 @ 16 132 89×20.5
+                  Text("Paragraph 2") #paragraph-2 @ 16 164.5 92.5×20.5
+                  Text("Paragraph 3") #paragraph-3 @ 16 197 92.5×20.5
+                  Text("Paragraph 4") #paragraph-4 @ 16 229.5 93×20.5
+                  Text("Paragraph 5") #paragraph-5 @ 16 262 92×20.5
+                  Text("Paragraph 6") #paragraph-6 @ 16 294.5 92.5×20.5
+                  Text("Paragraph 7") #paragraph-7 @ 16 327 91.5×20.5
+                  Text("Paragraph 8") #paragraph-8 @ 16 359.5 92.5×20.5
+                  Text("Paragraph 9") #paragraph-9 @ 16 392 92.5×20.5
+                  Text("Paragraph 10") #paragraph-10 @ 16 424.5 99×20.5
+                  Text("Paragraph 11") #paragraph-11 @ 16 457 95×20.5
       .overlay @ 0 618 375×49
         .background @ 0 618 375×49
           BottomBar @ 0 618 375×49
-            .padding @ 0 630.5 375×24.5
-              HStack @ 16 630.5 343×24.5
-                HStack @ 16 630.5 65×24.5
-                  Button @ 16 630.5 24.5×24.5
-                    Image(systemName: "square.and.arrow.up") @ 16 630.5 24.5×24.5
-                  Button @ 56.5 630.5 24.5×24.5
-                    Image(systemName: "trash") @ 56.5 630.5 24.5×24.5
-                Spacer @ 81 642.5 278×0
+            .padding @ 0 626.5 375×32.5
+              HStack @ 16 626.5 343×32.5
+                HStack @ 16 626.5 81×32.5
+                  Button @ 16 626.5 32.5×32.5
+                    .padding @ 16 626.5 32.5×32.5
+                      Image(systemName: "square.and.arrow.up") @ 20 630.5 24.5×24.5
+                  Button @ 64.5 626.5 32.5×32.5
+                    .padding @ 64.5 626.5 32.5×32.5
+                      Image(systemName: "trash") @ 68.5 630.5 24.5×24.5
+                Spacer @ 97 642.5 262×0
           BarBackground @ 0 618 375×49
         Divider @ 0 618 375×0.5
     NavigationBackground @ 0 0 375×667

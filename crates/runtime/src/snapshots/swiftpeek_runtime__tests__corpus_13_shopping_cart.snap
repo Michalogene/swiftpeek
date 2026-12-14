@@ -4,161 +4,167 @@ expression: r.layout_dump()
 ---
 CartView @ 0 62 402×778
   .background @ 0 62 402×778
-    NavigationStack(title: "Cart") @ 0 62 402×778
-      NavigationBar @ 0 62 402×44
-        .padding @ 0 84 402×0
-          HStack @ 16 84 370×0
-            HStack @ 16 84 0×0
-            Spacer @ 16 84 370×0
-            HStack @ 386 84 0×0
-      LargeTitle @ 0 106 402×52
-        .padding @ 0 106 103×52
-          Text("Cart") @ 16 109 71×41
-      Content @ 0 158 402×682
-        .background @ 0 158 402×682
-          List(style: insetGrouped) @ 0 158 402×682
-            .padding @ 0 158 402×718.67
-              VStack @ 0 178 402×678.67
-                .padding @ 0 178 402×204.67
-                  Section @ 20 178 362×204.67
-                    .clipShape @ 20 178 362×204.67
-                      .background @ 20 178 362×204.67
-                        VStack @ 20 178 362×204.67
-                          Row @ 20 178 362×68
-                            .padding @ 20 178 362×68
-                              HStack @ 36 189 330×46
-                                VStack @ 36 189 101.67×46
-                                  Text("Ceramic Mug") @ 36 189 101.67×22
-                                  Text("€14.00") @ 36 219 38.67×16
-                                Spacer @ 145.67 212 84×0
-                                .fixedSize @ 237.67 196 128.33×32
-                                  Stepper(value: 2) @ 237.67 196 128.33×32
-                                    HStack @ 237.67 196 128.33×32
-                                      Text("2") @ 237.67 201 10×22
-                                      Spacer @ 255.67 212 8×0
-                                      .background @ 271.67 196 94.33×32
-                                        HStack @ 271.67 196 94.33×32
-                                          .frame @ 271.67 196 47×32
-                                            Image(systemName: "minus") @ 286 202.67 18.67×18.67
-                                          Divider @ 318.67 203 0.33×18
-                                          .frame @ 319 196 47×32
-                                            Image(systemName: "plus") @ 333.33 202.67 18.67×18.67
-                                        StepperBackground(cornerRadius: 8) @ 271.67 196 94.33×32
-                          .padding @ 20 246 362×0.33
-                            Divider @ 36 246 346×0.33
-                          Row @ 20 246.33 362×68
-                            .padding @ 20 246.33 362×68
-                              HStack @ 36 257.33 330×46
-                                VStack @ 36 257.33 125×46
-                                  Text("Pour-Over Kettle") @ 36 257.33 125×22
-                                  Text("€59.00") @ 36 287.33 40.67×16
-                                Spacer @ 169 280.33 64×0
-                                .fixedSize @ 241 264.33 125×32
-                                  Stepper(value: 1) @ 241 264.33 125×32
-                                    HStack @ 241 264.33 125×32
-                                      Text("1") @ 241 269.33 6.67×22
-                                      Spacer @ 255.67 280.33 8×0
-                                      .background @ 271.67 264.33 94.33×32
-                                        HStack @ 271.67 264.33 94.33×32
-                                          .frame @ 271.67 264.33 47×32
-                                            Image(systemName: "minus") @ 285.67 271 18.67×18.67
-                                          Divider @ 318.67 271.33 0.33×18
-                                          .frame @ 319 264.33 47×32
-                                            Image(systemName: "plus") @ 333.33 271 18.67×18.67
-                                        StepperBackground(cornerRadius: 8) @ 271.67 264.33 94.33×32
-                          .padding @ 20 314.33 362×0.33
-                            Divider @ 36 314.33 346×0.33
-                          Row @ 20 314.67 362×68
-                            .padding @ 20 314.67 362×68
-                              HStack @ 36 325.67 330×46
-                                VStack @ 36 325.67 150×46
-                                  Text("Coffee Beans 250 g") @ 36 325.67 150×22
-                                  Text("€12.50") @ 36 355.67 38.33×16
-                                Spacer @ 194 348.67 35.33×0
-                                .fixedSize @ 237.33 332.67 128.67×32
-                                  Stepper(value: 3) @ 237.33 332.67 128.67×32
-                                    HStack @ 237.33 332.67 128.67×32
-                                      Text("3") @ 237.33 337.67 10.33×22
-                                      Spacer @ 255.67 348.67 8×0
-                                      .background @ 271.67 332.67 94.33×32
-                                        HStack @ 271.67 332.67 94.33×32
-                                          .frame @ 271.67 332.67 47×32
-                                            Image(systemName: "minus") @ 286 339.33 18.67×18.67
-                                          Divider @ 318.67 339.67 0.33×18
-                                          .frame @ 319 332.67 47×32
-                                            Image(systemName: "plus") @ 333.33 339.33 18.67×18.67
-                                        StepperBackground(cornerRadius: 8) @ 271.67 332.67 94.33×32
-                        SectionBackground(cornerRadius: 10) @ 20 178 362×204.67
-                .padding @ 0 417.67 402×113.33
-                  Section @ 20 417.67 362×113.33
-                    .padding @ 20 417.67 92.67×25
-                      Text("SHIPPING") @ 36 417.67 60.67×18
-                    .clipShape @ 20 442.67 362×88.33
-                      .background @ 20 442.67 362×88.33
-                        VStack @ 20 442.67 362×88.33
-                          Row @ 20 442.67 362×44
-                            .padding @ 20 442.67 362×44
-                              HStack @ 36 453.67 330×22
-                                Text("Standard (3–5 days)") @ 36 453.67 151.67×22
-                                Spacer @ 195.67 464.67 143.67×0
-                                Image(systemName: "checkmark") @ 347.33 455.33 18.67×18.67
-                          .padding @ 20 486.67 362×0.33
-                            Divider @ 36 486.67 346×0.33
-                          Row @ 20 487 362×44
-                            .padding @ 20 487 362×44
-                              HStack @ 36 498 330×22
-                                Text("Express (next day)") @ 36 498 140×22
-                                Spacer @ 184 509 182×0
-                        SectionBackground(cornerRadius: 10) @ 20 442.67 362×88.33
-                .padding @ 0 566 402×44
-                  Section @ 20 566 362×44
-                    .clipShape @ 20 566 362×44
-                      .background @ 20 566 362×44
-                        VStack @ 20 566 362×44
-                          Row @ 20 566 362×44
-                            .padding @ 20 566 362×44
-                              TextField(text: "Promo code") @ 36 577 330×22
-                                .frame @ 36 577 330×22
-                                  Text("Promo code") @ 36 577 92×22
-                        SectionBackground(cornerRadius: 10) @ 20 566 362×44
-                .padding @ 0 645 402×132.67
-                  Section @ 20 645 362×132.67
-                    .clipShape @ 20 645 362×132.67
-                      .background @ 20 645 362×132.67
-                        VStack @ 20 645 362×132.67
-                          Row @ 20 645 362×44
-                            .padding @ 20 645 362×44
-                              LabeledContent @ 36 656 330×22
-                                Text("Subtotal") @ 36 656 62.33×22
-                                Spacer @ 106.33 673.33 191×0
-                                Text("€124.50") @ 305.33 656 60.67×22
-                          .padding @ 20 689 362×0.33
-                            Divider @ 36 689 346×0.33
-                          Row @ 20 689.33 362×44
-                            .padding @ 20 689.33 362×44
-                              LabeledContent @ 36 700.33 330×22
-                                Text("Shipping") @ 36 700.33 66.33×22
-                                Spacer @ 110.33 717.67 202.67×0
-                                Text("€0.00") @ 321 700.33 45×22
-                          .padding @ 20 733.33 362×0.33
-                            Divider @ 36 733.33 346×0.33
-                          Row @ 20 733.67 362×44
-                            .padding @ 20 733.67 362×44
-                              LabeledContent @ 36 744.67 330×22
-                                Text("Total") @ 36 744.67 38×22
-                                Spacer @ 82 762 213×0
-                                Text("€124.50") @ 303 744.67 63×22
-                        SectionBackground(cornerRadius: 10) @ 20 645 362×132.67
-                .padding @ 0 812.67 402×44
-                  Section @ 20 812.67 362×44
-                    .clipShape @ 20 812.67 362×44
-                      .background @ 20 812.67 362×44
-                        VStack @ 20 812.67 362×44
-                          Row @ 20 812.67 362×44
-                            .padding @ 20 812.67 362×44
-                              .frame(maxWidth: infinity) @ 36 823.67 330×22
-                                Button @ 164.67 823.67 72.67×22
-                                  Text("Checkout") @ 164.67 823.67 72.67×22
-                        SectionBackground(cornerRadius: 10) @ 20 812.67 362×44
-          ListBackground @ 0 158 402×716
+    .navigationBar @ 0 56.33 402×783.67
+      NavigationStack(title: "Cart") @ 0 56.33 402×783.67
+        NavigationBar @ 0 56.33 402×44
+          .padding @ 0 78.33 402×0
+            HStack @ 16 78.33 370×0
+              HStack @ 16 78.33 0×0
+              Spacer @ 16 78.33 370×0
+              HStack @ 386 78.33 0×0
+        LargeTitle @ 0 100.33 402×51.67
+          .padding @ 0 100.33 103×51.67
+            Text("Cart") @ 16 103.33 71×40.67
+        Content @ 0 152 402×688
+          .background @ 0 152 402×688
+            List(style: insetGrouped) @ 0 152 402×688
+              .padding @ 0 152 402×686.33
+                VStack @ 0 152 402×666.33
+                  .padding @ 0 152 402×213.67
+                    Section @ 20 172 362×176
+                      .clipShape @ 20 172 362×176
+                        .background @ 20 172 362×176
+                          VStack @ 20 172 362×176
+                            .overlay @ 20 172 362×58.67
+                              Row @ 20 172 362×58.67
+                                .padding @ 20 172 362×58.67
+                                  HStack @ 40 183 322×36.67
+                                    VStack @ 40 183 101.67×36.67
+                                      Text("Ceramic Mug") @ 40 183 101.67×20.33
+                                      Text("€14.00") @ 40 205.33 38.67×14.33
+                                    Spacer @ 149.67 201.33 76×0
+                                    .fixedSize @ 233.67 185.33 128.33×32
+                                      Stepper(value: 2) @ 233.67 185.33 128.33×32
+                                        HStack @ 233.67 185.33 128.33×32
+                                          Text("2") @ 233.67 191.33 10×20
+                                          Spacer @ 251.67 201.33 8×0
+                                          .background @ 267.67 185.33 94.33×32
+                                            HStack @ 267.67 185.33 94.33×32
+                                              .frame @ 267.67 185.33 47×32
+                                                Image(systemName: "minus") @ 282 192 18.67×18.67
+                                              Divider @ 314.67 192.33 0.33×18
+                                              .frame @ 315 185.33 47×32
+                                                Image(systemName: "plus") @ 329.33 192 18.67×18.67
+                                            StepperBackground(cornerRadius: 8) @ 267.67 185.33 94.33×32
+                              .padding @ 20 230.33 362×0.33
+                                Divider @ 40 230.33 342×0.33
+                            .overlay @ 20 230.67 362×58.67
+                              Row @ 20 230.67 362×58.67
+                                .padding @ 20 230.67 362×58.67
+                                  HStack @ 40 241.67 322×36.67
+                                    VStack @ 40 241.67 125×36.67
+                                      Text("Pour-Over Kettle") @ 40 241.67 125×20.33
+                                      Text("€59.00") @ 40 264 40.67×14.33
+                                    Spacer @ 173 260 56×0
+                                    .fixedSize @ 237 244 125×32
+                                      Stepper(value: 1) @ 237 244 125×32
+                                        HStack @ 237 244 125×32
+                                          Text("1") @ 237 250 6.67×20.33
+                                          Spacer @ 251.67 260 8×0
+                                          .background @ 267.67 244 94.33×32
+                                            HStack @ 267.67 244 94.33×32
+                                              .frame @ 267.67 244 47×32
+                                                Image(systemName: "minus") @ 281.67 250.67 18.67×18.67
+                                              Divider @ 314.67 251 0.33×18
+                                              .frame @ 315 244 47×32
+                                                Image(systemName: "plus") @ 329.33 250.67 18.67×18.67
+                                            StepperBackground(cornerRadius: 8) @ 267.67 244 94.33×32
+                              .padding @ 20 289 362×0.33
+                                Divider @ 40 289 342×0.33
+                            Row @ 20 289.33 362×58.67
+                              .padding @ 20 289.33 362×58.67
+                                HStack @ 40 300.33 322×36.67
+                                  VStack @ 40 300.33 150×36.67
+                                    Text("Coffee Beans 250 g") @ 40 300.33 150×20.33
+                                    Text("€12.50") @ 40 322.67 38.33×14.33
+                                  Spacer @ 198 318.67 27.33×0
+                                  .fixedSize @ 233.33 302.67 128.67×32
+                                    Stepper(value: 3) @ 233.33 302.67 128.67×32
+                                      HStack @ 233.33 302.67 128.67×32
+                                        Text("3") @ 233.33 308.67 10.33×20.33
+                                        Spacer @ 251.67 318.67 8×0
+                                        .background @ 267.67 302.67 94.33×32
+                                          HStack @ 267.67 302.67 94.33×32
+                                            .frame @ 267.67 302.67 47×32
+                                              Image(systemName: "minus") @ 282 309.33 18.67×18.67
+                                            Divider @ 314.67 309.67 0.33×18
+                                            .frame @ 315 302.67 47×32
+                                              Image(systemName: "plus") @ 329.33 309.33 18.67×18.67
+                                          StepperBackground(cornerRadius: 8) @ 267.67 302.67 94.33×32
+                          SectionBackground(cornerRadius: 10) @ 20 172 362×176
+                  .padding @ 0 365.67 402×144.33
+                    Section @ 20 365.67 362×126.67
+                      .padding @ 20 365.67 100.67×38.67
+                        Text("SHIPPING") @ 40 382.67 60.67×15.67
+                      .clipShape @ 20 404.33 362×88
+                        .background @ 20 404.33 362×88
+                          VStack @ 20 404.33 362×88
+                            .overlay @ 20 404.33 362×44
+                              Row @ 20 404.33 362×44
+                                .padding @ 20 405.33 362×42.33
+                                  HStack @ 40 416.33 322×20.33
+                                    Text("Standard (3–5 days)") @ 40 416.33 151.67×20.33
+                                    Spacer @ 199.67 426.33 135.67×0
+                                    Image(systemName: "checkmark") @ 343.33 417 18.67×18.67
+                              .padding @ 20 448 362×0.33
+                                Divider @ 40 448 342×0.33
+                            Row @ 20 448.33 362×44
+                              .padding @ 20 449.33 362×42.33
+                                HStack @ 40 460.33 322×20.33
+                                  Text("Express (next day)") @ 40 460.33 140×20.33
+                                  Spacer @ 188 470.33 174×0
+                          SectionBackground(cornerRadius: 10) @ 20 404.33 362×88
+                  .padding @ 0 510 402×79.33
+                    Section @ 20 527.67 362×44
+                      .clipShape @ 20 527.67 362×44
+                        .background @ 20 527.67 362×44
+                          VStack @ 20 527.67 362×44
+                            Row @ 20 527.67 362×44
+                              .padding @ 20 528.67 362×42.33
+                                TextField(text: "Promo code") @ 40 538.67 322×22
+                                  .frame @ 40 538.67 322×22
+                                    Text("Promo code") @ 40 539.67 92×20.33
+                          SectionBackground(cornerRadius: 10) @ 20 527.67 362×44
+                  .padding @ 0 589.33 402×167.33
+                    Section @ 20 607 362×132
+                      .clipShape @ 20 607 362×132
+                        .background @ 20 607 362×132
+                          VStack @ 20 607 362×132
+                            .overlay @ 20 607 362×44
+                              Row @ 20 607 362×44
+                                .padding @ 20 608 362×42
+                                  LabeledContent @ 40 619 322×20
+                                    Text("Subtotal") @ 40 619 62.33×20
+                                    Spacer @ 110.33 635 183×0
+                                    Text("€124.50") @ 301.33 619 60.67×20
+                              .padding @ 20 650.67 362×0.33
+                                Divider @ 40 650.67 342×0.33
+                            .overlay @ 20 651 362×44
+                              Row @ 20 651 362×44
+                                .padding @ 20 652 362×42.33
+                                  LabeledContent @ 40 663 322×20.33
+                                    Text("Shipping") @ 40 663 66.33×20.33
+                                    Spacer @ 114.33 679 194.67×0
+                                    Text("€0.00") @ 317 663 45×20.33
+                              .padding @ 20 694.67 362×0.33
+                                Divider @ 40 694.67 342×0.33
+                            Row @ 20 695 362×44
+                              .padding @ 20 696 362×42.33
+                                LabeledContent @ 40 707 322×20.33
+                                  Text("Total") @ 40 707 38×20.33
+                                  Spacer @ 86 723 205×0
+                                  Text("€124.50") @ 299 707 63×20.33
+                          SectionBackground(cornerRadius: 10) @ 20 607 362×132
+                  .padding @ 0 756.67 402×61.67
+                    Section @ 20 774.33 362×44
+                      .clipShape @ 20 774.33 362×44
+                        .background @ 20 774.33 362×44
+                          VStack @ 20 774.33 362×44
+                            Row @ 20 774.33 362×44
+                              .padding @ 20 775.33 362×42
+                                .frame(maxWidth: infinity) @ 40 786.33 322×20
+                                  Button @ 164.67 786.33 72.67×20
+                                    Text("Checkout") @ 164.67 786.33 72.67×20
+                          SectionBackground(cornerRadius: 10) @ 20 774.33 362×44
+            ListBackground @ 0 152 402×722
     NavigationBackground @ 0 0 402×874

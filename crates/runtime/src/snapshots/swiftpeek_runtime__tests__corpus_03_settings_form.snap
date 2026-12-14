@@ -4,138 +4,143 @@ expression: r.layout_dump()
 ---
 SettingsView @ 0 62 402×778
   .background @ 0 62 402×778
-    NavigationStack(title: "Settings") @ 0 62 402×778
-      NavigationBar @ 0 62 402×44
-        .padding @ 0 84 402×0
-          HStack @ 16 84 370×0
-            HStack @ 16 84 0×0
-            Spacer @ 16 84 370×0
-            HStack @ 386 84 0×0
-      LargeTitle @ 0 106 402×52
-        .padding @ 0 106 166.67×52
-          Text("Settings") @ 16 109 134.67×41
-      Content @ 0 158 402×682
-        .background @ 0 158 402×682
-          Form(style: insetGrouped) @ 0 158 402×682
-            .padding @ 0 158 402×784.67
-              VStack @ 0 178 402×744.67
-                .padding @ 0 178 402×87.33
-                  Section @ 20 178 362×87.33
-                    .clipShape @ 20 178 362×87.33
-                      .background @ 20 178 362×87.33
-                        VStack @ 20 178 362×87.33
-                          Row @ 20 178 362×87.33
-                            .padding @ 20 178 300×87.33
-                              .padding(4, 0, 4, 0) @ 36 189 268×65.33
-                                HStack(spacing: 14) @ 36 193 268×57.33
-                                  Image(systemName: "person.crop.circle.fill") @ 36 193 57.33×57.33
-                                  VStack(spacing: 2) @ 107.33 199.33 196.67×45
-                                    Text("Taylor") @ 107.33 199.33 55.67×25
-                                    Text("Apple Account, iCloud and more") @ 107.33 226.33 196.67×18
-                        SectionBackground(cornerRadius: 10) @ 20 178 362×87.33
-                .padding @ 0 300.33 402×131.33
-                  Section @ 20 300.33 362×131.33
-                    .padding @ 20 300.33 130.67×25
-                      Text("NOTIFICATIONS") @ 36 300.33 98.67×18
-                    .clipShape @ 20 325.33 362×106.33
-                      .background @ 20 325.33 362×106.33
-                        VStack @ 20 325.33 362×106.33
-                          Row @ 20 325.33 362×53
-                            .padding @ 20 325.33 362×53
-                              Toggle(isOn: true) @ 36 336.33 330×31
-                                HStack @ 36 336.33 330×31
-                                  Text("Allow Notifications") @ 36 340.67 139.67×22.33
-                                  Spacer @ 183.67 352 123.33×0
-                                  Switch @ 315 336.33 51×31
-                          .padding @ 20 378.33 362×0.33
-                            Divider @ 36 378.33 346×0.33
-                          Row @ 20 378.67 362×53
-                            .padding @ 20 378.67 362×53
-                              Toggle(isOn: false) @ 36 389.67 330×31
-                                HStack @ 36 389.67 330×31
-                                  Text("Sounds") @ 36 394.33 57.33×22
-                                  Spacer @ 101.33 405.33 205.67×0
-                                  Switch @ 315 389.67 51×31
-                        SectionBackground(cornerRadius: 10) @ 20 325.33 362×106.33
-                .padding @ 0 466.67 402×174.33
-                  Section @ 20 466.67 362×174.33
-                    .padding @ 20 466.67 85.33×25
-                      Text("DISPLAY") @ 36 466.67 53.33×18
-                    .clipShape @ 20 491.67 362×124.33
-                      .background @ 20 491.67 362×124.33
-                        VStack @ 20 491.67 362×124.33
-                          Row @ 20 491.67 362×44
-                            .padding @ 20 491.67 362×44
-                              Picker(selection: "System") @ 36 502.67 330×22
-                                HStack @ 36 502.67 330×22
-                                  Text("Appearance") @ 36 502.67 92.33×22
-                                  Spacer @ 136.33 513.67 146.67×0
-                                  HStack @ 291 502.67 75×22
-                                    Text("System") @ 291 502.67 56.67×22
-                                    Image(systemName: "chevron.up.chevron.down") @ 351.67 506.67 14.33×14.33
-                          .padding @ 20 535.67 362×0.33
-                            Divider @ 36 535.67 346×0.33
-                          Row @ 20 536 362×80
-                            .padding @ 20 536 362×80
-                              VStack @ 36 547 330×58
-                                LabeledContent @ 36 547 330×22
-                                  Text("Text Size") @ 36 547 68.33×22
-                                  Spacer @ 112.33 564.33 211×0
-                                  Text("17 pt") @ 331.33 547 34.67×22
-                                Slider(value: 17) @ 36 577 330×28
-                                  HStack @ 36 577 330×28
-                                    .frame @ 36 577 330×28
-                                      SliderTrack @ 36 577 330×28
-                        SectionBackground(cornerRadius: 10) @ 20 491.67 362×124.33
-                    .padding @ 20 616 353×25
-                      Text("Text size applies to apps that support Dynamic Type.") @ 36 623 321×18
-                .padding @ 0 676 402×167.67
-                  Section @ 20 676 362×167.67
-                    .padding @ 20 676 92.33×25
-                      Text("STORAGE") @ 36 676 60.33×18
-                    .clipShape @ 20 701 362×142.67
-                      .background @ 20 701 362×142.67
-                        VStack @ 20 701 362×142.67
-                          Row @ 20 701 362×54
-                            .padding @ 20 701 362×54
-                              Stepper(value: 3) @ 36 712 330×32
-                                HStack @ 36 712 330×32
-                                  Text("Keep 3 backups") @ 36 717 122×22
-                                  Spacer @ 166 728 97.67×0
-                                  .background @ 271.67 712 94.33×32
-                                    HStack @ 271.67 712 94.33×32
-                                      .frame @ 271.67 712 47×32
-                                        Image(systemName: "minus") @ 286 718.67 18.67×18.67
-                                      Divider @ 318.67 719 0.33×18
-                                      .frame @ 319 712 47×32
-                                        Image(systemName: "plus") @ 333.33 718.67 18.67×18.67
-                                    StepperBackground(cornerRadius: 8) @ 271.67 712 94.33×32
-                          .padding @ 20 755 362×0.33
-                            Divider @ 36 755 346×0.33
-                          Row @ 20 755.33 362×44
-                            .padding @ 20 755.33 362×44
-                              NavigationLink @ 36 766.33 330×22
-                                .frame @ 36 766.33 307.67×22
-                                  Text("Manage Storage") @ 36 766.33 124.67×22
-                                Image(systemName: "chevron.right") @ 351.67 770.33 14.33×14
-                          .padding @ 20 799.33 362×0.33
-                            Divider @ 36 799.33 346×0.33
-                          Row @ 20 799.67 362×44
-                            .padding @ 20 799.67 362×44
-                              LabeledContent @ 36 810.67 330×22
-                                Text("Used") @ 36 810.67 40×22
-                                Spacer @ 84 828 145×0
-                                Text("12.4 GB of 50 GB") @ 237 810.67 129×22
-                        SectionBackground(cornerRadius: 10) @ 20 701 362×142.67
-                .padding @ 0 878.67 402×44
-                  Section @ 20 878.67 362×44
-                    .clipShape @ 20 878.67 362×44
-                      .background @ 20 878.67 362×44
-                        VStack @ 20 878.67 362×44
-                          Row @ 20 878.67 362×44
-                            .padding @ 20 878.67 97×44
-                              Button(role: destructive) @ 36 889.67 65×22
-                                Text("Sign Out") @ 36 889.67 65×22
-                        SectionBackground(cornerRadius: 10) @ 20 878.67 362×44
-          ListBackground @ 0 158 402×716
+    .navigationBar @ 0 56.33 402×783.67
+      NavigationStack(title: "Settings") @ 0 56.33 402×783.67
+        NavigationBar @ 0 56.33 402×44
+          .padding @ 0 78.33 402×0
+            HStack @ 16 78.33 370×0
+              HStack @ 16 78.33 0×0
+              Spacer @ 16 78.33 370×0
+              HStack @ 386 78.33 0×0
+        LargeTitle @ 0 100.33 402×51.67
+          .padding @ 0 100.33 166.67×51.67
+            Text("Settings") @ 16 103.33 134.67×40.67
+        Content @ 0 152 402×688
+          .background @ 0 152 402×688
+            Form(style: insetGrouped) @ 0 152 402×688
+              .padding @ 0 152 402×716
+                VStack @ 0 152 402×696
+                  .padding @ 0 152 402×111
+                    Section @ 20 172 362×73.33
+                      .clipShape @ 20 172 362×73.33
+                        .background @ 20 172 362×73.33
+                          VStack @ 20 172 362×73.33
+                            Row @ 20 172 362×73.33
+                              .padding @ 20 172 308×73.33
+                                .padding(4, 0, 4, 0) @ 40 176 268×65.33
+                                  HStack(spacing: 14) @ 40 180 268×57.33
+                                    Image(systemName: "person.crop.circle.fill") @ 40 180 57.33×57.33
+                                    VStack(spacing: 2) @ 111.33 188 196.67×41.67
+                                      Text("Taylor") @ 111.33 188 55.67×24
+                                      Text("Apple Account, iCloud and more") @ 111.33 214 196.67×15.67
+                          SectionBackground(cornerRadius: 10) @ 20 172 362×73.33
+                  .padding @ 0 263 402×144.33
+                    Section @ 20 263 362×126.67
+                      .padding @ 20 263 138.67×38.67
+                        Text("NOTIFICATIONS") @ 40 280 98.67×15.67
+                      .clipShape @ 20 301.67 362×88
+                        .background @ 20 301.67 362×88
+                          VStack @ 20 301.67 362×88
+                            .overlay @ 20 301.67 362×44
+                              Row @ 20 301.67 362×44
+                                .padding @ 20 302.67 362×42.33
+                                  Toggle(isOn: true) @ 40 308.33 322×31
+                                    HStack @ 40 308.33 322×31
+                                      Text("Allow Notifications") @ 40 313.67 139.67×20.33
+                                      Spacer @ 187.67 323.67 115.33×0
+                                      Switch @ 311 308.33 51×31
+                              .padding @ 20 345.33 362×0.33
+                                Divider @ 40 345.33 342×0.33
+                            Row @ 20 345.67 362×44
+                              .padding @ 20 346.67 362×42.33
+                                Toggle(isOn: false) @ 40 352.33 322×31
+                                  HStack @ 40 352.33 322×31
+                                    Text("Sounds") @ 40 357.67 57.33×20.33
+                                    Spacer @ 105.33 367.67 197.67×0
+                                    Switch @ 311 352.33 51×31
+                          SectionBackground(cornerRadius: 10) @ 20 301.67 362×88
+                  .padding @ 0 407.33 402×190.67
+                    Section @ 20 407.33 362×190.67
+                      .padding @ 20 407.33 93.33×38.67
+                        Text("DISPLAY") @ 40 424.33 53.33×15.67
+                      .clipShape @ 20 446 362×118.33
+                        .background @ 20 446 362×118.33
+                          VStack @ 20 446 362×118.33
+                            .overlay @ 20 446 362×44
+                              Row @ 20 446 362×44
+                                .padding @ 20 447 362×42.33
+                                  Picker(selection: "System") @ 40 458 322×20.33
+                                    HStack @ 40 458 322×20.33
+                                      Text("Appearance") @ 40 458 92.33×20.33
+                                      Spacer @ 140.33 468 138.67×0
+                                      HStack @ 287 458 75×20.33
+                                        Text("System") @ 287 458 56.67×20.33
+                                        Image(systemName: "chevron.up.chevron.down") @ 347.67 461 14.33×14.33
+                              .padding @ 20 489.67 362×0.33
+                                Divider @ 40 489.67 342×0.33
+                            Row @ 20 490 362×74.33
+                              .padding @ 20 490 362×74.33
+                                VStack @ 40 501 322×59.33
+                                  LabeledContent @ 40 501 322×20.33
+                                    Text("Text Size") @ 40 501 68.33×20.33
+                                    Spacer @ 116.33 517.33 203×0
+                                    Text("17 pt") @ 327.33 501 34.67×20.33
+                                  Slider(value: 17) @ 40 529.33 322×31
+                                    HStack @ 40 529.33 322×31
+                                      .frame @ 40 529.33 322×31
+                                        SliderTrack @ 40 529.33 322×31
+                          SectionBackground(cornerRadius: 10) @ 20 446 362×118.33
+                      .padding @ 20 564.33 361×33.67
+                        Text("Text size applies to apps that support Dynamic Type.") @ 40 570.33 321×15.67
+                  .padding @ 0 598 402×188.33
+                    Section @ 20 598 362×170.67
+                      .padding @ 20 598 100.33×38.67
+                        Text("STORAGE") @ 40 615 60.33×15.67
+                      .clipShape @ 20 636.67 362×132
+                        .background @ 20 636.67 362×132
+                          VStack @ 20 636.67 362×132
+                            .overlay @ 20 636.67 362×44
+                              Row @ 20 636.67 362×44
+                                .padding @ 20 637.67 362×42.33
+                                  Stepper(value: 3) @ 40 642.67 322×32
+                                    HStack @ 40 642.67 322×32
+                                      Text("Keep 3 backups") @ 40 648.67 122×20.33
+                                      Spacer @ 170 658.67 89.67×0
+                                      .background @ 267.67 642.67 94.33×32
+                                        HStack @ 267.67 642.67 94.33×32
+                                          .frame @ 267.67 642.67 47×32
+                                            Image(systemName: "minus") @ 282 649.33 18.67×18.67
+                                          Divider @ 314.67 649.67 0.33×18
+                                          .frame @ 315 642.67 47×32
+                                            Image(systemName: "plus") @ 329.33 649.33 18.67×18.67
+                                        StepperBackground(cornerRadius: 8) @ 267.67 642.67 94.33×32
+                              .padding @ 20 680.33 362×0.33
+                                Divider @ 40 680.33 342×0.33
+                            .overlay @ 20 680.67 362×44
+                              Row @ 20 680.67 362×44
+                                .padding @ 20 681.67 362×42.33
+                                  NavigationLink @ 40 692.67 322×20.33
+                                    .frame @ 40 692.67 299.67×20.33
+                                      Text("Manage Storage") @ 40 692.67 124.67×20.33
+                                    Image(systemName: "chevron.right") @ 347.67 695.67 14.33×14.33
+                              .padding @ 20 724.33 362×0.33
+                                Divider @ 40 724.33 342×0.33
+                            Row @ 20 724.67 362×44
+                              .padding @ 20 725.67 362×42.33
+                                LabeledContent @ 40 736.67 322×20.33
+                                  Text("Used") @ 40 736.67 40×20.33
+                                  Spacer @ 88 752.67 137×0
+                                  Text("12.4 GB of 50 GB") @ 233 736.67 129×20.33
+                          SectionBackground(cornerRadius: 10) @ 20 636.67 362×132
+                  .padding @ 0 786.33 402×61.67
+                    Section @ 20 804 362×44
+                      .clipShape @ 20 804 362×44
+                        .background @ 20 804 362×44
+                          VStack @ 20 804 362×44
+                            Row @ 20 804 362×44
+                              .padding @ 20 805 105×42.33
+                                Button(role: destructive) @ 40 816 65×20.33
+                                  Text("Sign Out") @ 40 816 65×20.33
+                          SectionBackground(cornerRadius: 10) @ 20 804 362×44
+            ListBackground @ 0 152 402×722
     NavigationBackground @ 0 0 402×874

@@ -16,9 +16,13 @@ fn the_bundled_font_is_found_and_shapes_text() {
     let glyphs: usize = l.runs.iter().map(|r| r.glyphs.len()).sum();
     assert_eq!(glyphs, 12);
     assert!(l.width > 80.0 && l.width < 110.0, "{}", l.width);
-    assert_eq!(l.height, 22.0);
     assert!(
-        l.first_baseline > 14.0 && l.first_baseline < 20.0,
+        (l.height - 17.0 * SF_LINE_HEIGHT).abs() < 1e-4,
+        "{}",
+        l.height
+    );
+    assert!(
+        (l.first_baseline - 17.0 * SF_ASCENT).abs() < 1e-4,
         "{}",
         l.first_baseline
     );
@@ -44,7 +48,16 @@ fn wrapping_and_line_limit() {
     );
     assert!(wrapped.lines >= 3, "{}", wrapped.lines);
     assert!(wrapped.width <= 150.0);
-    assert_eq!(wrapped.height, 22.0 * wrapped.lines as f32);
+    let expected = 22.0 * (wrapped.lines - 1) as f32 + 17.0 * SF_LINE_HEIGHT;
+    assert!(
+        (wrapped.height - expected).abs() < 1e-3,
+        "{}",
+        wrapped.height
+    );
+    assert_eq!(
+        wrapped.last_baseline - wrapped.first_baseline,
+        22.0 * (wrapped.lines - 1) as f32
+    );
     assert!(one.width > 150.0);
     let limited = ts.layout(
         text,
@@ -167,4 +180,62 @@ fn tracking_table_interpolates() {
     assert_eq!(tracking_for_size(f32::NAN), 0.0);
     let t = tracking_for_size(30.0);
     assert!(t > 0.38 && t < 0.41);
+}
+
+/// Rounds up to a 3x pixel, like the runtime's `ceil_px`.
+fn px3(v: f32) -> f32 {
+    (v * 3.0 - 1e-3).ceil() / 3.0
+}
+
+#[test]
+fn heights_match_swiftui_text_styles() {
+    // iOS 18.6 Simulator, iPhone 16 Pro (Stage 11b): one line of each style.
+    let measured = [
+        (TextStyle::LargeTitle, 40.67),
+        (TextStyle::Title, 33.67),
+        (TextStyle::Title2, 26.33),
+        (TextStyle::Title3, 24.0),
+        (TextStyle::Body, 20.33),
+        (TextStyle::Callout, 19.33),
+        (TextStyle::Subheadline, 18.0),
+        (TextStyle::Footnote, 15.67),
+        (TextStyle::Caption, 14.33),
+        (TextStyle::Caption2, 13.33),
+    ];
+    let mut ts = TextSystem::new();
+    for (style, h) in measured {
+        let l = ts.layout("Hello", &style_spec(style), TextOptions::default());
+        assert!((px3(l.height) - h).abs() < 0.01, "{style:?}: {}", l.height);
+    }
+}
+
+#[test]
+fn multi_line_body_has_no_leading_after_the_last_line() {
+    // Measured: body 2 lines 42.33, 3 lines 64.33, 5 lines 108.33.
+    let mut ts = TextSystem::new();
+    for (text, h) in [
+        ("a\nb", 42.33),
+        ("a\nb\nc", 64.33),
+        ("a\nb\nc\nd\ne", 108.33),
+    ] {
+        let l = ts.layout(text, &body(), TextOptions::default());
+        assert!((px3(l.height) - h).abs() < 0.01, "{text:?}: {}", l.height);
+    }
+}
+
+#[test]
+fn system_size_fonts_have_no_leading() {
+    // Measured: Font.system(size: 20) → 24, 28 → 33.67.
+    let mut ts = TextSystem::new();
+    for (size, h) in [(20.0, 24.0), (28.0, 33.67)] {
+        let spec = FontSpec {
+            size,
+            line_height: None,
+            ..body()
+        };
+        let l = ts.layout("Hello", &spec, TextOptions::default());
+        assert!((px3(l.height) - h).abs() < 0.01, "{size}: {}", l.height);
+        let two = ts.layout("a\nb", &spec, TextOptions::default());
+        assert!((two.height - 2.0 * size * SF_LINE_HEIGHT).abs() < 1e-3);
+    }
 }

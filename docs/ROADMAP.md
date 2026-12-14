@@ -19,7 +19,7 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | 8 | Windows app: floating iPhone, hot reload, IPC | v0.1 | ✅ done |
 | 9 | Hardening & v0.1.0 release | v0.1 | ✅ done (not published: awaiting OK) |
 | 10 | HIG checks & richer diagnostics | v0.2 | ✅ done |
-| 11 | Differential conformance vs real SwiftUI | v0.2 | 🟡 11a, 11b done (harness runs, references committed); 11c fixes the drifts |
+| 11 | Differential conformance vs real SwiftUI | v0.2 | ✅ 11a, 11b, 11c done (no unexplained drift; macOS job gates) |
 | 12 | API coverage II | v0.2 | ⬜ |
 | 13 | iOS 26 chrome, devices, Dynamic Type, localization | v0.3 | ⬜ |
 | 14 | Real projects at scale | v0.3 | ⬜ |
@@ -209,12 +209,15 @@ only run on macOS, and the first run turned up more drifts than one conversation
   `fixtures/conformance/` with reviewed report snapshots; device values confirmed (16 Pro
   corner radius now measured); drifts analysed and ranked in the handoff; the first CI run's
   two test failures fixed (watcher race, OS-dependent paths).
-- **11c ⬜** — fix the drifts, in the handoff's order: text line heights (SF metrics, last
-  line without leading, pixel ceiling), default text-to-text stack spacing,
-  `padding(EdgeInsets)`, shapes' square sizing, lists (inset-grouped margin, plain list
-  insets, label and `Color` rows), sheet content centring, toolbar items, symbols, controls,
-  lazy grids; then confirm `ignoresSafeArea` (L12, L29) and consider gating with
-  `--fail-on-drift` and a list of accepted drifts.
+- **11c ✅** — drifts fixed in the handoff's order: SF vertical text metrics (line pitch,
+  no leading after the last line, pixel ceiling), 2 pt text-to-text stack spacing,
+  `padding(EdgeInsets)`, square `Circle`, lists (UIKit layout margin, row padding from the
+  text, separators without height, header / footer / empty-section spacing, `Color` and
+  `Label` rows), navigation bar top per device, bar button padding, search bar height,
+  centred sheet content, control heights, large image scale, text fields, character-level
+  truncation. The rest is listed with reasons in `fixtures/conformance/accepted.txt`
+  (Inter widths, symbol metrics, the L12 drawn-frame decision, open rules for Stage 12) and
+  the macOS job now runs `compare --fail-on-drift`.
 **Done when** (11c): every drift of the recorded reports is either fixed or listed with its
 reason in the handoff, and the goldens, layout snapshots and recorded reports are re-blessed
 and reviewed.

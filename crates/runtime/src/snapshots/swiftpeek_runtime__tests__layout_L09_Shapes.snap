@@ -12,11 +12,11 @@ ShapesView @ 0 187.5 375×312
           RoundedRectangle(cornerRadius: 16, fill: #ffcc00ff) @ 252.5 203.5 106.5×80
       .frame(height: 80) @ 16 303.5 343×80
         HStack(spacing: 12) @ 16 303.5 343×80
-          Circle(fill: #34c759ff) #circle @ 16 303.5 106.5×80
-          Ellipse(fill: #30b0c7ff) @ 134.5 303.5 106×80
-          Capsule(fill: #007affff) #capsule @ 252.5 303.5 106.5×80
+          Circle(fill: #34c759ff) #circle @ 16 303.5 80×80
+          Ellipse(fill: #30b0c7ff) @ 108 303.5 119.5×80
+          Capsule(fill: #007affff) #capsule @ 239.5 303.5 119.5×80
       .frame(height: 80) @ 16 403.5 343×80
         HStack(spacing: 12) @ 16 403.5 343×80
-          Circle(stroke: #af52deff) #stroked-circle @ 16 403.5 106.5×80
-          RoundedRectangle(cornerRadius: 12, strokeBorder: #ff2d55ff) @ 134.5 403.5 106×80
-          Capsule(stroke: #000000ff) @ 252.5 403.5 106.5×80
+          Circle(stroke: #af52deff) #stroked-circle @ 16 403.5 80×80
+          RoundedRectangle(cornerRadius: 12, strokeBorder: #ff2d55ff) @ 108 403.5 119.5×80
+          Capsule(stroke: #000000ff) @ 239.5 403.5 119.5×80

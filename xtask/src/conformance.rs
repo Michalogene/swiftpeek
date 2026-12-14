@@ -17,7 +17,7 @@ use std::process::Command;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-use swiftpeek_conformance::compare::Tolerance;
+use swiftpeek_conformance::compare::{Accepted, Tolerance};
 use swiftpeek_conformance::generate::{FixtureSource, generate};
 use swiftpeek_conformance::report::{DeviceReport, json, markdown};
 use swiftpeek_conformance::{DEVICES, FIXTURE_SETS, reference};
@@ -434,11 +434,15 @@ fn compare_cmd(root: &Path, args: &[&str]) -> Result<(), String> {
         return Err("compare needs at least one reference file".to_owned());
     }
     let fixtures = value(&pairs, "--fixtures").map_or_else(|| root.join("fixtures"), PathBuf::from);
+    // Understood drifts (`<fixtures>/conformance/accepted.txt`) do not fail the gate.
+    let accepted = std::fs::read_to_string(fixtures.join("conformance").join("accepted.txt"))
+        .map(|t| Accepted::parse(&t))
+        .unwrap_or_default();
     let mut reports = Vec::new();
     for f in &files {
         let text = std::fs::read_to_string(f).map_err(|e| format!("{f}: {e}"))?;
         let r = reference::parse(&text).map_err(|e| format!("{f}: {e}"))?;
-        reports.push(DeviceReport::build(r, &fixtures, Tolerance::default()));
+        reports.push(DeviceReport::build(r, &fixtures, Tolerance::default()).accept(&accepted));
     }
     let md = markdown(&reports);
     match value(&pairs, "--markdown") {

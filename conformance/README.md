@@ -60,6 +60,16 @@ reviewed snapshots: every layout change shows which views it moves towards or aw
 SwiftUI. Re-record when the fixtures change (`prepare` keeps the harness in step with them)
 or when moving to a new iOS version.
 
+## Accepted drifts and the gate
+
+`fixtures/conformance/accepted.txt` lists the drifts that are understood and not fixed, one
+per line: `<fixture> <identifier or prefix*> [<device id>] <reason>` (the bundled Inter is not
+SF Pro, symbols are squares, documented decisions, rules the fixtures cannot pin down yet).
+`compare` marks them `accepted` and prints their reasons under each fixture's table. With
+`--fail-on-drift` it fails on any other drift or missing view: the macOS workflow uses it, so
+a layout change that moves a view away from SwiftUI fails the job. When a fix makes an
+accepted view exact, remove its line.
+
 ## Adding views to compare
 
 Add `.accessibilityIdentifier("kebab-case-id")` at the end of the modifier chain whose frame

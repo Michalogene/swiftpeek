@@ -4,85 +4,86 @@ expression: r.layout_dump()
 ---
 ProductGridView @ 0 62 402×778
   .background @ 0 62 402×778
-    NavigationStack(title: "Gear") @ 0 62 402×778
-      NavigationBar @ 0 62 402×44
-        .padding @ 0 84 402×0
-          HStack @ 16 84 370×0
-            HStack @ 16 84 0×0
-            Spacer @ 16 84 370×0
-            HStack @ 386 84 0×0
-      LargeTitle @ 0 106 402×52
-        .padding @ 0 106 109.67×52
-          Text("Gear") @ 16 109 77.67×41
-      Content @ 0 158 402×682
-        ScrollView @ 0 158 402×682
-          VStack @ 0 158 402×763
-            .padding(16) @ 0 158 402×763
-              LazyVGrid(tracks: 1) @ 16 174 370×731
-                VStack(spacing: 8) @ 16 174 177×233
-                  .overlay @ 16 174 177×177
-                    .overlay @ 16 174 177×177
-                      .aspectRatio @ 16 174 177×177
-                        RoundedRectangle(cornerRadius: 16, fill: linear(#ffa21fff #ff9500ff)) @ 16 174 177×177
-                      Image(systemName: "shoeprints.fill") @ 80.33 238.33 48.33×48.33
-                    Button @ 158.33 174 34.67×34.67
-                      .padding(8) @ 158.33 174 34.67×34.67
-                        Image(systemName: "heart") @ 166.33 182 18.67×18.67
-                  Text("Trail Runner") @ 16 359 84.33×20
-                  Text("$129.00") @ 16 387 55×20
-                VStack(spacing: 8) @ 209 174 177×233
-                  .overlay @ 209 174 177×177
-                    .overlay @ 209 174 177×177
-                      .aspectRatio @ 209 174 177×177
-                        RoundedRectangle(cornerRadius: 16, fill: linear(#49b9ceff #30b0c7ff)) @ 209 174 177×177
-                      Image(systemName: "backpack.fill") @ 273.33 238.33 48.33×48.33
-                    Button @ 351.33 174 34.67×34.67
-                      .padding(8) @ 351.33 174 34.67×34.67
-                        Image(systemName: "heart.fill") @ 359.33 182 18.67×18.67
-                  Text("Day Pack") @ 209 359 65.33×20
-                  Text("$89.50") @ 209 387 49×20
-                VStack(spacing: 8) @ 16 423 177×233
-                  .overlay @ 16 423 177×177
-                    .overlay @ 16 423 177×177
-                      .aspectRatio @ 16 423 177×177
-                        RoundedRectangle(cornerRadius: 16, fill: linear(#1f8affff #007affff)) @ 16 423 177×177
-                      Image(systemName: "waterbottle.fill") @ 80.33 487.33 48.33×48.33
-                    Button @ 158.33 423 34.67×34.67
-                      .padding(8) @ 158.33 423 34.67×34.67
-                        Image(systemName: "heart") @ 166.33 431 18.67×18.67
-                  Text("Water Bottle") @ 16 608 86.33×20
-                  Text("$24.00") @ 16 636 49.33×20
-                VStack(spacing: 8) @ 209 423 177×233
-                  .overlay @ 209 423 177×177
-                    .overlay @ 209 423 177×177
-                      .aspectRatio @ 209 423 177×177
-                        RoundedRectangle(cornerRadius: 16, fill: linear(#6c6adbff #5856d6ff)) @ 209 423 177×177
-                      Image(systemName: "cloud.rain.fill") @ 273.33 487.33 48.33×48.33
-                    Button @ 351.33 423 34.67×34.67
-                      .padding(8) @ 351.33 423 34.67×34.67
-                        Image(systemName: "heart") @ 359.33 431 18.67×18.67
-                  Text("Rain Shell") @ 209 608 68.33×20
-                  Text("$199.00") @ 209 636 55×20
-                VStack(spacing: 8) @ 16 672 177×233
-                  .overlay @ 16 672 177×177
-                    .overlay @ 16 672 177×177
-                      .aspectRatio @ 16 672 177×177
-                        RoundedRectangle(cornerRadius: 16, fill: linear(#ffd21fff #ffcc00ff)) @ 16 672 177×177
-                      Image(systemName: "flashlight.on.fill") @ 80.33 736.33 48.33×48.33
-                    Button @ 158.33 672 34.67×34.67
-                      .padding(8) @ 158.33 672 34.67×34.67
-                        Image(systemName: "heart") @ 166.33 680 18.67×18.67
-                  Text("Headlamp") @ 16 857 71.67×20
-                  Text("$45.00") @ 16 885 49.33×20
-                VStack(spacing: 8) @ 209 672 177×233
-                  .overlay @ 209 672 177×177
-                    .overlay @ 209 672 177×177
-                      .aspectRatio @ 209 672 177×177
-                        RoundedRectangle(cornerRadius: 16, fill: linear(#4cce6dff #34c759ff)) @ 209 672 177×177
-                      Image(systemName: "figure.hiking") @ 273.33 736.33 48.33×48.33
-                    Button @ 351.33 672 34.67×34.67
-                      .padding(8) @ 351.33 672 34.67×34.67
-                        Image(systemName: "heart") @ 359.33 680 18.67×18.67
-                  Text("Trek Poles") @ 209 857 73×20
-                  Text("$79.00") @ 209 885 48.33×20
+    .navigationBar @ 0 56.33 402×783.67
+      NavigationStack(title: "Gear") @ 0 56.33 402×783.67
+        NavigationBar @ 0 56.33 402×44
+          .padding @ 0 78.33 402×0
+            HStack @ 16 78.33 370×0
+              HStack @ 16 78.33 0×0
+              Spacer @ 16 78.33 370×0
+              HStack @ 386 78.33 0×0
+        LargeTitle @ 0 100.33 402×51.67
+          .padding @ 0 100.33 109.67×51.67
+            Text("Gear") @ 16 103.33 77.67×40.67
+        Content @ 0 152 402×688
+          ScrollView @ 0 152 402×688
+            VStack @ 0 152 402×751
+              .padding(16) @ 0 152 402×751
+                LazyVGrid(tracks: 1) @ 16 168 370×719
+                  VStack(spacing: 8) @ 16 168 177×229
+                    .overlay @ 16 168 177×177
+                      .overlay @ 16 168 177×177
+                        .aspectRatio @ 16 168 177×177
+                          RoundedRectangle(cornerRadius: 16, fill: linear(#ffa21fff #ff9500ff)) @ 16 168 177×177
+                        Image(systemName: "shoeprints.fill") @ 80.33 232.33 48.33×48.33
+                      Button @ 158.33 168 34.67×34.67
+                        .padding(8) @ 158.33 168 34.67×34.67
+                          Image(systemName: "heart") @ 166.33 176 18.67×18.67
+                    Text("Trail Runner") @ 16 353 84.33×18
+                    Text("$129.00") @ 16 379 55×18
+                  VStack(spacing: 8) @ 209 168 177×229
+                    .overlay @ 209 168 177×177
+                      .overlay @ 209 168 177×177
+                        .aspectRatio @ 209 168 177×177
+                          RoundedRectangle(cornerRadius: 16, fill: linear(#49b9ceff #30b0c7ff)) @ 209 168 177×177
+                        Image(systemName: "backpack.fill") @ 273.33 232.33 48.33×48.33
+                      Button @ 351.33 168 34.67×34.67
+                        .padding(8) @ 351.33 168 34.67×34.67
+                          Image(systemName: "heart.fill") @ 359.33 176 18.67×18.67
+                    Text("Day Pack") @ 209 353 65.33×18
+                    Text("$89.50") @ 209 379 49×18
+                  VStack(spacing: 8) @ 16 413 177×229
+                    .overlay @ 16 413 177×177
+                      .overlay @ 16 413 177×177
+                        .aspectRatio @ 16 413 177×177
+                          RoundedRectangle(cornerRadius: 16, fill: linear(#1f8affff #007affff)) @ 16 413 177×177
+                        Image(systemName: "waterbottle.fill") @ 80.33 477.33 48.33×48.33
+                      Button @ 158.33 413 34.67×34.67
+                        .padding(8) @ 158.33 413 34.67×34.67
+                          Image(systemName: "heart") @ 166.33 421 18.67×18.67
+                    Text("Water Bottle") @ 16 598 86.33×18
+                    Text("$24.00") @ 16 624 49.33×18
+                  VStack(spacing: 8) @ 209 413 177×229
+                    .overlay @ 209 413 177×177
+                      .overlay @ 209 413 177×177
+                        .aspectRatio @ 209 413 177×177
+                          RoundedRectangle(cornerRadius: 16, fill: linear(#6c6adbff #5856d6ff)) @ 209 413 177×177
+                        Image(systemName: "cloud.rain.fill") @ 273.33 477.33 48.33×48.33
+                      Button @ 351.33 413 34.67×34.67
+                        .padding(8) @ 351.33 413 34.67×34.67
+                          Image(systemName: "heart") @ 359.33 421 18.67×18.67
+                    Text("Rain Shell") @ 209 598 68.33×18
+                    Text("$199.00") @ 209 624 55×18
+                  VStack(spacing: 8) @ 16 658 177×229
+                    .overlay @ 16 658 177×177
+                      .overlay @ 16 658 177×177
+                        .aspectRatio @ 16 658 177×177
+                          RoundedRectangle(cornerRadius: 16, fill: linear(#ffd21fff #ffcc00ff)) @ 16 658 177×177
+                        Image(systemName: "flashlight.on.fill") @ 80.33 722.33 48.33×48.33
+                      Button @ 158.33 658 34.67×34.67
+                        .padding(8) @ 158.33 658 34.67×34.67
+                          Image(systemName: "heart") @ 166.33 666 18.67×18.67
+                    Text("Headlamp") @ 16 843 71.67×18
+                    Text("$45.00") @ 16 869 49.33×18
+                  VStack(spacing: 8) @ 209 658 177×229
+                    .overlay @ 209 658 177×177
+                      .overlay @ 209 658 177×177
+                        .aspectRatio @ 209 658 177×177
+                          RoundedRectangle(cornerRadius: 16, fill: linear(#4cce6dff #34c759ff)) @ 209 658 177×177
+                        Image(systemName: "figure.hiking") @ 273.33 722.33 48.33×48.33
+                      Button @ 351.33 658 34.67×34.67
+                        .padding(8) @ 351.33 658 34.67×34.67
+                          Image(systemName: "heart") @ 359.33 666 18.67×18.67
+                    Text("Trek Poles") @ 209 843 73×18
+                    Text("$79.00") @ 209 869 48.33×18
     NavigationBackground @ 0 0 402×874

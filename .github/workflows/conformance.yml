@@ -3,8 +3,8 @@ name: Conformance (iOS Simulator)
 # Differential conformance against real SwiftUI (ADR-0016, conformance/README.md): the
 # harness app lays out fixtures/layout and fixtures/hig in the iOS Simulator and records the
 # frames of their identified views; `cargo xtask conformance compare` lays the same previews
-# out with SwiftPeek and writes the drift report (job summary + artifact). The job reports;
-# it does not fail on drifts until the references are committed in fixtures/conformance/.
+# out with SwiftPeek and writes the drift report (job summary + artifact). The job fails on a
+# drift or a missing view that fixtures/conformance/accepted.txt does not list (Stage 11c).
 
 on:
   workflow_dispatch:
@@ -22,6 +22,7 @@ on:
       - crates/conformance/**
       - fixtures/layout/**
       - fixtures/hig/**
+      - fixtures/conformance/accepted.txt
       - conformance/**
       - xtask/src/conformance.rs
       - .github/workflows/conformance.yml
@@ -51,10 +52,13 @@ jobs:
         run: cargo xtask conformance run --out target/conformance --ios "${{ inputs.ios || '18' }}"
       - name: Compare with SwiftPeek
         run: |
+          set +e
           cargo xtask conformance compare target/conformance/iphone-16-pro.json \
-            target/conformance/iphone-se-3.json \
+            target/conformance/iphone-se-3.json --fail-on-drift \
             --markdown target/conformance/report.md --json target/conformance/report.json
+          status=$?
           cat target/conformance/report.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
       - if: always()
         uses: actions/upload-artifact@v4
         with:

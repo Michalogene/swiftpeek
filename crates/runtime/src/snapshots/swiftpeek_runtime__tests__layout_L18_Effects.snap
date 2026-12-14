@@ -2,28 +2,28 @@
 source: crates/runtime/src/tests.rs
 expression: r.layout_dump()
 ---
-EffectsView @ 81.5 81.5 212×524
-  VStack(spacing: 28) @ 81.5 81.5 212×524
-    HStack(spacing: 16) @ 81.5 81.5 212×60
-      .opacity(1) @ 81.5 81.5 60×60
-        .frame(width: 60, height: 60) @ 81.5 81.5 60×60
-          Color(#ff3b30ff) @ 81.5 81.5 60×60
-      .opacity(0.6) #red-60 @ 157.5 81.5 60×60
-        .frame(width: 60, height: 60) @ 157.5 81.5 60×60
-          Color(#ff3b30ff) @ 157.5 81.5 60×60
-      .opacity(0.25) @ 233.5 81.5 60×60
-        .frame(width: 60, height: 60) @ 233.5 81.5 60×60
-          Color(#ff3b30ff) @ 233.5 81.5 60×60
-    .clipShape(Circle) #blue-circle @ 127.5 169.5 120×120
-      .frame(width: 120, height: 120) @ 127.5 169.5 120×120
-        Color(#007affff) @ 127.5 169.5 120×120
-    .cornerRadius(RoundedRectangle(20)) #green-corner @ 107.5 317.5 160×80
-      .frame(width: 160, height: 80) @ 107.5 317.5 160×80
-        Color(#34c759ff) @ 107.5 317.5 160×80
-    .shadow(radius: 10) #shadowed @ 87.5 425.5 200×80
-      .frame(width: 200, height: 80) @ 87.5 425.5 200×80
-        RoundedRectangle(cornerRadius: 16, fill: #ffffffff) @ 87.5 425.5 200×80
-    .hidden #hidden @ 160.5 533.5 54.5×22
-      Text("Hidden") @ 160.5 533.5 54.5×22
-    .offset(40, -10) #offset @ 164.5 583.5 46×22
-      Text("Offset") @ 204.5 573.5 46×22
+EffectsView @ 81.5 83 212×521
+  VStack(spacing: 28) @ 81.5 83 212×521
+    HStack(spacing: 16) @ 81.5 83 212×60
+      .opacity(1) @ 81.5 83 60×60
+        .frame(width: 60, height: 60) @ 81.5 83 60×60
+          Color(#ff3b30ff) @ 81.5 83 60×60
+      .opacity(0.6) #red-60 @ 157.5 83 60×60
+        .frame(width: 60, height: 60) @ 157.5 83 60×60
+          Color(#ff3b30ff) @ 157.5 83 60×60
+      .opacity(0.25) @ 233.5 83 60×60
+        .frame(width: 60, height: 60) @ 233.5 83 60×60
+          Color(#ff3b30ff) @ 233.5 83 60×60
+    .clipShape(Circle) #blue-circle @ 127.5 171 120×120
+      .frame(width: 120, height: 120) @ 127.5 171 120×120
+        Color(#007affff) @ 127.5 171 120×120
+    .cornerRadius(RoundedRectangle(20)) #green-corner @ 107.5 319 160×80
+      .frame(width: 160, height: 80) @ 107.5 319 160×80
+        Color(#34c759ff) @ 107.5 319 160×80
+    .shadow(radius: 10) #shadowed @ 87.5 427 200×80
+      .frame(width: 200, height: 80) @ 87.5 427 200×80
+        RoundedRectangle(cornerRadius: 16, fill: #ffffffff) @ 87.5 427 200×80
+    .hidden #hidden @ 160.5 535 54.5×20.5
+      Text("Hidden") @ 160.5 535 54.5×20.5
+    .offset(40, -10) #offset @ 164.5 583.5 46×20.5
+      Text("Offset") @ 204.5 573.5 46×20.5

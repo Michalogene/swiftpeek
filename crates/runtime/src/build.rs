@@ -20,6 +20,10 @@ use crate::style::{self, FontDesc, Scheme, StyleCtx, StyleIssue, native, number,
 use crate::theme::{IOS18, Theme};
 use crate::tree::{Draw, Fill, NodeId, ShapeKind, SourceLoc, TextDraw, ViewNode, ViewTree, num};
 
+/// `imageScale(.large)` relative to the medium scale, fitted to the iOS 18 Simulator: a large
+/// `star.fill` at body size is 26.67–27 pt high, like the icon of a `Label` in a list row.
+pub(crate) const IMAGE_SCALE_LARGE: f32 = 1.44;
+
 /// Deepest nesting of user views / builder values followed.
 const MAX_BUILD_DEPTH: usize = 96;
 /// Most nodes of one tree.
@@ -324,6 +328,9 @@ pub(crate) struct Builder<'a> {
     /// View state kept by the session (navigation, tabs, focus, scroll offsets…).
     pub(crate) ui: &'a mut UiState,
     pub(crate) scale: f32,
+    /// Top of a navigation bar on the device (above the safe-area top on Dynamic Island
+    /// phones).
+    pub(crate) nav_bar_top: f32,
     /// The screen (presentations are placed in screen coordinates).
     pub(crate) screen: swiftpeek_layout::Screen,
     /// Where `dismiss()` applies for the actions registered now.
@@ -379,6 +386,7 @@ impl<'a> Builder<'a> {
             theme: &IOS18,
             ui,
             scale: screen.scale,
+            nav_bar_top: screen.safe_area.y,
             screen,
             scope: Scope::Root,
             nav_ctx: Vec::new(),
@@ -900,7 +908,8 @@ impl<'a> Builder<'a> {
         self.push(n)
     }
 
-    /// An SF Symbol leaf sized from the font.
+    /// An SF Symbol leaf sized from the font: a square of 1.1 × the point size at the medium
+    /// scale (real symbols have their own aspect and height; see the Stage 11c handoff).
     pub(crate) fn symbol_node(
         &mut self,
         name: &str,
@@ -937,10 +946,16 @@ impl<'a> Builder<'a> {
         path: &str,
         name: &str,
     ) -> NodeId {
+        // SwiftUI's `Circle` answers the largest square that fits the proposal, so in a stack
+        // it leaves the rest of the width to its siblings.
+        let layout = match shape {
+            ShapeKind::Circle | ShapeKind::Arc { circle: true, .. } => Kind::Square,
+            _ => Kind::Flexible,
+        };
         let mut n = ViewNode::new(
             format!("{path}:{name}"),
             name,
-            Kind::Flexible,
+            layout,
             Draw::Shape {
                 shape,
                 fill,
@@ -1261,7 +1276,7 @@ impl<'a> Builder<'a> {
                     .as_deref()
                 {
                     Some("small") => 0.8,
-                    Some("large") => 1.3,
+                    Some("large") => IMAGE_SCALE_LARGE,
                     _ => 1.0,
                 };
                 true
@@ -2026,7 +2041,9 @@ pub(crate) fn member_name(v: Option<&Value>) -> Option<String> {
 
 /// Insets of a `padding` modifier (16 pt by default on iOS).
 fn padding_insets(n: &NativeValue) -> Insets {
-    if let Some(i) = n.arg("insets").and_then(style::insets) {
+    // `padding(_ insets: EdgeInsets)`: whichever overload resolved the unlabeled argument,
+    // an `EdgeInsets` value means per-edge insets.
+    if let Some(i) = n.args.iter().find_map(|(_, v)| style::insets(v)) {
         return i;
     }
     let length = n.arg("length").and_then(number).unwrap_or(16.0);

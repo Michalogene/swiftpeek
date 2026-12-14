@@ -1,6 +1,6 @@
 # ADR-0016 — Differential conformance harness against SwiftUI in the iOS Simulator
 
-- Status: accepted (Stage 11a)
+- Status: accepted (Stage 11a; decisions 8–10 added in Stage 11c)
 - Date: 2026-12-13
 
 ## Context
@@ -77,6 +77,38 @@ edges as in SwiftUI (Stage 10 debt). Only when the view accepts the larger size;
 and for the runtime's own extensions (sheet cards, list backgrounds, `background(_:ignoresSafeAreaEdges:)`),
 only the frame grows after layout, as before. New fixture `L29_IgnoresSafeAreaContent`.
 
+### 8. Text and layout rules taken from the measurements (Stage 11c)
+The first references (Stage 11b) replaced estimates with measured rules:
+- **Text vertical metrics are SF Pro's**, not Inter's: a line is 1.19336 × size high
+  ((1950 + 494) / 2048 em) with its baseline 1950 / 2048 em below its top; lines are the
+  Dynamic Type leading apart (22 pt for body; `Font.system(size:)` has none, so the pitch is
+  the line height); the last line has no leading. `crates/text` positions Inter's glyphs on
+  those baselines; the runtime rounds the height up to the pixel. Glyph shapes and widths stay
+  Inter's (ADR-0003).
+- Stacks put 2 pt between two texts by default (`TEXT_TEXT_SPACING`, text edges seen through
+  modifiers and the first / last child of a vertical stack), 8 pt otherwise.
+- New layout kinds: `Square` (a `Circle` answers the largest square of its proposal),
+  `RowPadding` (a list row is 11 pt from its text but 4 pt from anything else, like SwiftUI's
+  spacing preferences) and `BarTop` (a navigation stack that starts at the safe-area top rises
+  to the device's `navigation_bar_top`, 56.33 on the iPhone 16 Pro).
+- List geometry follows UIKit's layout margin (20 pt on screens wider than 380 pt, else 16),
+  separators add no height, and headers, footers and empty sections have measured paddings.
+
+### 9. A leaf that ignores the safe area reports its drawn frame
+In `L12_SafeArea`, SwiftUI's `GeometryReader` on `Color.ignoresSafeArea()` reports the
+safe-area layout frame (0 62 402 × 778) while the color is drawn to the screen edges. SwiftPeek
+keeps reporting the drawn frame (0 0 402 × 874) in the UI tree: it is what an agent sees and
+taps, and what the HIG checks measure (ADR-0015's visible frames). Containers that lay their
+content out again (decision 7) report the extended frame in both. The difference is listed as
+accepted (decision 10).
+
+### 10. Accepted drifts and the gate
+`fixtures/conformance/accepted.txt` lists the drifts that are understood and not fixed, each
+with its reason (`<fixture> <id or prefix*> [<device>] <reason>`): Inter's widths, square
+symbols, decision 9, and rules the fixtures cannot pin down yet. `compare` gives them the
+verdict `accepted`, prints the reasons, and `--fail-on-drift` fails only on the others. The
+macOS workflow now gates with it; the report snapshots track the same verdicts on every OS.
+
 ## Consequences
 - The harness has never been compiled: the first macOS run (Stage 11b) may need fixes to the
   Swift sources, and fixtures that real Swift rejects must be corrected or excluded.
@@ -85,3 +117,6 @@ only the frame grows after layout, as before. New fixture `L29_IgnoresSafeAreaCo
   heights (`L30_InsetGroupedList`), safe-area and bar geometry per device.
 - Identifiers become part of the fixtures' contract: layout snapshots now show `#id`.
 - No new Rust dependency; XcodeGen is installed on the macOS runner only.
+- Stage 11c: the references show no unexplained drift (16 Pro: 100 exact, 92 text,
+  34 accepted; SE: 115 / 75 / 36). A layout change that moves a view away from SwiftUI now
+  fails the macOS job or shows as `drift` in the report snapshots.

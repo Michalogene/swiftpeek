@@ -387,7 +387,8 @@ impl Builder<'_> {
             Kind::FlexFrame(FlexFrame {
                 max_width: Some(f32::INFINITY),
                 max_height: Some(f32::INFINITY),
-                alignment: Alignment::new(HAlign::Center, VAlign::Top),
+                // Like a root view, the content is centred in the sheet.
+                alignment: Alignment::CENTER,
                 ..FlexFrame::default()
             }),
             Draw::None,
@@ -415,7 +416,14 @@ impl Builder<'_> {
             if let Some(n) = self.tree.nodes.get_mut(c) {
                 n.ignores_safe_area = Edges::BOTTOM;
             }
-            let p = self.padded(c, Insets::new(self.theme.bar.sheet_top, 0.0, 0.0, 0.0));
+            let b = self.theme.bar;
+            let home_button = self.screen.safe_area.max_y() >= self.screen.size.height;
+            let top = if home_button {
+                b.sheet_top_home_button
+            } else {
+                b.sheet_top
+            };
+            let p = self.padded(c, Insets::new(top, 0.0, 0.0, 0.0));
             if let Some(n) = self.tree.nodes.get_mut(p) {
                 n.ignores_safe_area = Edges::BOTTOM;
             }

@@ -26,8 +26,8 @@ SymbolsView @ 0 232 375×223.5
         Image(systemName: "cart") @ 175.5 362 24×24
         Image(systemName: "bolt.fill") @ 245.5 362 24×24
         Image(systemName: "not.a.real.symbol") @ 316 362 24×24
-      HStack(spacing: 16) @ 16 402 172×37.5
+      HStack(spacing: 16) @ 16 402 174.5×37.5
         Image(systemName: "heart") #heart-bold @ 16 405 31×31
         Image(systemName: "heart") @ 63 405 31×31
         Image(systemName: "checkmark.seal.fill") #seal @ 110 402 37.5×37.5
-        Image(systemName: "star.fill") #star-large @ 163.5 408.5 24.5×24.5
+        Image(systemName: "star.fill") #star-large @ 163.5 407 27×27

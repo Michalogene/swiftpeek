@@ -5,48 +5,51 @@ expression: r.layout_dump()
 PlainListView @ 0 20 375×647
   .background @ 0 20 375×647
     List(style: plain) @ 0 20 375×647
-      .padding @ 0 20 375×255
-        VStack @ 0 20 375×255
-          .padding @ 0 20 375×211
-            Section @ 0 20 375×211
-              .frame @ 0 20 375×34
-                .padding @ 0 20 86.5×34
-                  Text("Recent") @ 16 26 54.5×22
-              VStack @ 0 54 375×177
-                Row @ 0 54 375×44
-                  .padding @ 0 54 375×44
-                    HStack @ 16 65 343×22
-                      Label("Inbox") #inbox @ 16 65 81.5×22
-                        .frame @ 16 67 28×18.5
-                          Image(systemName: "tray") @ 21 67 18.5×18.5
-                        Text("Inbox") @ 56 65 41.5×22
-                      Spacer @ 105.5 76 235×0
-                      Text("4") @ 348.5 65 10.5×22
-                .padding @ 0 98 375×0.5
-                  Divider @ 56 98 319×0.5
-                Row @ 0 98.5 375×44
-                  .padding @ 0 98.5 117×44
-                    Label("Drafts") #drafts @ 16 109.5 85×22
-                      .frame @ 16 111.5 28×18.5
-                        Image(systemName: "doc") @ 21 111.5 18.5×18.5
-                      Text("Drafts") @ 56 109.5 45×22
-                .padding @ 0 142.5 375×0.5
-                  Divider @ 56 142.5 319×0.5
-                Row @ 0 143 375×44
-                  .padding @ 0 143 212×44
-                    Text("Hidden separator below") #hidden-separator @ 16 154 180×22
-                .background @ 0 187 375×44
-                  Row @ 0 187 375×44
-                    .padding @ 0 187 185.5×44
-                      Text("Custom background") #custom-background @ 16 198 153.5×22
-                  RowBackground @ 0 187 375×44
-          .padding @ 0 231 375×44
-            Section @ 0 231 375×44
-              VStack @ 0 231 375×44
-                Row @ 0 231 375×44
-                  .padding @ 0 231 375×44
-                    NavigationLink @ 16 242 343×22
-                      .frame @ 16 242 320.5×22
-                        Text("Settings") @ 16 242 61.5×22
-                      Image(systemName: "chevron.right") @ 344.5 246 14.5×14.5
+      .padding @ 0 20 375×268
+        VStack @ 0 20 375×268
+          .padding @ 0 20 375×224
+            Section @ 0 20 375×224
+              .frame @ 0 20 375×48
+                .frame @ 0 20 86.5×48
+                  .padding @ 0 34 86.5×20.5
+                    Text("Recent") @ 16 34 54.5×20.5
+              VStack @ 0 68 375×176
+                .overlay @ 0 68 375×44
+                  Row @ 0 68 375×44
+                    .padding @ 0 69 375×42.5
+                      HStack @ 16 76.5 343×27
+                        Label("Inbox") #inbox @ 16 76.5 85.5×27
+                          .frame @ 16 76.5 32×27
+                            Image(systemName: "tray") @ 18.5 76.5 27×27
+                          Text("Inbox") @ 60 80 41.5×20.5
+                        Spacer @ 109.5 90 231×0
+                        Text("4") @ 348.5 80 10.5×20.5
+                  .padding @ 0 111.5 375×0.5
+                    Divider @ 60 111.5 315×0.5
+                .overlay @ 0 112 375×44
+                  Row @ 0 112 375×44
+                    .padding @ 0 113 121×42.5
+                      Label("Drafts") #drafts @ 16 120.5 89×27
+                        .frame @ 16 120.5 32×27
+                          Image(systemName: "doc") @ 18.5 120.5 27×27
+                        Text("Drafts") @ 60 124 45×20.5
+                  .padding @ 0 155.5 375×0.5
+                    Divider @ 60 155.5 315×0.5
+                Row @ 0 156 375×44
+                  .padding @ 0 157 212×42.5
+                    Text("Hidden separator below") #hidden-separator @ 16 168 180×20.5
+                .background @ 0 200 375×44
+                  Row @ 0 200 375×44
+                    .padding @ 0 201 185.5×42.5
+                      Text("Custom background") #custom-background @ 16 212 153.5×20.5
+                  RowBackground @ 0 200 375×44
+          .padding @ 0 244 375×44
+            Section @ 0 244 375×44
+              VStack @ 0 244 375×44
+                Row @ 0 244 375×44
+                  .padding @ 0 245 375×42.5
+                    NavigationLink @ 16 256 343×20.5
+                      .frame @ 16 256 320.5×20.5
+                        Text("Settings") @ 16 256 61.5×20.5
+                      Image(systemName: "chevron.right") @ 344.5 259 14.5×14.5
     ListBackground @ 0 0 375×667

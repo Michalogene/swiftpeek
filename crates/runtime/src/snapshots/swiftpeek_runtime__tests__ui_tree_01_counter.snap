@@ -8,59 +8,59 @@ expression: json
   "root": {
     "id": "0:CounterView",
     "type": "CounterView",
-    "frame": [109, 327.33, 184, 247.33],
+    "frame": [109, 329, 184, 244.33],
     "children": [
       {
         "id": "0:CounterView:VStack|.padding",
         "type": ".padding",
-        "frame": [109, 327.33, 184, 247.33],
+        "frame": [109, 329, 184, 244.33],
         "props": {"value": "16"},
         "children": [
           {
             "id": "0:CounterView:VStack",
             "type": "VStack",
-            "frame": [125, 343.33, 152, 215.33],
+            "frame": [125, 345, 152, 212.33],
             "props": {"spacing": "24"},
             "children": [
               {
                 "id": "0:CounterView:VStack/0:Text",
                 "type": "Text",
-                "frame": [177.67, 343.33, 47, 87.33],
+                "frame": [177.67, 345, 47, 86],
                 "text": "0",
                 "props": {"value": "\"0\""}
               },
               {
                 "id": "0:CounterView:VStack/1:HStack",
                 "type": "HStack",
-                "frame": [125, 454.67, 152, 58],
+                "frame": [125, 455, 152, 58],
                 "props": {"spacing": "16"},
                 "children": [
                   {
                     "id": "0:CounterView:VStack/1:HStack/0:Button",
                     "type": "Button",
-                    "frame": [125, 454.67, 68, 58],
+                    "frame": [125, 455, 68, 58],
                     "props": {"disabled": "true"},
                     "children": [
                       {
                         "id": "0:CounterView:VStack/1:HStack/0:Button/label:Image|.frame|.padding|.background",
                         "type": ".background",
-                        "frame": [125, 454.67, 68, 58],
+                        "frame": [125, 455, 68, 58],
                         "children": [
                           {
                             "id": "0:CounterView:VStack/1:HStack/0:Button/label:Image|.frame|.padding",
                             "type": ".padding",
-                            "frame": [125, 454.67, 68, 58],
+                            "frame": [125, 455, 68, 58],
                             "children": [
                               {
                                 "id": "0:CounterView:VStack/1:HStack/0:Button/label:Image|.frame",
                                 "type": ".frame",
-                                "frame": [137, 461.67, 44, 44],
+                                "frame": [137, 462, 44, 44],
                                 "props": {"width": "44", "height": "44"},
                                 "children": [
                                   {
                                     "id": "0:CounterView:VStack/1:HStack/0:Button/label:Image",
                                     "type": "Image",
-                                    "frame": [149.67, 474.33, 18.67, 18.67],
+                                    "frame": [149.67, 474.67, 18.67, 18.67],
                                     "props": {"systemName": "\"minus\""}
                                   }
                                 ]
@@ -70,7 +70,7 @@ expression: json
                           {
                             "id": "0:CounterView:VStack/1:HStack/0:Button/label:Image|.frame|.padding|background:ButtonBackground",
                             "type": "ButtonBackground",
-                            "frame": [125, 454.67, 68, 58],
+                            "frame": [125, 455, 68, 58],
                             "props": {"cornerRadius": "8"}
                           }
                         ]
@@ -80,29 +80,29 @@ expression: json
                   {
                     "id": "0:CounterView:VStack/1:HStack/1:Button",
                     "type": "Button",
-                    "frame": [209, 454.67, 68, 58],
+                    "frame": [209, 455, 68, 58],
                     "tappable": true,
                     "children": [
                       {
                         "id": "0:CounterView:VStack/1:HStack/1:Button/label:Image|.frame|.padding|.background",
                         "type": ".background",
-                        "frame": [209, 454.67, 68, 58],
+                        "frame": [209, 455, 68, 58],
                         "children": [
                           {
                             "id": "0:CounterView:VStack/1:HStack/1:Button/label:Image|.frame|.padding",
                             "type": ".padding",
-                            "frame": [209, 454.67, 68, 58],
+                            "frame": [209, 455, 68, 58],
                             "children": [
                               {
                                 "id": "0:CounterView:VStack/1:HStack/1:Button/label:Image|.frame",
                                 "type": ".frame",
-                                "frame": [221, 461.67, 44, 44],
+                                "frame": [221, 462, 44, 44],
                                 "props": {"width": "44", "height": "44"},
                                 "children": [
                                   {
                                     "id": "0:CounterView:VStack/1:HStack/1:Button/label:Image",
                                     "type": "Image",
-                                    "frame": [233.67, 474.33, 18.67, 18.67],
+                                    "frame": [233.67, 474.67, 18.67, 18.67],
                                     "props": {"systemName": "\"plus\""}
                                   }
                                 ]
@@ -112,7 +112,7 @@ expression: json
                           {
                             "id": "0:CounterView:VStack/1:HStack/1:Button/label:Image|.frame|.padding|background:ButtonBackground",
                             "type": "ButtonBackground",
-                            "frame": [209, 454.67, 68, 58],
+                            "frame": [209, 455, 68, 58],
                             "props": {"cornerRadius": "8"}
                           }
                         ]
@@ -124,20 +124,20 @@ expression: json
               {
                 "id": "0:CounterView:VStack/2:Button|.opacity",
                 "type": ".opacity",
-                "frame": [179.67, 536.67, 42.67, 22],
+                "frame": [179.67, 537, 42.67, 20.33],
                 "props": {"value": "0"},
                 "children": [
                   {
                     "id": "0:CounterView:VStack/2:Button",
                     "type": "Button",
-                    "frame": [179.67, 536.67, 42.67, 22],
+                    "frame": [179.67, 537, 42.67, 20.33],
                     "props": {"role": "destructive"},
                     "tappable": true,
                     "children": [
                       {
                         "id": "0:CounterView:VStack/2:Button/title:Text",
                         "type": "Text",
-                        "frame": [179.67, 536.67, 42.67, 22],
+                        "frame": [179.67, 537, 42.67, 20.33],
                         "text": "Reset",
                         "props": {"value": "\"Reset\""}
                       }

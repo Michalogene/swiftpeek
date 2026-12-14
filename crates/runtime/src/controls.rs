@@ -158,6 +158,13 @@ impl Builder<'_> {
         if explicit_plain && !env.disabled {
             label_env.foreground = env.foreground.clone();
         }
+        // A small bordered button draws its label in the subheadline style.
+        if matches!(style, ButtonStyle::Bordered | ButtonStyle::Prominent)
+            && env.control_size == 1
+            && label_env.font.base.is_none()
+        {
+            label_env.font.base = Some(FontBase::Style(TextStyle::Subheadline));
+        }
         let label = self.control_label(n, &label_env, p);
         let label = self.vstack_or_single(&format!("{p}/content"), label);
         let mut root = match label.first() {
@@ -188,6 +195,10 @@ impl Builder<'_> {
             let insets = m.insets.get(size).copied().unwrap_or_default();
             let padded = self.padded(root, insets);
             root = self.behind(padded, shape, fill, "ButtonBackground");
+        } else if env.in_bar {
+            // A bar button's frame is 4 pt larger than its label on every side (iOS 18
+            // Simulator: "Cancel" is 28.33 pt high at body size).
+            root = self.padded(root, swiftpeek_layout::Insets::new(4.0, 4.0, 4.0, 4.0));
         }
         let mut node = ViewNode::new(p.to_owned(), name, Kind::Passthrough, Draw::None);
         node.children.push(root);
@@ -378,6 +389,10 @@ impl Builder<'_> {
         let mut icon_env = env.clone();
         if env.in_bar {
             icon_env.image_scale = 1.3;
+        } else if row_label {
+            // A list row's label icon is drawn at the large scale (rows of a `Label` are
+            // 27 pt high in the iOS 18 Simulator).
+            icon_env.image_scale = crate::build::IMAGE_SCALE_LARGE;
         }
         let icon = match (n.arg("systemImage"), n.arg("image"), n.arg("icon")) {
             (Some(Value::Str(s)), _, _) => {
@@ -577,17 +592,24 @@ impl Builder<'_> {
         let multiline = member_name(n.arg("axis")).as_deref() == Some("vertical");
         let placeholder = Fill::Color(env.color("placeholderText"));
         let t = self.field_text(p, &value, &prompt, secure, focused, env, placeholder, p);
+        // A one-line field is as high as the text style's line pitch (22 pt at body in the
+        // iOS 18 Simulator, where a `Text` is 20.33).
+        let rounded = env.rounded_fields && !env.in_list;
+        let min_height = (!multiline && !rounded)
+            .then(|| env.font_spec().line_height)
+            .flatten();
         let mut w = self.wrap(
             t,
             ".frame",
             Kind::FlexFrame(FlexFrame {
                 max_width: Some(f32::INFINITY),
+                min_height,
                 alignment: Alignment::new(HAlign::Leading, VAlign::Center),
                 ..FlexFrame::default()
             }),
             Draw::None,
         );
-        if env.rounded_fields && !env.in_list {
+        if rounded {
             let c = self.theme.control;
             let padded = self.padded(w, c.rounded_field_insets);
             let shape = ShapeKind::RoundedRect {

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use swiftpeek_layout::Rect;
 
-use crate::compare::{Tolerance, Verdict, compare, judge};
+use crate::compare::{Accepted, Tolerance, Verdict, compare, judge};
 use crate::generate::{FixtureSource, IDENTIFIER, PROBE, generate, literal_identifiers};
 use crate::ours::{OurFrame, measure};
 use crate::reference::{FORMAT, RefFrame, parse};
@@ -298,8 +298,40 @@ fn recorded_reference_reports() {
     files.sort();
     for f in files {
         let reference = parse(&std::fs::read_to_string(&f).unwrap()).unwrap();
-        let report = DeviceReport::build(reference, &fixtures(), Tolerance::default());
+        let accepted = std::fs::read_to_string(dir.join("accepted.txt"))
+            .map(|t| Accepted::parse(&t))
+            .unwrap_or_default();
+        let report =
+            DeviceReport::build(reference, &fixtures(), Tolerance::default()).accept(&accepted);
         let name = f.file_stem().unwrap().to_string_lossy().into_owned();
         insta::assert_snapshot!(format!("recorded_{name}"), markdown(&[report]));
     }
+}
+
+#[test]
+fn accepted_drifts_are_parsed_and_applied() {
+    let a = Accepted::parse(
+        "# comment\n\
+         layout/L09.swift circle Inter is not SF Pro\n\
+         hig/Offscreen.swift scrollable-* [iphone-se-3] widths add up\n\
+         layout/L01.swift missing-reason\n\
+         \n",
+    );
+    assert_eq!(a.rules.len(), 2);
+    assert_eq!(
+        a.reason("iphone-16-pro", "layout/L09.swift", "circle"),
+        Some("Inter is not SF Pro")
+    );
+    assert_eq!(
+        a.reason("iphone-16-pro", "layout/L09.swift", "capsule"),
+        None
+    );
+    assert_eq!(
+        a.reason("iphone-se-3", "hig/Offscreen.swift", "scrollable-11"),
+        Some("widths add up")
+    );
+    assert_eq!(
+        a.reason("iphone-16-pro", "hig/Offscreen.swift", "scrollable-11"),
+        None
+    );
 }

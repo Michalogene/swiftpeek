@@ -5,21 +5,21 @@ expression: r.layout_dump()
 FlexibleFramesView @ 0 20 375×647
   .padding(16) @ 0 20 375×647
     VStack(spacing: 12) @ 16 36 343×615
-      .background #leading @ 16 36 343×22
-        .frame(maxWidth: infinity) @ 16 36 343×22
-          Text("Full width, leading") @ 16 36 135×22
-        Fill @ 16 36 343×22
-      .background #trailing @ 16 70 343×22
-        .frame(maxWidth: infinity) @ 16 70 343×22
-          Text("Full width, trailing") @ 229 70 130×22
-        Fill @ 16 70 343×22
-      .background #min-height @ 136 104 103.5×80
-        .frame(minHeight: 80) @ 136 104 103.5×80
-          Text("Min height 80") @ 136 133 103.5×22
-        Fill @ 136 104 103.5×80
-      .background #min-max-width @ 112.5 196 150×44
-        .frame(minWidth: 100, maxWidth: 150) @ 112.5 196 150×44
-          Text("Between 100 and 150 wide") @ 122.5 196 130.5×44
-        Fill @ 112.5 196 150×44
-      .frame(maxWidth: infinity, maxHeight: infinity) #fill @ 16 252 343×399
-        Color(#5856d6ff) @ 16 252 343×399
+      .background #leading @ 16 36 343×20.5
+        .frame(maxWidth: infinity) @ 16 36 343×20.5
+          Text("Full width, leading") @ 16 36 135×20.5
+        Fill @ 16 36 343×20.5
+      .background #trailing @ 16 68.5 343×20.5
+        .frame(maxWidth: infinity) @ 16 68.5 343×20.5
+          Text("Full width, trailing") @ 229 68.5 130×20.5
+        Fill @ 16 68.5 343×20.5
+      .background #min-height @ 136 101 103.5×80
+        .frame(minHeight: 80) @ 136 101 103.5×80
+          Text("Min height 80") @ 136 131 103.5×20.5
+        Fill @ 136 101 103.5×80
+      .background #min-max-width @ 112.5 193 150×42.5
+        .frame(minWidth: 100, maxWidth: 150) @ 112.5 193 150×42.5
+          Text("Between 100 and 150 wide") @ 122.5 193 130.5×42.5
+        Fill @ 112.5 193 150×42.5
+      .frame(maxWidth: infinity, maxHeight: infinity) #fill @ 16 247.5 343×403.5
+        Color(#5856d6ff) @ 16 247.5 343×403.5

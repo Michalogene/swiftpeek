@@ -2,25 +2,25 @@
 source: crates/runtime/src/tests.rs
 expression: r.layout_dump()
 ---
-LayoutPriorityView @ 8 241.5 359.5×204
-  .padding(16) @ 8 241.5 359.5×204
-    VStack(spacing: 20) @ 24 257.5 327.5×172
-      HStack @ 31 257.5 313×44
-        .background @ 31 257.5 159.5×44
-          Text("The first label is quite long and wraps") @ 31 257.5 159.5×44
-          Fill @ 31 257.5 159.5×44
-        .background #second-equal @ 198.5 257.5 145.5×44
-          Text("The second label is long too") @ 198.5 257.5 145.5×44
-          Fill @ 198.5 257.5 145.5×44
-      HStack @ 24 321.5 327.5×66
-        .background @ 24 321.5 102×66
-          Text("The first label is quite long and wraps") @ 24 321.5 102×66
-          Fill @ 24 321.5 102×66
-        .background #second-priority @ 134 343.5 217.5×22
-          Text("The second label has priority") @ 134 343.5 217.5×22
-          Fill @ 134 343.5 217.5×22
-      .background #truncated-row @ 45 407.5 285.5×22
-        HStack @ 45 407.5 285.5×22
-          Text("Truncated with a line limit of one") @ 45 407.5 243×22
-          Text("Kept") #kept @ 296 407.5 34.5×22
-        Fill @ 45 407.5 285.5×22
+LayoutPriorityView @ 8 244 359.5×199.5
+  .padding(16) @ 8 244 359.5×199.5
+    VStack(spacing: 20) @ 24 260 327.5×167.5
+      HStack @ 31 260 313×42.5
+        .background @ 31 260 159.5×42.5
+          Text("The first label is quite long and wraps") @ 31 260 159.5×42.5
+          Fill @ 31 260 159.5×42.5
+        .background #second-equal @ 198.5 260 145.5×42.5
+          Text("The second label is long too") @ 198.5 260 145.5×42.5
+          Fill @ 198.5 260 145.5×42.5
+      HStack @ 24 322.5 327.5×64.5
+        .background @ 24 322.5 102×64.5
+          Text("The first label is quite long and wraps") @ 24 322.5 102×64.5
+          Fill @ 24 322.5 102×64.5
+        .background #second-priority @ 134 344.5 217.5×20.5
+          Text("The second label has priority") @ 134 344.5 217.5×20.5
+          Fill @ 134 344.5 217.5×20.5
+      .background #truncated-row @ 45 407 285.5×20.5
+        HStack @ 45 407 285.5×20.5
+          Text("Truncated with a line limit of one") @ 45 407 243×20.5
+          Text("Kept") #kept @ 296 407 34.5×20.5
+        Fill @ 45 407 285.5×20.5
