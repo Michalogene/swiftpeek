@@ -104,6 +104,9 @@ pub fn watch(
     let ready = event()?;
     let root = dir.to_path_buf();
     let base = root.clone();
+    // The system records changes only once the first request is issued: `watch` returns
+    // after that, so a change made right after it is not lost.
+    let (armed_tx, armed_rx) = std::sync::mpsc::channel::<()>();
     let thread = std::thread::Builder::new()
         .name("swiftpeek-watcher".to_owned())
         .spawn(move || {
@@ -139,6 +142,7 @@ pub fn watch(
                 if ok == 0 {
                     return;
                 }
+                let _ = armed_tx.send(());
                 loop {
                     let timeout = match first {
                         None => INFINITE,
@@ -196,6 +200,8 @@ pub fn watch(
                 }
             }
         })?;
+    // Disconnected (the first request failed) or slow: watch anyway, as before.
+    let _ = armed_rx.recv_timeout(std::time::Duration::from_secs(2));
     Ok(Watcher {
         stop,
         thread: Some(thread),

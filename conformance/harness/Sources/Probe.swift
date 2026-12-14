@@ -49,6 +49,9 @@ extension View {
 struct FrameProbe: ViewModifier {
     let id: String
     @State private var token = UUID()
+    /// The fixture this probe was created for: a view of an earlier fixture that is still
+    /// on screen (a sheet being dismissed) must not record into the current one.
+    @State private var generation = FrameRecorder.generation
 
     func body(content: Content) -> some View {
         content.background(
@@ -56,10 +59,12 @@ struct FrameProbe: ViewModifier {
                 let frame = proxy.frame(in: .global)
                 Color.clear
                     .onAppear {
-                        FrameRecorder.shared.record(id: id, token: token, frame: frame)
+                        FrameRecorder.shared.record(
+                            id: id, token: token, generation: generation, frame: frame)
                     }
                     .onChange(of: frame) { _, newFrame in
-                        FrameRecorder.shared.record(id: id, token: token, frame: newFrame)
+                        FrameRecorder.shared.record(
+                            id: id, token: token, generation: generation, frame: newFrame)
                     }
             }
         )
@@ -72,13 +77,19 @@ struct FrameProbe: ViewModifier {
 final class FrameRecorder {
     static let shared = FrameRecorder()
 
+    /// The current fixture, read by probes when they are created. Written only on the main
+    /// thread by `reset()`.
+    nonisolated(unsafe) static var generation = 0
+
     private var frames: [String: [UUID: CGRect]] = [:]
 
     func reset() {
         frames = [:]
+        Self.generation += 1
     }
 
-    func record(id: String, token: UUID, frame: CGRect) {
+    func record(id: String, token: UUID, generation: Int, frame: CGRect) {
+        guard generation == Self.generation else { return }
         frames[id, default: [:]][token] = frame
     }
 
