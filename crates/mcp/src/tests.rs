@@ -15,7 +15,7 @@ fn fake(req: Request) -> Outcome {
             });
             o
         }
-        Command::Tap { target } => Outcome::error(
+        Command::Tap { target, .. } => Outcome::error(
             "target.not-found",
             format!("Nothing matches {}.", target.describe()),
             json!({}),
@@ -82,7 +82,7 @@ fn modern_requests_carry_their_version() {
     );
     assert_eq!(r["result"]["resultType"], "complete");
     assert_eq!(r["result"]["cacheScope"], "public");
-    assert_eq!(r["result"]["tools"].as_array().unwrap().len(), 12);
+    assert_eq!(r["result"]["tools"].as_array().unwrap().len(), 13);
     let r = ask(
         &mut s,
         json!({"jsonrpc": "2.0", "id": 3, "method": "tools/list", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "1900-01-01"}}}),

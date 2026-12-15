@@ -50,6 +50,7 @@ fn every_tool_parses_its_minimal_call() {
         ("type_text", json!({"text": "hi"})),
         ("press_key", json!({"key": "Return"})),
         ("scroll", json!({"direction": "down"})),
+        ("drag", json!({"from": "e1", "by": {"dy": 40}})),
         ("navigate_back", json!({})),
         ("set_environment", json!({"appearance": "dark"})),
         ("get_diagnostics", json!({})),
@@ -64,6 +65,45 @@ fn every_tool_parses_its_minimal_call() {
     let specs = tool_specs();
     let names: Vec<&str> = specs.iter().map(|t| t["name"].as_str().unwrap()).collect();
     assert_eq!(names, TOOL_NAMES);
+}
+
+#[test]
+fn tap_counts_long_presses_and_drags_parse() {
+    let r = parse("tap", json!({"target": "e1", "count": 2})).unwrap();
+    assert!(matches!(
+        r.command,
+        Command::Tap {
+            count: 2,
+            duration: None,
+            ..
+        }
+    ));
+    let r = parse("tap", json!({"target": "e1", "duration": 1.5})).unwrap();
+    assert!(matches!(r.command, Command::Tap { count: 1, duration: Some(d), .. } if d == 1.5));
+    assert!(parse("tap", json!({"target": "e1", "count": 4})).is_err());
+    assert!(parse("tap", json!({"target": "e1", "count": 2, "duration": 1})).is_err());
+    let r = parse(
+        "drag",
+        json!({"from": {"point": {"x": 1, "y": 2}}, "to": "e3", "steps": 4}),
+    )
+    .unwrap();
+    assert_eq!(
+        r.command,
+        Command::Drag {
+            from: Target::Point { x: 1.0, y: 2.0 },
+            to: DragTo::Target(Target::Ref("e3".into())),
+            steps: Some(4),
+        }
+    );
+    assert!(r.command.is_action());
+    let r = parse("drag", json!({"from": "e1", "by": {"dx": -20}})).unwrap();
+    assert!(
+        matches!(r.command, Command::Drag { to: DragTo::By { dx, dy }, .. } if dx == -20.0 && dy == 0.0)
+    );
+    assert!(parse("drag", json!({"from": "e1"})).is_err(), "to or by");
+    assert!(parse("drag", json!({"from": "e1", "to": "e2", "by": {"dx": 1}})).is_err());
+    assert!(parse("drag", json!({"from": "e1", "by": {}})).is_err());
+    assert!(parse("drag", json!({"from": "e1", "by": {"dx": 1}, "steps": 0})).is_err());
 }
 
 #[test]

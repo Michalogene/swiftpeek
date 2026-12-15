@@ -9,7 +9,8 @@ use swiftpeek_devices::DeviceProfile;
 use swiftpeek_index::{Category, Diagnostic, ProjectIndex, Severity};
 use swiftpeek_layout::{Kind, Point, Rect};
 use swiftpeek_protocol::{
-    Appearance, Command, Direction, Include, KeyName, Outcome, Png, PreviewSel, Request, Target,
+    Appearance, Command, Direction, DragTo, Include, KeyName, Outcome, Png, PreviewSel, Request,
+    Target,
 };
 use swiftpeek_runtime::{Assets, Key, NodeId, RenderOptions, Rendered, Scheme, Session};
 
@@ -165,7 +166,15 @@ impl Engine {
                 code.as_deref(),
                 element.as_deref(),
             ),
-            Command::Tap { target } => self.tap(&target),
+            Command::Tap {
+                target,
+                count,
+                duration,
+            } => match (count, duration) {
+                (1, None) => self.tap(&target),
+                _ => self.press(&target, count, duration),
+            },
+            Command::Drag { from, to, steps } => self.drag(&from, &to, steps),
             Command::TypeText {
                 target,
                 text,
@@ -603,6 +612,89 @@ impl Engine {
             .and_then(|i| a.snap.elements.get(i))
             .map(ui::brief);
         self.act(brief, move |a| Ok(a.session.tap(&identity)))
+    }
+
+    /// A long press (`duration`, seconds) or `count` taps in a row on `target`.
+    fn press(&mut self, target: &Target, count: u32, duration: Option<f64>) -> Outcome {
+        if let Target::Point { x, y } = *target {
+            let p = Point::new(x, y);
+            return self.act(Some(json!({ "point": { "x": x, "y": y } })), |a| {
+                Ok(match duration {
+                    Some(d) => a.session.long_press_at(p, d * 1000.0),
+                    None => a.session.tap_count_at(p, count),
+                })
+            });
+        }
+        let a = match self.active.as_ref() {
+            Some(a) => a,
+            None => return Outcome::error("preview.none", "No preview is open.", json!({})),
+        };
+        let nodes = match candidates(a, target) {
+            Ok(n) => n,
+            Err(e) => return e,
+        };
+        let node = match one(a, target, &nodes, &nodes, "an element") {
+            Ok(n) => n,
+            Err(e) => return e,
+        };
+        let identity = a
+            .rendered
+            .tree
+            .get(node)
+            .map(|n| n.id.clone())
+            .unwrap_or_default();
+        let brief = a
+            .snap
+            .element_of(node)
+            .and_then(|i| a.snap.elements.get(i))
+            .map(ui::brief);
+        self.act(brief, move |a| {
+            Ok(match duration {
+                Some(d) => a.session.long_press(&identity, d * 1000.0),
+                None => a.session.tap_count(&identity, count),
+            })
+        })
+    }
+
+    /// The point a drag starts or ends at: a point, or an element's centre.
+    fn drag_point(&self, target: &Target) -> Result<Point, Outcome> {
+        if let Target::Point { x, y } = *target {
+            return Ok(Point::new(x, y));
+        }
+        let Some(a) = self.active.as_ref() else {
+            return Err(Outcome::error(
+                "preview.none",
+                "No preview is open.",
+                json!({}),
+            ));
+        };
+        let nodes = candidates(a, target)?;
+        let node = one(a, target, &nodes, &nodes, "an element")?;
+        let f = a.rendered.frames.get(node).copied().unwrap_or_default();
+        Ok(Point::new(f.x + f.width / 2.0, f.y + f.height / 2.0))
+    }
+
+    /// Drags a finger from `from` to `to` in `steps` moves (default: one per 10 pt).
+    fn drag(&mut self, from: &Target, to: &DragTo, steps: Option<u32>) -> Outcome {
+        let start = match self.drag_point(from) {
+            Ok(p) => p,
+            Err(e) => return e,
+        };
+        let end = match to {
+            DragTo::Target(t) => match self.drag_point(t) {
+                Ok(p) => p,
+                Err(e) => return e,
+            },
+            DragTo::By { dx, dy } => Point::new(start.x + dx, start.y + dy),
+        };
+        let distance = (end.x - start.x).hypot(end.y - start.y);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let steps = steps.unwrap_or_else(|| (distance / 10.0).round().clamp(2.0, 30.0) as u32);
+        let brief = json!({
+            "from": { "x": start.x, "y": start.y },
+            "to": { "x": end.x, "y": end.y },
+        });
+        self.act(Some(brief), move |a| Ok(a.session.swipe(start, end, steps)))
     }
 
     fn type_text(
@@ -1196,6 +1288,17 @@ impl Engine {
 pub enum Input {
     /// A click.
     Tap(Point),
+    /// The button went down and the mouse started moving (a touch begins at `0`).
+    TouchBegin(Point),
+    /// The button went up after a drag (the touch ends at `0`).
+    TouchEnd(Point),
+    /// The button was held without moving for `seconds` (a long press at `at`).
+    LongPress {
+        /// Position.
+        at: Point,
+        /// How long the button was held.
+        seconds: f64,
+    },
     /// A drag with the button down, from one mouse position to the next.
     Drag {
         /// Previous position.
@@ -1258,7 +1361,18 @@ impl Engine {
         }
         match input {
             Input::Tap(p) => self.tap(&Target::Point { x: p.x, y: p.y }),
-            Input::Drag { from, to } => self.act(None, |a| Ok(a.session.drag(from, to))),
+            Input::TouchBegin(p) => self.act(None, |a| Ok(a.session.touch_begin(p))),
+            Input::TouchEnd(p) => self.act(None, |a| Ok(a.session.touch_end(p))),
+            Input::LongPress { at, seconds } => self.act(None, |a| {
+                Ok(a.session.long_press_at(at, seconds * 1000.0) || a.session.tap_at(at))
+            }),
+            Input::Drag { from, to } => self.act(None, |a| {
+                Ok(if a.session.is_touching() {
+                    a.session.touch_move(to)
+                } else {
+                    a.session.drag(from, to)
+                })
+            }),
             Input::Wheel { at, dx, dy } => self.act(None, |a| {
                 let to = Point::new(at.x - dx, at.y - dy);
                 Ok(a.session.drag(at, to))

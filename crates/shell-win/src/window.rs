@@ -6,7 +6,8 @@
 //! `app.rs`); the window composes the toolbar over the newest frame and pushes the pixels.
 //! Idle = blocked in `GetMessageW`; there is no timer.
 //!
-//! Input: click = tap, drag on the screen = scroll, wheel = scroll (Ctrl+wheel = zoom),
+//! Input: click = tap, holding the button still for half a second = long press, drag on the
+//! screen = a touch (drag gestures, else scroll), wheel = scroll (Ctrl+wheel = zoom),
 //! characters and IME results (`WM_CHAR`) = typing into the focused field, Return / Escape /
 //! Backspace / Delete / arrows / Home / End = keys (Escape goes back without a focused field),
 //! Ctrl+V pastes text, Ctrl+C copies a screenshot, Ctrl+D toggles dark mode, Ctrl+R resets the
@@ -72,6 +73,8 @@ pub(crate) const TOOLBAR: f32 = 48.0;
 const BUTTON: f32 = 32.0;
 /// Pixels a press may move and still be a tap.
 const TAP_SLOP: i32 = 4;
+/// Holding the left button this long without moving is a long press (UIKit's default).
+const LONG_PRESS_S: f64 = 0.5;
 /// Points scrolled per wheel notch.
 const WHEEL_STEP: f32 = 48.0;
 /// Zoom limits and step.
@@ -237,8 +240,13 @@ struct Ui {
     tracking: bool,
     /// Left button: press position (px) and whether it became a drag.
     down: Option<(i32, i32)>,
+    /// When the left button went down (a long press is measured here, in the shell: the
+    /// engine gets the duration and stays deterministic).
+    down_at: Option<std::time::Instant>,
     dragging: bool,
     last: (i32, i32),
+    /// The last screen point of the current drag (where the touch ends).
+    touch_last: Option<Point>,
     surrogate: Option<u16>,
     /// The window size last pushed (px).
     size: (u32, u32),
@@ -487,6 +495,8 @@ pub(crate) fn run(app: &Arc<App>, hidden: bool, placement: Placement) -> i32 {
         tracking: false,
         down: None,
         dragging: false,
+        down_at: None,
+        touch_last: None,
         last: (0, 0),
         surrogate: None,
         size: (0, 0),
@@ -1390,6 +1400,15 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             if let Some((dx0, dy0)) = u.down {
                 if !u.dragging && ((x - dx0).abs() > TAP_SLOP || (y - dy0).abs() > TAP_SLOP) {
                     u.dragging = true;
+                    if let Some(p) = u.to_screen(dx0, dy0) {
+                        u.touch_last = Some(p);
+                        u.post_input(Input::TouchBegin(p));
+                    }
+                }
+                if u.dragging
+                    && let Some(p) = u.to_screen(x, y)
+                {
+                    u.touch_last = Some(p);
                 }
                 if u.dragging {
                     let s = u.frame.as_ref().map_or(1.0, |f| f.scale);
@@ -1421,6 +1440,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             }
             if u.to_screen(x, y).is_some() {
                 u.down = Some((x, y));
+                u.down_at = Some(std::time::Instant::now());
                 u.dragging = false;
                 u.last = (x, y);
                 // SAFETY: captures the mouse for our window during the press.
@@ -1433,10 +1453,20 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             if let Some((dx, dy)) = u.down.take() {
                 // SAFETY: releases the capture taken on button down.
                 unsafe { ReleaseCapture() };
-                if !u.dragging
-                    && let Some(p) = u.to_screen(dx, dy)
-                {
-                    u.post_input(Input::Tap(p));
+                let held = u.down_at.take().map_or(0.0, |t| t.elapsed().as_secs_f64());
+                if u.dragging {
+                    if let Some(p) = u.touch_last.take() {
+                        u.post_input(Input::TouchEnd(p));
+                    }
+                } else if let Some(p) = u.to_screen(dx, dy) {
+                    u.post_input(if held >= LONG_PRESS_S {
+                        Input::LongPress {
+                            at: p,
+                            seconds: held,
+                        }
+                    } else {
+                        Input::Tap(p)
+                    });
                 }
                 u.dragging = false;
                 let _ = (x, y);

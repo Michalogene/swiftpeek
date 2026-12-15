@@ -1,0 +1,14 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+AsyncFeedView.swift
+  import SwiftUI (Supported) @1:1
+  struct Post @3:1
+  class FeedModel @9:1
+  struct AsyncFeedView : View @41:1
+  preview 0 "Preview" from #Preview @71:1
+
+diagnostics: 0

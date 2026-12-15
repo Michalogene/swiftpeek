@@ -1,0 +1,68 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== GestureBoardView.swift preview 0 (167 steps)
+GestureBoardView(@State stickers: [Sticker(id: 1, symbol: "leaf.fill", favorite: false), Sticker(id: 2, symbol: "sun.max.fill", favorite: false), Sticker(id: 3, symbol: "star.fill", favorite: false)], @State cardOffset: CGSize.zero, @State status: "Drag the card or tap a sticker", isDragging: false, @State pressing: false)
+  NavigationStack
+    root:
+      VStack(spacing: 24.0)
+        RoundedRectangle(cornerRadius: 20.0)
+          .fill(content: Color.indigo)
+          .frame(width: 220.0, height: 140.0)
+          .overlay()
+            content:
+              Text("Drag me")
+                .font(Font.title2.bold)
+                .foregroundStyle(Color.white)
+          .offset(CGSize.zero)
+          .gesture(DragGesture().updating(Binding(false), body: { … }).onChanged({ … }).onEnded({ … }))
+          .accessibilityIdentifier("card")
+        HStack(spacing: 16.0)
+          ForEach(Binding([Sticker(id: 1, symbol: "leaf.fill", favorite: false), Sticker(id: 2, symbol: "sun.max.fill", favorite: false), Sticker(id: 3, symbol: "star.fill", favorite: false)]))
+            Image(systemName: "leaf.fill")
+              .font(Font.system(size: 32.0))
+              .foregroundStyle(Color.green)
+              .frame(width: 72.0, height: 72.0)
+              .background()
+                style:
+                  Color.gray
+                    .opacity(0.15)
+                shape:
+                  RoundedRectangle(cornerRadius: 16.0)
+              .onTapGesture(count: 2, perform: { … })
+              .onLongPressGesture(minimumDuration: 0.8, perform: { … }, onPressingChanged: { … })
+              .accessibilityIdentifier("sticker-1")
+            Image(systemName: "sun.max.fill")
+              .font(Font.system(size: 32.0))
+              .foregroundStyle(Color.green)
+              .frame(width: 72.0, height: 72.0)
+              .background()
+                style:
+                  Color.gray
+                    .opacity(0.15)
+                shape:
+                  RoundedRectangle(cornerRadius: 16.0)
+              .onTapGesture(count: 2, perform: { … })
+              .onLongPressGesture(minimumDuration: 0.8, perform: { … }, onPressingChanged: { … })
+              .accessibilityIdentifier("sticker-2")
+            Image(systemName: "star.fill")
+              .font(Font.system(size: 32.0))
+              .foregroundStyle(Color.green)
+              .frame(width: 72.0, height: 72.0)
+              .background()
+                style:
+                  Color.gray
+                    .opacity(0.15)
+                shape:
+                  RoundedRectangle(cornerRadius: 16.0)
+              .onTapGesture(count: 2, perform: { … })
+              .onLongPressGesture(minimumDuration: 0.8, perform: { … }, onPressingChanged: { … })
+              .accessibilityIdentifier("sticker-3")
+        Text("Drag the card or tap a sticker")
+          .font(Font.callout)
+          .foregroundStyle(HierarchicalShapeStyle.secondary)
+          .accessibilityIdentifier("status")
+        Spacer
+        .padding(Edge.Set.top, 32.0)
+        .navigationTitle("Board")

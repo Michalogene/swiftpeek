@@ -29,7 +29,7 @@ DashboardView @ 0 62 402×778
                       Text("This week") @ 90 168 69.67×18
                       Text("$11,240") @ 90 188 124.33×40.67
                   .frame(height: 220) @ 16 248.67 370×220
-                    Placeholder(label: "Chart") @ 16 248.67 370×220
+                    Chart(marks: 7) @ 16 248.67 370×220
                   ProgressView(value: 0.72) @ 16 488.67 370×52
                     .frame @ 16 488.67 370×52
                       VStack @ 16 488.67 370×52

@@ -6,10 +6,10 @@ screen renders and stays interactive, nothing crashes or hangs.
 
 | Line | Construct | Expected |
 |---|---|---|
-| 2–6 | `import SwiftData / Charts / PhotosUI / AVKit / UIKit` | `import.unsupported` warnings |
+| 2–6 | `import SwiftData / MapKit / PhotosUI / AVKit / UIKit` | `import.unsupported` warnings |
 | 8 | `@Model` class | the class still works as a plain class |
 | 43 | `@Query var trips` | an empty array (SwiftData is not simulated): "Trips: 0" |
-| 53 | `Chart { BarMark … }` | placeholder 120 pt high + `runtime.stubbed` |
+| 53 | `Map()` | placeholder 120 pt high + `runtime.stubbed` (a `Chart` until Stage 12b, now drawn) |
 | 57 | `PhotosPicker` | placeholder + `runtime.stubbed` |
 | 58 | `Image(uiImage: UIImage(named:)!)` | placeholder + `view.unsupported` info, no crash on the force unwrap of a stub |
 | 59 | `Image("missing-banner")` | placeholder + `asset.missing` |

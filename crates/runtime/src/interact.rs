@@ -16,7 +16,7 @@ use std::rc::Rc;
 use swiftpeek_interp::Value;
 use swiftpeek_layout::{Kind, Point, Rect};
 
-use crate::tree::{Draw, NodeId, ViewTree};
+use crate::tree::{Draw, NodeId, ViewNode, ViewTree};
 
 /// Where `dismiss()` applies for code registered in a part of the tree.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -103,6 +103,9 @@ pub(crate) enum Action {
     OpenMenu(String),
     /// Close the presentation `key` without running anything (tap outside a menu).
     Close(String),
+    /// The single-tap gestures of the node (`TapGesture`, located `onTapGesture`); a node
+    /// with only long-press or multi-tap gestures passes the tap to the view above it.
+    Gesture,
 }
 
 /// An action with the scope it was registered in.
@@ -292,6 +295,7 @@ fn draws_content(draw: &Draw) -> bool {
         | Draw::Progress { .. }
         | Draw::Spinner { .. }
         | Draw::Ring { .. }
+        | Draw::Chart(_)
         | Draw::Placeholder { .. } => true,
         Draw::Shape { fill, stroke, .. } => {
             fill.as_ref().is_some_and(|f| f.main_color().a > 0.0) || stroke.is_some()
@@ -304,14 +308,33 @@ fn draws_content(draw: &Draw) -> bool {
 /// drawing order down, clipped subtrees only inside their clip, hidden and transparent
 /// subtrees never; opaque content on top of a control blocks it.
 pub(crate) fn hit_test(tree: &ViewTree, frames: &[Rect], p: Point) -> Option<NodeId> {
+    hit_by(tree, frames, p, &|n: &ViewNode| n.tappable)
+}
+
+/// [`hit_test`] for the nodes `wants` accepts (drag gestures, scroll views): the innermost
+/// wanted node at or above the view that absorbs the touch. Wanted nodes absorb touches
+/// anywhere in their frame, like tappable ones.
+pub(crate) fn hit_by(
+    tree: &ViewTree,
+    frames: &[Rect],
+    p: Point,
+    wants: &dyn Fn(&ViewNode) -> bool,
+) -> Option<NodeId> {
     let root = tree.root?;
-    match hit(tree, frames, root, p, 0) {
+    match hit(tree, frames, root, p, 0, wants) {
         Hit::Absorbed(t) => t,
         Hit::Miss => None,
     }
 }
 
-fn hit(tree: &ViewTree, frames: &[Rect], id: NodeId, p: Point, depth: usize) -> Hit {
+fn hit(
+    tree: &ViewTree,
+    frames: &[Rect],
+    id: NodeId,
+    p: Point,
+    depth: usize,
+    wants: &dyn Fn(&ViewNode) -> bool,
+) -> Hit {
     let Some(n) = tree.get(id) else {
         return Hit::Miss;
     };
@@ -339,16 +362,17 @@ fn hit(tree: &ViewTree, frames: &[Rect], id: NodeId, p: Point, depth: usize) -> 
         _ => n.children.iter().rev().copied().collect(),
     };
     for c in order {
-        match hit(tree, frames, c, p, depth + 1) {
+        match hit(tree, frames, c, p, depth + 1, wants) {
             Hit::Miss => {}
             Hit::Absorbed(Some(t)) => return Hit::Absorbed(Some(t)),
             Hit::Absorbed(None) => {
-                return Hit::Absorbed(n.tappable.then_some(id));
+                return Hit::Absorbed(wants(n).then_some(id));
             }
         }
     }
-    if contains(f, p) && (n.tappable || draws_content(&n.draw)) {
-        return Hit::Absorbed(n.tappable.then_some(id));
+    let wanted = wants(n);
+    if contains(f, p) && (wanted || draws_content(&n.draw)) {
+        return Hit::Absorbed(wanted.then_some(id));
     }
     Hit::Miss
 }

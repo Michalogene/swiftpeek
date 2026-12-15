@@ -361,6 +361,15 @@ impl Api {
         None
     }
 
+    /// Static methods `name` of `ty` (overloads in preference order), even when a static
+    /// property has the same name (`Animation.easeInOut` and `Animation.easeInOut(duration:)`).
+    #[must_use]
+    pub fn static_methods(&self, ty: &str, name: &str) -> &[FuncSpec] {
+        self.get(ty)
+            .and_then(|t| t.static_methods.get(name))
+            .map_or(&[], Vec::as_slice)
+    }
+
     /// Global functions named `name`.
     #[must_use]
     pub fn function(&self, name: &str) -> &[FuncSpec] {

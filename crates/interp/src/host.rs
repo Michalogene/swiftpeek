@@ -278,6 +278,36 @@ impl Interp {
         self.settle(r, file, span)
     }
 
+    /// Calls closure `f` with `args` where parameter `inout` is `inout` (SwiftUI's
+    /// `updating($state) { value, state, transaction in â€¦ }`): returns the parameter's final
+    /// value, or `None` when `f` is not a closure literal or it faulted (a placeholder
+    /// diagnostic is recorded).
+    pub fn call_closure_inout(
+        &mut self,
+        f: &Value,
+        mut args: Vec<Value>,
+        inout: usize,
+    ) -> Option<Value> {
+        let Value::Func(func) = f else {
+            return None;
+        };
+        let Func::Closure(c) = &**func else {
+            return None;
+        };
+        let cell = Rc::new(RefCell::new(
+            args.get(inout).cloned().unwrap_or(Value::Void),
+        ));
+        if let Some(slot) = args.get_mut(inout) {
+            *slot = Value::Binding(Rc::new(BindingValue::Cell(Rc::clone(&cell))));
+        }
+        let span = Span::default();
+        let r = self.invoke_closure_with(c, args, Some(inout), span);
+        let ok = r.is_ok();
+        let _ = self.settle(r, c.file, span);
+        let out = cell.borrow().clone();
+        ok.then_some(out)
+    }
+
     /// `true` if `f` is a closure or function taking no parameter (a lazily evaluated
     /// builder: modifier content, `label:`).
     #[must_use]

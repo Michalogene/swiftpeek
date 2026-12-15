@@ -172,3 +172,13 @@ hig.contrast warning [2.03:1] FeedView.swift:24:25 | Text “T” has a contrast
 hig.touch-target warning [65×20.33] OrderTrackingView.swift:82:21 | Button “Previous” is 65×20.33 pt; touch targets should be at least 44×44 pt.
 ## corpus/28_order_tracking/OrderTrackingView.swift #0 dark
 hig.touch-target warning [65×20.33] OrderTrackingView.swift:82:21 | Button “Previous” is 65×20.33 pt; touch targets should be at least 44×44 pt.
+## corpus/31_animated_settings/AnimatedSettingsView.swift #0 light
+hig.touch-target warning [120.67×38] AnimatedSettingsView.swift:21:29 | View with `.onTapGesture` “Free” is 120.67×38 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [120.67×38] AnimatedSettingsView.swift:21:29 | View with `.onTapGesture` “Plus” is 120.67×38 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [120.67×38] AnimatedSettingsView.swift:21:29 | View with `.onTapGesture` “Pro” is 120.67×38 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [113×20.33] AnimatedSettingsView.swift:45:21 | Button “Hide details” is 113×20.33 pt; touch targets should be at least 44×44 pt.
+## corpus/31_animated_settings/AnimatedSettingsView.swift #0 dark
+hig.touch-target warning [120.67×38] AnimatedSettingsView.swift:21:29 | View with `.onTapGesture` “Free” is 120.67×38 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [120.67×38] AnimatedSettingsView.swift:21:29 | View with `.onTapGesture` “Plus” is 120.67×38 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [120.67×38] AnimatedSettingsView.swift:21:29 | View with `.onTapGesture` “Pro” is 120.67×38 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [113×20.33] AnimatedSettingsView.swift:45:21 | Button “Hide details” is 113×20.33 pt; touch targets should be at least 44×44 pt.

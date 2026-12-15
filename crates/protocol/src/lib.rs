@@ -81,6 +81,20 @@ pub enum Appearance {
     Both,
 }
 
+/// Where a `drag` goes.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DragTo {
+    /// An element's centre or a point.
+    Target(Target),
+    /// A distance from the start, in points.
+    By {
+        /// Horizontal distance (positive: to the right).
+        dx: f32,
+        /// Vertical distance (positive: down).
+        dy: f32,
+    },
+}
+
 /// A scroll direction: the direction the content moves into view (`down` reveals what is
 /// below, as a finger moving up does).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -190,6 +204,20 @@ pub enum Command {
     Tap {
         /// What to tap.
         target: Target,
+        /// Taps in a row (1â€“3; `onTapGesture(count:)`).
+        count: u32,
+        /// Press for this many seconds instead (a long press).
+        duration: Option<f64>,
+    },
+    /// Drag a finger from an element or point to another place (drag gestures, scrolling,
+    /// pull to refresh).
+    Drag {
+        /// Where the finger goes down (an element's centre or a point).
+        from: Target,
+        /// Where it goes.
+        to: DragTo,
+        /// Moves along the way (one frame of virtual time each; default from the distance).
+        steps: Option<u32>,
     },
     /// Type into a text field.
     TypeText {
@@ -259,6 +287,7 @@ impl Command {
                 | Self::TypeText { .. }
                 | Self::PressKey { .. }
                 | Self::Scroll { .. }
+                | Self::Drag { .. }
                 | Self::NavigateBack
                 | Self::SetEnvironment { .. }
                 | Self::ResetState
@@ -611,11 +640,66 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
             )
         }
         "tap" => {
-            let a = Args::new(tool, args, &["target", SHOT])?;
+            let a = Args::new(tool, args, &["target", "count", "duration", SHOT])?;
             let target = a
                 .target("target")?
                 .ok_or_else(|| ArgError::new("`tap` requires the argument `target`"))?;
-            (Command::Tap { target }, a.bool(SHOT)?)
+            let count = match a.number("count")? {
+                None => 1,
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                Some(n) if n.fract() == 0.0 && (1.0..=3.0).contains(&n) => n as u32,
+                Some(_) => return Err(a.bad("count", "1, 2 or 3")),
+            };
+            let duration = match a.number("duration")? {
+                None => None,
+                Some(d) if (0.0..=60.0).contains(&d) => Some(d),
+                Some(_) => return Err(a.bad("duration", "a number of seconds from 0 to 60")),
+            };
+            if duration.is_some() && count > 1 {
+                return Err(ArgError::new(
+                    "`tap`: `count` and `duration` cannot be combined",
+                ));
+            }
+            (
+                Command::Tap {
+                    target,
+                    count,
+                    duration,
+                },
+                a.bool(SHOT)?,
+            )
+        }
+        "drag" => {
+            let a = Args::new(tool, args, &["from", "to", "by", "steps", SHOT])?;
+            let from = a
+                .target("from")?
+                .ok_or_else(|| ArgError::new("`drag` requires the argument `from`"))?;
+            let to = match (a.target("to")?, a.get("by")) {
+                (Some(t), None) => DragTo::Target(t),
+                (None, Some(by)) => {
+                    let n = |k: &str| by.get(k).and_then(Json::as_f64).filter(|v| v.is_finite());
+                    match (n("dx"), n("dy")) {
+                        #[allow(clippy::cast_possible_truncation)]
+                        (dx, dy) if dx.is_some() || dy.is_some() => DragTo::By {
+                            dx: dx.unwrap_or(0.0).clamp(-1e5, 1e5) as f32,
+                            dy: dy.unwrap_or(0.0).clamp(-1e5, 1e5) as f32,
+                        },
+                        _ => return Err(a.bad("by", "an object {\"dx\": â€¦, \"dy\": â€¦}")),
+                    }
+                }
+                _ => {
+                    return Err(ArgError::new(
+                        "`drag` requires exactly one of `to` (an element or a point) and `by` ({\"dx\", \"dy\"})",
+                    ));
+                }
+            };
+            let steps = match a.number("steps")? {
+                None => None,
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                Some(n) if n.fract() == 0.0 && (1.0..=120.0).contains(&n) => Some(n as u32),
+                Some(_) => return Err(a.bad("steps", "an integer from 1 to 120")),
+            };
+            (Command::Drag { from, to, steps }, a.bool(SHOT)?)
         }
         "type_text" => {
             let a = Args::new(tool, args, &["target", "text", "replace", "submit", SHOT])?;

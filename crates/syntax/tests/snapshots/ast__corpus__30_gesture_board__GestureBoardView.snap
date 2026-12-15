@@ -1,0 +1,149 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct Sticker @3:1
+  (: Identifiable)
+  (let @4:5 id : Int)
+  (var @5:5 symbol : String)
+  (var @6:5 favorite = false))
+(struct GestureBoardView @9:1
+  (: View)
+  (var @10:5 @State private stickers =
+    (array
+      (call Sticker (id: 1) (symbol: "leaf.fill"))
+      (call Sticker (id: 2) (symbol: "sun.max.fill"))
+      (call Sticker (id: 3) (symbol: "star.fill"))))
+  (var @15:5 @State private cardOffset : CGSize = .zero)
+  (var @16:5 @State private status = "Drag the card or tap a sticker")
+  (var @17:5 @GestureState private isDragging = false)
+  (var @18:5 @State private pressing = false)
+  (var @20:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call VStack
+                      (spacing: 24)
+                      (trailing
+                        (closure
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call
+                                                (. (call RoundedRectangle (cornerRadius: 20)) fill)
+                                                (?: isDragging (. Color orange) (. Color indigo)))
+                                              frame)
+                                            (width: 220)
+                                            (height: 140))
+                                          overlay)
+                                        (trailing
+                                          (closure
+                                            (call
+                                              (.
+                                                (call (. (call Text (?: isDragging "Moving…" "Drag me")) font) (call (. .title2 bold)))
+                                                foregroundStyle)
+                                              .white))))
+                                      offset)
+                                    cardOffset)
+                                  gesture)
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call
+                                          (. (call DragGesture) updating)
+                                          $isDragging
+                                          (trailing (closure (params (_) (state) (_)) (= state true))))
+                                        onChanged)
+                                      (trailing (closure (params (value)) (= cardOffset (. value translation)))))
+                                    onEnded)
+                                  (trailing
+                                    (closure
+                                      (params (value))
+                                      (if @37:33
+                                        (cond (> (call abs (. (. value translation) width)) 100))
+                                        (then (= status (?: (> (. (. value translation) width) 0) "Swiped right" "Swiped left")))
+                                        (else
+                                          (= status
+                                            (str "Dropped at "
+                                              (\ (call Int (. (. value translation) width)))
+                                              ", "
+                                              (\ (call Int (. (. value translation) height)))))))
+                                      (= cardOffset .zero)))))
+                              accessibilityIdentifier)
+                            "card")
+                          (call HStack
+                            (spacing: 16)
+                            (trailing
+                              (closure
+                                (call ForEach $stickers
+                                  (trailing
+                                    (closure
+                                      (params ($sticker))
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call
+                                                    (.
+                                                      (call
+                                                        (.
+                                                          (call
+                                                            (.
+                                                              (call (. (call Image (systemName: (. sticker symbol))) font) (call .system (size: 32)))
+                                                              foregroundStyle)
+                                                            .green)
+                                                          frame)
+                                                        (width: 72)
+                                                        (height: 72))
+                                                      background)
+                                                    (?:
+                                                      (. sticker favorite)
+                                                      (call (. (. Color yellow) opacity) 0.4)
+                                                      (call (. (. Color gray) opacity) 0.15))
+                                                    (in: (call RoundedRectangle (cornerRadius: 16))))
+                                                  onTapGesture)
+                                                (count: 2)
+                                                (trailing
+                                                  (closure
+                                                    (call (. (. sticker favorite) toggle))
+                                                    (= status
+                                                      (?:
+                                                        (. sticker favorite)
+                                                        (str "Favorited " (\ (. sticker symbol)))
+                                                        (str "Unfavorited " (\ (. sticker symbol))))))))
+                                              onLongPressGesture)
+                                            (minimumDuration: 0.8)
+                                            (trailing
+                                              (closure
+                                                (call (. stickers removeAll) (trailing (closure (== (. $0 id) (. sticker id)))))
+                                                (= status "Removed a sticker")))
+                                            (trailing onPressingChanged: (closure (params (isPressing)) (= pressing isPressing))))
+                                          accessibilityIdentifier)
+                                        (str "sticker-" (\ (. sticker id))))))))))
+                          (call
+                            (.
+                              (call (. (call (. (call Text status) font) .callout) foregroundStyle) (?: pressing .red .secondary))
+                              accessibilityIdentifier)
+                            "status")
+                          (call Spacer))))
+                    padding)
+                  .top
+                  32)
+                navigationTitle)
+              "Board")))))))
+(#Preview (trailing (closure (call GestureBoardView))))

@@ -12,14 +12,17 @@
 
 #![forbid(unsafe_code)]
 
+mod animate;
 mod assets;
 mod bars;
 pub mod bezel;
 mod build;
+mod chart;
 pub mod check;
 mod chrome;
 mod compose;
 mod controls;
+mod gesture;
 mod interact;
 mod json;
 mod list;
@@ -57,7 +60,8 @@ pub use crate::interact::Key;
 pub use crate::json::ui_tree;
 pub use crate::style::{Scheme, system_color};
 pub use crate::tree::{
-    Draw, Fill, NodeId, ShapeKind, SourceLoc, TextDraw, UnitPoint, ViewNode, ViewTree, num,
+    ChartDraw, ChartMark, ChartValue, Draw, Fill, MarkKind, MarkSize, NodeId, ShapeKind, SourceLoc,
+    TextDraw, UnitPoint, ViewNode, ViewTree, num,
 };
 
 /// Name of this crate, used by `swiftpeek --version --verbose` and diagnostics.
@@ -262,7 +266,7 @@ fn find_node(tree: &ViewTree, locator: &str) -> Option<NodeId> {
 /// which is shown by building again.
 const MAX_SETTLE_ROUNDS: usize = 6;
 /// Virtual time a `task` or deferred job may sleep before it is cancelled (seconds).
-const TASK_HORIZON: f64 = 10.0;
+pub(crate) const TASK_HORIZON: f64 = 10.0;
 /// Most deferred jobs run by one step of the clock.
 const MAX_JOBS_PER_STEP: usize = 1000;
 /// Most momentum frames simulated by [`Session::settle`] (10 s).
@@ -304,6 +308,12 @@ pub struct Session {
     text: TextSystem,
     ui: UiState,
     actions: BTreeMap<String, Registered>,
+    /// Gestures of the last render by node identity.
+    gestures: gesture::Gestures,
+    /// `refreshable` actions of the last render by the identity of the node they wrap.
+    refreshables: BTreeMap<String, (Value, Scope)>,
+    /// The finger on the screen, between `touch_begin` and `touch_end`.
+    touch: Option<gesture::Touch>,
     fields: BTreeMap<String, Field>,
     presented: Vec<PresentedInfo>,
     /// Tree and frames of the last render (taps by point and by locator).
@@ -359,6 +369,9 @@ impl Session {
             text: TextSystem::new(),
             ui: UiState::default(),
             actions: BTreeMap::new(),
+            gestures: BTreeMap::new(),
+            refreshables: BTreeMap::new(),
+            touch: None,
             fields: BTreeMap::new(),
             presented: Vec::new(),
             last: None,
@@ -425,6 +438,9 @@ impl Session {
         self.store.clear();
         self.ui = UiState::default();
         self.actions.clear();
+        self.gestures.clear();
+        self.refreshables.clear();
+        self.touch = None;
         self.fields.clear();
         self.presented.clear();
         self.last = None;
@@ -599,6 +615,23 @@ impl Session {
             );
             frames = std::mem::take(&mut laid.frames);
         }
+        // `matchedGeometryEffect(isSource: false)`: the size of the source, then its position.
+        if !builder.matched.is_empty() {
+            for round in 0..2 {
+                if animate::match_geometry(&mut builder.tree, &frames, &builder.matched, round) {
+                    laid = laid_out(
+                        &builder.tree,
+                        root,
+                        screen,
+                        &mut self.text,
+                        (&mut *builder.interp, &builder.layouts),
+                    );
+                    frames = std::mem::take(&mut laid.frames);
+                }
+            }
+            // The moved view's wrapper reports where it is drawn (identifiers sit on it).
+            animate::report_moved(&builder.tree, &mut frames, &builder.matched);
+        }
         // `ViewThatFits`: only the child that fits stays in the tree (the others are neither
         // drawn nor reported).
         for &(node, chosen) in &laid.choices {
@@ -610,6 +643,8 @@ impl Session {
         let tree = std::mem::take(&mut builder.tree);
         let diagnostics = std::mem::take(&mut builder.diags);
         self.actions = std::mem::take(&mut builder.actions);
+        self.gestures = std::mem::take(&mut builder.gestures);
+        self.refreshables = std::mem::take(&mut builder.refreshables);
         self.fields = std::mem::take(&mut builder.fields);
         self.presented = builder
             .presentations
@@ -1404,6 +1439,7 @@ impl Session {
             },
             Action::OpenMenu(key) => self.ui.menus.insert(key),
             Action::Close(key) => self.close_presentation(&key),
+            Action::Gesture => self.gesture_tap(id, at),
         }
     }
 

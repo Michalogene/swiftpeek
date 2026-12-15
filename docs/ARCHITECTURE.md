@@ -115,11 +115,12 @@ returned to every client. A screenshot is always of a settled generation.
   and build directories skipped). Unsaved buffers override the disk (`ProjectIndex::set_file`).
 - Discovers `#Preview { }`, `#Preview("Name", traits: …) { }` (several per file), legacy
   `PreviewProvider`, and `@main struct …: App`. Without previews, a target view can be named.
-- Imports: `SwiftUI`, `Foundation`, `Observation`, `Combine` (subset) are supported. `UIKit`,
-  `MapKit`, `SwiftData`, `Charts`, `PhotosUI`, `AVKit`, … produce an `import.unsupported`
-  warning, and a **module stub registry** maps their well-known symbols (`Map`, `Marker`,
-  `UIImage`, `@Model`, `@Query`, `Chart`, `PhotosPicker`, …) to stubs with meaningful
-  placeholders instead of "unknown identifier".
+- Imports: `SwiftUI`, `Foundation`, `Observation` are supported; `Combine` and `Charts`
+  (static charts, ADR-0018) are partial (`import.partial` info). `UIKit`, `MapKit`,
+  `SwiftData`, `PhotosUI`, `AVKit`, … produce an `import.unsupported` warning, and a **module
+  stub registry** maps their well-known symbols (`Map`, `Marker`, `UIImage`, `@Model`,
+  `@Query`, `PhotosPicker`, `BarPlot`, …) to stubs with meaningful placeholders instead of
+  "unknown identifier".
 
 ### 4.3 Interpreter (`crates/interp`)
 - Tree-walking interpreter over the typed AST, names resolved at run time through scopes
@@ -295,9 +296,10 @@ returned to every client. A screenshot is always of a settled generation.
 | `open_preview` | `path`, `preview?`, `view?` | previews in file, active preview, diagnostics summary, `generation` |
 | `screenshot` | `appearance?: current\|light\|dark\|both`, `frame?`, `scale?` | PNG image(s) |
 | `get_ui_tree` | `root?`, `depth?`, `include?: [state, frames, hidden]` | semantic tree: refs, role, label, text, value, frame (pt), traits, enabled; navigation stack; presentations |
-| `tap` | `target` | UI diff, diagnostics delta, `generation` |
+| `tap` | `target`, `count?`, `duration?` | UI diff, diagnostics delta, `generation` |
 | `type_text` | `target?`, `text`, `replace?`, `submit?` | idem |
 | `scroll` | `target?`, `direction` + `amount` or `to` | idem |
+| `drag` | `from`, `to` or `by`, `steps?` | idem (drag gestures, scrolling, `refreshable`; ADR-0018) |
 | `navigate_back` | — | pops the stack or dismisses the top presentation |
 | `set_environment` | `device?`, `appearance?`, `dynamic_type?`, `locale?` | idem |
 | `get_diagnostics` | `severity?`, `category?` | structured diagnostics |

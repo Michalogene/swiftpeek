@@ -1,0 +1,17 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+SalesChartsView.swift
+  import SwiftUI (Supported) @1:1
+  import Charts (Partial) @2:1
+  struct MonthlySales @4:1
+  struct CategoryShare @11:1
+  enum SalesData @17:1
+  struct SalesChartsView : View @38:1
+  preview 0 "Preview" from #Preview @114:1
+
+diagnostics: 1
+  SalesChartsView.swift:2:1-2:14  info import.partial [semantic]  Module 'Charts' is partially supported: charts are drawn statically (marks, axes, legend); vectorized plots, selection and scrolling are not simulated. (hint: Unsupported symbols render as placeholders.)

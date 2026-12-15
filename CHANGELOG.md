@@ -24,8 +24,25 @@ All notable changes to SwiftPeek are listed here. The format follows
   records the frames of the fixtures' identified views, the safe area, bars and text metrics,
   and a report lists where SwiftPeek's layout drifts. The first references (iOS 18.6,
   iPhone 16 Pro and iPhone SE 3) are committed in `fixtures/conformance/`.
+- Gestures (ADR-0018): `DragGesture` (`onChanged`, `onEnded`, `updating` with
+  `@GestureState`, minimum distance, velocities on the virtual clock), `LongPressGesture` and
+  `onLongPressGesture` (`onPressingChanged`), `TapGesture` and `onTapGesture(count:)` /
+  located taps, `simultaneousGesture` / `highPriorityGesture` against scroll views, and pull
+  to `refreshable`. The window drags and long-presses (hold 0.5 s); agents get a `drag` tool
+  and `tap {count, duration}`.
+- Animations in their final state: `phaseAnimator` (first phase), `keyframeAnimator`
+  (initial value), `matchedGeometryEffect`, and `scaleEffect` drawn about its anchor.
+- Swift Charts, drawn statically: bar (stacked, grouped, horizontal, ranges), line, point,
+  area, rule, rectangle and sector marks, series colors and legends, axis visibility, scale
+  domains and `chartForegroundStyleScale`. `import Charts` is now partially supported.
+- The conformance harness records SF Symbol metrics (sizes, insets, baselines — numbers only).
+- Corpus screens 30–33: gesture board, animated settings, sales charts, async feed.
 
 ### Fixed
+- A closure that reads a binding into a `@State` collection while that collection is mutated
+  (`items.removeAll { $0.id == item.id }` in `ForEach($items)`) now sees the current value.
+- `.easeInOut(duration:).delay(_:)` and other static methods that share a name with a static
+  property (`Animation.easeInOut`) can be called.
 - The Windows file watcher could miss a change made right after it started (it now returns
   once the first change request is armed).
 - `ignoresSafeArea()` on a container now lays its content out in the extended frame: its

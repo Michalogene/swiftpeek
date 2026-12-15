@@ -1,0 +1,96 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== AnimatedSettingsView.swift preview 0 (253 steps)
+AnimatedSettingsView(selection: Namespace.ID(), @State plan: .plus, @State showDetails: true, @State notifications: 3, @State syncing: false)
+  NavigationStack
+    root:
+      ScrollView
+        VStack(alignment: HorizontalAlignment.leading, spacing: 24.0)
+          HStack(spacing: 0.0)
+            ForEach([.free, .plus, .pro])
+              Text("Free")
+                .font(Font.subheadline.weight(Font.Weight.semibold))
+                .foregroundStyle(HierarchicalShapeStyle.primary)
+                .frame(maxWidth: inf)
+                .padding(Edge.Set.vertical, 10.0)
+                .background()
+                  content:
+                    EmptyView
+                .contentShape()
+                  shape:
+                    Capsule
+                .onTapGesture(perform: { … })
+                .accessibilityIdentifier("plan-Free")
+              Text("Plus")
+                .font(Font.subheadline.weight(Font.Weight.semibold))
+                .foregroundStyle(Color.white)
+                .frame(maxWidth: inf)
+                .padding(Edge.Set.vertical, 10.0)
+                .background()
+                  content:
+                    Capsule
+                      .fill(content: Color.blue)
+                      .matchedGeometryEffect(id: "pill", in: Namespace.ID())
+                .contentShape()
+                  shape:
+                    Capsule
+                .onTapGesture(perform: { … })
+                .accessibilityIdentifier("plan-Plus")
+              Text("Pro")
+                .font(Font.subheadline.weight(Font.Weight.semibold))
+                .foregroundStyle(HierarchicalShapeStyle.primary)
+                .frame(maxWidth: inf)
+                .padding(Edge.Set.vertical, 10.0)
+                .background()
+                  content:
+                    EmptyView
+                .contentShape()
+                  shape:
+                    Capsule
+                .onTapGesture(perform: { … })
+                .accessibilityIdentifier("plan-Pro")
+            .padding(4.0)
+            .background()
+              style:
+                Color.gray
+                  .opacity(0.15)
+              shape:
+                Capsule
+          Button(action: { … })
+            label:
+              Label("Hide details", systemImage: "chevron.down")
+            .accessibilityIdentifier("details")
+          Text("Plus includes 5 devices.")
+            .transition(AnyTransition.move(edge: Edge.top).combined(with: AnyTransition.opacity))
+            .accessibilityIdentifier("summary")
+          HStack
+            Image(systemName: "bell.fill")
+              .symbolEffect(BounceSymbolEffect.bounce, value: 3)
+            Text("3 new")
+              .contentTransition(ContentTransition.numericText)
+              .animation(Animation.snappy, value: 3)
+            Spacer
+            Button("Add", action: { … })
+              .buttonStyle(BorderedButtonStyle.bordered)
+              .accessibilityIdentifier("add")
+          HStack
+            Image(systemName: "arrow.triangle.2.circlepath")
+              .rotationEffect(Angle.degrees(degrees: 0.0))
+              .animation(Animation.linear(duration: 1.0).repeatForever(autoreverses: false), value: false)
+            Text("Up to date")
+            Spacer
+            Toggle("Sync", isOn: Binding(false))
+              .labelsHidden()
+          Text("NEW")
+            .font(Font.caption.bold)
+            .padding(Edge.Set.horizontal, 8.0)
+            .padding(Edge.Set.vertical, 4.0)
+            .background(Color.pink)
+              shape:
+                Capsule
+            .foregroundStyle(Color.white)
+            .phaseAnimator([1.0, 1.2], content: { … })
+          .padding()
+        .navigationTitle("Plan")

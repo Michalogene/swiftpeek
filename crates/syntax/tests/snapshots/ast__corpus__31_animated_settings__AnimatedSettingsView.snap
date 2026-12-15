@@ -1,0 +1,172 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct AnimatedSettingsView @3:1
+  (: View)
+  (enum Plan @4:5
+    (: String CaseIterable Identifiable)
+    (case @5:9 (free = "Free") (plus = "Plus") (pro = "Pro"))
+    (var @6:9 id : String (get rawValue)))
+  (var @9:5 @Namespace private selection)
+  (var @10:5 @State private plan : Plan = .plus)
+  (var @11:5 @State private showDetails = true)
+  (var @12:5 @State private notifications = 3)
+  (var @13:5 @State private syncing = false)
+  (var @15:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call ScrollView
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call VStack
+                            (alignment: .leading)
+                            (spacing: 24)
+                            (trailing
+                              (closure
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call HStack
+                                          (spacing: 0)
+                                          (trailing
+                                            (closure
+                                              (call ForEach
+                                                (. Plan allCases)
+                                                (trailing
+                                                  (closure
+                                                    (params (item))
+                                                    (call
+                                                      (.
+                                                        (call
+                                                          (.
+                                                            (call
+                                                              (.
+                                                                (call
+                                                                  (.
+                                                                    (call
+                                                                      (.
+                                                                        (call
+                                                                          (.
+                                                                            (call
+                                                                              (.
+                                                                                (call (. (call Text (. item rawValue)) font) (call (. .subheadline weight) .semibold))
+                                                                                foregroundStyle)
+                                                                              (?: (== plan item) .white .primary))
+                                                                            frame)
+                                                                          (maxWidth: .infinity))
+                                                                        padding)
+                                                                      .vertical
+                                                                      10)
+                                                                    background)
+                                                                  (trailing
+                                                                    (closure
+                                                                      (if @27:37
+                                                                        (cond (== plan item))
+                                                                        (then
+                                                                          (call (. (call (. (call Capsule) fill) .blue) matchedGeometryEffect) (id: "pill") (in: selection)))))))
+                                                                contentShape)
+                                                              (call Capsule))
+                                                            onTapGesture)
+                                                          (trailing
+                                                            (closure
+                                                              (call withAnimation
+                                                                (call .spring (response: 0.35) (dampingFraction: 0.8))
+                                                                (trailing (closure (= plan item)))))))
+                                                        accessibilityIdentifier)
+                                                      (str "plan-" (\ (. item rawValue))))))))))
+                                        padding)
+                                      4)
+                                    background)
+                                  (call (. (. Color gray) opacity) 0.15)
+                                  (in: (call Capsule)))
+                                (call
+                                  (.
+                                    (call Button
+                                      (trailing
+                                        (closure
+                                          (call withAnimation
+                                            (call .easeInOut (duration: 0.25))
+                                            (trailing (closure (call (. showDetails toggle)))))))
+                                      (trailing label:
+                                        (closure (call Label (?: showDetails "Hide details" "Show details") (systemImage: "chevron.down")))))
+                                    accessibilityIdentifier)
+                                  "details")
+                                (if @53:21
+                                  (cond showDetails)
+                                  (then
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call Text
+                                              (str
+                                                (\ (. plan rawValue))
+                                                " includes "
+                                                (\ (?: (== plan .free) 1 (?: (== plan .plus) 5 20)))
+                                                " devices."))
+                                            transition)
+                                          (call (. (call .move (edge: .top)) combined) (with: .opacity)))
+                                        accessibilityIdentifier)
+                                      "summary")))
+                                (call HStack
+                                  (trailing
+                                    (closure
+                                      (call (. (call Image (systemName: "bell.fill")) symbolEffect) .bounce (value: notifications))
+                                      (call
+                                        (.
+                                          (call (. (call Text (str (\ notifications) " new")) contentTransition) (call .numericText))
+                                          animation)
+                                        .snappy
+                                        (value: notifications))
+                                      (call Spacer)
+                                      (call
+                                        (.
+                                          (call (. (call Button "Add" (trailing (closure (+= notifications 1)))) buttonStyle) .bordered)
+                                          accessibilityIdentifier)
+                                        "add"))))
+                                (call HStack
+                                  (trailing
+                                    (closure
+                                      (call
+                                        (.
+                                          (call
+                                            (. (call Image (systemName: "arrow.triangle.2.circlepath")) rotationEffect)
+                                            (call .degrees (?: syncing 360 0)))
+                                          animation)
+                                        (call (. (call .linear (duration: 1)) repeatForever) (autoreverses: false))
+                                        (value: syncing))
+                                      (call Text (?: syncing "Syncing…" "Up to date"))
+                                      (call Spacer)
+                                      (call (. (call Toggle "Sync" (isOn: $syncing)) labelsHidden)))))
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call
+                                              (.
+                                                (call (. (call (. (call Text "NEW") font) (call (. .caption bold))) padding) .horizontal 8)
+                                                padding)
+                                              .vertical
+                                              4)
+                                            background)
+                                          .pink
+                                          (in: (call Capsule)))
+                                        foregroundStyle)
+                                      .white)
+                                    phaseAnimator)
+                                  (array 1.0 1.2)
+                                  (trailing (closure (params (content) (scale)) (call (. content scaleEffect) scale)))))))
+                          padding)))))
+                navigationTitle)
+              "Plan")))))))
+(#Preview (trailing (closure (call AnimatedSettingsView))))

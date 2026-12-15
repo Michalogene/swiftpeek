@@ -1,0 +1,165 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(import Charts @2:1)
+(struct MonthlySales @4:1
+  (: Identifiable)
+  (let @5:5 id = (call UUID))
+  (let @6:5 month : String)
+  (let @7:5 store : String)
+  (let @8:5 revenue : Double))
+(struct CategoryShare @11:1
+  (: Identifiable)
+  (let @12:5 id = (call UUID))
+  (let @13:5 name : String)
+  (let @14:5 units : Int))
+(enum SalesData @17:1
+  (let @18:5 static monthly : [MonthlySales] =
+    (call
+      (closure
+        (let @19:9 months = (array "Jan" "Feb" "Mar" "Apr" "May" "Jun"))
+        (let @20:9 lyon = (array 12.0 14.5 13.2 17.8 19.4 22.1))
+        (let @21:9 paris = (array 18.0 17.2 20.5 21.0 24.8 26.3))
+        (var @22:9 rows : [MonthlySales] = (array))
+        (for @23:9
+          (tuple i month)
+          (in (call (. months enumerated)))
+          (do
+            (call
+              (. rows append)
+              (call MonthlySales (month: month) (store: "Lyon") (revenue: (subscript lyon i))))
+            (call
+              (. rows append)
+              (call MonthlySales (month: month) (store: "Paris") (revenue: (subscript paris i))))))
+        (return rows))))
+  (let @30:5 static categories : [CategoryShare] =
+    (array
+      (call CategoryShare (name: "Coffee") (units: 420))
+      (call CategoryShare (name: "Tea") (units: 180))
+      (call CategoryShare (name: "Pastries") (units: 260))
+      (call CategoryShare (name: "Juice") (units: 90)))))
+(struct SalesChartsView @38:1
+  (: View)
+  (let @39:5 private target = 20.0)
+  (var @41:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call ScrollView
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call VStack
+                            (alignment: .leading)
+                            (spacing: 24)
+                            (trailing
+                              (closure
+                                (call (. (call Text "Revenue (k€)") font) .headline)
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call Chart
+                                          (. SalesData monthly)
+                                          (trailing
+                                            (closure
+                                              (params (row))
+                                              (call
+                                                (.
+                                                  (call
+                                                    (.
+                                                      (call LineMark
+                                                        (x: (call .value "Month" (. row month)))
+                                                        (y: (call .value "Revenue" (. row revenue))))
+                                                      foregroundStyle)
+                                                    (by: (call .value "Store" (. row store))))
+                                                  symbol)
+                                                (by: (call .value "Store" (. row store))))
+                                              (call
+                                                (.
+                                                  (call PointMark
+                                                    (x: (call .value "Month" (. row month)))
+                                                    (y: (call .value "Revenue" (. row revenue))))
+                                                  foregroundStyle)
+                                                (by: (call .value "Store" (. row store)))))))
+                                        chartForegroundStyleScale)
+                                      (dict ("Lyon" (. Color orange)) ("Paris" (. Color indigo))))
+                                    frame)
+                                  (height: 200))
+                                (call (. (call Text "Units by category") font) .headline)
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call Chart
+                                          (trailing
+                                            (closure
+                                              (call ForEach
+                                                (. SalesData categories)
+                                                (trailing
+                                                  (closure
+                                                    (params (item))
+                                                    (call
+                                                      (.
+                                                        (call BarMark (x: (call .value "Units" (. item units))) (y: (call .value "Category" (. item name))))
+                                                        cornerRadius)
+                                                      6))))
+                                              (call
+                                                (. (call (. (call RuleMark (x: (call .value "Goal" 300))) foregroundStyle) .red) lineStyle)
+                                                (call StrokeStyle (lineWidth: 2))))))
+                                        chartXAxis)
+                                      .hidden)
+                                    frame)
+                                  (height: 160))
+                                (call (. (call Text "Share") font) .headline)
+                                (call
+                                  (.
+                                    (call Chart
+                                      (. SalesData categories)
+                                      (trailing
+                                        (closure
+                                          (params (item))
+                                          (call
+                                            (.
+                                              (call SectorMark
+                                                (angle: (call .value "Units" (. item units)))
+                                                (innerRadius: (call .ratio 0.6))
+                                                (angularInset: 2))
+                                              foregroundStyle)
+                                            (by: (call .value "Category" (. item name)))))))
+                                    frame)
+                                  (height: 180))
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call Chart
+                                              (call (. (. SalesData monthly) filter) (trailing (closure (== (. $0 store) "Paris"))))
+                                              (trailing
+                                                (closure
+                                                  (params (row))
+                                                  (call
+                                                    (.
+                                                      (call AreaMark
+                                                        (x: (call .value "Month" (. row month)))
+                                                        (y: (call .value "Revenue" (. row revenue))))
+                                                      foregroundStyle)
+                                                    (call (. .teal opacity) 0.4))
+                                                  (call (. (call RuleMark (y: (call .value "Target" target))) foregroundStyle) .secondary))))
+                                            chartYScale)
+                                          (domain: (... 0 30)))
+                                        chartYAxis)
+                                      (trailing (closure (call AxisMarks (position: .leading)))))
+                                    frame)
+                                  (height: 140)))))
+                          padding)))))
+                navigationTitle)
+              "Sales")))))))
+(#Preview (trailing (closure (call SalesChartsView))))

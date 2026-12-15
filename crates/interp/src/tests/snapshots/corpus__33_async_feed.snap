@@ -1,0 +1,20 @@
+---
+source: crates/interp/src/tests/corpus.rs
+expression: report(&results)
+---
+=== AsyncFeedView.swift preview 0 (33 steps)
+AsyncFeedView(@State model: FeedModel#1)
+  NavigationStack
+    root:
+      List
+        Section
+          ForEach([])
+          header:
+            Text("Loading…")
+              .accessibilityIdentifier("status")
+        .overlay()
+          content:
+            ProgressView
+        .task({ … })
+        .refreshable(action: { … })
+        .navigationTitle("Feed")

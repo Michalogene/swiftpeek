@@ -1,0 +1,102 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct Post @3:1
+  (: Identifiable Hashable)
+  (let @4:5 id : Int)
+  (let @5:5 author : String)
+  (let @6:5 text : String))
+(class FeedModel @9:1 @Observable @MainActor final
+  (var @12:5 posts : [Post] = (array))
+  (var @13:5 status = "Loading…")
+  (var @14:5 refreshes = 0)
+  (func load @16:5
+    (params)
+    async
+    (body
+      (= status "Loading…")
+      (let @18:9 first = (call fetchPage 1))
+      (let @19:9 second = (call fetchPage 2))
+      (let @20:9 pages = (await (array first second)))
+      (= posts (call (. pages flatMap) (trailing (closure $0))))
+      (= status (str (\ (. posts count)) " posts"))))
+  (func refresh @25:5
+    (params)
+    async
+    (body
+      (+= refreshes 1)
+      (try? (await (call (. Task sleep) (for: (call .milliseconds 400)))))
+      (call
+        (. posts insert)
+        (call Post (id: (+ 100 refreshes)) (author: "Nora") (text: (str "Fresh post #" (\ refreshes))))
+        (at: 0))
+      (= status (str (\ (. posts count)) " posts · refreshed " (\ refreshes) "×"))))
+  (func fetchPage @32:5 private
+    (params (_ page : Int))
+    async
+    ->
+    [Post]
+    (body
+      (try? (await (call (. Task sleep) (nanoseconds: (* (call UInt64 page) 300_000_000)))))
+      (return
+        (call
+          (. (... 1 3) map)
+          (trailing
+            (closure
+              (params (i))
+              (let @35:13 id = (+ (* (- page 1) 3) i))
+              (return
+                (call Post
+                  (id: id)
+                  (author: (subscript (array "Ava" "Ben" "Chloé") (- i 1)))
+                  (text: (str "Post " (\ id) " from page " (\ page))))))))))))
+(struct AsyncFeedView @41:1
+  (: View)
+  (var @42:5 @State private model = (call FeedModel))
+  (var @44:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call List
+                              (trailing
+                                (closure
+                                  (call Section
+                                    (trailing
+                                      (closure
+                                        (call ForEach
+                                          (. model posts)
+                                          (trailing
+                                            (closure
+                                              (params (post))
+                                              (call
+                                                (.
+                                                  (call VStack
+                                                    (alignment: .leading)
+                                                    (spacing: 4)
+                                                    (trailing
+                                                      (closure
+                                                        (call (. (call Text (. post author)) font) .headline)
+                                                        (call (. (call Text (. post text)) foregroundStyle) .secondary))))
+                                                  accessibilityIdentifier)
+                                                (str "post-" (\ (. post id)))))))))
+                                    (trailing header:
+                                      (closure (call (. (call Text (. model status)) accessibilityIdentifier) "status")))))))
+                            overlay)
+                          (trailing (closure (if @60:17 (cond (. (. model posts) isEmpty)) (then (call ProgressView))))))
+                        task)
+                      (trailing (closure (await (call (. model load))))))
+                    refreshable)
+                  (trailing (closure (await (call (. model refresh))))))
+                navigationTitle)
+              "Feed")))))))
+(#Preview (trailing (closure (call AsyncFeedView))))

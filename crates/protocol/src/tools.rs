@@ -12,6 +12,7 @@ pub const TOOL_NAMES: &[&str] = &[
     "type_text",
     "press_key",
     "scroll",
+    "drag",
     "navigate_back",
     "set_environment",
     "get_diagnostics",
@@ -91,8 +92,13 @@ pub fn tool_specs() -> Vec<Json> {
         tool(
             "tap",
             "Tap",
-            "Tap an element (button, link, toggle, tab, row, text field…) or a point. The action runs and the preview settles (tasks, timers and scrolling finish on a virtual clock) before the answer: a compact UI diff, new diagnostics and the new generation.",
-            json!({ "target": target_schema("What to tap"), "screenshot": shot() }),
+            "Tap an element (button, link, toggle, tab, row, text field…) or a point. The action runs and the preview settles (tasks, timers and scrolling finish on a virtual clock) before the answer: a compact UI diff, new diagnostics and the new generation. count: 2 double-taps (onTapGesture(count: 2)); duration presses that long, on the virtual clock (onLongPressGesture, LongPressGesture).",
+            json!({
+                "target": target_schema("What to tap"),
+                "count": { "type": "integer", "minimum": 1, "maximum": 3, "description": "Taps in a row. Default 1." },
+                "duration": { "type": "number", "minimum": 0, "maximum": 60, "description": "Hold for this many seconds (a long press)." },
+                "screenshot": shot()
+            }),
             &["target"],
         ),
         tool(
@@ -130,6 +136,19 @@ pub fn tool_specs() -> Vec<Json> {
                 "screenshot": shot()
             }),
             &[],
+        ),
+        tool(
+            "drag",
+            "Drag",
+            "Drag a finger from an element (its centre) or a point to another element or point, or by a distance: drives DragGesture (onChanged on every step, then onEnded; @GestureState resets), scrolls the scroll view under the finger otherwise, and a pull of 60 pt or more on a scroll view at its top runs refreshable. Each step is one frame of virtual time. Answers like tap.",
+            json!({
+                "from": target_schema("Where the finger goes down"),
+                "to": target_schema("Where it ends (an element's centre or {\"point\": â€¦})"),
+                "by": { "type": "object", "properties": { "dx": { "type": "number" }, "dy": { "type": "number" } }, "additionalProperties": false, "description": "Instead of to: the distance in points (positive dy moves down)." },
+                "steps": { "type": "integer", "minimum": 1, "maximum": 120, "description": "Moves along the way. Default: one per 10 pt, 2 to 30." },
+                "screenshot": shot()
+            }),
+            &["from"],
         ),
         tool(
             "navigate_back",

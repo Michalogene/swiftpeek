@@ -379,8 +379,17 @@ impl Painter<'_> {
         }
         let f = self.frame(id);
         let mut pops = 0;
+        let start = self.items.len();
+        let mut scale = None;
         match &n.draw {
             Draw::Hidden => return,
+            Draw::Scale { x, y, anchor } => {
+                if *x == 0.0 || *y == 0.0 {
+                    return;
+                }
+                let a = Point::new(f.x + anchor.0 * f.width, f.y + anchor.1 * f.height);
+                scale = Some(ScaleAbout { x: *x, y: *y, a });
+            }
             Draw::Opacity(o) => {
                 if o.is_nan() || *o <= 0.0 {
                     return;
@@ -502,6 +511,7 @@ impl Painter<'_> {
                 width,
             } => self.ring(*fraction, *tint, *track, *width, f),
             Draw::Placeholder { label, dark } => self.placeholder(label, *dark, f),
+            Draw::Chart(c) => crate::chart::paint_chart(self, c, f),
             Draw::None => {}
         }
         let children = &n.children;
@@ -518,6 +528,13 @@ impl Painter<'_> {
                 for &c in children {
                     self.paint(c, depth + 1);
                 }
+            }
+        }
+        if let Some(s) = scale
+            && let Some(items) = self.items.get_mut(start..)
+        {
+            for item in items {
+                s.item(item);
             }
         }
         for _ in 0..pops {
@@ -557,7 +574,7 @@ impl Painter<'_> {
     }
 
     /// Draws a paragraph; `true` if it had to be truncated.
-    fn text(&mut self, t: &TextDraw, f: Rect) -> bool {
+    pub(crate) fn text(&mut self, t: &TextDraw, f: Rect) -> bool {
         let width = f.width + 1.0 / self.scale + 0.01;
         let l = fit_text(self.text, t, Some(width), Some(f.height), self.scale);
         let paint = paint_of(&t.fill, f);
@@ -981,7 +998,7 @@ fn stadium(a: Point, b: Point, h: f32) -> Vec<PathEl> {
 
 /// The point at `turns` (clockwise from the top) on the circle of radius `r` around `c`, and
 /// the unit tangent there (direction of increasing turns).
-fn on_circle(c: Point, r: f32, turns: f32) -> (Point, (f32, f32)) {
+pub(crate) fn on_circle(c: Point, r: f32, turns: f32) -> (Point, (f32, f32)) {
     let (sin, cos) = swiftpeek_render::sin_cos_turns(turns);
     // Screen y grows downward: clockwise from the top is (sin, -cos).
     (Point::new(c.x + r * sin, c.y - r * cos), (cos, sin))
@@ -989,7 +1006,7 @@ fn on_circle(c: Point, r: f32, turns: f32) -> (Point, (f32, f32)) {
 
 /// Appends a circular arc from `t0` to `t1` turns (either direction) as cubic segments of at
 /// most a quarter turn each; the current point must be at `t0`.
-fn arc_to(els: &mut Vec<PathEl>, c: Point, r: f32, t0: f32, t1: f32) {
+pub(crate) fn arc_to(els: &mut Vec<PathEl>, c: Point, r: f32, t0: f32, t1: f32) {
     let span = t1 - t0;
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let n = ((span.abs() * 4.0).ceil() as usize).clamp(1, 8);
@@ -1034,4 +1051,119 @@ fn arc_band(c: Point, r: f32, h: f32, fraction: f32) -> Vec<PathEl> {
     arc_to(&mut els, start_mid, h, 0.5, 1.0);
     els.push(PathEl::Close);
     els
+}
+
+/// A `scaleEffect`: factors and the anchor point (absolute).
+#[derive(Debug, Clone, Copy)]
+struct ScaleAbout {
+    x: f32,
+    y: f32,
+    a: Point,
+}
+
+impl ScaleAbout {
+    fn point(self, p: Point) -> Point {
+        Point::new(
+            self.a.x + (p.x - self.a.x) * self.x,
+            self.a.y + (p.y - self.a.y) * self.y,
+        )
+    }
+
+    /// Lengths (line widths, radii, blur): the mean factor.
+    fn len(self, l: f32) -> f32 {
+        l * (self.x.abs() * self.y.abs()).sqrt()
+    }
+
+    fn rect(self, r: Rect) -> Rect {
+        let p = self.point(Point::new(r.x, r.y));
+        let q = self.point(Point::new(r.max_x(), r.max_y()));
+        Rect::new(
+            p.x.min(q.x),
+            p.y.min(q.y),
+            (q.x - p.x).abs(),
+            (q.y - p.y).abs(),
+        )
+    }
+
+    fn shape(self, s: &mut Shape) {
+        match s {
+            Shape::Rect(r) | Shape::Ellipse(r) => *r = self.rect(*r),
+            Shape::RoundedRect { rect, radius, .. } => {
+                *rect = self.rect(*rect);
+                *radius *= self.x.abs().min(self.y.abs());
+            }
+            Shape::Path(els) => {
+                for e in els {
+                    *e = match *e {
+                        PathEl::MoveTo(p) => PathEl::MoveTo(self.point(p)),
+                        PathEl::LineTo(p) => PathEl::LineTo(self.point(p)),
+                        PathEl::QuadTo(c, p) => PathEl::QuadTo(self.point(c), self.point(p)),
+                        PathEl::CurveTo(c, d, p) => {
+                            PathEl::CurveTo(self.point(c), self.point(d), self.point(p))
+                        }
+                        PathEl::Close => PathEl::Close,
+                    };
+                }
+            }
+        }
+    }
+
+    fn paint(self, p: &mut Paint) {
+        match p {
+            Paint::Solid(_) => {}
+            Paint::Linear { start, end, .. } => {
+                *start = self.point(*start);
+                *end = self.point(*end);
+            }
+            Paint::Radial {
+                center,
+                start_radius,
+                end_radius,
+                ..
+            } => {
+                *center = self.point(*center);
+                *start_radius = self.len(*start_radius);
+                *end_radius = self.len(*end_radius);
+            }
+        }
+    }
+
+    /// Scales a drawing command in place (glyphs keep their aspect: their size takes the
+    /// mean factor).
+    fn item(self, item: &mut Item) {
+        match item {
+            Item::Fill { shape, paint } => {
+                self.shape(shape);
+                self.paint(paint);
+            }
+            Item::Stroke {
+                shape,
+                paint,
+                width,
+            } => {
+                self.shape(shape);
+                self.paint(paint);
+                *width = self.len(*width);
+            }
+            Item::Glyphs { run, paint } => {
+                run.size = self.len(run.size);
+                for g in &mut run.glyphs {
+                    let p = self.point(Point::new(g.x, g.y));
+                    g.x = p.x;
+                    g.y = p.y;
+                }
+                self.paint(paint);
+            }
+            Item::Image { rect, .. } => *rect = self.rect(*rect),
+            Item::Shadow {
+                rect, radius, blur, ..
+            } => {
+                *rect = self.rect(*rect);
+                *radius = self.len(*radius);
+                *blur = self.len(*blur);
+            }
+            Item::PushClip(shape) => self.shape(shape),
+            Item::PushOpacity(_) | Item::Pop => {}
+        }
+    }
 }

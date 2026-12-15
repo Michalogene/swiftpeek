@@ -219,6 +219,9 @@ impl Snapshot {
                 }
             }
         }
+        if let Some((_, g)) = e.props.iter().find(|(k, _)| k == "gestures") {
+            m.insert("gestures".into(), Json::from(g.as_str()));
+        }
         if !e.enabled {
             m.insert("enabled".into(), Json::Bool(false));
         }
@@ -441,7 +444,9 @@ impl Builder<'_> {
         }
         match &n.draw {
             Draw::Text(_) => return Class::Leaf("text"),
-            Draw::Symbol { .. } | Draw::Image { .. } => return Class::Leaf("image"),
+            Draw::Symbol { .. } | Draw::Image { .. } | Draw::Chart(_) => {
+                return Class::Leaf("image");
+            }
             Draw::Placeholder { .. } => return Class::Leaf("placeholder"),
             Draw::Spinner { .. } | Draw::Progress { .. } | Draw::Ring { .. } => {
                 return Class::Leaf("progress");
@@ -453,6 +458,10 @@ impl Builder<'_> {
         }
         if n.tappable {
             return leaf_or("button");
+        }
+        // A view with drag gestures only (`gestures: drag`).
+        if n.props.iter().any(|(k, _)| k == "gestures") {
+            return Class::Container("group");
         }
         if n.identifier.is_some() {
             return Class::Container("group");

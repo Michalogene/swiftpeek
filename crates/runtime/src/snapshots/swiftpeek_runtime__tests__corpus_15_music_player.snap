@@ -9,11 +9,12 @@ PlayerView @ 0 62 402×778
       VStack(spacing: 28) @ 28 113 346×676
         .frame(width: 40, height: 5) @ 181 113 40×5
           Capsule(fill: #ffffff66) @ 181 113 40×5
-        .shadow(radius: 20) @ 28 146 346×346
-          .overlay @ 28 146 346×346
-            .aspectRatio @ 28 146 346×346
-              RoundedRectangle(cornerRadius: 12, fill: linear(#bf5af2ff #0a84ffff #40cbe0ff #bf5af2ff)) @ 28 146 346×346
-            Image(systemName: "music.note") @ 151.67 269.67 99×99
+        .scaleEffect(0.85) @ 28 146 346×346
+          .shadow(radius: 20) @ 28 146 346×346
+            .overlay @ 28 146 346×346
+              .aspectRatio @ 28 146 346×346
+                RoundedRectangle(cornerRadius: 12, fill: linear(#bf5af2ff #0a84ffff #40cbe0ff #bf5af2ff)) @ 28 146 346×346
+              Image(systemName: "music.note") @ 151.67 269.67 99×99
         HStack @ 28 520 346×54.33
           VStack(spacing: 4) @ 28 520 161×54.33
             Text("Northern Lights") @ 28 520 161×26.33

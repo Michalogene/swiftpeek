@@ -382,7 +382,7 @@ fn degradation_fixture() {
             .map(|e| e["label"].as_str().unwrap())
             .collect();
         for l in [
-            "Chart",
+            "Map",
             "PhotosPicker",
             "missing-banner",
             "VideoPlayer",
@@ -683,5 +683,60 @@ fn hig_checks_follow_navigation() {
                 "{x}"
             );
         }
+    });
+}
+
+#[test]
+fn drags_counted_taps_and_long_presses_drive_gestures() {
+    with_engine(|c| {
+        c.open("corpus/30_gesture_board", "GestureBoardView.swift");
+        let status = |c: &mut Call| {
+            let els = flatten(&c.tree());
+            find(&els, |e| e["id"] == "status").unwrap()["label"].clone()
+        };
+        assert_eq!(status(c), "Drag the card or tap a sticker");
+        let els = flatten(&c.tree());
+        let card = find(&els, |e| e["id"] == "card").unwrap();
+        assert_eq!(card["gestures"], "drag", "{card}");
+        // A drag by an offset, in steps on the virtual clock.
+        let out = c.call(
+            "drag",
+            json!({ "from": { "id": "card" }, "by": { "dx": 150, "dy": 0 } }),
+        );
+        assert_eq!(out["reacted"], true, "{out}");
+        assert_eq!(status(c), "Swiped right");
+        // A short drag to a point.
+        c.call(
+            "drag",
+            json!({ "from": { "id": "card" }, "by": { "dx": 30, "dy": 10 }, "steps": 3 }),
+        );
+        assert_eq!(status(c), "Dropped at 30, 10");
+        // A double tap.
+        let out = c.call(
+            "tap",
+            json!({ "target": { "id": "sticker-2" }, "count": 2 }),
+        );
+        assert_eq!(out["reacted"], true, "{out}");
+        assert_eq!(status(c), "Favorited sun.max.fill");
+        // A single tap is not a double tap.
+        let out = c.call("tap", json!({ "target": { "id": "sticker-3" } }));
+        assert_eq!(out["reacted"], false, "{out}");
+        // A long press (seconds on the virtual clock).
+        let out = c.call(
+            "tap",
+            json!({ "target": { "id": "sticker-1" }, "duration": 1 }),
+        );
+        assert_eq!(out["reacted"], true, "{out}");
+        assert_eq!(status(c), "Removed a sticker");
+        let els = flatten(&c.tree());
+        assert!(find(&els, |e| e["id"] == "sticker-1").is_none());
+        // Bad arguments are refused by the protocol.
+        assert!(
+            parse_request(
+                "tap",
+                &json!({ "target": { "id": "card" }, "count": 2, "duration": 1 })
+            )
+            .is_err()
+        );
     });
 }

@@ -1,0 +1,13 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+AnimatedSettingsView.swift
+  import SwiftUI (Supported) @1:1
+  struct AnimatedSettingsView : View @3:1
+  enum AnimatedSettingsView.Plan @4:5
+  preview 0 "Preview" from #Preview @97:1
+
+diagnostics: 0

@@ -1,0 +1,15 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 4152  lines: 116
+nodes: 1414 (929 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     2  import Charts
+     4  struct MonthlySales
+    11  struct CategoryShare
+    17  enum SalesData
+    38  struct SalesChartsView
+   114  #Preview
+diagnostics: none

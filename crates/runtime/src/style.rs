@@ -173,7 +173,7 @@ pub(crate) fn color(v: &Value, cx: &StyleCtx, issues: &mut Vec<StyleIssue>) -> O
     }
 }
 
-fn arg_f(n: &NativeValue, name: &str) -> Option<f32> {
+pub(crate) fn arg_f(n: &NativeValue, name: &str) -> Option<f32> {
     n.arg(name).and_then(number)
 }
 

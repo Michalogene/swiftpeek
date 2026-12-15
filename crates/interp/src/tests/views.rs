@@ -339,7 +339,7 @@ fn unknown_modifier_is_diagnosed_not_fatal() {
 #[test]
 fn stubbed_module_symbols_render_as_placeholders() {
     let (t, diags) = preview_n(
-        "import SwiftUI\nimport Charts\n#Preview { VStack { Chart { }\nText(\"after\") } }",
+        "import SwiftUI\nimport MapKit\n#Preview { VStack { Map()\nText(\"after\") } }",
         0,
     );
     assert!(t.contains("Text(\"after\")"), "{t}");

@@ -244,6 +244,119 @@ pub struct TextDraw {
     pub strikethrough: bool,
 }
 
+/// A value on a chart axis (`PlottableValue`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum ChartValue {
+    /// A quantity.
+    Num(f64),
+    /// A category (strings, dates, enum cases), placed in order of first appearance.
+    Cat(String),
+}
+
+/// The kind of a Swift Charts mark.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MarkKind {
+    /// `BarMark`.
+    Bar,
+    /// `LineMark`.
+    Line,
+    /// `PointMark`.
+    Point,
+    /// `AreaMark`.
+    Area,
+    /// `RuleMark`.
+    Rule,
+    /// `RectangleMark`.
+    Rectangle,
+    /// `SectorMark`.
+    Sector,
+}
+
+/// A `MarkDimension`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum MarkSize {
+    /// `.automatic`.
+    Auto,
+    /// `.fixed(_:)`, in points.
+    Fixed(f32),
+    /// `.ratio(_:)` of the band (or of the radius for a sector).
+    Ratio(f32),
+    /// `.inset(_:)` from the band edges.
+    Inset(f32),
+}
+
+/// One resolved mark of a chart.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChartMark {
+    /// Kind.
+    pub kind: MarkKind,
+    /// `x` (or `xStart`).
+    pub x: Option<ChartValue>,
+    /// `xEnd`.
+    pub x_end: Option<ChartValue>,
+    /// `y` (or `yStart`).
+    pub y: Option<ChartValue>,
+    /// `yEnd`.
+    pub y_end: Option<ChartValue>,
+    /// The angle value of a `SectorMark`.
+    pub angle: f64,
+    /// Resolved style (explicit, series color or the default).
+    pub fill: Fill,
+    /// Series (`foregroundStyle(by:)`, `series:`): lines and areas connect within a series.
+    pub series: Option<String>,
+    /// `position(by:)`: bars of a category side by side instead of stacked.
+    pub group: Option<String>,
+    /// `cornerRadius`.
+    pub corner: f32,
+    /// Line width of lines and rules.
+    pub line_width: f32,
+    /// Diameter of the point symbol (points, or lines with `symbol`).
+    pub symbol: Option<f32>,
+    /// `width:` of bars and rectangles.
+    pub width: MarkSize,
+    /// `height:` of bars and rectangles.
+    pub height: MarkSize,
+    /// `innerRadius:` of a sector.
+    pub inner: MarkSize,
+    /// `outerRadius:` of a sector.
+    pub outer: MarkSize,
+    /// `angularInset:` of a sector, in points.
+    pub inset: f32,
+    /// Bars and areas of a category stack (`stacking: .standard`).
+    pub stacked: bool,
+}
+
+/// A `Chart`, drawn into its frame (axes, grid, marks, legend).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChartDraw {
+    /// Marks, in declaration order.
+    pub marks: Vec<ChartMark>,
+    /// The x axis is shown.
+    pub x_axis: bool,
+    /// The y axis is shown.
+    pub y_axis: bool,
+    /// The y labels are on the leading side (`AxisMarks(position: .leading)`).
+    pub y_leading: bool,
+    /// `chartXScale(domain:)`.
+    pub x_domain: Option<(f64, f64)>,
+    /// `chartYScale(domain:)`.
+    pub y_domain: Option<(f64, f64)>,
+    /// The automatic numeric scales include zero.
+    pub x_zero: bool,
+    /// The automatic numeric scales include zero.
+    pub y_zero: bool,
+    /// Legend entries (empty: no legend).
+    pub legend: Vec<(String, Fill)>,
+    /// Font of axis labels and legend.
+    pub label_font: FontSpec,
+    /// Color of axis labels and legend.
+    pub label: Color,
+    /// Grid lines.
+    pub grid: Color,
+    /// Background behind the chart (cuts between sectors).
+    pub background: Color,
+}
+
 /// What a node draws (its children are drawn after, except decorations of a background).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Draw {
@@ -319,6 +432,8 @@ pub enum Draw {
         /// Line width.
         width: f32,
     },
+    /// A Swift Charts chart.
+    Chart(Box<ChartDraw>),
     /// A placeholder for something SwiftPeek cannot render.
     Placeholder {
         /// Short label.
@@ -343,6 +458,16 @@ pub enum Draw {
     },
     /// Not drawn (`hidden()`), still laid out.
     Hidden,
+    /// `scaleEffect`: the children are drawn scaled about a point of the frame (`anchor`, in
+    /// unit coordinates); the layout does not change.
+    Scale {
+        /// Horizontal factor.
+        x: f32,
+        /// Vertical factor.
+        y: f32,
+        /// Anchor, `(0.5, 0.5)` for the centre.
+        anchor: (f32, f32),
+    },
 }
 
 /// A node of the view tree.

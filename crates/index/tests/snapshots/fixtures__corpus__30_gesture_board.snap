@@ -1,0 +1,13 @@
+---
+source: crates/index/tests/fixtures.rs
+expression: index.report()
+---
+files: 1
+
+GestureBoardView.swift
+  import SwiftUI (Supported) @1:1
+  struct Sticker @3:1
+  struct GestureBoardView : View @9:1
+  preview 0 "Preview" from #Preview @82:1
+
+diagnostics: 0

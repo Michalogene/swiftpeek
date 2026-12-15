@@ -189,7 +189,7 @@ fn scenario_1(appearance: &str) {
     let root = fixture("acceptance/01_two_screen_app");
     let mut c = Client::initialized();
     let tools = c.request("tools/list", json!({}));
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 12);
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 13);
 
     let open = c.ok(
         "open_preview",

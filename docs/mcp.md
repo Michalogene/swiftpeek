@@ -45,7 +45,7 @@ the client are ignored; a message over 32 MiB or invalid UTF-8 is a parse error 
 
 ## Tools
 Every tool result has a text block (a one-line summary, then the data as compact JSON),
-`structuredContent` (the same data) and `isError`. Actions (`tap`, `type_text`, `scroll`,
+`structuredContent` (the same data) and `isError`. Actions (`tap`, `drag`, `type_text`, `scroll`,
 `navigate_back`, `set_environment`, `reset_state`) settle before returning and accept
 `screenshot: true` to append the resulting PNG.
 
@@ -53,11 +53,12 @@ Every tool result has a text block (a one-line summary, then the data as compact
 |---|---|---|
 | `open_preview` | `path`, `preview?` (index or name), `view?` (a `View` type), `root?` | `previews`, `active`, `generation`, `reloaded`, `stale`, `state` (`kept` / `reset` cells on a reload), `title`, `diagnostics` counts, first `warnings`, `note` |
 | `screenshot` | `appearance?: current\|light\|dark\|both`, `scale?` (0.5–3, default 2), `frame?` (draw the device around the screen) | sizes, `frame`; PNG image block(s) |
-| `get_ui_tree` | `root?` (target), `depth?`, `include?: [frames, hidden, state, source, nodes]` | `elements` (refs, roles, labels, values, ids, frames, `visibleFrame` / `offscreen`, flags), `navigation`, `presentations`, `focused` |
-| `tap` | `target` | action result |
+| `get_ui_tree` | `root?` (target), `depth?`, `include?: [frames, hidden, state, source, nodes]` | `elements` (refs, roles, labels, values, ids, frames, `visibleFrame` / `offscreen`, flags, `gestures` such as `"drag"` or `"tap×2, longPress"`), `navigation`, `presentations`, `focused` |
+| `tap` | `target`, `count?` (1–3: `onTapGesture(count:)`), or `duration?` (seconds, 0–60: a long press on the virtual clock) | action result |
 | `type_text` | `target?` (default: focused field), `text`, `replace?`, `submit?` | action result |
 | `press_key` | `key` (`return`, `escape`, `backspace`, `delete`, `left`, `right`, `home`, `end`) in the focused field; `escape` with no field focused goes back | action result |
 | `scroll` | `target?` (scroll view), `direction` + `amount?`, or `to` (target to bring into view) | action result |
+| `drag` | `from` (target or point), `to` (target or point) or `by: {dx, dy}`, `steps?` (1–120, one frame each; default from the distance) | action result: `DragGesture` handlers ran, or the scroll view under the finger scrolled, or a pull of 60 pt at the top ran `refreshable` |
 | `navigate_back` | — | action result (pops the stack or dismisses the top presentation) |
 | `set_environment` | `device?`, `appearance?`, `dynamic_type?`, `locale?` | action result (+ `ignored` for values not modelled yet) |
 | `get_diagnostics` | `severity?` (minimum), `category?` (one or an array), `code?` (code or prefix: `hig.contrast`, `hig`, `runtime.`), `element?` (a ref) | `diagnostics` (each with `element` when it maps to one; HIG ones also carry `frame`), `counts`, `byCategory` |

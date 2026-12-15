@@ -194,6 +194,26 @@ const CORPUS_GOLDENS: &[(&str, &str, bool)] = &[
         true,
     ),
     (
+        "corpus/30_gesture_board/GestureBoardView.swift",
+        "corpus_30_gesture_board",
+        false,
+    ),
+    (
+        "corpus/31_animated_settings/AnimatedSettingsView.swift",
+        "corpus_31_animated_settings",
+        true,
+    ),
+    (
+        "corpus/32_sales_charts/SalesChartsView.swift",
+        "corpus_32_sales_charts",
+        false,
+    ),
+    (
+        "corpus/33_async_feed/AsyncFeedView.swift",
+        "corpus_33_async_feed",
+        false,
+    ),
+    (
         "corpus/26_habit_tracker/HabitTrackerView.swift",
         "corpus_26_habit_tracker",
         false,

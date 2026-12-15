@@ -2,7 +2,7 @@
 source: crates/interp/src/tests/corpus.rs
 expression: report(&results)
 ---
-=== DashboardView.swift preview 0 (118 steps)
+=== DashboardView.swift preview 0 (259 steps)
 DashboardView(sales: [DailySales(id: 1, day: "Mon", amount: 1240.0), DailySales(id: 2, day: "Tue", amount: 980.0), DailySales(id: 3, day: "Wed", amount: 1530.0), DailySales(id: 4, day: "Thu", amount: 1310.0), DailySales(id: 5, day: "Fri", amount: 2040.0), DailySales(id: 6, day: "Sat", amount: 2380.0), DailySales(id: 7, day: "Sun", amount: 1760.0)], goal: 12000.0)
   NavigationStack
     root:
@@ -22,7 +22,14 @@ DashboardView(sales: [DailySales(id: 1, day: "Mon", amount: 1240.0), DailySales(
                 .foregroundStyle(HierarchicalShapeStyle.secondary)
               Text(11240.0, format: NumberFormatStyle.currency(code: "USD").precision(NumberFormatPrecision.fractionLength(length: 0)))
                 .font(Font.largeTitle.bold)
-          Placeholder("`Chart` (Charts) is not supported; it renders as a placeholder.")
+          Chart([DailySales(id: 1, day: "Mon", amount: 1240.0), DailySales(id: 2, day: "Tue", amount: 980.0), DailySales(id: 3, day: "Wed", amount: 1530.0), DailySales(id: 4, day: "Thu", amount: 1310.0), DailySales(id: 5, day: "Fri", amount: 2040.0), DailySales(id: 6, day: "Sat", amount: 2380.0), DailySales(id: 7, day: "Sun", amount: 1760.0)])
+            BarMark(x: PlottableValue.value(label: "Day", value: "Mon"), y: PlottableValue.value(label: "Sales", value: 1240.0)).foregroundStyle(Color.blue).cornerRadius(4.0)
+            BarMark(x: PlottableValue.value(label: "Day", value: "Tue"), y: PlottableValue.value(label: "Sales", value: 980.0)).foregroundStyle(Color.blue).cornerRadius(4.0)
+            BarMark(x: PlottableValue.value(label: "Day", value: "Wed"), y: PlottableValue.value(label: "Sales", value: 1530.0)).foregroundStyle(Color.blue).cornerRadius(4.0)
+            BarMark(x: PlottableValue.value(label: "Day", value: "Thu"), y: PlottableValue.value(label: "Sales", value: 1310.0)).foregroundStyle(Color.blue).cornerRadius(4.0)
+            BarMark(x: PlottableValue.value(label: "Day", value: "Fri"), y: PlottableValue.value(label: "Sales", value: 2040.0)).foregroundStyle(Color.green).cornerRadius(4.0)
+            BarMark(x: PlottableValue.value(label: "Day", value: "Sat"), y: PlottableValue.value(label: "Sales", value: 2380.0)).foregroundStyle(Color.green).cornerRadius(4.0)
+            BarMark(x: PlottableValue.value(label: "Day", value: "Sun"), y: PlottableValue.value(label: "Sales", value: 1760.0)).foregroundStyle(Color.blue).cornerRadius(4.0)
             .frame(height: 220.0)
           ProgressView(value: 0.72)
             label:
@@ -31,4 +38,3 @@ DashboardView(sales: [DailySales(id: 1, day: "Mon", amount: 1240.0), DailySales(
               Text("72 %")
           .padding()
         .navigationTitle("Dashboard")
-// DashboardView.swift:46:21-46:26  warning runtime.stubbed [runtime]  `Chart` (Charts) is not supported; it renders as a placeholder.

@@ -204,6 +204,7 @@ impl Builder<'_> {
             ("Stepper", "init") => vec![self.stepper(n, env, &p)],
             ("ProgressView", "init") => vec![self.progress(n, env, &p)],
             ("Gauge", "init") => vec![self.gauge(n, env, &p)],
+            ("Chart", "init") => vec![self.chart(n, env, &p)],
             ("DatePicker", "init") => vec![self.date_picker(n, env, &p)],
             ("ColorPicker", "init") => vec![self.color_picker(n, env, &p)],
             ("ContentUnavailableView", _) => vec![self.content_unavailable(n, env, &p)],

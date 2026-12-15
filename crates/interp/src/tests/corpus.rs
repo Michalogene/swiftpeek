@@ -97,7 +97,6 @@ fn expected_diagnostic(dir: &str, code: &str) -> bool {
     matches!(
         (dir, code),
         ("16_observable_object_legacy", "runtime.unsupported")
-            | ("20_dashboard_charts", "runtime.stubbed")
             | ("02_unsupported_apis", "runtime.stubbed")
     )
 }

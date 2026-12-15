@@ -1,13 +1,13 @@
 ---
 source: crates/syntax/tests/fixtures.rs
 ---
-bytes: 2090  lines: 81
-nodes: 848 (566 named)
+bytes: 2106  lines: 81
+nodes: 784 (524 named)
 errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
 top-level:
      1  import SwiftUI
      2  import SwiftData
-     3  import Charts
+     3  import MapKit
      4  import PhotosUI
      5  import AVKit
      6  import UIKit

@@ -515,6 +515,16 @@ impl Interp {
                 let ty = Rc::clone(&n.ty);
                 self.native_call(&ty, "callAsFunction", Some(f.clone()), args, span, ctx, exp)
             }
+            Value::Native(n)
+                if n.recv.is_none()
+                    && n.args.is_empty()
+                    && !self.api.static_methods(&n.ty, &n.member).is_empty() =>
+            {
+                // `.easeInOut(duration: 0.3)`: the static property `easeInOut` was found first;
+                // called, it is the static method of the same name.
+                let (ty, member) = (Rc::clone(&n.ty), Rc::clone(&n.member));
+                self.native_call(&ty, &member, None, args, span, ctx, exp)
+            }
             Value::Native(n) => {
                 // `dismiss()`, `openURL(url)`: requests the runtime handles after the action.
                 let values = self.eval_plain_args(args, ctx)?;
@@ -1031,7 +1041,19 @@ impl Interp {
     pub(crate) fn invoke_closure(
         &mut self,
         c: &ClosureFn,
+        args: Vec<Value>,
+        span: Span,
+    ) -> R<Value> {
+        self.invoke_closure_with(c, args, None, span)
+    }
+
+    /// [`Self::invoke_closure`] with parameter `inout` (if any) read and written through the
+    /// binding passed for it (`updating($state) { value, state, _ in state = value }`).
+    pub(crate) fn invoke_closure_with(
+        &mut self,
+        c: &ClosureFn,
         mut args: Vec<Value>,
+        inout: Option<usize>,
         span: Span,
     ) -> R<Value> {
         self.enter_call(c.file, span)?;
@@ -1053,7 +1075,11 @@ impl Interp {
                         Some(t) => crate::ops::coerce(v, &Ty::from_ast(t)),
                         None => v,
                     };
-                    if let Some(plain) = p.name.name.strip_prefix('$') {
+                    if inout == Some(i) && matches!(v, Value::Binding(_)) {
+                        if p.name.name != "_" {
+                            scope.define_wrapped(p.name.as_str(), v);
+                        }
+                    } else if let Some(plain) = p.name.name.strip_prefix('$') {
                         // `ForEach($items) { $item in … }`: `item` reads through the binding.
                         match v {
                             Value::Binding(_) => scope.define_wrapped(plain, v),
@@ -1077,7 +1103,11 @@ impl Interp {
                     args = t.0.iter().map(|(_, v)| v.clone()).collect();
                 }
                 for (i, v) in args.into_iter().enumerate() {
-                    scope.define(&format!("${i}"), v);
+                    if inout == Some(i) && matches!(v, Value::Binding(_)) {
+                        scope.define_wrapped(&format!("${i}"), v);
+                    } else {
+                        scope.define(&format!("${i}"), v);
+                    }
                 }
             }
         }

@@ -1223,8 +1223,221 @@ struct Binding<Value> {
     func animation(_ animation: Animation? = .default) -> Binding<Value> {}
     func transaction(_ transaction: Transaction) -> Binding<Value> {}
 }
-struct Transaction { init() {} }
+struct Transaction {
+    init() {}
+    init(animation: Animation?) {}
+    var animation: Animation?
+    var disablesAnimations: Bool
+}
 struct Namespace { init() {} }
+
+// MARK: - Gestures (Stage 12b: the runtime runs them on the session's touches, deterministically)
+
+struct DragGesture: Gesture {
+    init(minimumDistance: CGFloat = 10, coordinateSpace: CoordinateSpace = .local) {}
+    struct Value: Equatable {
+        var time: Date
+        var location: CGPoint
+        var startLocation: CGPoint
+        var translation: CGSize
+        var velocity: CGSize
+        var predictedEndLocation: CGPoint
+        var predictedEndTranslation: CGSize
+    }
+}
+struct TapGesture: Gesture {
+    init(count: Int = 1) {}
+}
+struct SpatialTapGesture: Gesture {
+    init(count: Int = 1, coordinateSpace: CoordinateSpace = .local) {}
+    struct Value: Equatable { var location: CGPoint }
+}
+struct LongPressGesture: Gesture {
+    init(minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10) {}
+}
+struct MagnificationGesture: Gesture {
+    init(minimumScaleDelta: CGFloat = 0.01) {}
+}
+struct MagnifyGesture: Gesture {
+    init(minimumScaleDelta: CGFloat = 0.01) {}
+}
+struct RotationGesture: Gesture {
+    init(minimumAngleDelta: Angle = .degrees(1)) {}
+}
+struct RotateGesture: Gesture {
+    init(minimumAngleDelta: Angle = .degrees(1)) {}
+}
+enum GestureMask: Hashable { case none, gesture, subviews, all }
+extension Gesture {
+    func onChanged(_ action: (Any) -> Void) -> some Gesture {}
+    func onEnded(_ action: (Any) -> Void) -> some Gesture {}
+    func updating(_ state: Any, body: (Any, Any, Any) -> Void) -> some Gesture {}
+    func simultaneously(with other: Any) -> some Gesture {}
+    func sequenced(before other: Any) -> some Gesture {}
+    func exclusively(before other: Any) -> some Gesture {}
+    func map(_ body: (Any) -> Any) -> some Gesture {}
+}
+
+// MARK: - Swift Charts (Stage 12b: drawn statically by the runtime, `crates/runtime/src/chart.rs`)
+
+protocol ChartContent {}
+protocol Plottable {}
+struct Chart: View {
+    init(@ChartContentBuilder content: () -> ChartContent) {}
+    init(_ data: Any, @ChartContentBuilder content: (Any) -> ChartContent) {}
+    init(_ data: Any, id: Any, @ChartContentBuilder content: (Any) -> ChartContent) {}
+}
+struct PlottableValue: Hashable {
+    static func value(_ label: String, _ value: Any) -> PlottableValue {}
+    static func value(_ label: String, _ value: Any, unit: Any) -> PlottableValue {}
+    static func value(_ label: String, _ value: Any, calendar: Any) -> PlottableValue {}
+}
+struct MarkDimension: Hashable {
+    static var automatic: MarkDimension
+    static func fixed(_ value: CGFloat) -> MarkDimension {}
+    static func ratio(_ value: CGFloat) -> MarkDimension {}
+    static func inset(_ value: CGFloat) -> MarkDimension {}
+}
+struct MarkStackingMethod: Hashable {
+    static var standard: MarkStackingMethod
+    static var normalized: MarkStackingMethod
+    static var center: MarkStackingMethod
+    static var unstacked: MarkStackingMethod
+}
+struct InterpolationMethod: Hashable {
+    static var linear: InterpolationMethod
+    static var catmullRom: InterpolationMethod
+    static var cardinal: InterpolationMethod
+    static var monotone: InterpolationMethod
+    static var stepStart: InterpolationMethod
+    static var stepCenter: InterpolationMethod
+    static var stepEnd: InterpolationMethod
+}
+struct BasicChartSymbolShape: Hashable {
+    static var circle: BasicChartSymbolShape
+    static var square: BasicChartSymbolShape
+    static var triangle: BasicChartSymbolShape
+    static var diamond: BasicChartSymbolShape
+    static var pentagon: BasicChartSymbolShape
+    static var plus: BasicChartSymbolShape
+    static var cross: BasicChartSymbolShape
+    static var asterisk: BasicChartSymbolShape
+}
+struct AnnotationPosition: Hashable {
+    static var automatic: AnnotationPosition
+    static var overlay: AnnotationPosition
+    static var top: AnnotationPosition
+    static var bottom: AnnotationPosition
+    static var leading: AnnotationPosition
+    static var trailing: AnnotationPosition
+}
+struct AxisMarkPosition: Hashable {
+    static var automatic: AxisMarkPosition
+    static var leading: AxisMarkPosition
+    static var trailing: AxisMarkPosition
+    static var top: AxisMarkPosition
+    static var bottom: AxisMarkPosition
+}
+struct AxisMarkValues: Hashable {
+    static var automatic: AxisMarkValues
+    static func automatic(desiredCount: Int) -> AxisMarkValues {}
+    static func stride(by component: Any) -> AxisMarkValues {}
+}
+struct ChartScaleDomain: Hashable {
+    static var automatic: ChartScaleDomain
+    static func automatic(includesZero: Bool? = nil, reversed: Bool? = nil) -> ChartScaleDomain {}
+}
+struct BarMark: ChartContent {
+    init(x: PlottableValue, y: PlottableValue, width: MarkDimension = .automatic, height: MarkDimension = .automatic, stacking: MarkStackingMethod = .standard) {}
+    init(xStart: PlottableValue, xEnd: PlottableValue, y: PlottableValue, height: MarkDimension = .automatic) {}
+    init(x: PlottableValue, yStart: PlottableValue, yEnd: PlottableValue, width: MarkDimension = .automatic) {}
+    init(x: PlottableValue, width: MarkDimension = .automatic, stacking: MarkStackingMethod = .standard) {}
+    init(y: PlottableValue, height: MarkDimension = .automatic, stacking: MarkStackingMethod = .standard) {}
+}
+struct LineMark: ChartContent {
+    init(x: PlottableValue, y: PlottableValue) {}
+    init(x: PlottableValue, y: PlottableValue, series: PlottableValue) {}
+}
+struct PointMark: ChartContent {
+    init(x: PlottableValue, y: PlottableValue) {}
+    init(x: PlottableValue) {}
+    init(y: PlottableValue) {}
+}
+struct AreaMark: ChartContent {
+    init(x: PlottableValue, y: PlottableValue, stacking: MarkStackingMethod = .standard) {}
+    init(x: PlottableValue, yStart: PlottableValue, yEnd: PlottableValue) {}
+    init(x: PlottableValue, y: PlottableValue, series: PlottableValue, stacking: MarkStackingMethod = .standard) {}
+}
+struct RuleMark: ChartContent {
+    init(y: PlottableValue) {}
+    init(x: PlottableValue) {}
+    init(xStart: PlottableValue, xEnd: PlottableValue, y: PlottableValue) {}
+    init(x: PlottableValue, yStart: PlottableValue, yEnd: PlottableValue) {}
+}
+struct RectangleMark: ChartContent {
+    init(x: PlottableValue, y: PlottableValue, width: MarkDimension = .automatic, height: MarkDimension = .automatic) {}
+    init(xStart: PlottableValue, xEnd: PlottableValue, yStart: PlottableValue, yEnd: PlottableValue) {}
+}
+struct SectorMark: ChartContent {
+    init(angle: PlottableValue, innerRadius: MarkDimension = .automatic, outerRadius: MarkDimension = .automatic, angularInset: CGFloat = 0) {}
+}
+extension ChartContent {
+    func foregroundStyle(_ style: ShapeStyle) -> some ChartContent {}
+    func foregroundStyle(by value: PlottableValue) -> some ChartContent {}
+    func symbol(by value: PlottableValue) -> some ChartContent {}
+    func symbol(_ symbol: Any) -> some ChartContent {}
+    func symbol(@ViewBuilder symbol: () -> View) -> some ChartContent {}
+    func symbolSize(_ size: CGFloat) -> some ChartContent {}
+    func symbolSize(by value: PlottableValue) -> some ChartContent {}
+    func lineStyle(_ style: StrokeStyle) -> some ChartContent {}
+    func lineStyle(by value: PlottableValue) -> some ChartContent {}
+    func interpolationMethod(_ method: InterpolationMethod) -> some ChartContent {}
+    func cornerRadius(_ radius: CGFloat, style: RoundedCornerStyle = .continuous) -> some ChartContent {}
+    func opacity(_ opacity: Double) -> some ChartContent {}
+    func position(by value: PlottableValue, axis: Axis? = nil, span: MarkDimension = .automatic) -> some ChartContent {}
+    func offset(x: CGFloat = 0, y: CGFloat = 0) -> some ChartContent {}
+    func annotation(position: AnnotationPosition = .automatic, alignment: Alignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> View) -> some ChartContent {}
+    func annotation(position: AnnotationPosition = .automatic, alignment: Alignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: (Any) -> View) -> some ChartContent {}
+    func accessibilityLabel(_ label: String) -> some ChartContent {}
+    func accessibilityValue(_ value: String) -> some ChartContent {}
+    func accessibilityHidden(_ hidden: Bool) -> some ChartContent {}
+}
+struct AxisMarks: View {
+    init(preset: Any = .automatic, position: AxisMarkPosition = .automatic, values: AxisMarkValues = .automatic) {}
+    init(preset: Any = .automatic, position: AxisMarkPosition = .automatic, values: Any = .automatic, @ViewBuilder content: (Any) -> View) {}
+}
+struct AxisGridLine: View {
+    init(centered: Bool? = nil, stroke: StrokeStyle? = nil) {}
+}
+struct AxisTick: View {
+    init(centered: Bool? = nil, length: CGFloat = 4, stroke: StrokeStyle? = nil) {}
+}
+struct AxisValueLabel: View {
+    init(centered: Bool? = nil, anchor: UnitPoint? = nil, multiLabelAlignment: Alignment? = nil, collisionResolution: Any = .automatic, offsetsMarks: Bool? = nil, orientation: Any = .automatic, horizontalSpacing: CGFloat? = nil, verticalSpacing: CGFloat? = nil) {}
+    init(format: Any, centered: Bool? = nil) {}
+    init(_ label: String) {}
+}
+extension View {
+    func chartXAxis(_ visibility: Visibility) -> some View {}
+    func chartXAxis(@ViewBuilder content: () -> View) -> some View {}
+    func chartYAxis(_ visibility: Visibility) -> some View {}
+    func chartYAxis(@ViewBuilder content: () -> View) -> some View {}
+    func chartLegend(_ visibility: Visibility) -> some View {}
+    func chartLegend(position: AnnotationPosition = .automatic, alignment: Alignment? = nil, spacing: CGFloat? = nil) -> some View {}
+    func chartForegroundStyleScale(_ mapping: Any) -> some View {}
+    func chartForegroundStyleScale(domain: Any, range: Any) -> some View {}
+    func chartXScale(domain: ChartScaleDomain) -> some View {}
+    func chartXScale(domain: Any) -> some View {}
+    func chartYScale(domain: ChartScaleDomain) -> some View {}
+    func chartYScale(domain: Any) -> some View {}
+    func chartXAxisLabel(_ label: String) -> some View {}
+    func chartYAxisLabel(_ label: String) -> some View {}
+    func chartPlotStyle(_ content: (Any) -> View) -> some View {}
+    func chartOverlay(content: (Any) -> View) -> some View {}
+    func chartBackground(content: (Any) -> View) -> some View {}
+    func chartScrollableAxes(_ axes: Axis.Set) -> some View {}
+    func chartXSelection(value: Any) -> some View {}
+}
 
 // MARK: - Global functions
 
@@ -1433,10 +1646,16 @@ extension View {
     func focused(_ binding: Binding<Any>, equals value: Any) -> some View {}
     // Events and lifecycle.
     func onTapGesture(count: Int = 1, perform action: () -> Void) -> some View {}
-    func onLongPressGesture(minimumDuration: Double = 0.5, perform action: () -> Void) -> some View {}
-    func gesture(_ gesture: Any) -> some View {}
-    func simultaneousGesture(_ gesture: Any) -> some View {}
-    func highPriorityGesture(_ gesture: Any) -> some View {}
+    func onTapGesture(count: Int = 1, coordinateSpace: CoordinateSpace = .local, perform action: (CGPoint) -> Void) -> some View {}
+    func onLongPressGesture(minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10, perform action: () -> Void, onPressingChanged: ((Bool) -> Void)? = nil) -> some View {}
+    func onLongPressGesture(minimumDuration: Double = 0.5, maximumDistance: CGFloat = 10, pressing: ((Bool) -> Void)? = nil, perform action: () -> Void) -> some View {}
+    func gesture(_ gesture: Any, including mask: GestureMask = .all) -> some View {}
+    func simultaneousGesture(_ gesture: Any, including mask: GestureMask = .all) -> some View {}
+    func highPriorityGesture(_ gesture: Any, including mask: GestureMask = .all) -> some View {}
+    func phaseAnimator(_ phases: [Any], content: (Any, Any) -> View, animation: ((Any) -> Animation?)? = nil) -> some View {}
+    func phaseAnimator(_ phases: [Any], trigger: Any, content: (Any, Any) -> View, animation: ((Any) -> Animation?)? = nil) -> some View {}
+    func keyframeAnimator(initialValue: Any, repeating: Bool = true, content: (Any, Any) -> View, keyframes: (Any) -> Any) -> some View {}
+    func keyframeAnimator(initialValue: Any, trigger: Any, content: (Any, Any) -> View, keyframes: (Any) -> Any) -> some View {}
     func onAppear(perform action: (() -> Void)? = nil) -> some View {}
     func onDisappear(perform action: (() -> Void)? = nil) -> some View {}
     func onChange(of value: Any, initial: Bool = false, _ action: () -> Void) -> some View {}

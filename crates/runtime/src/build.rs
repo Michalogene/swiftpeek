@@ -169,6 +169,8 @@ pub(crate) struct Env {
     pub(crate) close: Option<String>,
     /// Objects from `.environmentObject(_:)` / `.environment(_:)`, by type name.
     pub(crate) objects: Vec<(Rc<str>, Value)>,
+    /// Options of the `chartâ€¦` modifiers.
+    pub(crate) chart: Option<Rc<crate::chart::ChartOpts>>,
 }
 
 impl Env {
@@ -208,6 +210,7 @@ impl Env {
             focus: None,
             close: None,
             objects: Vec::new(),
+            chart: None,
         }
     }
 
@@ -314,6 +317,12 @@ pub(crate) struct Builder<'a> {
     pub(crate) diags: Vec<Diagnostic>,
     /// Actions of the interactive nodes, by node identity.
     pub(crate) actions: BTreeMap<String, Registered>,
+    /// Gestures of the nodes that have some, by node identity.
+    pub(crate) gestures: crate::gesture::Gestures,
+    /// `refreshable` actions by the identity of the node they wrap.
+    pub(crate) refreshables: BTreeMap<String, (Value, Scope)>,
+    /// Views with `matchedGeometryEffect`, in build order.
+    pub(crate) matched: Vec<crate::animate::Matched>,
     /// Editable text fields, by node identity.
     pub(crate) fields: BTreeMap<String, Field>,
     pub(crate) deferred: Vec<Deferred>,
@@ -377,6 +386,9 @@ impl<'a> Builder<'a> {
             assets,
             diags: Vec::new(),
             actions: BTreeMap::new(),
+            gestures: BTreeMap::new(),
+            refreshables: BTreeMap::new(),
+            matched: Vec::new(),
             fields: BTreeMap::new(),
             deferred: Vec::new(),
             layouts: BTreeMap::new(),
@@ -975,6 +987,15 @@ impl<'a> Builder<'a> {
     fn modifier(&mut self, n: &NativeValue, base: &Value, env: &Env, path: &str) -> Vec<NodeId> {
         let member: &str = &n.member;
         let first = n.args.first().map(|(_, a)| a.clone());
+        if let Some(kids) = self.gesture_modifier(n, member, base, env, path) {
+            return kids;
+        }
+        if let Some(kids) = self.animation_modifier(n, member, base, env, path) {
+            return kids;
+        }
+        if let Some(kids) = self.chart_modifier(n, member, base, env, path) {
+            return kids;
+        }
         if let Some(kids) = self.interactive_modifier(n, member, base, env, path) {
             return kids;
         }
@@ -1389,6 +1410,11 @@ impl<'a> Builder<'a> {
                         }
                     }
                 }
+                return kids;
+            }
+            // A whole number of turns (`.degrees(360)`, the end of a spinning animation): the
+            // identity.
+            "rotationEffect" if first.as_ref().and_then(style::quarter_turns) == Some(0) => {
                 return kids;
             }
             "fill" | "stroke" | "strokeBorder" => {
@@ -1896,6 +1922,47 @@ impl<'a> Builder<'a> {
                 w
             }
             "hidden" => self.wrap(k, &name, Kind::Passthrough, Draw::Hidden),
+            "scaleEffect" => {
+                let finite = |v: f32| {
+                    if v.is_finite() {
+                        v.clamp(-1e4, 1e4)
+                    } else {
+                        1.0
+                    }
+                };
+                let (x, y) = if let Some(s) = n.arg("s").and_then(number) {
+                    (s, s)
+                } else if let Some(size) = n.arg("scale").and_then(native) {
+                    (
+                        style::arg_f(size, "width").unwrap_or(1.0),
+                        style::arg_f(size, "height").unwrap_or(1.0),
+                    )
+                } else {
+                    (
+                        n.arg("x").and_then(number).unwrap_or(1.0),
+                        n.arg("y").and_then(number).unwrap_or(1.0),
+                    )
+                };
+                let anchor = n
+                    .arg("anchor")
+                    .and_then(style::unit_point)
+                    .map_or((0.5, 0.5), |u| (u.x, u.y));
+                let (x, y) = (finite(x), finite(y));
+                if x == 1.0 && y == 1.0 {
+                    return k;
+                }
+                let w = self.wrap(k, &name, Kind::Passthrough, Draw::Scale { x, y, anchor });
+                self.prop(
+                    w,
+                    "",
+                    if x == y {
+                        num(x)
+                    } else {
+                        format!("{}, {}", num(x), num(y))
+                    },
+                );
+                w
+            }
             "safeAreaInset" => {
                 // The inset view stacked at its edge; the content fills the rest.
                 let edge = member_name(n.arg("edge")).unwrap_or_else(|| "bottom".to_owned());

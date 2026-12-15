@@ -131,22 +131,19 @@ fn unsupported_imports_are_warned_and_stubs_are_named() {
 }
 
 #[test]
-fn charts_import_is_unsupported() {
+fn charts_import_is_partial() {
+    // Basic Swift Charts are drawn since Stage 12b: an info, and no stubbed symbol.
     let index = index("corpus/20_dashboard_charts");
     let diags = index.diagnostics();
     assert_eq!(diags.len(), 1, "{diags:#?}");
-    assert_eq!(diags[0].code, "import.unsupported");
+    assert_eq!(diags[0].code, "import.partial");
+    assert_eq!(diags[0].severity, Severity::Info);
     assert_eq!(diags[0].range.unwrap().start.line, 2);
     let file = index.files().next().unwrap();
-    let symbols: Vec<_> = file
-        .facts
-        .stub_uses
-        .iter()
-        .map(|u| u.symbol.as_str())
-        .collect();
     assert!(
-        symbols.contains(&"Chart") && symbols.contains(&"BarMark"),
-        "{symbols:?}"
+        file.facts.stub_uses.is_empty(),
+        "{:?}",
+        file.facts.stub_uses
     );
 }
 

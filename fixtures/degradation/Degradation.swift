@@ -1,6 +1,6 @@
 import SwiftUI
 import SwiftData
-import Charts
+import MapKit
 import PhotosUI
 import AVKit
 import UIKit
@@ -50,10 +50,10 @@ struct DegradationView: View {
         ScrollView {
             VStack(spacing: 12) {
                 Text("Degradation").font(.largeTitle.bold())
-                Chart(sales) { s in
-                    BarMark(x: .value("Month", s.month), y: .value("Amount", s.amount))
-                }
-                .frame(height: 120)
+                Map()
+                    // A stubbed MapKit view (Swift Charts are drawn since Stage 12b, see
+                    // corpus 20 and 32).
+                    .frame(height: 120)
                 PhotosPicker("Pick a photo", selection: $picked)
                 Image(uiImage: UIImage(named: "avatar")!)
                 Image("missing-banner")

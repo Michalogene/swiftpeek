@@ -800,8 +800,11 @@ impl Interp {
     ) -> R<Value> {
         match &**b {
             BindingValue::Cell(cell) => {
-                let mut cur = match cell.try_borrow_mut() {
-                    Ok(mut slot) => std::mem::replace(&mut *slot, Value::Void),
+                // Like `@State` (get, mutate, set), the stored value stays readable while it
+                // is modified: a closure of the mutation (`items.removeAll { $0.id == item.id }`
+                // with `item` a binding into `items`) reads the old value.
+                let mut cur = match cell.try_borrow() {
+                    Ok(slot) => slot.clone(),
                     Err(_) => {
                         return Err(self.fault(
                             ctx.file,

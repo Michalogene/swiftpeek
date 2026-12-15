@@ -88,7 +88,8 @@ impl Interp {
                     is_static: true,
                     is_mutating: false,
                 }],
-                _ => Vec::new(),
+                // A static property called like a method: the static method of the same name.
+                _ => self.api.static_methods(ty, member).to_vec(),
             }
         };
         let recv_is_view = recv.as_ref().is_some_and(|r| is_view(self, r));
