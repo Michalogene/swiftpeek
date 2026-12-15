@@ -1,5 +1,5 @@
 // SwiftPeek differential conformance harness: measures the device, the system bars, the
-// text styles and every fixture preview, writes `Documents/conformance.json`
+// text styles, the SF Symbols SwiftPeek maps and every fixture preview, writes `Documents/conformance.json`
 // (`swiftpeek-conformance/1`, parsed by crates/conformance/src/reference.rs), then exits.
 
 import SwiftUI
@@ -210,6 +210,7 @@ final class ConformanceRunner {
             "statusBar": rect(statusBar),
             "chrome": chrome,
             "fonts": fonts(),
+            "symbols": SymbolMetrics.measure(),
             "fixtures": results,
         ]
         do {

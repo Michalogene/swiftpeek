@@ -43,6 +43,8 @@ pub struct Reference {
     pub chrome: Vec<(String, Rect)>,
     /// Font metrics of the text styles at the default size category.
     pub fonts: Vec<FontMetrics>,
+    /// SF Symbol metrics (Stage 12b; absent in older references).
+    pub symbols: Option<SymbolTable>,
     /// Per-preview frames.
     pub fixtures: Vec<RefFixture>,
 }
@@ -75,6 +77,37 @@ pub struct FontMetrics {
     pub descender: f32,
     /// Leading.
     pub leading: f32,
+}
+
+/// SF Symbol sizes measured by the harness at one point size (numbers only: no artwork).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SymbolTable {
+    /// The point size of the measurements (sizes scale linearly with it).
+    pub point_size: f32,
+    /// Every mapped name at the regular weight and medium scale.
+    pub entries: Vec<SymbolMetric>,
+    /// A few names in every weight and scale.
+    pub variants: Vec<SymbolMetric>,
+}
+
+/// The metrics of one symbol in one configuration.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SymbolMetric {
+    /// SF Symbol name.
+    pub name: String,
+    /// Weight (`regular`…; `regular` for [`SymbolTable::entries`]).
+    pub weight: String,
+    /// Scale (`small`, `medium`, `large`; `medium` for [`SymbolTable::entries`]).
+    pub scale: String,
+    /// `UIImage(systemName:withConfiguration:)` size; `None` when the system does not know
+    /// the name.
+    pub image: Option<(f32, f32)>,
+    /// Its alignment-rect insets: top, left, bottom, right.
+    pub insets: [f32; 4],
+    /// Its baseline offset from the bottom.
+    pub baseline: f32,
+    /// SwiftUI's fitted size of `Image(systemName:)` with the same font and scale.
+    pub swiftui: Option<(f32, f32)>,
 }
 
 /// One preview as the simulator laid it out.
@@ -211,8 +244,54 @@ pub fn parse(text: &str) -> Result<Reference, String> {
         status_bar: v.get("statusBar").and_then(rect),
         chrome,
         fonts,
+        symbols: v.get("symbols").map(symbol_table),
         fixtures,
     })
+}
+
+/// `{"pointSize": 100, "entries": [[name, uiW, uiH, top, left, bottom, right, baseline,
+/// w, h]], "variants": [[name, weight, scale, …same…]]}`.
+fn symbol_table(v: &Value) -> SymbolTable {
+    let metric = |row: &Value, variant: bool| -> Option<SymbolMetric> {
+        let a = row.as_array()?;
+        let name = a.first()?.as_str()?.to_owned();
+        let (weight, scale, rest) = if variant {
+            (
+                a.get(1)?.as_str()?.to_owned(),
+                a.get(2)?.as_str()?.to_owned(),
+                a.get(3..)?,
+            )
+        } else {
+            ("regular".to_owned(), "medium".to_owned(), a.get(1..)?)
+        };
+        let n = |i: usize| rest.get(i).and_then(Value::as_f64).map(to_f32);
+        let pair = |i: usize| Some((n(i)?, n(i + 1)?));
+        Some(SymbolMetric {
+            name,
+            weight,
+            scale,
+            image: pair(0),
+            insets: [
+                n(2).unwrap_or(0.0),
+                n(3).unwrap_or(0.0),
+                n(4).unwrap_or(0.0),
+                n(5).unwrap_or(0.0),
+            ],
+            baseline: n(6).unwrap_or(0.0),
+            swiftui: pair(7),
+        })
+    };
+    SymbolTable {
+        point_size: num(v.get("pointSize")),
+        entries: array(v, "entries")
+            .iter()
+            .filter_map(|r| metric(r, false))
+            .collect(),
+        variants: array(v, "variants")
+            .iter()
+            .filter_map(|r| metric(r, true))
+            .collect(),
+    }
 }
 
 fn array<'a>(v: &'a Value, key: &str) -> &'a [Value] {

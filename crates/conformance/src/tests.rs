@@ -65,7 +65,12 @@ fn generation_moves_previews_renames_clashes_and_probes_identifiers() {
     // Input order does not matter.
     let g = on_stack(move || generate(&[a, b]));
     let mut all = String::new();
-    for f in &g.files {
+    // The symbol list does not depend on the fixtures (checked by the next test).
+    for f in g
+        .files
+        .iter()
+        .filter(|f| f.name != crate::generate::SYMBOLS_FILE)
+    {
         all.push_str(&format!("=== {}\n{}", f.name, f.contents));
     }
     all.push_str(&format!("=== renamed\n{}\n", g.renamed.join("\n")));
@@ -96,6 +101,16 @@ fn the_harness_is_generated_for_every_fixture_preview() {
         .map(|s| s.source.matches(IDENTIFIER).count())
         .sum();
     assert_eq!(probes, ids);
+    let symbols = g
+        .files
+        .iter()
+        .find(|f| f.name == crate::generate::SYMBOLS_FILE)
+        .unwrap();
+    assert_eq!(
+        symbols.contents.matches("\",\n").count(),
+        swiftpeek_symbols::count(),
+        "one line per mapped symbol"
+    );
     let list = g.files.last().unwrap();
     let mut summary = list.contents.clone();
     summary.push_str("\n// renamed\n");
@@ -146,6 +161,10 @@ fn reference_files_are_parsed() {
             "chrome": {{ "tabBar": [0, 791, 402, 83] }},
             "fonts": [{{ "style": "body", "pointSize": 17, "lineHeight": 20.29,
                          "ascender": 16.2, "descender": -4.1, "leading": 0 }}],
+            "symbols": {{ "pointSize": 100,
+                "entries": [["star", 114.0, 109.5, 1, 2, 3, 4, 9.5, 114.0, 109.5],
+                            ["nope", null, null, null, null, null, null, null, null, null]],
+                "variants": [["star", "bold", "large", 150, 140, 0, 0, 0, 0, 12, 150, 140]] }},
             "fixtures": [{{ "file": "layout/L01_VStackAlignment.swift", "preview": 0,
                             "status": "ok", "frames": [
                               {{ "id": "a", "frame": [1, 2, 3, 4], "ax": [1, 2, 3, 4] }},
@@ -162,6 +181,15 @@ fn reference_files_are_parsed() {
         vec![("tabBar".to_owned(), Rect::new(0.0, 791.0, 402.0, 83.0))]
     );
     assert_eq!(r.fonts[0].line_height, 20.29);
+    let symbols = r.symbols.as_ref().unwrap();
+    assert_eq!(symbols.point_size, 100.0);
+    assert_eq!(symbols.entries.len(), 2);
+    assert_eq!(symbols.entries[0].image, Some((114.0, 109.5)));
+    assert_eq!(symbols.entries[0].insets, [1.0, 2.0, 3.0, 4.0]);
+    assert_eq!(symbols.entries[1].image, None, "unknown names have no size");
+    assert_eq!(symbols.variants[0].weight, "bold");
+    assert_eq!(symbols.variants[0].scale, "large");
+    assert_eq!(symbols.variants[0].swiftui, Some((150.0, 140.0)));
     assert_eq!(
         r.fixtures[0].frames.len(),
         1,

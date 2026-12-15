@@ -16,6 +16,7 @@ swiftpeek-runtime.workspace = true
 swiftpeek-layout.workspace = true
 swiftpeek-devices.workspace = true
 swiftpeek-text.workspace = true
+swiftpeek-symbols.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]

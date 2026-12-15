@@ -858,6 +858,7 @@ dependencies = [
  "swiftpeek-interp",
  "swiftpeek-layout",
  "swiftpeek-runtime",
+ "swiftpeek-symbols",
  "swiftpeek-syntax",
  "swiftpeek-text",
 ]
