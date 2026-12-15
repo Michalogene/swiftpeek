@@ -8,6 +8,10 @@ use super::*;
 /// Leaves are fake "text": `chars` glyphs of 10 × 20 pt that wrap at the proposed width.
 struct FakeText {
     leaves: HashMap<NodeId, Leaf>,
+    /// Custom layout nodes: a row of their children 5 pt apart, sized for `nil` proposals.
+    rows: HashMap<NodeId, usize>,
+    /// Calls of `custom`.
+    custom_calls: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -39,6 +43,59 @@ impl Measure for FakeText {
             _ => None,
         }
     }
+
+    fn custom(
+        &mut self,
+        node: NodeId,
+        _proposal: Proposal,
+        place_in: Option<Size>,
+        known: &[Known],
+    ) -> Option<CustomAnswer> {
+        let count = *self.rows.get(&node)?;
+        self.custom_calls += 1;
+        // Asks one size per round, like user code that depends on earlier answers.
+        let mut sizes = Vec::new();
+        for i in 0..count {
+            match known
+                .iter()
+                .find(|k| k.0 == i && k.1 == Proposal::UNSPECIFIED)
+            {
+                Some(k) => sizes.push(k.2),
+                None => {
+                    return Some(CustomAnswer {
+                        needs: vec![(i, Proposal::UNSPECIFIED)],
+                        ..CustomAnswer::default()
+                    });
+                }
+            }
+        }
+        let width = sizes.iter().map(|s| s.width).sum::<f32>() + 5.0 * (count.max(1) - 1) as f32;
+        let height = sizes.iter().fold(0.0f32, |a, s| a.max(s.height));
+        Some(match place_in {
+            None => CustomAnswer {
+                size: Some(Size::new(width, height)),
+                ..CustomAnswer::default()
+            },
+            Some(_) => {
+                let mut x = 0.0;
+                let mut places = Vec::new();
+                // The last subview is left unplaced (SwiftUI centres it).
+                for (i, s) in sizes.iter().enumerate().take(count.saturating_sub(1)) {
+                    places.push(CustomPlace {
+                        index: i,
+                        at: Point::new(x, 0.0),
+                        anchor: (0.0, 0.0),
+                        proposal: Proposal::UNSPECIFIED,
+                    });
+                    x += s.width + 5.0;
+                }
+                CustomAnswer {
+                    places,
+                    ..CustomAnswer::default()
+                }
+            }
+        })
+    }
 }
 
 struct B {
@@ -52,6 +109,8 @@ impl B {
             tree: Tree::new(),
             m: FakeText {
                 leaves: HashMap::new(),
+                rows: HashMap::new(),
+                custom_calls: 0,
             },
         }
     }
@@ -107,6 +166,45 @@ impl B {
 
 fn r(x: f32, y: f32, w: f32, h: f32) -> Rect {
     Rect::new(x, y, w, h)
+}
+
+/// A `LazyHGrid` of two fixed 30 pt rows (10 pt apart) filling the height it is offered.
+fn lazy_hgrid(b: &mut B, cells: usize) -> NodeId {
+    let items: Vec<NodeId> = (0..cells).map(|_| b.fixed(60.0, 30.0)).collect();
+    let spec = b.tree.grids.len();
+    b.tree.grids.push(GridSpec {
+        tracks: vec![
+            Track {
+                size: TrackSize::Fixed(30.0),
+                spacing: Some(10.0),
+            },
+            Track {
+                size: TrackSize::Fixed(30.0),
+                spacing: None,
+            },
+        ],
+        vertical: false,
+        spacing: Some(10.0),
+        alignment: Alignment::CENTER,
+    });
+    let g = b.node(Kind::Grid { spec }, &items);
+    b.tree.nodes[g].fill = Some(CrossFill {
+        horizontal: false,
+        vertical: true,
+        alignment: Alignment::CENTER,
+    });
+    g
+}
+
+fn hscroll(b: &mut B, content: NodeId) -> NodeId {
+    b.node(
+        Kind::Scroll {
+            horizontal: true,
+            vertical: false,
+            offset: (0.0, 0.0),
+        },
+        &[content],
+    )
 }
 
 #[test]
@@ -538,6 +636,224 @@ fn horizontal_scroll_view_is_as_tall_as_its_content() {
     assert_eq!(f[s].width, 400.0);
     assert_eq!(f[s].height, 60.0);
     assert_eq!(f[h].width, 800.0);
+}
+
+#[test]
+fn lazy_grid_in_a_horizontal_scroll_view_fills_the_offered_height() {
+    let mut b = B::new();
+    let g = lazy_hgrid(&mut b, 6);
+    let s = hscroll(&mut b, g);
+    let f = b.run(s);
+    // The scroll view and the grid take the whole safe area; the rows are centred.
+    assert_eq!(f[s], r(0.0, 50.0, 400.0, 720.0));
+    assert_eq!(f[g].height, 720.0);
+    let first = b.tree.nodes[g].children[0];
+    assert_eq!(f[first].y, 50.0 + (720.0 - 70.0) / 2.0);
+}
+
+#[test]
+fn equally_flexible_children_are_served_from_the_last_one() {
+    // L25 (iOS 18 Simulator): two inflexible views, then a horizontal scroll view whose lazy
+    // grid fills any height: the scroll view is offered a third of the space.
+    let mut b = B::new();
+    let a = b.fixed(100.0, 60.0);
+    let c = b.fixed(100.0, 40.0);
+    let g = lazy_hgrid(&mut b, 4);
+    let s = hscroll(&mut b, g);
+    let v = b.vstack(0.0, &[a, c, s]);
+    let f = b.run(v);
+    assert_eq!(f[s].height, 240.0);
+    assert_eq!(f[v].height, 340.0);
+    // First in the stack: served last, it takes what the others leave.
+    let mut b = B::new();
+    let g = lazy_hgrid(&mut b, 4);
+    let s = hscroll(&mut b, g);
+    let a = b.fixed(100.0, 60.0);
+    let c = b.fixed(100.0, 40.0);
+    let v = b.vstack(0.0, &[s, a, c]);
+    let f = b.run(v);
+    assert_eq!(f[s].height, 620.0);
+}
+
+#[test]
+fn lazy_stack_fills_its_cross_axis() {
+    let mut b = B::new();
+    let t = b.text(4);
+    let s = b.node(
+        Kind::Stack {
+            axis: Axis::Vertical,
+            alignment: Alignment::new(HAlign::Leading, VAlign::Center),
+            spacing: None,
+        },
+        &[t],
+    );
+    b.tree.nodes[s].fill = Some(CrossFill {
+        horizontal: true,
+        vertical: false,
+        alignment: Alignment::new(HAlign::Leading, VAlign::Center),
+    });
+    let f = b.run(s);
+    assert_eq!(f[s].width, 400.0);
+    assert_eq!(f[s].height, 20.0);
+    assert_eq!(f[t].x, 0.0);
+}
+
+#[test]
+fn eager_grid_sizes_columns_by_their_widest_cell() {
+    let mut b = B::new();
+    let (a0, a1) = (b.text(3), b.text(8));
+    let (c0, c1) = (b.text(10), b.text(2));
+    let row0 = b.node(Kind::GridRow { alignment: None }, &[a0, a1]);
+    let row1 = b.node(Kind::GridRow { alignment: None }, &[c0, c1]);
+    let span = b.text(5);
+    let divider = b.flexible();
+    b.tree.nodes[divider].cell = Some(GridCell {
+        unsized_horizontal: true,
+        ..GridCell::default()
+    });
+    let g = b.node(
+        Kind::EagerGrid {
+            alignment: Alignment::new(HAlign::Leading, VAlign::Center),
+            horizontal_spacing: Some(10.0),
+            vertical_spacing: Some(4.0),
+        },
+        &[row0, divider, row1, span],
+    );
+    let fr = b.node(
+        Kind::FixedSize {
+            horizontal: false,
+            vertical: true,
+        },
+        &[g],
+    );
+    let f = b.run(fr);
+    // Columns 100 and 80 wide, 10 apart; the unsized divider spans them without widening.
+    assert_eq!(f[g].width, 190.0);
+    assert_eq!(f[divider].width, 190.0);
+    assert_eq!(f[row1].y - f[row0].y, 20.0 + 4.0 + f[divider].height + 4.0);
+    assert_eq!(f[a1].x - f[g].x, 110.0);
+    assert_eq!(f[c1].x - f[g].x, 110.0);
+    // A view outside a row spans every column.
+    assert_eq!(f[span].x, f[g].x);
+}
+
+#[test]
+fn eager_grid_column_alignment_and_spanning_cells() {
+    let mut b = B::new();
+    let (a0, a1) = (b.text(10), b.text(2));
+    b.tree.nodes[a1].cell = Some(GridCell {
+        column_alignment: Some(HAlign::Trailing),
+        ..GridCell::default()
+    });
+    let (c0, c1) = (b.text(3), b.text(6));
+    let wide = b.text(4);
+    b.tree.nodes[wide].cell = Some(GridCell {
+        columns: 2,
+        ..GridCell::default()
+    });
+    let row0 = b.node(Kind::GridRow { alignment: None }, &[a0, a1]);
+    let row1 = b.node(Kind::GridRow { alignment: None }, &[c0, c1]);
+    let row2 = b.node(Kind::GridRow { alignment: None }, &[wide]);
+    let g = b.node(
+        Kind::EagerGrid {
+            alignment: Alignment::CENTER,
+            horizontal_spacing: Some(10.0),
+            vertical_spacing: Some(0.0),
+        },
+        &[row0, row1, row2],
+    );
+    let fr = b.node(
+        Kind::FixedSize {
+            horizontal: true,
+            vertical: true,
+        },
+        &[g],
+    );
+    let f = b.run(fr);
+    assert_eq!(f[g].width, 100.0 + 10.0 + 60.0);
+    // Trailing column: the 20 pt text ends at the column's edge.
+    assert_eq!(f[a1].max_x(), f[g].max_x());
+    assert_eq!(f[c1].max_x(), f[g].max_x());
+    // Spanning both columns, centred in them.
+    assert_eq!(f[wide].x - f[g].x, (170.0 - 40.0) / 2.0);
+}
+
+#[test]
+fn view_that_fits_shows_the_first_child_that_fits() {
+    let mut b = B::new();
+    let long = b.text(50);
+    let short = b.text(10);
+    let v = b.node(
+        Kind::FirstFit {
+            horizontal: true,
+            vertical: false,
+        },
+        &[long, short],
+    );
+    let fr = b.node(
+        Kind::Frame {
+            width: Some(200.0),
+            height: None,
+            alignment: Alignment::CENTER,
+        },
+        &[v],
+    );
+    let screen = Screen {
+        size: Size::new(400.0, 800.0),
+        safe_area: Rect::new(0.0, 50.0, 400.0, 720.0),
+        scale: 2.0,
+    };
+    let laid = layout_detailed(&b.tree, fr, &screen, &mut b.m);
+    assert_eq!(laid.choices, vec![(v, short)]);
+    assert_eq!(laid.frames[v].width, 100.0);
+    assert_eq!(laid.frames[long], Rect::default());
+    // None fits: the last child.
+    let mut b = B::new();
+    let a = b.fixed(500.0, 10.0);
+    let c = b.fixed(450.0, 10.0);
+    let v = b.node(
+        Kind::FirstFit {
+            horizontal: true,
+            vertical: true,
+        },
+        &[a, c],
+    );
+    let laid = layout_detailed(&b.tree, v, &screen, &mut b.m);
+    assert_eq!(laid.choices, vec![(v, c)]);
+}
+
+#[test]
+fn custom_layout_asks_for_subview_sizes_and_places_them() {
+    let mut b = B::new();
+    let a = b.fixed(40.0, 20.0);
+    let c = b.fixed(60.0, 30.0);
+    let last = b.fixed(10.0, 10.0);
+    let l = b.node(Kind::Custom, &[a, c, last]);
+    b.m.rows.insert(l, 3);
+    let f = b.run(l);
+    assert_eq!(f[l].size(), Size::new(120.0, 30.0));
+    assert_eq!(f[a].x, f[l].x);
+    assert_eq!(f[c].x, f[l].x + 45.0);
+    // Unplaced: centred.
+    assert_eq!(f[last].x, f[l].x + 55.0);
+    assert_eq!(f[last].y, f[l].y + 10.0);
+    assert!(b.m.custom_calls > 3);
+    // Without an answer from the host, a custom layout is a ZStack.
+    let mut b = B::new();
+    let a = b.fixed(40.0, 20.0);
+    let l = b.node(Kind::Custom, &[a]);
+    let f = b.run(l);
+    assert_eq!(f[l].size(), Size::new(40.0, 20.0));
+}
+
+#[test]
+fn position_centres_the_child_on_the_point() {
+    let mut b = B::new();
+    let a = b.fixed(40.0, 20.0);
+    let p = b.node(Kind::Position { x: 100.0, y: 50.0 }, &[a]);
+    let f = b.run(p);
+    assert_eq!(f[p], r(0.0, 50.0, 400.0, 720.0));
+    assert_eq!(f[a], r(80.0, 90.0, 40.0, 20.0));
 }
 
 #[test]

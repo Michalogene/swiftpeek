@@ -363,6 +363,10 @@ pub struct ViewNode {
     /// The content is laid out again in the extended frame (a user `ignoresSafeArea()`);
     /// `false`: only the frame grows (backgrounds and system chrome).
     pub extends_content: bool,
+    /// Lazy stacks and grids fill their cross axis.
+    pub fill: Option<swiftpeek_layout::CrossFill>,
+    /// `Grid` cell options (`gridCellColumns`…).
+    pub cell: Option<swiftpeek_layout::GridCell>,
     /// Drawing.
     pub draw: Draw,
     /// Children in order.
@@ -410,6 +414,8 @@ impl ViewNode {
             priority: 0.0,
             ignores_safe_area: Edges::NONE,
             extends_content: false,
+            fill: None,
+            cell: None,
             draw,
             children: Vec::new(),
             tappable: false,

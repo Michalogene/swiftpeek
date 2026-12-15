@@ -19,6 +19,7 @@ mod eval;
 mod format;
 mod foundation;
 mod gc;
+pub mod geometry;
 mod host;
 mod ifconfig;
 mod interp;

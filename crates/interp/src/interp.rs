@@ -137,6 +137,8 @@ pub struct Interp {
     pub(crate) jobs: Vec<crate::host::Job>,
     /// Requests to the runtime (`dismiss()`, `openURL(_:)`).
     pub(crate) requests: Vec<crate::host::HostRequest>,
+    /// The custom layout method running (`subview.sizeThatFits` answers and placements).
+    pub(crate) layout_run: Option<crate::geometry::LayoutRun>,
     /// Virtual time after which the running task is cancelled (`None` outside tasks).
     pub(crate) task_deadline: Option<f64>,
     /// The running task was cancelled (`Task.isCancelled`).
@@ -172,6 +174,7 @@ impl Interp {
             clock: 0.0,
             jobs: Vec::new(),
             requests: Vec::new(),
+            layout_run: None,
             task_deadline: None,
             cancelled: false,
         }

@@ -381,6 +381,197 @@ struct G: View {
 }
 
 #[test]
+fn geometry_proxy_reports_frames_and_safe_area_insets() {
+    let source = r#"
+import SwiftUI
+struct G: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            GeometryReader { proxy in
+                Text("\(Int(proxy.frame(in: .global).minY)) \(Int(proxy.frame(in: .local).minY)) \(Int(proxy.size.height)) \(Int(proxy.safeAreaInsets.top))")
+            }
+            .frame(height: 100)
+            GeometryReader { proxy in
+                Text("bottom \(Int(proxy.safeAreaInsets.bottom)) mid \(Int(proxy.frame(in: .local).midX))")
+            }
+            .ignoresSafeArea()
+        }
+    }
+}
+#Preview { G() }
+"#;
+    let r = on_stack(|| session_on(source, RenderOptions::default()).render());
+    let texts = text_of(&r);
+    // iPhone 16 Pro: the first reader starts at the safe-area top (62 pt); the second one
+    // reaches the screen bottom, under the 34 pt home indicator inset.
+    assert!(texts.contains(&"62 0 100 0".to_owned()), "{texts:?}");
+    assert!(texts.contains(&"bottom 34 mid 201".to_owned()), "{texts:?}");
+}
+
+#[test]
+fn grid_rows_line_up_in_columns() {
+    let source = r#"
+import SwiftUI
+struct G: View {
+    var body: some View {
+        Grid(alignment: .leading, horizontalSpacing: 10) {
+            GridRow {
+                Text("A").accessibilityIdentifier("a")
+                Text("Wide second").accessibilityIdentifier("b")
+            }
+            GridRow {
+                Text("Longer first").accessibilityIdentifier("c")
+                Text("D").gridColumnAlignment(.trailing).accessibilityIdentifier("d")
+            }
+            Text("Spanning").gridCellUnsizedAxes(.horizontal).accessibilityIdentifier("span")
+        }
+    }
+}
+#Preview { G() }
+"#;
+    let r = on_stack(|| session_on(source, se()).render());
+    let (a, b, c, d) = (
+        r.frame_of("#a").unwrap(),
+        r.frame_of("#b").unwrap(),
+        r.frame_of("#c").unwrap(),
+        r.frame_of("#d").unwrap(),
+    );
+    assert_eq!(a.x, c.x);
+    assert!(b.x >= c.max_x() + 10.0 - 0.01, "{b:?} {c:?}");
+    // Trailing column: D ends where the wide cell ends.
+    assert!((d.max_x() - b.max_x()).abs() < 0.01, "{d:?} {b:?}");
+    assert!(r.frame_of("#span").unwrap().y > c.y);
+}
+
+#[test]
+fn view_that_fits_keeps_only_the_child_shown() {
+    let source = r#"
+import SwiftUI
+struct V: View {
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text("A very long line of text that cannot fit in the frame").accessibilityIdentifier("long")
+            Text("Short").accessibilityIdentifier("short")
+        }
+        .frame(width: 120)
+    }
+}
+#Preview { V() }
+"#;
+    let r = on_stack(|| session_on(source, se()).render());
+    assert_eq!(text_of_visible(&r), vec!["Short".to_owned()]);
+    assert!(r.frame_of("#short").is_some());
+    assert!(r.frame_of("#long").is_none());
+}
+
+/// Texts reachable from the root (what is drawn).
+fn text_of_visible(r: &Rendered) -> Vec<String> {
+    r.visible()
+        .into_iter()
+        .filter_map(|i| match &r.tree.nodes[i].draw {
+            Draw::Text(t) => Some(t.text.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn custom_layouts_run_their_size_and_place_methods() {
+    let source = r#"
+import SwiftUI
+struct Diagonal: Layout {
+    var step: CGFloat = 30
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        var w: CGFloat = 0
+        var h: CGFloat = 0
+        for (i, s) in subviews.enumerated() {
+            let size = s.sizeThatFits(.unspecified)
+            w = max(w, CGFloat(i) * step + size.width)
+            h = max(h, CGFloat(i) * step + size.height)
+        }
+        return CGSize(width: w, height: h)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for index in subviews.indices {
+            subviews[index].place(
+                at: CGPoint(x: bounds.minX + CGFloat(index) * step, y: bounds.minY + CGFloat(index) * step),
+                proposal: .unspecified
+            )
+        }
+    }
+}
+struct V: View {
+    @State private var vertical = false
+    var body: some View {
+        VStack(spacing: 20) {
+            Diagonal(step: 40) {
+                Color.red.frame(width: 20, height: 20).accessibilityIdentifier("d0")
+                Color.green.frame(width: 20, height: 20).accessibilityIdentifier("d1")
+                Color.blue.frame(width: 20, height: 20).accessibilityIdentifier("d2")
+            }
+            .accessibilityIdentifier("diagonal")
+            let layout = vertical ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
+            layout {
+                Text("One").accessibilityIdentifier("one")
+                Text("Two").accessibilityIdentifier("two")
+            }
+        }
+    }
+}
+#Preview { V() }
+"#;
+    let r = on_stack(|| session_on(source, se()).render());
+    let diag = r.frame_of("#diagonal").unwrap();
+    assert_eq!((diag.width, diag.height), (100.0, 100.0));
+    let d2 = r.frame_of("#d2").unwrap();
+    assert_eq!((d2.x - diag.x, d2.y - diag.y), (80.0, 80.0));
+    let (one, two) = (r.frame_of("#one").unwrap(), r.frame_of("#two").unwrap());
+    assert_eq!(one.y, two.y);
+    assert!((two.x - one.max_x() - 4.0).abs() < 0.01);
+    let errors: Vec<_> = r
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity >= Severity::Warning)
+        .collect();
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn async_image_shows_its_placeholder_offline() {
+    let source = r#"
+import SwiftUI
+struct V: View {
+    var body: some View {
+        VStack {
+            AsyncImage(url: URL(string: "https://example.com/a.png"))
+                .frame(width: 50, height: 50)
+                .accessibilityIdentifier("plain")
+            AsyncImage(url: nil) { image in
+                image.resizable()
+            } placeholder: {
+                Text("Loading")
+            }
+            AsyncImage(url: nil) { phase in
+                if let image = phase.image {
+                    image.resizable()
+                } else if phase.error != nil {
+                    Text("Failed")
+                } else {
+                    Text("Empty")
+                }
+            }
+        }
+    }
+}
+#Preview { V() }
+"#;
+    let r = on_stack(|| session_on(source, se()).render());
+    assert_eq!(text_of(&r), ["Loading", "Empty"].map(str::to_owned));
+    assert_eq!(r.frame_of("#plain").unwrap().width, 50.0);
+    assert!(r.diagnostics.iter().any(|d| d.code == "view.async-image"));
+}
+
+#[test]
 fn view_builders_conditionals_and_for_each() {
     let source = r#"
 import SwiftUI
@@ -421,6 +612,12 @@ fn hostile_previews_render_without_panicking() {
         "import SwiftUI\n#Preview { Text(\"a\").frame(width: 1e30, height: 1e30).offset(x: .infinity) }",
         "import SwiftUI\nstruct R: View { var body: some View { R() } }\n#Preview { R() }",
         "#Preview { }",
+        // Custom layouts that answer nonsense, ask forever, fault or nest themselves.
+        "import SwiftUI\nstruct L: Layout {\n func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { CGSize(width: .nan, height: .infinity) }\n func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) { for s in subviews { s.place(at: CGPoint(x: .nan, y: -1e30), anchor: .center, proposal: .infinity) } }\n}\n#Preview { L { Text(\"a\"); Color.red } }",
+        "import SwiftUI\nstruct L: Layout {\n func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { var w: CGFloat = 0; for i in 0..<10000 { w += subviews[0].sizeThatFits(ProposedViewSize(width: CGFloat(i), height: nil)).width }; return CGSize(width: w, height: 10) }\n func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) { subviews[5].place(at: .zero, proposal: .unspecified) }\n}\n#Preview { L { Text(\"a\") } }",
+        "import SwiftUI\nstruct L: Layout {\n func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { fatalError() }\n func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {}\n}\nstruct V: View { var body: some View { L { L { L { Text(\"deep\") } } } } }\n#Preview { V() }",
+        "import SwiftUI\n#Preview { ViewThatFits { } }",
+        "import SwiftUI\n#Preview { Grid { GridRow { } ; GridRow { Text(\"a\").gridCellColumns(100000) } } }",
     ];
     for src in sources {
         let r = on_stack(|| session_on(src, se()).render());

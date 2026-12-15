@@ -20,7 +20,7 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | 9 | Hardening & v0.1.0 release | v0.1 | ✅ done (not published: awaiting OK) |
 | 10 | HIG checks & richer diagnostics | v0.2 | ✅ done |
 | 11 | Differential conformance vs real SwiftUI | v0.2 | ✅ 11a, 11b, 11c done (no unexplained drift; macOS job gates) |
-| 12 | API coverage II | v0.2 | ⬜ |
+| 12 | API coverage II | v0.2 | 🟡 12a done (layout APIs); 12b pending |
 | 13 | iOS 26 chrome, devices, Dynamic Type, localization | v0.3 | ⬜ |
 | 14 | Real projects at scale | v0.3 | ⬜ |
 | 15 | Ecosystem & community | v0.3 | ⬜ |
@@ -226,6 +226,17 @@ and reviewed.
 `Grid`, lazy grids, `GeometryReader`, `ViewThatFits`, custom `Layout`, gestures
 (`onTapGesture`, `DragGesture`, long press), transitions & animations, `matchedGeometryEffect`
 (basic), `AsyncImage` (offline placeholder), basic Swift Charts, `.task`/async patterns.
+Split in two parts:
+- **12a ✅** — the L25 rule (lazy containers fill their cross axis, a horizontal scroll view
+  is as tall as its content's answer, equally flexible stack children are served last-first;
+  L25 now exact on both devices), `Grid` / `GridRow` and the grid cell modifiers,
+  `ViewThatFits` (engine choice, unchosen children pruned), custom `Layout` run in rounds
+  with `LayoutSubview` / `ProposedViewSize` and the built-in `*StackLayout` / `AnyLayout`,
+  `GeometryProxy` frames and safe-area insets, `position`, offline `AsyncImage`; fixtures
+  L31–L35 with identifiers (ADR-0017).
+- **12b** — gestures (`DragGesture`, long press), transitions & animations (final state),
+  `matchedGeometryEffect`, basic Swift Charts, async patterns, SF Symbol metrics recorded by
+  the harness; record L31–L35 on macOS and fix their drifts.
 
 ## Stage 13 — iOS 26 chrome, devices, Dynamic Type, localization (v0.3)
 Liquid Glass theme approximation, more devices (17 Pro, Pro Max, 16e…), landscape, Dynamic Type

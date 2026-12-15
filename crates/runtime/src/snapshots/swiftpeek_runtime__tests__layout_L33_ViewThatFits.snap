@@ -1,0 +1,21 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+FitsView @ 61.5 235.5 252×216
+  .padding(16) @ 61.5 235.5 252×216
+    VStack(spacing: 20) @ 77.5 251.5 220×184
+      .frame(width: 220) #first-fit @ 77.5 251.5 220×43
+        ViewThatFits @ 98.5 251.5 178×43
+          VStack #narrow @ 98.5 251.5 178×43
+            Text("A label that needs room") @ 98.5 251.5 178×20.5
+            Text("Second part") @ 141.5 274 92.5×20.5
+      .frame(width: 150) @ 112.5 314.5 150×20.5
+        ViewThatFits @ 167 314.5 41×20.5
+          Text("Short") #short @ 167 314.5 41×20.5
+      .frame(height: 40) #none-fits @ 127.5 355 120×40
+        ViewThatFits @ 127.5 345 120×60
+          .frame(width: 120, height: 60) #last-resort @ 127.5 345 120×60
+            Color(#ff9500ff) @ 127.5 345 120×60
+      ViewThatFits @ 174.5 415 26.5×20.5
+        Text("Fits") #fits @ 174.5 415 26.5×20.5

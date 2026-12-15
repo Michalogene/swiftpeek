@@ -165,6 +165,31 @@ impl Builder<'_> {
                 }
                 vec![node]
             }
+            ("AsyncImage", "init") => vec![self.async_image(n, env, &p)],
+            ("_LayoutView", _) => vec![self.layout_view(n.recv.as_ref(), n, env, &p)],
+            ("ViewThatFits", "init") => {
+                let axes: Vec<String> = match n.arg("axes").or_else(|| n.arg("in")) {
+                    Some(Value::Array(a)) => {
+                        a.iter().filter_map(|v| member_name(Some(v))).collect()
+                    }
+                    Some(other) => member_name(Some(other)).into_iter().collect(),
+                    None => vec!["horizontal".to_owned(), "vertical".to_owned()],
+                };
+                let has = |x: &str| axes.iter().any(|a| a == x || a == "all");
+                let kids = match n.arg("content").cloned() {
+                    Some(c) => self.build_arg(&c, env, &p),
+                    None => Vec::new(),
+                };
+                vec![self.container(
+                    &p,
+                    "ViewThatFits",
+                    Kind::FirstFit {
+                        horizontal: has("horizontal"),
+                        vertical: has("vertical"),
+                    },
+                    kids,
+                )]
+            }
             ("NavigationLink", "init") => vec![self.navigation_link(n, env, &p)],
             ("TabView", "init") => vec![self.tab_view(n, env, &p)],
             ("Tab", _) => {
@@ -191,6 +216,35 @@ impl Builder<'_> {
                     None => Vec::new(),
                 };
                 vec![self.hstack(&p, kids, None, VAlign::Center)]
+            }
+            ("Grid", "init") => {
+                let alignment = n
+                    .arg("alignment")
+                    .and_then(style::alignment)
+                    .unwrap_or_default();
+                let kids = match n.arg("content").cloned() {
+                    Some(c) => self.build_arg(&c, env, &p),
+                    None => Vec::new(),
+                };
+                let id = self.container(
+                    &p,
+                    "Grid",
+                    Kind::EagerGrid {
+                        alignment,
+                        horizontal_spacing: n.arg("horizontalSpacing").and_then(number),
+                        vertical_spacing: n.arg("verticalSpacing").and_then(number),
+                    },
+                    kids,
+                );
+                vec![id]
+            }
+            ("GridRow", "init") => {
+                let alignment = n.arg("alignment").and_then(style::alignment).map(|a| a.v);
+                let kids = match n.arg("content").cloned() {
+                    Some(c) => self.build_arg(&c, env, &p),
+                    None => Vec::new(),
+                };
+                vec![self.container(&p, "GridRow", Kind::GridRow { alignment }, kids)]
             }
             ("LazyVGrid", "init") => vec![self.grid(n, env, &p, true)],
             ("LazyHGrid", "init") => vec![self.grid(n, env, &p, false)],
@@ -254,6 +308,128 @@ impl Builder<'_> {
         }
     }
 
+    /// `AsyncImage`: SwiftPeek never loads from the network (deterministic, offline), so the
+    /// image shows its placeholder: the `placeholder` closure, the content closure called with
+    /// `AsyncImagePhase.empty`, or a gray fill that takes the proposed size.
+    fn async_image(&mut self, n: &NativeValue, env: &Env, p: &str) -> NodeId {
+        self.diag(
+            "view.async-image",
+            Severity::Info,
+            Category::Asset,
+            "`AsyncImage` does not load from the network in SwiftPeek; it shows its placeholder."
+                .to_owned(),
+        );
+        let content = if let Some(ph) = n.arg("placeholder").cloned() {
+            Some(self.build_arg(&ph, env, &format!("{p}/placeholder")))
+        } else if let Some(c) = n.arg("content").cloned() {
+            let phase = Value::native("AsyncImagePhase", "empty", None, Vec::new());
+            let v = self.interp.call_closure(&c, vec![phase]);
+            Some(self.build(&v, env, &format!("{p}/empty")))
+        } else {
+            None
+        };
+        match content {
+            Some(kids) => self.container(p, "AsyncImage", Kind::Passthrough, kids),
+            None => {
+                let fill = Fill::Color(env.color("secondarySystemFill"));
+                let id = self.shape_node(ShapeKind::Rect, Some(fill), p, "AsyncImage");
+                self.prop(id, "", "placeholder".to_owned());
+                id
+            }
+        }
+    }
+
+    /// `layout { content }`: a built-in layout (`HStackLayout`, `AnyLayout`…) becomes its
+    /// container; a user `Layout` a custom layout node run by the interpreter.
+    fn layout_view(
+        &mut self,
+        layout: Option<&Value>,
+        n: &NativeValue,
+        env: &Env,
+        p: &str,
+    ) -> NodeId {
+        let mut layout = layout.cloned();
+        // `AnyLayout(HStackLayout())`: the wrapped layout.
+        for _ in 0..8 {
+            match &layout {
+                Some(Value::Native(l)) if &*l.ty == "AnyLayout" => {
+                    layout = l
+                        .arg("layout")
+                        .or_else(|| l.args.first().map(|a| &a.1))
+                        .cloned();
+                }
+                _ => break,
+            }
+        }
+        let kids = match n.arg("content").cloned() {
+            Some(c) => self.build_arg(&c, env, p),
+            None => Vec::new(),
+        };
+        match &layout {
+            Some(Value::Native(l)) => {
+                let spacing = l.arg("spacing").and_then(number);
+                let alignment = l.arg("alignment").and_then(style::alignment);
+                let (name, kind) = match &*l.ty {
+                    "HStackLayout" => (
+                        "HStackLayout",
+                        Kind::Stack {
+                            axis: Axis::Horizontal,
+                            alignment: Alignment::new(
+                                HAlign::Center,
+                                alignment.map_or(VAlign::Center, |a| a.v),
+                            ),
+                            spacing,
+                        },
+                    ),
+                    "VStackLayout" => (
+                        "VStackLayout",
+                        Kind::Stack {
+                            axis: Axis::Vertical,
+                            alignment: Alignment::new(
+                                alignment.map_or(HAlign::Center, |a| a.h),
+                                VAlign::Center,
+                            ),
+                            spacing,
+                        },
+                    ),
+                    "GridLayout" => (
+                        "GridLayout",
+                        Kind::EagerGrid {
+                            alignment: alignment.unwrap_or_default(),
+                            horizontal_spacing: l.arg("horizontalSpacing").and_then(number),
+                            vertical_spacing: l.arg("verticalSpacing").and_then(number),
+                        },
+                    ),
+                    _ => (
+                        "ZStackLayout",
+                        Kind::ZStack {
+                            alignment: alignment.unwrap_or_default(),
+                        },
+                    ),
+                };
+                self.container(p, name, kind, kids)
+            }
+            Some(v @ (Value::Struct(_) | Value::Object(_) | Value::Enum(_))) => {
+                let name = self
+                    .interp
+                    .user_view_name(v)
+                    .or_else(|| self.interp.type_name_of(v))
+                    .map_or_else(|| "Layout".to_owned(), |s| s.to_string());
+                let id = self.container(p, &name, Kind::Custom, kids);
+                self.layouts.insert(id, v.clone());
+                id
+            }
+            _ => self.container(
+                p,
+                "ZStackLayout",
+                Kind::ZStack {
+                    alignment: Alignment::CENTER,
+                },
+                kids,
+            ),
+        }
+    }
+
     fn stack(&mut self, n: &NativeValue, axis: Axis, env: &Env, p: &str, ty: &str) -> NodeId {
         let alignment = stack_alignment(n, axis);
         let spacing = n.arg("spacing").and_then(number);
@@ -278,6 +454,15 @@ impl Builder<'_> {
         );
         if let Some(s) = spacing {
             self.prop(id, "spacing", num(s));
+        }
+        if ty.starts_with("Lazy")
+            && let Some(node) = self.tree.nodes.get_mut(id)
+        {
+            node.fill = Some(swiftpeek_layout::CrossFill {
+                horizontal: axis == Axis::Vertical,
+                vertical: axis == Axis::Horizontal,
+                alignment,
+            });
         }
         id
     }

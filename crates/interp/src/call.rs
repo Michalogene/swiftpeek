@@ -505,6 +505,16 @@ impl Interp {
                 self.apply_keypath(&v, &kp, span, ctx)
             }
             Value::Type(t) => self.construct(t, args, span, ctx, exp),
+            Value::Native(n)
+                if matches!(
+                    &*n.ty,
+                    "HStackLayout" | "VStackLayout" | "ZStackLayout" | "GridLayout" | "AnyLayout"
+                ) =>
+            {
+                // `layout { … }` of a built-in layout (`AnyLayout(HStackLayout())`).
+                let ty = Rc::clone(&n.ty);
+                self.native_call(&ty, "callAsFunction", Some(f.clone()), args, span, ctx, exp)
+            }
             Value::Native(n) => {
                 // `dismiss()`, `openURL(url)`: requests the runtime handles after the action.
                 let values = self.eval_plain_args(args, ctx)?;
@@ -526,6 +536,10 @@ impl Interp {
                 if self.has_instance_member(f, "callAsFunction") =>
             {
                 self.call_on(None, f.clone(), "callAsFunction", args, span, ctx, exp)
+            }
+            Value::Struct(s) if s.ty.conforms_to("Layout") => {
+                let layout = f.clone();
+                self.layout_view(layout, args, span, ctx)
             }
             other => Err(self.fault(
                 ctx.file,
@@ -1120,11 +1134,61 @@ impl Interp {
                     return crate::stdlib::construct(self, &name, args, span, ctx);
                 }
                 if self.api.get(&name).is_some() {
+                    if args.last().is_some_and(|a| a.trailing)
+                        && !self.api.methods(&name, "callAsFunction").is_empty()
+                    {
+                        // `HStackLayout(spacing: 4) { … }`: the initializer, then
+                        // `callAsFunction` with the trailing closure.
+                        let inits = self.api.inits(&name).to_vec();
+                        let candidates: Vec<&[ParamSpec]> =
+                            inits.iter().map(|s| s.params.as_slice()).collect();
+                        if self.choose(&candidates, &args, false, ctx).is_none() {
+                            let mut args = args;
+                            let content = args.pop();
+                            let layout =
+                                self.native_call(&name, "init", None, args, span, ctx, exp)?;
+                            return self.native_call(
+                                &name,
+                                "callAsFunction",
+                                Some(layout),
+                                content.into_iter().collect(),
+                                span,
+                                ctx,
+                                exp,
+                            );
+                        }
+                    }
                     return self.native_call(&name, "init", None, args, span, ctx, exp);
                 }
                 Ok(self.unknown_symbol(&name, span, ctx))
             }
         }
+    }
+
+    /// `layout { content }` of a user `Layout`: a `_LayoutView` the runtime lays out with the
+    /// layout's `sizeThatFits` / `placeSubviews`.
+    fn layout_view(
+        &mut self,
+        layout: Value,
+        args: Vec<CallArg<'_>>,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<Value> {
+        let param = ParamSpec {
+            builder: true,
+            ..ParamSpec::new(None, "content", Ty::named("View"))
+        };
+        let mut content = Value::Void;
+        if let Some(a) = args.into_iter().last() {
+            content = self.eval_arg(a, &param, ctx, false)?;
+        }
+        Ok(Value::native_at(
+            "_LayoutView",
+            "callAsFunction",
+            Some(layout),
+            vec![(Rc::from("content"), content)],
+            (ctx.file, span),
+        ))
     }
 
     fn construct_user(
@@ -1163,7 +1227,18 @@ impl Interp {
         if let Some(s) = &synthesized {
             candidates.push(s.as_slice());
         }
-        let Some((i, slots)) = self.choose(&candidates, &args, false, ctx) else {
+        let chosen = self.choose(&candidates, &args, false, ctx);
+        if chosen.is_none() && def.conforms_to("Layout") && args.last().is_some_and(|a| a.trailing)
+        {
+            // `FlowLayout(spacing: 6) { … }`: the layout, then its content.
+            let mut args = args;
+            if let Some(content) = args.pop() {
+                let layout = self.construct_user(def, args, span, ctx)?;
+                return self.layout_view(layout, vec![content], span, ctx);
+            }
+            return Ok(Value::Void);
+        }
+        let Some((i, slots)) = chosen else {
             let labels: Vec<String> = args
                 .iter()
                 .map(|a| format!("{}:", a.label.as_deref().unwrap_or("_")))

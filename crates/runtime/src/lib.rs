@@ -568,22 +568,43 @@ impl Session {
         };
         let root = builder.present_layers(root);
         builder.tree.root = Some(root);
-        let mut frames = laid_out(&builder.tree, root, screen, &mut self.text);
+        let mut laid = laid_out(
+            &builder.tree,
+            root,
+            screen,
+            &mut self.text,
+            (&mut *builder.interp, &builder.layouts),
+        );
+        let mut frames = std::mem::take(&mut laid.frames);
         for _ in 0..MAX_GEOMETRY_ROUNDS {
             let pending = std::mem::take(&mut builder.deferred);
             if pending.is_empty() {
                 break;
             }
             for d in pending {
-                let size = frames.get(d.node).map_or(Size::ZERO, Rect::size);
-                let proxy = geometry_proxy(size);
+                let frame = frames.get(d.node).copied().unwrap_or_default();
+                let proxy = geometry_proxy(frame, screen.safe_area);
                 let content = builder.interp.call_closure(&d.content, vec![proxy]);
                 let kids = builder.build(&content, &d.env, &d.path);
                 if let Some(n) = builder.tree.nodes.get_mut(d.node) {
                     n.children = kids;
                 }
             }
-            frames = laid_out(&builder.tree, root, screen, &mut self.text);
+            laid = laid_out(
+                &builder.tree,
+                root,
+                screen,
+                &mut self.text,
+                (&mut *builder.interp, &builder.layouts),
+            );
+            frames = std::mem::take(&mut laid.frames);
+        }
+        // `ViewThatFits`: only the child that fits stays in the tree (the others are neither
+        // drawn nor reported).
+        for &(node, chosen) in &laid.choices {
+            if let Some(n) = builder.tree.nodes.get_mut(node) {
+                n.children.retain(|&c| c == chosen);
+            }
         }
         builder.prune_state();
         let tree = std::mem::take(&mut builder.tree);
@@ -1559,28 +1580,50 @@ impl Session {
     }
 }
 
-fn laid_out(tree: &ViewTree, root: NodeId, screen: &Screen, text: &mut TextSystem) -> Vec<Rect> {
+fn laid_out(
+    tree: &ViewTree,
+    root: NodeId,
+    screen: &Screen,
+    text: &mut TextSystem,
+    layouts: (&mut Interp, &BTreeMap<NodeId, Value>),
+) -> swiftpeek_layout::Laid {
     let ltree = paint::layout_tree(tree);
     let mut m = paint::Measurer {
         tree,
         text,
         scale: screen.scale,
+        layouts: Some(layouts),
     };
-    swiftpeek_layout::layout(&ltree, root, screen, &mut m)
+    swiftpeek_layout::layout_detailed(&ltree, root, screen, &mut m)
 }
 
-/// A `GeometryProxy` whose `size` is `size`.
-fn geometry_proxy(size: Size) -> Value {
-    let cg = Value::native(
-        "CGSize",
+/// The `GeometryProxy` of a reader laid out at `frame` (screen coordinates): its size, its
+/// global frame (`frame(in: .global)`) and the part of the safe-area insets it extends into.
+fn geometry_proxy(frame: Rect, safe: Rect) -> Value {
+    use swiftpeek_interp::geometry::{insets_value, rect_value, size_value};
+    let d = f64::from;
+    let insets = insets_value(
+        d((safe.y - frame.y).max(0.0)),
+        d((safe.x - frame.x).max(0.0)),
+        d((frame.max_y() - safe.max_y()).max(0.0)),
+        d((frame.max_x() - safe.max_x()).max(0.0)),
+    );
+    Value::native(
+        "GeometryProxy",
         "init",
         None,
         vec![
-            (Rc::from("width"), Value::Double(f64::from(size.width))),
-            (Rc::from("height"), Value::Double(f64::from(size.height))),
+            (
+                Rc::from("size"),
+                size_value(d(frame.width), d(frame.height)),
+            ),
+            (
+                Rc::from("frame"),
+                rect_value(d(frame.x), d(frame.y), d(frame.width), d(frame.height)),
+            ),
+            (Rc::from("safeAreaInsets"), insets),
         ],
-    );
-    Value::native("GeometryProxy", "init", None, vec![(Rc::from("size"), cg)])
+    )
 }
 
 /// Evaluates and renders preview `n` of `key` once (on the current thread; use a large stack).

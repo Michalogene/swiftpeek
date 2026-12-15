@@ -1,0 +1,20 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 3767  lines: 131
+nodes: 1217 (800 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     6  struct Carousel
+    23  struct ScrollFirstView
+    43  struct SingleScrollView
+    57  struct TiesView
+    69  struct ColorAndScrollView
+    80  struct LazyStacksView
+   113  #Preview Scroll first
+   117  #Preview Single scroll
+   121  #Preview Ties
+   125  #Preview Color and scroll
+   129  #Preview Lazy stacks
+diagnostics: none

@@ -1,0 +1,20 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+GeometryFixtureView @ 0 188.5 375×310.5
+  .padding(16) @ 0 188.5 375×310.5
+    VStack(spacing: 16) @ 16 204.5 343×278.5
+      .frame(height: 60) #reader @ 16 204.5 343×60
+        GeometryReader @ 16 204.5 343×60
+          .frame(width: 171.5, height: 40) #half @ 16 204.5 171.5×40
+            Color(#007affff) @ 16 204.5 171.5×40
+      .frame(height: 120) #local-reader @ 16 280.5 343×120
+        GeometryReader @ 16 280.5 343×120
+          .position(171.5, 60) #centered @ 16 280.5 343×120
+            .frame(width: 80, height: 80) @ 147.5 300.5 80×80
+              Circle(fill: #ff9500ff) @ 147.5 300.5 80×80
+      .frame(height: 30) @ 16 416.5 343×30
+        GeometryReader @ 16 416.5 343×30
+          Text("Below the top") #global-text @ 16 416.5 103.5×20.5
+      Text("Below") #below @ 164.5 462.5 46.5×20.5

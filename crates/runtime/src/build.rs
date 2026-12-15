@@ -317,6 +317,8 @@ pub(crate) struct Builder<'a> {
     /// Editable text fields, by node identity.
     pub(crate) fields: BTreeMap<String, Field>,
     pub(crate) deferred: Vec<Deferred>,
+    /// The user `Layout` value of each custom layout node.
+    pub(crate) layouts: BTreeMap<NodeId, Value>,
     pub(crate) nav_title: Option<String>,
     pub(crate) nav_inline: Option<bool>,
     pub(crate) toolbar: Vec<ToolbarEntry>,
@@ -377,6 +379,7 @@ impl<'a> Builder<'a> {
             actions: BTreeMap::new(),
             fields: BTreeMap::new(),
             deferred: Vec::new(),
+            layouts: BTreeMap::new(),
             nav_title: None,
             nav_inline: None,
             toolbar: Vec::new(),
@@ -1432,6 +1435,37 @@ impl<'a> Builder<'a> {
                 }
                 return kids;
             }
+            "gridCellColumns" | "gridColumnAlignment" | "gridCellUnsizedAxes" => {
+                for &k in &kids {
+                    if let Some(node) = self.tree.nodes.get_mut(k) {
+                        let mut cell = node.cell.unwrap_or_default();
+                        match member {
+                            "gridCellColumns" => {
+                                let c = first.as_ref().and_then(number).unwrap_or(1.0);
+                                cell.columns = c.clamp(1.0, 64.0) as u16;
+                                node.props.push(("gridCellColumns".to_owned(), num(c)));
+                            }
+                            "gridColumnAlignment" => {
+                                cell.column_alignment =
+                                    first.as_ref().and_then(style::alignment).map(|a| a.h);
+                            }
+                            _ => {
+                                let names: Vec<String> = match &first {
+                                    Some(Value::Array(a)) => {
+                                        a.iter().filter_map(|v| member_name(Some(v))).collect()
+                                    }
+                                    other => member_name(other.as_ref()).into_iter().collect(),
+                                };
+                                let has = |x: &str| names.iter().any(|a| a == x || a == "all");
+                                cell.unsized_horizontal |= has("horizontal");
+                                cell.unsized_vertical |= has("vertical");
+                            }
+                        }
+                        node.cell = Some(cell);
+                    }
+                }
+                return kids;
+            }
             "layoutPriority" => {
                 let p = first.as_ref().and_then(number).unwrap_or(0.0);
                 for &k in &kids {
@@ -1751,6 +1785,21 @@ impl<'a> Builder<'a> {
                     ),
                 };
                 let w = self.wrap(k, &name, Kind::Offset { x, y }, Draw::None);
+                self.prop(w, "", format!("{}, {}", num(x), num(y)));
+                w
+            }
+            "position" => {
+                let (x, y) = match n.arg("position").and_then(native) {
+                    Some(pt) => (
+                        pt.arg("x").and_then(number).unwrap_or(0.0),
+                        pt.arg("y").and_then(number).unwrap_or(0.0),
+                    ),
+                    None => (
+                        n.arg("x").and_then(number).unwrap_or(0.0),
+                        n.arg("y").and_then(number).unwrap_or(0.0),
+                    ),
+                };
+                let w = self.wrap(k, &name, Kind::Position { x, y }, Draw::None);
                 self.prop(w, "", format!("{}, {}", num(x), num(y)));
                 w
             }
@@ -2109,6 +2158,7 @@ fn is_semantic_modifier(m: &str) -> bool {
                 | "simultaneousGesture"
                 | "highPriorityGesture"
                 | "matchedGeometryEffect"
+                | "gridCellAnchor"
                 | "environmentObject"
                 | "zIndex"
                 | "labelStyle"

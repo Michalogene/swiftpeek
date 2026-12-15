@@ -18,17 +18,25 @@ pub(crate) fn layout_tree(tree: &ViewTree) -> Tree {
         node.priority = n.priority;
         node.ignores_safe_area = n.ignores_safe_area;
         node.extends_content = n.extends_content;
+        node.fill = n.fill;
+        node.cell = n.cell;
         t.push(node);
     }
     t.grids.clone_from(&tree.grids);
     t
 }
 
-/// Leaf sizes: text through the text system, other leaves by their intrinsic size.
+/// Leaf sizes: text through the text system, other leaves by their intrinsic size; custom
+/// layouts through the interpreter.
 pub(crate) struct Measurer<'a> {
     pub(crate) tree: &'a ViewTree,
     pub(crate) text: &'a mut TextSystem,
     pub(crate) scale: f32,
+    /// The interpreter and the user `Layout` value of each custom layout node.
+    pub(crate) layouts: Option<(
+        &'a mut swiftpeek_interp::Interp,
+        &'a std::collections::BTreeMap<NodeId, swiftpeek_interp::Value>,
+    )>,
 }
 
 /// Lays out `t` at `width`; when the paragraph is taller than `height`, keeps the lines that
@@ -101,6 +109,54 @@ impl Measure for Measurer<'_> {
         self.tree
             .get(node)
             .is_some_and(|n| matches!(n.draw, Draw::Text(_)))
+    }
+
+    fn custom(
+        &mut self,
+        node: LayoutId,
+        proposal: Proposal,
+        place_in: Option<Size>,
+        known: &[swiftpeek_layout::Known],
+    ) -> Option<swiftpeek_layout::CustomAnswer> {
+        use swiftpeek_interp::geometry::Answer;
+        let count = self.tree.get(node)?.children.len();
+        let (interp, layouts) = self.layouts.as_mut()?;
+        let layout = layouts.get(&node)?;
+        let conv = |p: Proposal| (p.width.map(f64::from), p.height.map(f64::from));
+        let back = |v: Option<f64>| v.map(|x| x as f32);
+        let answers = known
+            .iter()
+            .map(|&(index, q, s)| Answer {
+                index,
+                proposal: conv(q),
+                size: (f64::from(s.width), f64::from(s.height)),
+            })
+            .collect();
+        let out = interp.run_layout(
+            layout,
+            count,
+            conv(proposal),
+            place_in.map(|s| (f64::from(s.width), f64::from(s.height))),
+            answers,
+        );
+        Some(swiftpeek_layout::CustomAnswer {
+            size: out.size.map(|(w, h)| Size::new(w as f32, h as f32)),
+            needs: out
+                .needs
+                .into_iter()
+                .map(|(i, (w, h))| (i, Proposal::new(back(w), back(h))))
+                .collect(),
+            places: out
+                .places
+                .into_iter()
+                .map(|pl| swiftpeek_layout::CustomPlace {
+                    index: pl.index,
+                    at: Point::new(pl.at.0 as f32, pl.at.1 as f32),
+                    anchor: (pl.anchor.0 as f32, pl.anchor.1 as f32),
+                    proposal: Proposal::new(back(pl.proposal.0), back(pl.proposal.1)),
+                })
+                .collect(),
+        })
     }
 }
 

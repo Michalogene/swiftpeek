@@ -23,7 +23,6 @@ hig/TouchTargets.swift * the xmark symbol is 3.3 pt shorter in SF Symbols than S
 layout/L12_SafeArea.swift background SwiftUI's geometry keeps the safe-area layout frame of a leaf that ignores the safe area; SwiftPeek's UI tree reports the drawn (extended) frame on purpose (ADR-0016 §8)
 
 # Open rules that the current fixtures cannot pin down (pointers for Stage 12).
-layout/L25_LazyGrid.swift * SwiftUI gives the horizontal ScrollView exactly one third of the free height (served before the lazy grids); SwiftPeek sizes it to its content
 layout/L24_PlainList.swift inbox a badged list row's identifier covers the whole row content (362 pt wide, 22 pt high) in SwiftUI; SwiftPeek identifies the label inside it
 layout/L28_TabsDark.swift unavailable SwiftUI leaves ContentUnavailableView off the pixel grid (614.02 pt high); SwiftPeek rounds to pixels
 layout/L28_TabsDark.swift group-box follows the unrounded height of the ContentUnavailableView above it

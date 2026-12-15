@@ -40,6 +40,7 @@ protocol ControlGroupStyle {}
 protocol FormatStyle {}
 protocol PreviewTrait {}
 protocol TransitionProtocol {}
+protocol Layout {}
 
 // MARK: - Colors and styles
 
@@ -587,6 +588,61 @@ struct GeometryReader: View {
 }
 struct GeometryProxy {
     var size: CGSize
+    var safeAreaInsets: EdgeInsets
+    func frame(in coordinateSpace: CoordinateSpace) -> CGRect {}
+}
+enum CoordinateSpace: Hashable {
+    case global, local
+    static func named(_ name: Any) -> CoordinateSpace {}
+}
+
+// MARK: - Custom layouts
+
+struct ProposedViewSize: Hashable {
+    init(width: CGFloat?, height: CGFloat?) {}
+    init(_ size: CGSize) {}
+    static var zero: ProposedViewSize
+    static var unspecified: ProposedViewSize
+    static var infinity: ProposedViewSize
+    var width: CGFloat?
+    var height: CGFloat?
+    func replacingUnspecifiedDimensions(by size: CGSize = CGSize(width: 10, height: 10)) -> CGSize {}
+}
+struct LayoutSubview {
+    func sizeThatFits(_ proposal: ProposedViewSize) -> CGSize {}
+    func dimensions(in proposal: ProposedViewSize) -> ViewDimensions {}
+    func place(at position: CGPoint, anchor: UnitPoint = .topLeading, proposal: ProposedViewSize) {}
+    var priority: Double
+    var spacing: ViewSpacing
+}
+struct ViewSpacing {
+    static var zero: ViewSpacing
+    func distance(to next: ViewSpacing, along axis: Axis) -> CGFloat {}
+}
+struct ViewDimensions {
+    var width: CGFloat
+    var height: CGFloat
+}
+struct _LayoutView: View {}
+struct HStackLayout: Layout {
+    init(alignment: VerticalAlignment = .center, spacing: CGFloat? = nil) {}
+    func callAsFunction(@ViewBuilder _ content: () -> View) -> _LayoutView {}
+}
+struct VStackLayout: Layout {
+    init(alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil) {}
+    func callAsFunction(@ViewBuilder _ content: () -> View) -> _LayoutView {}
+}
+struct ZStackLayout: Layout {
+    init(alignment: Alignment = .center) {}
+    func callAsFunction(@ViewBuilder _ content: () -> View) -> _LayoutView {}
+}
+struct GridLayout: Layout {
+    init(alignment: Alignment = .center, horizontalSpacing: CGFloat? = nil, verticalSpacing: CGFloat? = nil) {}
+    func callAsFunction(@ViewBuilder _ content: () -> View) -> _LayoutView {}
+}
+struct AnyLayout: Layout {
+    init(_ layout: Layout) {}
+    func callAsFunction(@ViewBuilder _ content: () -> View) -> _LayoutView {}
 }
 struct ViewThatFits: View {
     init(in axes: Axis.Set = [.horizontal, .vertical], @ViewBuilder content: () -> View) {}
@@ -832,6 +888,14 @@ struct Link: View {
 struct AsyncImage: View {
     init(url: URL?, scale: CGFloat = 1) {}
     init(url: URL?, scale: CGFloat = 1, @ViewBuilder content: (Image) -> View, @ViewBuilder placeholder: () -> View) {}
+    init(url: URL?, scale: CGFloat = 1, transaction: Transaction = Transaction(), @ViewBuilder content: (AsyncImagePhase) -> View) {}
+}
+enum AsyncImagePhase {
+    case empty
+    case success(Image)
+    case failure(Error)
+    var image: Image?
+    var error: Error?
 }
 struct Canvas: View {
     init(renderer: (Any, CGSize) -> Void) {}
@@ -1179,9 +1243,14 @@ extension View {
     func fixedSize() -> some View {}
     func fixedSize(horizontal: Bool, vertical: Bool) -> some View {}
     func layoutPriority(_ value: Double) -> some View {}
+    func gridCellColumns(_ count: Int) -> some View {}
+    func gridColumnAlignment(_ guide: HorizontalAlignment) -> some View {}
+    func gridCellUnsizedAxes(_ axes: Axis.Set) -> some View {}
+    func gridCellAnchor(_ anchor: UnitPoint) -> some View {}
     func offset(x: CGFloat = 0, y: CGFloat = 0) -> some View {}
     func offset(_ offset: CGSize) -> some View {}
     func position(x: CGFloat = 0, y: CGFloat = 0) -> some View {}
+    func position(_ position: CGPoint) -> some View {}
     func aspectRatio(_ aspectRatio: CGFloat? = nil, contentMode: ContentMode) -> some View {}
     func scaledToFit() -> some View {}
     func scaledToFill() -> some View {}

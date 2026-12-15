@@ -1,0 +1,67 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct GeometryFixtureView @6:1
+  (: View)
+  (var @7:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (spacing: 16)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call GeometryReader
+                          (trailing
+                            (closure
+                              (params (proxy))
+                              (call
+                                (.
+                                  (call (. (. Color blue) frame) (width: (/ (. (. proxy size) width) 2)) (height: 40))
+                                  accessibilityIdentifier)
+                                "half"))))
+                        frame)
+                      (height: 60))
+                    accessibilityIdentifier)
+                  "reader")
+                (call
+                  (.
+                    (call
+                      (.
+                        (call GeometryReader
+                          (trailing
+                            (closure
+                              (params (proxy))
+                              (call
+                                (.
+                                  (call
+                                    (. (call (. (call (. (call Circle) fill) .orange) frame) (width: 80) (height: 80)) position)
+                                    (x: (. (call (. proxy frame) (in: .local)) midX))
+                                    (y: (. (call (. proxy frame) (in: .local)) midY)))
+                                  accessibilityIdentifier)
+                                "centered"))))
+                        frame)
+                      (height: 120))
+                    accessibilityIdentifier)
+                  "local-reader")
+                (call
+                  (.
+                    (call GeometryReader
+                      (trailing
+                        (closure
+                          (params (proxy))
+                          (call
+                            (.
+                              (call Text (?: (> (. (call (. proxy frame) (in: .global)) minY) 0) "Below the top" "At the top"))
+                              accessibilityIdentifier)
+                            "global-text"))))
+                    frame)
+                  (height: 30))
+                (call (. (call Text "Below") accessibilityIdentifier) "below"))))
+          padding)))))
+(#Preview (trailing (closure (call GeometryFixtureView))))

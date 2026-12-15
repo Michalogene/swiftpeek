@@ -105,8 +105,8 @@ fn the_harness_is_generated_for_every_fixture_preview() {
     insta::assert_snapshot!("generated_list", summary);
 }
 
-/// Each literal identifier of a fixture names a view SwiftPeek lays out, on both devices:
-/// an identifier that SwiftPeek drops could never be compared.
+/// Each literal identifier of a fixture names a view SwiftPeek lays out in one of its
+/// previews, on both devices: an identifier that SwiftPeek drops could never be compared.
 #[test]
 fn every_fixture_identifier_is_found_by_swiftpeek() {
     let mut missing = Vec::new();
@@ -117,7 +117,14 @@ fn every_fixture_identifier_is_found_by_swiftpeek() {
         }
         for &(device, _) in crate::DEVICES {
             let d = swiftpeek_devices::by_id(device).unwrap();
-            let ours = measure(&fixtures(), &src.rel, 0, d).unwrap();
+            let mut ours = Vec::new();
+            for preview in 0..16 {
+                match measure(&fixtures(), &src.rel, preview, d) {
+                    Ok(frames) => ours.extend(frames),
+                    Err(_) => break,
+                }
+            }
+            assert!(!ours.is_empty(), "{}: no preview measured", src.rel);
             for id in &ids {
                 if !ours.iter().any(|o| &o.id == id) {
                     missing.push(format!("{} {device}: {id}", src.rel));

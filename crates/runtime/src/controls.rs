@@ -1754,6 +1754,13 @@ impl Builder<'_> {
         let name = if vertical { "LazyVGrid" } else { "LazyHGrid" };
         let id = self.container(p, name, Kind::Grid { spec }, kids);
         self.prop(id, "tracks", items.len().to_string());
+        if let Some(node) = self.tree.nodes.get_mut(id) {
+            node.fill = Some(swiftpeek_layout::CrossFill {
+                horizontal: vertical,
+                vertical: !vertical,
+                alignment,
+            });
+        }
         id
     }
 

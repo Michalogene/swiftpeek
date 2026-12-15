@@ -127,6 +127,9 @@ impl Interp {
                 out.push((Rc::from(p.name.as_str()), v));
             }
         }
+        if let Some(v) = self.geometry_call(ty, member, recv.as_ref(), &out) {
+            return Ok(v);
+        }
         let result: String = if member == "init" {
             self.api.resolve_name(ty, None).unwrap_or(ty).to_owned()
         } else {
@@ -240,6 +243,9 @@ impl Interp {
                 })));
             }
             return crate::foundation::call(self, &ty, name, Some(recv), Vec::new(), span, ctx);
+        }
+        if let Some(v) = crate::geometry::member(n, name) {
+            return Ok(v);
         }
         // Stored properties of value types built by the runtime or the program
         // (`CGSize(width:height:).width`, `GeometryProxy.size`).

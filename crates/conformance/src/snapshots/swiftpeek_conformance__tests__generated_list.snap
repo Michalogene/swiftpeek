@@ -44,6 +44,15 @@ extension ConformanceFixtures {
         fixture_layout_L28_TabsDark_0,
         fixture_layout_L29_IgnoresSafeAreaContent_0,
         fixture_layout_L30_InsetGroupedList_0,
+        fixture_layout_L31_LazyContainers_0,
+        fixture_layout_L31_LazyContainers_1,
+        fixture_layout_L31_LazyContainers_2,
+        fixture_layout_L31_LazyContainers_3,
+        fixture_layout_L31_LazyContainers_4,
+        fixture_layout_L32_Grid_0,
+        fixture_layout_L33_ViewThatFits_0,
+        fixture_layout_L34_GeometryReader_0,
+        fixture_layout_L35_CustomLayout_0,
     ]
 }
 

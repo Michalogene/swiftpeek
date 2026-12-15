@@ -140,6 +140,13 @@ pub enum Kind {
         /// Vertical shift.
         y: f32,
     },
+    /// `position(x:y:)`: takes the proposed size and puts its child's centre at `(x, y)`.
+    Position {
+        /// Horizontal position of the child's centre.
+        x: f32,
+        /// Vertical position of the child's centre.
+        y: f32,
+    },
     /// `aspectRatio(_:contentMode:)`.
     AspectRatio {
         /// Width / height (`None`: the child's ideal ratio).
@@ -174,6 +181,74 @@ pub enum Kind {
     },
     /// `GeometryReader`: takes the proposed size, children at the top-leading corner.
     Geometry,
+    /// `Grid`: children are rows ([`Kind::GridRow`]) whose cells line up in columns, or views
+    /// that span every column. Columns are as wide as their widest cell, rows as tall as their
+    /// tallest one; the space a proposal leaves is shared like in a stack.
+    EagerGrid {
+        /// Alignment of the cells in their slots.
+        alignment: Alignment,
+        /// Spacing between columns (`nil`: [`DEFAULT_SPACING`]).
+        horizontal_spacing: Option<f32>,
+        /// Spacing between rows (`nil`: [`DEFAULT_SPACING`]).
+        vertical_spacing: Option<f32>,
+    },
+    /// `ViewThatFits`: the first child whose ideal size fits the proposal on the constrained
+    /// axes (the last child when none fits) is laid out; the others are not placed
+    /// ([`Laid::choices`]).
+    FirstFit {
+        /// The width is constrained.
+        horizontal: bool,
+        /// The height is constrained.
+        vertical: bool,
+    },
+    /// A custom `Layout`: the host answers its size and placements ([`Measure::custom`]); a
+    /// `ZStack` when the host has no answer.
+    Custom,
+    /// `GridRow`: one row of a [`Kind::EagerGrid`] (placed by the grid); outside a grid it is
+    /// a horizontal stack.
+    GridRow {
+        /// Vertical alignment of the row's cells (`nil`: the grid's).
+        alignment: Option<VAlign>,
+    },
+}
+
+/// A cell's options in a `Grid` (`gridCellColumns`, `gridCellUnsizedAxes`,
+/// `gridColumnAlignment`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GridCell {
+    /// Number of columns the cell spans (at least 1).
+    pub columns: u16,
+    /// The cell takes its slot's width without sizing its column.
+    pub unsized_horizontal: bool,
+    /// The cell takes its row's height without sizing it.
+    pub unsized_vertical: bool,
+    /// Horizontal alignment of the whole column.
+    pub column_alignment: Option<HAlign>,
+}
+
+impl Default for GridCell {
+    fn default() -> Self {
+        Self {
+            columns: 1,
+            unsized_horizontal: false,
+            unsized_vertical: false,
+            column_alignment: None,
+        }
+    }
+}
+
+/// Lazy stacks and grids fill their cross axis: they answer at least the finite proposal on
+/// the axes given and align their content inside (measured in the iOS 18 Simulator, Stage 12:
+/// a `LazyHGrid` of two 30 pt rows in a horizontal scroll view is as tall as the space it is
+/// offered).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CrossFill {
+    /// Fills the proposed width.
+    pub horizontal: bool,
+    /// Fills the proposed height.
+    pub vertical: bool,
+    /// Alignment of the content in the filled frame.
+    pub alignment: Alignment,
 }
 
 /// A layout node.
@@ -191,6 +266,10 @@ pub struct Node {
     /// screen edges too (a view modified by `ignoresSafeArea()`). `false`: only the frame
     /// grows after layout (backgrounds, system chrome).
     pub extends_content: bool,
+    /// The node fills its cross axis ([`CrossFill`]).
+    pub fill: Option<CrossFill>,
+    /// Grid cell options (on the cell or a modifier wrapping it).
+    pub cell: Option<GridCell>,
 }
 
 impl Node {
@@ -203,6 +282,8 @@ impl Node {
             priority: 0.0,
             ignores_safe_area: Edges::NONE,
             extends_content: false,
+            fill: None,
+            cell: None,
         }
     }
 }
@@ -286,6 +367,37 @@ impl Tree {
     }
 }
 
+/// A subview size known to a custom layout: subview index, proposal, size.
+pub type Known = (usize, Proposal, Size);
+
+/// A placement made by a custom layout's `placeSubviews`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CustomPlace {
+    /// Subview index.
+    pub index: usize,
+    /// Position in the layout's bounds (origin at the layout's top-leading corner).
+    pub at: Point,
+    /// Unit point of the subview put at `at`.
+    pub anchor: (f32, f32),
+    /// Proposal the subview is placed with.
+    pub proposal: Proposal,
+}
+
+/// The host's answer for a custom layout.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct CustomAnswer {
+    /// Its size (`sizeThatFits`); `None` when asked to place, or when the layout failed.
+    pub size: Option<Size>,
+    /// Subview sizes the layout asked for that were not in `known`: the engine computes them
+    /// and asks again.
+    pub needs: Vec<(usize, Proposal)>,
+    /// Placements (`placeSubviews`).
+    pub places: Vec<CustomPlace>,
+}
+
+/// Maximum rounds of questions a custom layout gets per call.
+pub const MAX_CUSTOM_ROUNDS: usize = 8;
+
 /// Sizes of the leaves, answered by the host.
 pub trait Measure {
     /// The size of leaf `node` for `proposal`.
@@ -303,6 +415,20 @@ pub trait Measure {
         let _ = node;
         false
     }
+
+    /// Runs the custom layout of node `node` ([`Kind::Custom`]) for `proposal`: its size
+    /// (`place_in == None`) or its placements in bounds of size `place_in`, with the subview
+    /// sizes `known`. `None`: no custom layout (the node is laid out like a `ZStack`).
+    fn custom(
+        &mut self,
+        node: NodeId,
+        proposal: Proposal,
+        place_in: Option<Size>,
+        known: &[Known],
+    ) -> Option<CustomAnswer> {
+        let _ = (node, proposal, place_in, known);
+        None
+    }
 }
 
 /// The screen a tree is laid out on.
@@ -316,9 +442,28 @@ pub struct Screen {
     pub scale: f32,
 }
 
+/// The result of [`layout_detailed`].
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Laid {
+    /// Absolute frame of every node (nodes not reached keep an empty frame at the origin).
+    pub frames: Vec<Rect>,
+    /// For each [`Kind::FirstFit`] node placed: the child it shows.
+    pub choices: Vec<(NodeId, NodeId)>,
+}
+
 /// Lays out `tree` from `root` on `screen`; returns the absolute frame of every node (nodes
 /// not reached keep an empty frame at the origin).
 pub fn layout(tree: &Tree, root: NodeId, screen: &Screen, measure: &mut dyn Measure) -> Vec<Rect> {
+    layout_detailed(tree, root, screen, measure).frames
+}
+
+/// [`layout`], also reporting which child each `ViewThatFits` shows.
+pub fn layout_detailed(
+    tree: &Tree,
+    root: NodeId,
+    screen: &Screen,
+    measure: &mut dyn Measure,
+) -> Laid {
     let full = Rect::from_origin_size(Point::default(), screen.size);
     let mut engine = Engine::new(tree, measure, screen.scale);
     engine.safe = Some((screen.safe_area, full));
@@ -331,6 +476,7 @@ pub fn layout(tree: &Tree, root: NodeId, screen: &Screen, measure: &mut dyn Meas
         area.y + align_v(VAlign::Center, area.height, size.height),
     );
     engine.place(root, origin, proposal, 0);
+    let engine_choices = std::mem::take(&mut engine.choices);
     let mut frames = engine.frames;
     for (id, node) in tree.nodes.iter().enumerate() {
         if !node.ignores_safe_area.is_empty()
@@ -343,7 +489,10 @@ pub fn layout(tree: &Tree, root: NodeId, screen: &Screen, measure: &mut dyn Meas
     for f in &mut frames {
         *f = sanitize_rect(*f).rounded(screen.scale);
     }
-    frames
+    Laid {
+        frames,
+        choices: engine_choices,
+    }
 }
 
 /// The size `node` answers for `proposal` (for hosts that need a single measurement).
@@ -506,6 +655,8 @@ fn extend_to_screen(f: Rect, safe: Rect, full: Rect, edges: Edges) -> Rect {
 
 /// A child placement: id, origin relative to the parent, proposal it was sized with.
 type Placement = (NodeId, Point, Proposal);
+/// A container's size with its children's placements.
+type Arranged = (Size, Vec<Placement>);
 
 struct Engine<'a> {
     tree: &'a Tree,
@@ -517,6 +668,12 @@ struct Engine<'a> {
     frames: Vec<Rect>,
     /// Safe area and full screen, when placing (views that extend their content need them).
     safe: Option<(Rect, Rect)>,
+    /// Size and cell placements of each `GridRow`, set when its grid is arranged.
+    rows: HashMap<NodeId, (Size, Vec<Placement>)>,
+    /// The child each placed `ViewThatFits` shows.
+    choices: Vec<(NodeId, NodeId)>,
+    /// Arrangements of custom layouts by node and proposal (their host code runs once).
+    customs: HashMap<(NodeId, (u32, u32)), Arranged>,
 }
 
 impl<'a> Engine<'a> {
@@ -556,6 +713,9 @@ impl<'a> Engine<'a> {
             stack_axis,
             frames: vec![Rect::default(); tree.nodes.len()],
             safe: None,
+            rows: HashMap::new(),
+            choices: Vec::new(),
+            customs: HashMap::new(),
         }
     }
 
@@ -744,8 +904,35 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Size and child placements of a container for proposal `p`.
+    /// Size and child placements of a container for proposal `p` (with its cross-axis fill).
     fn arrange(&mut self, id: NodeId, p: Proposal, depth: usize) -> (Size, Vec<Placement>) {
+        let (size, mut places) = self.arrange_kind(id, p, depth);
+        let Some(f) = self.node(id).and_then(|n| n.fill) else {
+            return (size, places);
+        };
+        let grow = |on: bool, v: f32, pv: Option<f32>| match pv {
+            Some(pv) if on && pv.is_finite() && v.is_finite() => v.max(pv),
+            _ => v,
+        };
+        let filled = Size::new(
+            grow(f.horizontal, size.width, p.width),
+            grow(f.vertical, size.height, p.height),
+        );
+        let v = match f.alignment.v {
+            VAlign::FirstBaseline | VAlign::LastBaseline => VAlign::Center,
+            v => v,
+        };
+        let dx = align_h(f.alignment.h, filled.width, size.width);
+        let dy = align_v(v, filled.height, size.height);
+        for (_, origin, _) in &mut places {
+            origin.x += dx;
+            origin.y += dy;
+        }
+        (filled, places)
+    }
+
+    /// Size and child placements of a container for proposal `p`, by kind.
+    fn arrange_kind(&mut self, id: NodeId, p: Proposal, depth: usize) -> (Size, Vec<Placement>) {
         let Some(node) = self.node(id) else {
             return (Size::ZERO, Vec::new());
         };
@@ -865,6 +1052,26 @@ impl<'a> Engine<'a> {
                 (size, places)
             }
             Kind::Passthrough | Kind::BarTop { .. } => self.single(children, p, d),
+            Kind::Position { x, y } => {
+                let Some(&child) = children.first() else {
+                    return (p.or(Size::ZERO), Vec::new());
+                };
+                let cs = self.size(child, p, d);
+                let size = Size::new(
+                    p.width
+                        .filter(|w| w.is_finite())
+                        .unwrap_or(finite(cs.width)),
+                    p.height
+                        .filter(|h| h.is_finite())
+                        .unwrap_or(finite(cs.height)),
+                );
+                let fx = |v: f32| if v.is_finite() { v } else { 0.0 };
+                let origin = Point::new(
+                    fx(x) - finite(cs.width) / 2.0,
+                    fx(y) - finite(cs.height) / 2.0,
+                );
+                (size, vec![(child, origin, p)])
+            }
             Kind::AspectRatio { ratio, fill } => {
                 let Some(&child) = children.first() else {
                     return (Size::ZERO, Vec::new());
@@ -895,9 +1102,11 @@ impl<'a> Engine<'a> {
                     sizes.iter().fold(0.0f32, |a, s| a.max(s.height)),
                 );
                 // A scroll view takes the proposal, except that a horizontal-only one is as
-                // tall as its content (within the proposal), like a carousel in a VStack.
+                // tall as its content for the proposed height (a carousel in a VStack; a lazy
+                // grid inside fills the height it is offered). It does not shrink below its
+                // content, so its flexibility is its content's (iOS 18 Simulator, Stage 12).
                 let height = match p.height.filter(|h| h.is_finite()) {
-                    Some(h) if horizontal && !vertical => content.height.min(h),
+                    Some(_) if horizontal && !vertical => content.height,
                     Some(h) => h,
                     None => content.height,
                 };
@@ -954,7 +1163,458 @@ impl<'a> Engine<'a> {
                     .collect();
                 (size, places)
             }
+            Kind::EagerGrid {
+                alignment,
+                horizontal_spacing,
+                vertical_spacing,
+            } => self.eager_grid(
+                children,
+                alignment,
+                horizontal_spacing,
+                vertical_spacing,
+                p,
+                d,
+            ),
+            Kind::FirstFit {
+                horizontal,
+                vertical,
+            } => {
+                let Some(&last) = children.last() else {
+                    return (Size::ZERO, Vec::new());
+                };
+                let ideal = Proposal::new(
+                    if horizontal { None } else { p.width },
+                    if vertical { None } else { p.height },
+                );
+                let fits = |limit: Option<f32>, v: f32| match limit {
+                    Some(l) if l.is_finite() => v <= l + 0.01,
+                    _ => true,
+                };
+                let mut chosen = last;
+                for &c in children {
+                    let s = self.size(c, ideal, d);
+                    if (!horizontal || fits(p.width, s.width))
+                        && (!vertical || fits(p.height, s.height))
+                    {
+                        chosen = c;
+                        break;
+                    }
+                }
+                let cs = self.size(chosen, p, d);
+                (cs, vec![(chosen, Point::default(), p)])
+            }
+            Kind::Custom => {
+                if let Some(r) = self.customs.get(&(id, p.key())) {
+                    return r.clone();
+                }
+                let r = self.custom(id, children, p, d);
+                self.customs.insert((id, p.key()), r.clone());
+                r
+            }
+            Kind::GridRow { alignment } => match self.rows.get(&id) {
+                Some(r) => r.clone(),
+                None => self.stack(
+                    children,
+                    Axis::Horizontal,
+                    Alignment::new(HAlign::Center, alignment.unwrap_or(VAlign::Center)),
+                    None,
+                    p,
+                    d,
+                ),
+            },
         }
+    }
+
+    /// One call of a custom layout, asking again while it needs subview sizes it lacks.
+    fn custom_call(
+        &mut self,
+        id: NodeId,
+        children: &[NodeId],
+        p: Proposal,
+        place_in: Option<Size>,
+        known: &mut Vec<Known>,
+        d: usize,
+    ) -> Option<CustomAnswer> {
+        let mut answer = None;
+        for _ in 0..MAX_CUSTOM_ROUNDS {
+            let a = self.m.custom(id, p, place_in, known)?;
+            if a.needs.is_empty() {
+                return Some(a);
+            }
+            for &(i, q) in a.needs.iter().take(64) {
+                let size = match children.get(i) {
+                    Some(&c) => self.size(c, q, d),
+                    None => Size::ZERO,
+                };
+                known.push((i, q, size));
+            }
+            answer = Some(a);
+        }
+        answer
+    }
+
+    /// A custom `Layout`: its size from `sizeThatFits`, its children where `placeSubviews`
+    /// puts them (subviews it does not place are centred, like SwiftUI).
+    fn custom(
+        &mut self,
+        id: NodeId,
+        children: &[NodeId],
+        p: Proposal,
+        d: usize,
+    ) -> (Size, Vec<Placement>) {
+        let mut known = Vec::new();
+        let size = self
+            .custom_call(id, children, p, None, &mut known, d)
+            .and_then(|a| a.size);
+        let Some(size) = size else {
+            return self.arrange_zstack(children, Alignment::CENTER, p, d);
+        };
+        let size = Size::new(finite(size.width), finite(size.height));
+        let places = self
+            .custom_call(id, children, p, Some(size), &mut known, d)
+            .map(|a| a.places)
+            .unwrap_or_default();
+        let mut out: Vec<Placement> = Vec::with_capacity(children.len());
+        let mut placed = vec![false; children.len()];
+        for cp in places {
+            let (Some(&c), Some(flag)) = (children.get(cp.index), placed.get_mut(cp.index)) else {
+                continue;
+            };
+            if *flag {
+                continue;
+            }
+            *flag = true;
+            let cs = self.size(c, cp.proposal, d);
+            let (ax, ay) = cp.anchor;
+            let ax = if ax.is_finite() { ax } else { 0.0 };
+            let ay = if ay.is_finite() { ay } else { 0.0 };
+            let x = cp.at.x - ax * finite(cs.width);
+            let y = cp.at.y - ay * finite(cs.height);
+            let x = if x.is_finite() { x } else { 0.0 };
+            let y = if y.is_finite() { y } else { 0.0 };
+            out.push((c, Point::new(x, y), cp.proposal));
+        }
+        for (i, &c) in children.iter().enumerate() {
+            if placed.get(i).copied().unwrap_or(true) {
+                continue;
+            }
+            let cp = Proposal::UNSPECIFIED;
+            let cs = self.size(c, cp, d);
+            let x = align_h(HAlign::Center, size.width, finite(cs.width));
+            let y = align_v(VAlign::Center, size.height, finite(cs.height));
+            out.push((c, Point::new(x, y), cp));
+        }
+        (size, out)
+    }
+
+    fn arrange_zstack(
+        &mut self,
+        children: &[NodeId],
+        alignment: Alignment,
+        p: Proposal,
+        d: usize,
+    ) -> (Size, Vec<Placement>) {
+        let sizes: Vec<Size> = children.iter().map(|&c| self.size(c, p, d)).collect();
+        let w = sizes.iter().fold(0.0f32, |a, s| a.max(s.width));
+        let h = sizes.iter().fold(0.0f32, |a, s| a.max(s.height));
+        let size = Size::new(w, h);
+        let places = self.aligned(children, &sizes, size, alignment, p, d);
+        (size, places)
+    }
+
+    /// The grid options of `id`: on the node or down its chain of single-content wrappers.
+    fn cell(&self, id: NodeId) -> GridCell {
+        let mut cur = id;
+        for _ in 0..MAX_DEPTH {
+            let Some(n) = self.node(cur) else { break };
+            if let Some(c) = n.cell {
+                return c;
+            }
+            let wrapper = matches!(
+                n.kind,
+                Kind::Passthrough
+                    | Kind::Padding(_)
+                    | Kind::Frame { .. }
+                    | Kind::FlexFrame(_)
+                    | Kind::FixedSize { .. }
+                    | Kind::Background { .. }
+                    | Kind::Overlay { .. }
+                    | Kind::Offset { .. }
+                    | Kind::AspectRatio { .. }
+            );
+            match n.children.first() {
+                Some(&c) if wrapper => cur = c,
+                _ => break,
+            }
+        }
+        GridCell::default()
+    }
+
+    /// Lengths of tracks (columns or rows) that share `avail` like a stack: each track is
+    /// sized by its cells (`size_of(cell, proposal) -> length`); the least flexible tracks
+    /// are served first. `None`: every track takes its cells' ideal length.
+    fn share_tracks(
+        &mut self,
+        tracks: &[Vec<(NodeId, f32)>],
+        avail: Option<f32>,
+        along_width: bool,
+        d: usize,
+    ) -> Vec<f32> {
+        // `(cell, other-axis proposal)`: the cell is proposed `len` along the axis measured.
+        let measure = |e: &mut Self, cells: &[(NodeId, f32)], len: Option<f32>| -> f32 {
+            cells
+                .iter()
+                .map(|&(c, other)| {
+                    let other = Some(other).filter(|o| o.is_finite());
+                    let prop = if along_width {
+                        Proposal::new(len, other)
+                    } else {
+                        Proposal::new(other, len)
+                    };
+                    let s = e.size(c, prop, d);
+                    finite(if along_width { s.width } else { s.height })
+                })
+                .fold(0.0f32, f32::max)
+        };
+        let n = tracks.len();
+        let mut out = vec![0.0f32; n];
+        match avail {
+            Some(a) if a.is_finite() => {
+                let mut order: Vec<(usize, f32)> = tracks
+                    .iter()
+                    .enumerate()
+                    .map(|(i, cells)| {
+                        let lo = measure(self, cells, Some(0.0));
+                        let hi = cells
+                            .iter()
+                            .map(|&(c, other)| {
+                                let other = Some(other).filter(|o| o.is_finite());
+                                let prop = if along_width {
+                                    Proposal::new(Some(f32::INFINITY), other)
+                                } else {
+                                    Proposal::new(other, Some(f32::INFINITY))
+                                };
+                                let s = self.size(c, prop, d);
+                                if along_width { s.width } else { s.height }
+                            })
+                            .fold(0.0f32, f32::max);
+                        (i, hi - lo)
+                    })
+                    .collect();
+                order.sort_by(|x, y| x.1.total_cmp(&y.1).then(x.0.cmp(&y.0)));
+                let mut remaining = a.max(0.0);
+                let mut count = n;
+                for (i, _) in order {
+                    let share = remaining / count.max(1) as f32;
+                    let len = match tracks.get(i) {
+                        Some(cells) if !cells.is_empty() => measure(self, cells, Some(share)),
+                        _ => 0.0,
+                    };
+                    if let Some(o) = out.get_mut(i) {
+                        *o = len;
+                    }
+                    remaining = (remaining - len).max(0.0);
+                    count = count.saturating_sub(1);
+                }
+            }
+            other => {
+                for (i, cells) in tracks.iter().enumerate() {
+                    if let Some(o) = out.get_mut(i) {
+                        *o = measure(self, cells, other);
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// `Grid`: column widths from the cells of each column, row heights from the cells of each
+    /// row, then every cell aligned in its slot. Each `GridRow`'s placements are kept for its
+    /// own arrangement.
+    fn eager_grid(
+        &mut self,
+        children: &[NodeId],
+        alignment: Alignment,
+        horizontal_spacing: Option<f32>,
+        vertical_spacing: Option<f32>,
+        p: Proposal,
+        d: usize,
+    ) -> (Size, Vec<Placement>) {
+        const MAX_COLUMNS: usize = 64;
+        let hs = horizontal_spacing
+            .filter(|v| v.is_finite())
+            .unwrap_or(DEFAULT_SPACING)
+            .max(0.0);
+        let vs = vertical_spacing
+            .filter(|v| v.is_finite())
+            .unwrap_or(DEFAULT_SPACING)
+            .max(0.0);
+        // Rows: (row node or None for a spanning view, cells with (first column, span)).
+        struct Row {
+            node: Option<NodeId>,
+            align: Option<VAlign>,
+            cells: Vec<(NodeId, usize, usize, GridCell)>,
+        }
+        let mut rows: Vec<Row> = Vec::with_capacity(children.len());
+        let mut columns = 0usize;
+        for &c in children {
+            match self.node(c) {
+                Some(Node {
+                    kind: Kind::GridRow { alignment },
+                    children: cells,
+                    ..
+                }) => {
+                    let mut col = 0usize;
+                    let mut out = Vec::with_capacity(cells.len());
+                    for &cell in cells {
+                        let opts = self.cell(cell);
+                        let span = usize::from(opts.columns.max(1)).min(MAX_COLUMNS);
+                        if col >= MAX_COLUMNS {
+                            break;
+                        }
+                        out.push((cell, col, span.min(MAX_COLUMNS - col), opts));
+                        col += span;
+                    }
+                    columns = columns.max(col.min(MAX_COLUMNS));
+                    rows.push(Row {
+                        node: Some(c),
+                        align: *alignment,
+                        cells: out,
+                    });
+                }
+                Some(_) => rows.push(Row {
+                    node: None,
+                    align: None,
+                    cells: vec![(c, 0, 0, self.cell(c))],
+                }),
+                None => {}
+            }
+        }
+        let columns = columns.max(1);
+        for r in &mut rows {
+            if r.node.is_none()
+                && let Some(cell) = r.cells.first_mut()
+            {
+                cell.2 = columns;
+            }
+        }
+        // Column alignment: the first cell of a column that sets one.
+        let mut col_align: Vec<Option<HAlign>> = vec![None; columns];
+        for r in &rows {
+            for &(_, col, span, opts) in &r.cells {
+                if span == 1
+                    && let (Some(a), Some(slot)) = (opts.column_alignment, col_align.get_mut(col))
+                    && slot.is_none()
+                {
+                    *slot = Some(a);
+                }
+            }
+        }
+        // Column widths from the single-column cells that size their column.
+        let width_cells: Vec<Vec<(NodeId, f32)>> = (0..columns)
+            .map(|j| {
+                rows.iter()
+                    .flat_map(|r| r.cells.iter())
+                    .filter(|&&(_, col, span, opts)| {
+                        col == j && span == 1 && !opts.unsized_horizontal
+                    })
+                    .map(|&(c, ..)| (c, f32::NAN))
+                    .collect()
+            })
+            .collect();
+        let avail_w = p.width.map(|w| {
+            if w.is_finite() {
+                (w - hs * (columns - 1) as f32).max(0.0)
+            } else {
+                w
+            }
+        });
+        let col_w = self.share_tracks(&width_cells, avail_w, true, d);
+        let col_x: Vec<f32> = col_w
+            .iter()
+            .scan(0.0f32, |x, w| {
+                let at = *x;
+                *x += w + hs;
+                Some(at)
+            })
+            .collect();
+        // Views outside a `GridRow` span every column and widen the grid unless their width
+        // is unsized (`gridCellUnsizedAxes(.horizontal)`, the usual divider).
+        let spanning_w = rows
+            .iter()
+            .filter(|r| r.node.is_none())
+            .flat_map(|r| r.cells.iter())
+            .filter(|&&(.., opts)| !opts.unsized_horizontal)
+            .map(|&(c, ..)| finite(self.size(c, Proposal::new(p.width, None), d).width))
+            .fold(0.0f32, f32::max);
+        let columns_w = col_w.iter().sum::<f32>() + hs * (columns - 1) as f32;
+        let total_w = columns_w.max(spanning_w);
+        let slot_w = |col: usize, span: usize| -> f32 {
+            if col == 0 && span >= columns {
+                return total_w;
+            }
+            let end = (col + span).min(columns);
+            let w: f32 = col_w.get(col..end).map_or(0.0, |s| s.iter().sum());
+            w + hs * (end.saturating_sub(col).saturating_sub(1)) as f32
+        };
+        // Row heights from the cells that size their row, proposed their slot width.
+        let height_cells: Vec<Vec<(NodeId, f32)>> = rows
+            .iter()
+            .map(|r| {
+                r.cells
+                    .iter()
+                    .filter(|&&(.., opts)| !opts.unsized_vertical)
+                    .map(|&(c, col, span, _)| (c, slot_w(col, span)))
+                    .collect()
+            })
+            .collect();
+        let n_rows = rows.len();
+        let avail_h = p.height.map(|h| {
+            if h.is_finite() {
+                (h - vs * n_rows.saturating_sub(1) as f32).max(0.0)
+            } else {
+                h
+            }
+        });
+        let row_h = self.share_tracks(&height_cells, avail_h, false, d);
+        let mut places = Vec::with_capacity(rows.len());
+        let mut y = 0.0f32;
+        for (i, r) in rows.iter().enumerate() {
+            let h = row_h.get(i).copied().unwrap_or(0.0);
+            let v = match r.align.unwrap_or(alignment.v) {
+                VAlign::FirstBaseline | VAlign::LastBaseline => VAlign::Center,
+                v => v,
+            };
+            let mut cell_places = Vec::with_capacity(r.cells.len());
+            for &(c, col, span, _) in &r.cells {
+                let w = slot_w(col, span);
+                let cp = Proposal::new(Some(w), Some(h));
+                let cs = self.size(c, cp, d);
+                let ha = if span == 1 {
+                    col_align.get(col).copied().flatten().unwrap_or(alignment.h)
+                } else {
+                    alignment.h
+                };
+                let x = col_x.get(col).copied().unwrap_or(0.0) + align_h(ha, w, finite(cs.width));
+                let cy = align_v(v, h, finite(cs.height));
+                cell_places.push((c, Point::new(x, cy), cp));
+            }
+            match r.node {
+                Some(row) => {
+                    let size = Size::new(total_w, h);
+                    self.rows.insert(row, (size, cell_places));
+                    places.push((row, Point::new(0.0, y), Proposal::size(size)));
+                }
+                None => {
+                    for (c, origin, cp) in cell_places {
+                        places.push((c, Point::new(origin.x, y + origin.y), cp));
+                    }
+                }
+            }
+            y += h + vs;
+        }
+        let height = if n_rows == 0 { 0.0 } else { y - vs };
+        (Size::new(total_w.max(0.0), height.max(0.0)), places)
     }
 
     /// A lazy grid: resolves the track lengths across the grid, then fills lines of
@@ -1207,7 +1867,10 @@ impl<'a> Engine<'a> {
                         .map(|x| finite(x.min))
                         .sum();
                     let mut group: Vec<&Info> = info.iter().filter(|x| x.key == *key).collect();
-                    group.sort_by(|a, b| a.flex.total_cmp(&b.flex).then(a.i.cmp(&b.i)));
+                    // Least flexible first; children of equal flexibility are served from the
+                    // last one (iOS 18 Simulator, Stage 12: a horizontal scroll view after two
+                    // lazy grids of the same flexibility is offered a third of the space).
+                    group.sort_by(|a, b| a.flex.total_cmp(&b.flex).then(b.i.cmp(&a.i)));
                     let mut avail = (remaining - lower).max(0.0);
                     let mut count = group.len();
                     for x in group {
@@ -1415,6 +2078,11 @@ impl<'a> Engine<'a> {
         }
         if let Some(f) = self.frames.get_mut(id) {
             *f = Rect::from_origin_size(origin, size.sanitized());
+        }
+        if matches!(self.node(id).map(|n| n.kind), Some(Kind::FirstFit { .. }))
+            && let Some(&(c, ..)) = places.first()
+        {
+            self.choices.push((id, c));
         }
         for (c, rel, cp) in places {
             self.place(

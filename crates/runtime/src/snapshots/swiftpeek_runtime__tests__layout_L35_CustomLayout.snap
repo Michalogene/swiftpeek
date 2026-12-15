@@ -1,0 +1,59 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+LayoutsView @ 0 251.5 375×184
+  .padding(16) @ 0 251.5 375×184
+    VStack(spacing: 24) @ 16 267.5 343×152
+      FlowLayout #flow @ 16 267.5 343×63
+        .background #tag-Swift @ 16 267.5 57.5×28.5
+          .padding(4, 0, 4, 0) @ 16 267.5 57.5×28.5
+            .padding(0, 10, 0, 10) @ 16 271.5 57.5×20.5
+              Text("Swift") @ 26 271.5 37.5×20.5
+          Capsule(fill: #007aff33) @ 16 267.5 57.5×28.5
+        .background #tag-SwiftUI @ 79.5 267.5 74×28.5
+          .padding(4, 0, 4, 0) @ 79.5 267.5 74×28.5
+            .padding(0, 10, 0, 10) @ 79.5 271.5 74×20.5
+              Text("SwiftUI") @ 89.5 271.5 54×20.5
+          Capsule(fill: #007aff33) @ 79.5 267.5 74×28.5
+        .background #tag-Rust @ 159.5 267.5 53.5×28.5
+          .padding(4, 0, 4, 0) @ 159.5 267.5 53.5×28.5
+            .padding(0, 10, 0, 10) @ 159.5 271.5 53.5×20.5
+              Text("Rust") @ 169.5 271.5 33.5×20.5
+          Capsule(fill: #007aff33) @ 159.5 267.5 53.5×28.5
+        .background #tag-Windows @ 219 267.5 90.5×28.5
+          .padding(4, 0, 4, 0) @ 219 267.5 90.5×28.5
+            .padding(0, 10, 0, 10) @ 219 271.5 90.5×20.5
+              Text("Windows") @ 229 271.5 70.5×20.5
+          Capsule(fill: #007aff33) @ 219 267.5 90.5×28.5
+        .background #tag-Layout @ 16 302 71×28.5
+          .padding(4, 0, 4, 0) @ 16 302 71×28.5
+            .padding(0, 10, 0, 10) @ 16 306 71×20.5
+              Text("Layout") @ 26 306 51×20.5
+          Capsule(fill: #007aff33) @ 16 302 71×28.5
+        .background #tag-Preview @ 93 302 80×28.5
+          .padding(4, 0, 4, 0) @ 93 302 80×28.5
+            .padding(0, 10, 0, 10) @ 93 306 80×20.5
+              Text("Preview") @ 103 306 60×20.5
+          Capsule(fill: #007aff33) @ 93 302 80×28.5
+        .background #tag-MCP @ 179 302 57.5×28.5
+          .padding(4, 0, 4, 0) @ 179 302 57.5×28.5
+            .padding(0, 10, 0, 10) @ 179 306 57.5×20.5
+              Text("MCP") @ 189 306 37.5×20.5
+          Capsule(fill: #007aff33) @ 179 302 57.5×28.5
+      EqualWidthHStack #equal @ 57 354.5 261.5×20.5
+        .background #equal-0 @ 57 354.5 80.5×20.5
+          .frame(maxWidth: infinity) @ 57 354.5 80.5×20.5
+            Text("One") @ 81.5 354.5 31.5×20.5
+          Fill @ 57 354.5 80.5×20.5
+        .background #equal-1 @ 147.5 354.5 80.5×20.5
+          .frame(maxWidth: infinity) @ 147.5 354.5 80.5×20.5
+            Text("Three") @ 165.5 354.5 44.5×20.5
+          Fill @ 147.5 354.5 80.5×20.5
+        .background #equal-2 @ 238 354.5 80.5×20.5
+          .frame(maxWidth: infinity) @ 238 354.5 80.5×20.5
+            Text("Seventeen") @ 238 354.5 80.5×20.5
+          Fill @ 238 354.5 80.5×20.5
+      HStackLayout #any @ 141.5 399 92.5×20.5
+        Text("Any") #any-0 @ 141.5 399 29.5×20.5
+        Text("Layout") #any-1 @ 183 399 51×20.5

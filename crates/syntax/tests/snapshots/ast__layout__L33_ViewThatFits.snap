@@ -1,0 +1,62 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct FitsView @4:1
+  (: View)
+  (var @5:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (spacing: 20)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call ViewThatFits
+                          (trailing
+                            (closure
+                              (call HStack (trailing (closure (call Text "A label that needs room") (call Text "Second part"))))
+                              (call
+                                (.
+                                  (call VStack (trailing (closure (call Text "A label that needs room") (call Text "Second part"))))
+                                  accessibilityIdentifier)
+                                "narrow"))))
+                        frame)
+                      (width: 220))
+                    accessibilityIdentifier)
+                  "first-fit")
+                (call
+                  (.
+                    (call ViewThatFits
+                      (in: .horizontal)
+                      (trailing
+                        (closure
+                          (call Text "This text is far too long to fit on one line here")
+                          (call (. (call Text "Short") accessibilityIdentifier) "short"))))
+                    frame)
+                  (width: 150))
+                (call
+                  (.
+                    (call
+                      (.
+                        (call ViewThatFits
+                          (in: .vertical)
+                          (trailing
+                            (closure
+                              (call (. (. Color red) frame) (width: 120) (height: 80))
+                              (call
+                                (. (call (. (. Color orange) frame) (width: 120) (height: 60)) accessibilityIdentifier)
+                                "last-resort"))))
+                        frame)
+                      (height: 40))
+                    accessibilityIdentifier)
+                  "none-fits")
+                (call ViewThatFits
+                  (trailing
+                    (closure (call (. (call Text "Fits") accessibilityIdentifier) "fits") (call Text "Never shown")))))))
+          padding)))))
+(#Preview (trailing (closure (call FitsView))))

@@ -1,0 +1,13 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 4177  lines: 114
+nodes: 1445 (971 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     5  struct FlowLayout
+    44  struct EqualWidthHStack
+    68  struct LayoutsView
+   112  #Preview
+diagnostics: none

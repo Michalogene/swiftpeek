@@ -1,0 +1,147 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct FlowLayout @5:1
+  (: Layout)
+  (var @6:5 spacing : CGFloat = 8)
+  (func sizeThatFits @8:5
+    (params (proposal : ProposedViewSize) (subviews : Subviews) (cache inout : ()))
+    ->
+    CGSize
+    (body
+      (let @9:9 width = (?? (. proposal width) 300))
+      (var @10:9 x : CGFloat = 0)
+      (var @11:9 y : CGFloat = 0)
+      (var @12:9 rowHeight : CGFloat = 0)
+      (for @13:9 subview
+        (in subviews)
+        (do
+          (let @14:13 size = (call (. subview sizeThatFits) .unspecified))
+          (if @15:13
+            (cond (&& (> (+ x (. size width)) width) (> x 0)))
+            (then (= x 0) (+= y (+ rowHeight spacing)) (= rowHeight 0)))
+          (+= x (+ (. size width) spacing))
+          (= rowHeight (call max rowHeight (. size height)))))
+      (return (call CGSize (width: width) (height: (+ y rowHeight))))))
+  (func placeSubviews @26:5
+    (params (in bounds : CGRect) (proposal : ProposedViewSize) (subviews : Subviews) (cache inout : ()))
+    (body
+      (var @27:9 x = (. bounds minX))
+      (var @28:9 y = (. bounds minY))
+      (var @29:9 rowHeight : CGFloat = 0)
+      (for @30:9 subview
+        (in subviews)
+        (do
+          (let @31:13 size = (call (. subview sizeThatFits) .unspecified))
+          (if @32:13
+            (cond (&& (> (+ x (. size width)) (. bounds maxX)) (> x (. bounds minX))))
+            (then (= x (. bounds minX)) (+= y (+ rowHeight spacing)) (= rowHeight 0)))
+          (call
+            (. subview place)
+            (at: (call CGPoint (x: x) (y: y)))
+            (anchor: .topLeading)
+            (proposal: .unspecified))
+          (+= x (+ (. size width) spacing))
+          (= rowHeight (call max rowHeight (. size height))))))))
+(struct EqualWidthHStack @44:1
+  (: Layout)
+  (func sizeThatFits @45:5
+    (params (proposal : ProposedViewSize) (subviews : Subviews) (cache inout : ()))
+    ->
+    CGSize
+    (body
+      (let @46:9 sizes =
+        (call (. subviews map) (trailing (closure (call (. $0 sizeThatFits) .unspecified)))))
+      (let @47:9 widest = (?? (call (. (call (. sizes map) (trailing (closure (. $0 width)))) max)) 0))
+      (let @48:9 tallest = (?? (call (. (call (. sizes map) (trailing (closure (. $0 height)))) max)) 0))
+      (let @49:9 spacing = (* (call CGFloat (call max (- (. subviews count) 1) 0)) 10))
+      (return
+        (call CGSize (width: (+ (* widest (call CGFloat (. subviews count))) spacing)) (height: tallest)))))
+  (func placeSubviews @53:5
+    (params (in bounds : CGRect) (proposal : ProposedViewSize) (subviews : Subviews) (cache inout : ()))
+    (body
+      (let @54:9 sizes =
+        (call (. subviews map) (trailing (closure (call (. $0 sizeThatFits) .unspecified)))))
+      (let @55:9 widest = (?? (call (. (call (. sizes map) (trailing (closure (. $0 width)))) max)) 0))
+      (var @56:9 x = (+ (. bounds minX) (/ widest 2)))
+      (for @57:9 subview
+        (in subviews)
+        (do
+          (call
+            (. subview place)
+            (at: (call CGPoint (x: x) (y: (. bounds midY))))
+            (anchor: .center)
+            (proposal: (call ProposedViewSize (width: widest) (height: (. bounds height)))))
+          (+= x (+ widest 10)))))))
+(struct LayoutsView @68:1
+  (: View)
+  (let @69:5 tags = (array "Swift" "SwiftUI" "Rust" "Windows" "Layout" "Preview" "MCP"))
+  (var @71:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (spacing: 24)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call FlowLayout
+                      (spacing: 6)
+                      (trailing
+                        (closure
+                          (call ForEach tags
+                            (id: \.self)
+                            (trailing
+                              (closure
+                                (params (tag))
+                                (call
+                                  (.
+                                    (call
+                                      (. (call (. (call (. (call Text tag) padding) .horizontal 10) padding) .vertical 4) background)
+                                      (call (. (call Capsule) fill) (call (. .blue opacity) 0.2)))
+                                    accessibilityIdentifier)
+                                  (str "tag-" (\ tag)))))))))
+                    accessibilityIdentifier)
+                  "flow")
+                (call
+                  (.
+                    (call EqualWidthHStack
+                      (trailing
+                        (closure
+                          (call
+                            (.
+                              (call
+                                (. (call (. (call Text "One") frame) (maxWidth: .infinity)) background)
+                                (call (. (. Color green) opacity) 0.3))
+                              accessibilityIdentifier)
+                            "equal-0")
+                          (call
+                            (.
+                              (call
+                                (. (call (. (call Text "Three") frame) (maxWidth: .infinity)) background)
+                                (call (. (. Color green) opacity) 0.3))
+                              accessibilityIdentifier)
+                            "equal-1")
+                          (call
+                            (.
+                              (call
+                                (. (call (. (call Text "Seventeen") frame) (maxWidth: .infinity)) background)
+                                (call (. (. Color green) opacity) 0.3))
+                              accessibilityIdentifier)
+                            "equal-2"))))
+                    accessibilityIdentifier)
+                  "equal")
+                (call
+                  (.
+                    (call AnyLayout
+                      (call HStackLayout (spacing: 12))
+                      (trailing
+                        (closure
+                          (call (. (call Text "Any") accessibilityIdentifier) "any-0")
+                          (call (. (call Text "Layout") accessibilityIdentifier) "any-1"))))
+                    accessibilityIdentifier)
+                  "any"))))
+          padding)))))
+(#Preview (trailing (closure (call LayoutsView))))

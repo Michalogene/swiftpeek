@@ -58,6 +58,7 @@ Since Stage 7, rendering diagnostics carry the file and range of the call that b
 | `view.not-a-view` | warning | layout | A value that is not a view in view position (a number, a string…); it renders as a placeholder. |
 | `view.too-large` | warning | layout | The view tree is deeper than 96 levels or larger than 50 000 nodes; the rest is not rendered. |
 | `view.too-many-rows` | info | layout | A `ForEach` / `List` with more than 500 rows; only the first 500 are rendered. |
+| `view.async-image` | info | asset | `AsyncImage` never loads from the network (rendering is offline and deterministic): it shows its `placeholder`, its content closure called with `AsyncImagePhase.empty`, or a gray fill. Reported once per screen. |
 | `asset.missing` | warning | asset | An image asset that is not in the project's asset catalogs (`*.imageset`), or a color asset (not supported before Stage 14); it renders as a placeholder / gray. |
 | `symbol.unmapped` | info | asset | An SF Symbol with no open-source equivalent in the mapping and no related mapped name; a neutral glyph is drawn (mapped names: `docs/symbols.md`). |
 | `symbol.approximated` | info | asset | An SF Symbol that is not mapped itself, drawn with the closest mapped name (`.fill` dropped or a shorter dotted prefix, e.g. `bell.badge.waveform` → `bell.badge`). |
