@@ -339,13 +339,14 @@ fn run_device(
         let docs = Path::new(container.trim()).join("Documents");
         let start = Instant::now();
         while !docs.join("conformance.done").is_file() {
+            take_screenshots(&udid, &docs, out, id);
             if start.elapsed() > Duration::from_secs(timeout) {
                 return Err(format!(
                     "no result after {timeout} s (see {})",
                     log.display()
                 ));
             }
-            std::thread::sleep(Duration::from_secs(2));
+            std::thread::sleep(Duration::from_millis(250));
         }
         let dest = out.join(format!("{id}.json"));
         std::fs::copy(docs.join("conformance.json"), &dest)
@@ -355,6 +356,47 @@ fn run_device(
     let _ = tool("xcrun", &["simctl", "shutdown", &udid], None);
     let _ = tool("xcrun", &["simctl", "delete", &udid], None);
     result
+}
+
+/// Answers the harness's screenshot requests (`Documents/shot-<name>.request`, Stage 13b):
+/// takes the simulator screenshot as `<out>/<device>-<name>.png`, then writes
+/// `shot-<name>.taken`. The screenshots are CI artifacts for maintainers (they contain
+/// Apple's fonts and symbols): never commit them.
+fn take_screenshots(udid: &str, docs: &Path, out: &Path, id: &str) {
+    let Ok(entries) = std::fs::read_dir(docs) else {
+        return;
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter_map(|f| {
+            f.strip_prefix("shot-")?
+                .strip_suffix(".request")
+                .map(str::to_owned)
+        })
+        .collect();
+    names.sort();
+    for name in names {
+        let safe: String = name
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let png = out.join(format!("{id}-{safe}.png"));
+        if let Err(e) = tool(
+            "xcrun",
+            &["simctl", "io", udid, "screenshot", &png.to_string_lossy()],
+            None,
+        ) {
+            eprintln!("warning: screenshot {name}: {e}");
+        }
+        let _ = std::fs::remove_file(docs.join(format!("shot-{name}.request")));
+        let _ = std::fs::write(docs.join(format!("shot-{name}.taken")), b"taken\n");
+    }
 }
 
 /// The newest available iOS runtime whose version starts with `major` (else the newest iOS

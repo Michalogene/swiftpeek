@@ -25,6 +25,12 @@ The app (`harness/Sources/Runner.swift`) shows each preview full screen in a
 - `UIFont.preferredFont(forTextStyle:)` metrics of every text style;
 - per preview, the probe frame of each identified view (and its accessibility frame when
   unambiguous, as a cross-check).
+- (Stage 13b) the view tree under each bar (`chrome.views`: class, frame, corner radius,
+  colors), the frames of a gallery of SwiftUI controls (`gallery`, `galleryViews`), and
+  simulator screenshots of the bars and galleries in light and dark, taken by `run` through a
+  file handshake (`Documents/shot-<name>.request` → `<device>-<name>.png`). The screenshots
+  are CI artifacts for maintainers: they contain Apple's fonts and symbols, **never commit
+  them**; only numbers read from them go into the repository.
 
 `cargo xtask conformance compare` renders the same previews with SwiftPeek on the same
 device and compares the frames: exact within ±0.5 pt; for views that draw text or symbols,
@@ -51,6 +57,10 @@ publishes the report in the job summary and as the `conformance` artifact. When 
 provide an arm64 runner ("The job was not acquired by Runner of type hosted"), dispatch it on
 Intel: `gh workflow run conformance.yml -f ios=18 -f runner=macos-15-intel` (Stage 12c: the
 Intel simulator records the same frames).
+
+`-f ios=26` records the iOS 26 chrome (Liquid Glass) on the iPhone 17 family and Air: the
+workflow selects the runner's newest Xcode 26 and downloads the iOS runtime when the image
+lacks it.
 
 `prepare` and `compare` run on any OS: a reference recorded on a Mac can be compared on
 Windows.

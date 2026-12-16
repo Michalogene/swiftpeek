@@ -1,8 +1,8 @@
-// SwiftPeek differential conformance harness: measures the device, the system bars, the
-// text styles at every Dynamic Type size, the SF Symbols SwiftPeek maps and every fixture
-// preview (landscape ones turned), then the device and the bars in landscape, writes
-// `Documents/conformance.json` (`swiftpeek-conformance/1`, parsed by
-// crates/conformance/src/reference.rs), then exits.
+// SwiftPeek differential conformance harness: measures the device, the system bars (with
+// their views and screenshots, Glass.swift), a gallery of controls, the text styles at every
+// Dynamic Type size, the SF Symbols SwiftPeek maps and every fixture preview (landscape ones
+// turned), then the device and the bars in landscape, writes `Documents/conformance.json`
+// (`swiftpeek-conformance/1`, parsed by crates/conformance/src/reference.rs), then exits.
 
 import SwiftUI
 import UIKit
@@ -15,6 +15,8 @@ final class ConformanceRunner {
     private var chrome: [String: Any] = [:]
     private var landscape: [String: Any] = [:]
     private var results: [[String: Any]] = []
+    private var gallery: [String: Any] = [:]
+    private var galleryViews: [String: Any] = [:]
     /// The orientation last requested (the window starts in portrait).
     private var isLandscape = false
 
@@ -27,7 +29,9 @@ final class ConformanceRunner {
         log("measuring \(ConformanceFixtures.all.count) previews")
         measureChrome { [self] bars in
             chrome = bars
-            next(0)
+            measureGalleries { [self] in
+                next(0)
+            }
         }
     }
 
@@ -54,7 +58,7 @@ final class ConformanceRunner {
     private func measureLandscape(then done: @escaping () -> Void) {
         window.rootViewController = UIViewController()
         orient(landscape: true) { [self] in
-            measureChrome { [self] bars in
+            measureChrome(prefix: "landscape") { [self] bars in
                 let screen = window.screen
                 let insets = window.safeAreaInsets
                 let statusBar = window.windowScene?.statusBarManager?.statusBarFrame ?? .zero
@@ -81,12 +85,17 @@ final class ConformanceRunner {
     // MARK: - System bars
 
     /// The frames of an inline and a large navigation bar, a toolbar and a tab bar, as UIKit
-    /// lays them out on this device (SwiftUI's bars are these UIKit bars).
-    private func measureChrome(then done: @escaping ([String: Any]) -> Void) {
+    /// lays them out on this device (SwiftUI's bars are these UIKit bars), with the views
+    /// under each bar (`views`) and a screenshot of each screen (`<prefix>-*.png`).
+    private func measureChrome(
+        prefix: String = "portrait", then done: @escaping ([String: Any]) -> Void
+    ) {
         var bars: [String: Any] = [:]
+        var views: [String: Any] = [:]
         let inline = UIViewController()
         inline.title = "Inline"
         inline.navigationItem.largeTitleDisplayMode = .never
+        inline.navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .add)
         inline.toolbarItems = [UIBarButtonItem(systemItem: .done)]
         let nav = UINavigationController(rootViewController: inline)
         nav.setToolbarHidden(false, animated: false)
@@ -94,28 +103,76 @@ final class ConformanceRunner {
         after(settle) { [self] in
             bars["navigationBar"] = rect(inWindow: nav.navigationBar)
             bars["toolbar"] = rect(inWindow: nav.toolbar)
-            let large = UIViewController()
-            large.title = "Large"
-            let largeNav = UINavigationController(rootViewController: large)
-            largeNav.navigationBar.prefersLargeTitles = true
-            window.rootViewController = largeNav
-            after(settle) { [self] in
-                bars["navigationBarLarge"] = rect(inWindow: largeNav.navigationBar)
-                let tabs = UITabBarController()
-                let first = UIViewController()
-                first.tabBarItem = UITabBarItem(
-                    title: "First", image: UIImage(systemName: "house"), tag: 0)
-                let second = UIViewController()
-                second.tabBarItem = UITabBarItem(
-                    title: "Second", image: UIImage(systemName: "gearshape"), tag: 1)
-                tabs.viewControllers = [first, second]
-                window.rootViewController = tabs
+            views["navigationBar"] = ChromeViews.dump(nav.navigationBar)
+            views["toolbar"] = ChromeViews.dump(nav.toolbar)
+            Screenshot.request("\(prefix)-inline") { [self] in
+                let large = UIViewController()
+                large.title = "Large"
+                let largeNav = UINavigationController(rootViewController: large)
+                largeNav.navigationBar.prefersLargeTitles = true
+                window.rootViewController = largeNav
                 after(settle) { [self] in
-                    bars["tabBar"] = rect(inWindow: tabs.tabBar)
-                    done(bars)
+                    bars["navigationBarLarge"] = rect(inWindow: largeNav.navigationBar)
+                    views["navigationBarLarge"] = ChromeViews.dump(largeNav.navigationBar)
+                    Screenshot.request("\(prefix)-large") { [self] in
+                        let tabs = UITabBarController()
+                        let first = UIViewController()
+                        first.tabBarItem = UITabBarItem(
+                            title: "First", image: UIImage(systemName: "house"), tag: 0)
+                        let second = UIViewController()
+                        second.tabBarItem = UITabBarItem(
+                            title: "Second", image: UIImage(systemName: "gearshape"), tag: 1)
+                        tabs.viewControllers = [first, second]
+                        window.rootViewController = tabs
+                        after(settle) { [self] in
+                            bars["tabBar"] = rect(inWindow: tabs.tabBar)
+                            views["tabBar"] = ChromeViews.dump(tabs.tabBar)
+                            bars["views"] = views
+                            Screenshot.request("\(prefix)-tabs") {
+                                done(bars)
+                            }
+                        }
+                    }
                 }
             }
         }
+    }
+
+    // MARK: - Galleries
+
+    /// SwiftUI controls and the navigation chrome in light and dark: frames (light) and
+    /// screenshots of both.
+    private func measureGalleries(then done: @escaping () -> Void) {
+        let screens: [(String, Bool, @MainActor () -> AnyView)] = [
+            ("controls-light", false, { AnyView(ControlGallery()) }),
+            ("controls-dark", true, { AnyView(ControlGallery()) }),
+            ("navigation-light", false, { AnyView(NavigationGallery()) }),
+            ("navigation-dark", true, { AnyView(NavigationGallery()) }),
+        ]
+        func step(_ i: Int) {
+            guard i < screens.count else {
+                window.overrideUserInterfaceStyle = .light
+                done()
+                return
+            }
+            let (name, dark, make) = screens[i]
+            FrameRecorder.shared.reset()
+            window.overrideUserInterfaceStyle = dark ? .dark : .light
+            let host = UIHostingController(rootView: make())
+            window.rootViewController = host
+            after(settle + 0.4) { [self] in
+                if !dark {
+                    gallery[name] = FrameRecorder.shared.snapshot().map { id, frame in
+                        ["id": id, "frame": rect(frame)] as [String: Any]
+                    }
+                    galleryViews[name] = ChromeViews.dump(host.view, maxDepth: 12, limit: 400)
+                }
+                Screenshot.request(name) {
+                    step(i + 1)
+                }
+            }
+        }
+        step(0)
     }
 
     // MARK: - Fixtures
@@ -287,6 +344,8 @@ final class ConformanceRunner {
             "statusBar": rect(statusBar),
             "chrome": chrome,
             "landscape": landscape,
+            "gallery": gallery,
+            "galleryViews": galleryViews,
             "fonts": fonts(),
             "symbols": SymbolMetrics.measure(),
             "fixtures": results,

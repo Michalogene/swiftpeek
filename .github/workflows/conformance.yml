@@ -14,11 +14,11 @@ on:
         default: "18"
       runner:
         description: >-
-          macOS runner label (macos-15 is arm64; macos-15-intel when GitHub cannot provide an
-          arm64 runner, as during Stage 12b–12c)
+          macOS runner label (macos-15 and macos-26 are arm64; macos-15-intel when GitHub
+          cannot provide an arm64 runner, as during Stage 12b–13b)
         default: macos-15
         type: choice
-        options: [macos-15, macos-15-intel]
+        options: [macos-15, macos-15-intel, macos-26]
       devices:
         description: >-
           Comma-separated SwiftPeek device ids (default: every device the iOS runtime knows,
@@ -56,6 +56,24 @@ jobs:
       - uses: actions/checkout@v4
       - run: rustup show active-toolchain
       - uses: Swatinem/rust-cache@v2
+      - name: Select Xcode
+        # iOS 26 runtimes (Liquid Glass, the iPhone 17 family and Air) need Xcode 26; older
+        # majors keep the image's default Xcode. The runtime is downloaded when the image
+        # does not have it.
+        env:
+          IOS: ${{ inputs.ios || '18' }}
+        run: |
+          if [ "${IOS%%.*}" -ge 26 ]; then
+            xcode=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1)
+            if [ -z "$xcode" ]; then
+              echo "::error::no Xcode 26 on this runner"; ls -d /Applications/Xcode*.app; exit 1
+            fi
+            sudo xcode-select -s "$xcode/Contents/Developer"
+          fi
+          xcodebuild -version
+          if ! xcrun simctl list runtimes | grep -q "iOS ${IOS%%.*}\."; then
+            xcodebuild -downloadPlatform iOS
+          fi
       - name: Tools
         run: |
           brew install xcodegen
@@ -85,3 +103,4 @@ jobs:
             target/conformance/*.json
             target/conformance/*.md
             target/conformance/*.log
+            target/conformance/*.png
