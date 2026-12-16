@@ -361,6 +361,29 @@ impl Api {
         None
     }
 
+    /// The type declaring static methods `name` for `ty`: `ty` itself or, for a protocol,
+    /// an ancestor or a conformer (`Shape.rect(cornerRadius:)` next to `Shape.rect`).
+    #[must_use]
+    pub fn static_method_owner<'a>(&'a self, ty: &str, name: &str) -> Option<&'a str> {
+        let spec = self.get(ty)?;
+        if spec.static_methods.contains_key(name) {
+            return Some(&spec.name);
+        }
+        if spec.kind != TypeKind::Protocol {
+            return None;
+        }
+        for a in self.ancestors(&spec.name).into_iter().skip(1) {
+            if let Some(t) = self.types.get(a)
+                && t.static_methods.contains_key(name)
+            {
+                return Some(&t.name);
+            }
+        }
+        self.conformers(&spec.name)
+            .find(|c| c.static_methods.contains_key(name))
+            .map(|c| c.name.as_str())
+    }
+
     /// Static methods `name` of `ty` (overloads in preference order), even when a static
     /// property has the same name (`Animation.easeInOut` and `Animation.easeInOut(duration:)`).
     #[must_use]

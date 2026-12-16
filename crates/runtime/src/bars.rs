@@ -300,7 +300,12 @@ impl Builder<'_> {
         if depth > 0 {
             self.prop(stack, "depth", depth.to_string());
         }
-        let lift = self.screen.safe_area.y - self.nav_bar_top;
+        // iOS 26 starts the navigation bar at the top safe-area inset.
+        let lift = if b.glass.is_some() {
+            0.0
+        } else {
+            self.screen.safe_area.y - self.nav_bar_top
+        };
         let stack = if lift > 0.0 {
             self.wrap(stack, ".navigationBar", Kind::BarTop { lift }, Draw::None)
         } else {
@@ -451,12 +456,21 @@ impl Builder<'_> {
         if let Some(back) = back {
             leading.push(self.back_button(back, env, p));
         }
+        if b.glass.is_some() && bar_env.tint.is_none() {
+            // iOS 26 draws bar items in the label color on their glass.
+            bar_env.tint = Some(env.color("label"));
+        }
         for it in items {
             let mut e = bar_env.clone();
             if it.placement == "confirmationAction" {
                 e.font.weight = Some(600.0);
             }
-            let kids = self.build_arg(&it.content, &e, &it.path);
+            let mut kids = self.build_arg(&it.content, &e, &it.path);
+            if let Some(g) = b.glass {
+                for k in &mut kids {
+                    *k = self.glass_bar_item(*k, g.item_height, g.item_padding, &e);
+                }
+            }
             match it.placement.as_str() {
                 "topBarLeading" | "navigationBarLeading" | "cancellationAction" | "navigation" => {
                     leading.extend(kids);
@@ -530,7 +544,11 @@ impl Builder<'_> {
 
     /// The back button: a chevron and the previous screen's title, in the tint color.
     fn back_button(&mut self, title: &str, env: &Env, p: &str) -> NodeId {
-        let tint = Fill::Color(env.accent());
+        let glass = self.bar().glass;
+        let tint = Fill::Color(match (glass, env.tint) {
+            (Some(_), None) => env.color("label"),
+            _ => env.accent(),
+        });
         let e = Self::symbol_env(env, 17.0, Some(600.0));
         let chevron = self.symbol_node(
             env.chevron(false),
@@ -538,22 +556,27 @@ impl Builder<'_> {
             &format!("{p}/back/chevron"),
             Some(tint.clone()),
         );
-        let mut te = env.clone();
-        te.line_limit = Some(1);
-        let text = self.styled_text(
-            title,
-            &te,
-            &format!("{p}/back/title"),
-            Some(TextStyle::Body),
-            None,
-            Some(tint),
-        );
-        let row = self.hstack(
-            &format!("{p}/back/row"),
-            vec![chevron, text],
-            Some(3.0),
-            VAlign::Center,
-        );
+        let row = if let Some(g) = glass {
+            // iOS 26: a chevron alone in a glass circle (the title is in the tree only).
+            self.glass_bar_item(chevron, g.item_height, g.item_padding, env)
+        } else {
+            let mut te = env.clone();
+            te.line_limit = Some(1);
+            let text = self.styled_text(
+                title,
+                &te,
+                &format!("{p}/back/title"),
+                Some(TextStyle::Body),
+                None,
+                Some(tint),
+            );
+            self.hstack(
+                &format!("{p}/back/row"),
+                vec![chevron, text],
+                Some(3.0),
+                VAlign::Center,
+            )
+        };
         let mut node = ViewNode::new(
             format!("{p}/back"),
             "BackButton",
@@ -574,14 +597,15 @@ impl Builder<'_> {
 
     /// The search field of `.searchable`: the bound text (or the prompt), editable.
     fn search_field(&mut self, search: &Search, env: &Env, p: &str) -> NodeId {
+        let sm = self.bar().search;
         let prompt = search.prompt.as_str();
         let secondary = Fill::Color(env.color("secondaryLabel"));
-        let e = Self::symbol_env(env, 15.0, Some(500.0));
+        let e = Self::symbol_env(env, sm.icon_size, Some(500.0));
         let icon = self.symbol_node(
             "magnifyingglass",
             &e,
             &format!("{p}/search/icon"),
-            Some(secondary.clone()),
+            Some(Fill::Color(env.color(sm.icon_color))),
         );
         let id = format!("{p}/search");
         let value = match &search.binding {
@@ -615,14 +639,14 @@ impl Builder<'_> {
             Some(6.0),
             VAlign::Center,
         );
-        let row = self.padded(row, Insets::new(0.0, 8.0, 0.0, 8.0));
+        let row = self.padded(row, Insets::new(0.0, sm.padding, 0.0, sm.padding));
         let row = self.wrap(
             row,
             "SearchField",
             Kind::FlexFrame(FlexFrame {
                 max_width: Some(f32::INFINITY),
-                min_height: Some(36.0),
-                max_height: Some(36.0),
+                min_height: Some(sm.height),
+                max_height: Some(sm.height),
                 alignment: Alignment::new(HAlign::Leading, VAlign::Center),
                 ..FlexFrame::default()
             }),
@@ -631,15 +655,14 @@ impl Builder<'_> {
         let field = self.behind(
             row,
             ShapeKind::RoundedRect {
-                radius: 10.0,
+                radius: sm.radius,
                 continuous: true,
             },
-            Fill::Color(env.color("tertiarySystemFill")),
+            Fill::Color(env.color(sm.fill)),
             "SearchFieldBackground",
         );
         self.prop(field, "prompt", quote(prompt));
-        // The search bar under a navigation bar is 52 pt high (iOS 18 Simulator).
-        let padded = self.padded(field, Insets::new(6.0, 16.0, 10.0, 16.0));
+        let padded = self.padded(field, sm.insets);
         let mut node = ViewNode::new(id.clone(), "SearchField", Kind::Passthrough, Draw::None);
         node.children.push(padded);
         node.props.push(("text".to_owned(), quote(&value)));
@@ -660,6 +683,9 @@ impl Builder<'_> {
         e.in_list = false;
         e.foreground = None;
         e.font = FontDesc::default();
+        if b.glass.is_some() && e.tint.is_none() {
+            e.tint = Some(env.color("label"));
+        }
         // Separate items spread across the bar; the views of one group sit side by side from
         // the leading edge (unless the group has its own spacers); a single view is centred.
         let mut kids = Vec::new();
@@ -667,7 +693,12 @@ impl Builder<'_> {
             if i > 0 {
                 kids.push(self.spacer(&format!("{}/gap", it.path)));
             }
-            let built = self.build_arg(&it.content, &e, &it.path);
+            let mut built = self.build_arg(&it.content, &e, &it.path);
+            if let Some(g) = b.glass {
+                for k in &mut built {
+                    *k = self.glass_bar_item(*k, g.bottom_item_height, g.item_padding, &e);
+                }
+            }
             if built.len() > 1 {
                 let group = self.hstack(
                     &format!("{}/group", it.path),
@@ -718,6 +749,10 @@ impl Builder<'_> {
             }),
             Draw::None,
         );
+        if b.glass.is_some() {
+            // iOS 26 toolbars have no background: the items float on their glass.
+            return row;
+        }
         self.with_bar_chrome(row, env)
     }
 
@@ -949,7 +984,14 @@ impl Builder<'_> {
             let dots = self.page_dots(items.len(), index, env, p);
             self.overlaid(filled, dots, Alignment::new(HAlign::Center, VAlign::Bottom))
         } else {
-            let bar = self.tab_bar(&items, index, binding.as_ref(), env, p);
+            let mut bar = self.tab_bar(&items, index, binding.as_ref(), env, p);
+            if self.bar().glass.is_some() && !self.compact_height {
+                // The floating tab bar shows the screen's background around it.
+                let fill = self
+                    .screen_fill(filled)
+                    .unwrap_or_else(|| Fill::Color(env.color("systemBackground")));
+                bar = self.behind_extended(bar, fill, Edges::ALL, "TabBarBackdrop");
+            }
             self.vstack(p, vec![filled, bar], Some(0.0), HAlign::Center)
         };
         if let Some(node) = self.tree.nodes.get_mut(id) {
@@ -957,6 +999,29 @@ impl Builder<'_> {
         }
         self.prop(id, "selected", index.to_string());
         id
+    }
+
+    /// The fill of the first screen background under `id` (a navigation stack's).
+    fn screen_fill(&self, id: NodeId) -> Option<Fill> {
+        let mut stack = vec![id];
+        let mut steps = 0;
+        while let Some(n) = stack.pop() {
+            steps += 1;
+            if steps > 512 {
+                return None;
+            }
+            let node = self.tree.get(n)?;
+            if matches!(
+                node.name.as_str(),
+                "NavigationBackground" | "ScreenBackground"
+            ) && let Draw::Shape { fill: Some(f), .. } = &node.draw
+            {
+                return Some(f.clone());
+            }
+            // Children in reverse so the depth-first walk visits them in order.
+            stack.extend(node.children.iter().rev().copied());
+        }
+        None
     }
 
     /// The tab bar: one icon (the `.fill` variant when mapped) and title per tab.
@@ -969,12 +1034,14 @@ impl Builder<'_> {
         p: &str,
     ) -> NodeId {
         let b = self.bar();
+        // iOS 26: a floating glass capsule (the compact landscape bar keeps the iOS 18 look).
+        let floating = b.glass.filter(|_| !self.compact_height);
         let mut cells = Vec::new();
         for (i, it) in items.iter().enumerate() {
             let color = if i == selected {
                 env.accent()
             } else {
-                env.color("systemGray")
+                env.color(b.tab_unselected)
             };
             let fill = Fill::Color(color);
             let mut kids = Vec::new();
@@ -1056,7 +1123,31 @@ impl Builder<'_> {
             } else {
                 self.vstack(&format!("{}/tab", it.path), kids, Some(2.0), HAlign::Center)
             };
-            let cell = self.full_width(cell, HAlign::Center);
+            let cell = match floating {
+                Some(g) => {
+                    let framed = self.wrap(
+                        cell,
+                        ".frame",
+                        Kind::Frame {
+                            width: Some(g.tab_width),
+                            height: Some(g.tab_bar_height - 2.0 * g.tab_inset),
+                            alignment: Alignment::CENTER,
+                        },
+                        Draw::None,
+                    );
+                    if i == selected {
+                        self.behind(
+                            framed,
+                            ShapeKind::Capsule,
+                            Fill::Color(env.color(g.tab_pill)),
+                            "TabSelection",
+                        )
+                    } else {
+                        framed
+                    }
+                }
+                None => self.full_width(cell, HAlign::Center),
+            };
             let mut node = ViewNode::new(
                 format!("{}/tabItem", it.path),
                 "TabItem",
@@ -1079,6 +1170,32 @@ impl Builder<'_> {
                 },
             );
             cells.push(cell);
+        }
+        if let Some(g) = floating {
+            let row = self.hstack(&format!("{p}/tabBar"), cells, Some(0.0), VAlign::Center);
+            let i = g.tab_inset;
+            let row = self.padded(row, Insets::new(i, i, i, i));
+            let capsule = self.on_glass(
+                row,
+                ShapeKind::Capsule,
+                crate::glass::GlassKind::Regular,
+                None,
+                env,
+            );
+            // The capsule hangs from the top of the bar into the bottom inset (21 pt above
+            // the screen bottom on the 17 Pro Max), so the content's safe area is unchanged.
+            return self.wrap(
+                capsule,
+                "TabBar",
+                Kind::FlexFrame(FlexFrame {
+                    max_width: Some(f32::INFINITY),
+                    min_height: Some(b.tab_bar_height),
+                    max_height: Some(b.tab_bar_height),
+                    alignment: Alignment::new(HAlign::Center, VAlign::Top),
+                    ..FlexFrame::default()
+                }),
+                Draw::None,
+            );
         }
         let (top_pad, valign) = if self.compact_height {
             (0.0, VAlign::Center)

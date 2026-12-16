@@ -64,6 +64,7 @@ pub(crate) struct WindowFrame {
     pub(crate) dynamic_type: swiftpeek_runtime::DynamicTypeSize,
     pub(crate) locale: &'static swiftpeek_runtime::Locale,
     pub(crate) right_to_left: bool,
+    pub(crate) ios26: bool,
     /// Pixel offset of the screen in the frame.
     pub(crate) screen_px: (u32, u32),
     /// What the window title and menus show.
@@ -449,6 +450,7 @@ pub(crate) fn render_frame(
         dynamic_type: view.dynamic_type,
         locale: view.locale,
         right_to_left: view.right_to_left,
+        ios26: view.ios26,
         screen_px: bezel::screen_origin_px(device, scale),
         file: view.file.clone(),
         key: view.key.clone(),

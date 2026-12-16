@@ -1,0 +1,13 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 4735  lines: 113
+nodes: 1472 (953 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     8  struct ControlGallery
+    66  struct NavigationGallery
+   111  #Preview Controls
+   113  #Preview Navigation
+diagnostics: none

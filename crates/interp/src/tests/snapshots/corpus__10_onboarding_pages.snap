@@ -52,7 +52,7 @@ OnboardingView(pages: [OnboardingPage(id: 0, symbol: "sparkles", title: "Welcome
             .padding(Edge.Set.horizontal, 40.0)
           .tag(2)
       .tabViewStyle(PageTabViewStyle.page)
-      .indexViewStyle(())
+      .indexViewStyle(PageIndexViewStyle.page(backgroundDisplayMode: PageIndexViewStyle.BackgroundDisplayMode.always))
     Button(action: { … })
       label:
         Text("Continue")

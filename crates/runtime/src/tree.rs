@@ -400,6 +400,10 @@ pub enum Draw {
         tint: Color,
         /// Track color when off.
         off: Color,
+        /// Track size (width, height).
+        track: (f32, f32),
+        /// Knob width (its height is the track's less 4 pt; wider than high: a pill).
+        knob: f32,
     },
     /// A `Slider` track and knob (the value is a fraction of the bounds).
     Slider {
@@ -409,6 +413,10 @@ pub enum Draw {
         tint: Color,
         /// Rest of the track.
         track: Color,
+        /// Knob size (width, height; equal: a circle, else a pill).
+        knob: (f32, f32),
+        /// Track thickness.
+        thickness: f32,
     },
     /// A linear `ProgressView` / `Gauge` bar.
     Progress {

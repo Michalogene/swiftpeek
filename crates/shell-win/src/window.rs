@@ -126,6 +126,7 @@ pub(crate) mod cmd {
     pub(crate) const ROTATE: usize = 1209;
     pub(crate) const RTL: usize = 1210;
     pub(crate) const INSPECTOR: usize = 1211;
+    pub(crate) const THEME: usize = 1212;
     /// Dynamic Type sizes, `TEXT_SIZE + index` in `DynamicTypeSize::ALL`.
     pub(crate) const TEXT_SIZE: usize = 1300;
     /// Locales, `LOCALE + index` in `swiftpeek_runtime::locale::ALL`.
@@ -798,6 +799,7 @@ impl Ui {
                         dynamic_type: None,
                         locale: None,
                         right_to_left: None,
+                        theme: None,
                     },
                     screenshot: false,
                 });
@@ -820,6 +822,7 @@ impl Ui {
                         dynamic_type: None,
                         locale: None,
                         right_to_left: None,
+                        theme: None,
                     },
                     screenshot: false,
                 });
@@ -834,6 +837,7 @@ impl Ui {
                             dynamic_type: Some(d.as_str().to_owned()),
                             locale: None,
                             right_to_left: None,
+                            theme: None,
                         },
                         screenshot: false,
                     });
@@ -849,6 +853,22 @@ impl Ui {
                         dynamic_type: None,
                         locale: None,
                         right_to_left: Some(rtl),
+                        theme: None,
+                    },
+                    screenshot: false,
+                });
+            }
+            cmd::THEME => {
+                let ios26 = !f.is_some_and(|f| f.ios26);
+                self.post_request(Request {
+                    command: Command::SetEnvironment {
+                        device: None,
+                        appearance: None,
+                        orientation: None,
+                        dynamic_type: None,
+                        locale: None,
+                        right_to_left: None,
+                        theme: Some(Some(if ios26 { 26 } else { 18 })),
                     },
                     screenshot: false,
                 });
@@ -865,6 +885,7 @@ impl Ui {
                             dynamic_type: None,
                             locale: Some(l.id.to_owned()),
                             right_to_left: None,
+                            theme: None,
                         },
                         screenshot: false,
                     });
@@ -917,6 +938,7 @@ impl Ui {
                             dynamic_type: None,
                             locale: None,
                             right_to_left: None,
+                            theme: None,
                         },
                         screenshot: false,
                     });
@@ -1330,6 +1352,13 @@ fn run_menu(
                 MF_STRING | if rtl { MF_CHECKED } else { 0 },
                 cmd::RTL,
                 "Right to left",
+            );
+            let ios26 = frame.is_some_and(|f| f.ios26);
+            add(
+                menu,
+                MF_STRING | if ios26 { MF_CHECKED } else { 0 },
+                cmd::THEME,
+                "iOS 26 look (Liquid Glass)",
             );
             add(menu, MF_SEPARATOR, 0, "");
             let dark = frame.is_some_and(|f| f.scheme == Scheme::Dark);

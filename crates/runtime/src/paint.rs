@@ -510,16 +510,24 @@ impl Painter<'_> {
                 shape: Shape::Rect(f),
                 paint: Paint::Solid(*c),
             }),
-            Draw::Switch { on, tint, off } => {
-                self.switch(*on, *tint, *off, f);
+            Draw::Switch {
+                on,
+                tint,
+                off,
+                track,
+                knob,
+            } => {
+                self.switch(*on, (*tint, *off), *track, *knob, f);
                 self.mirror_from(start, f);
             }
             Draw::Slider {
                 fraction,
                 tint,
                 track,
+                knob,
+                thickness,
             } => {
-                self.slider(*fraction, *tint, *track, f);
+                self.slider(*fraction, (*tint, *track), *knob, *thickness, f);
                 self.mirror_from(start, f);
             }
             Draw::Progress {
@@ -736,12 +744,20 @@ impl Painter<'_> {
         });
     }
 
-    fn switch(&mut self, on: bool, tint: Color, off: Color, f: Rect) {
+    fn switch(
+        &mut self,
+        on: bool,
+        (tint, off): (Color, Color),
+        size: (f32, f32),
+        knob_w: f32,
+        f: Rect,
+    ) {
+        let (w, h) = size;
         let track = Rect::new(
-            f.x + (f.width - 51.0).max(0.0) / 2.0,
-            f.y + (f.height - 31.0).max(0.0) / 2.0,
-            51.0_f32.min(f.width),
-            31.0_f32.min(f.height),
+            f.x + (f.width - w).max(0.0) / 2.0,
+            f.y + (f.height - h).max(0.0) / 2.0,
+            w.min(f.width),
+            h.min(f.height),
         );
         self.items.push(Item::Fill {
             shape: Shape::RoundedRect {
@@ -752,29 +768,53 @@ impl Painter<'_> {
             paint: Paint::Solid(if on { tint } else { off }),
         });
         let d = (track.height - 4.0).max(0.0);
+        let kw = knob_w.max(d).min((track.width - 4.0).max(0.0));
         let x = if on {
-            track.max_x() - 2.0 - d
+            track.max_x() - 2.0 - kw
         } else {
             track.x + 2.0
         };
-        let knob = Rect::new(x, track.y + 2.0, d, d);
+        let knob = Rect::new(x, track.y + 2.0, kw, d);
+        self.knob(knob, 3.0, 8.0, 0.15);
+    }
+
+    /// A white knob with a soft shadow: a circle, or a pill when wider than high.
+    fn knob(&mut self, knob: Rect, dy: f32, blur: f32, alpha: f32) {
+        let r = knob.height / 2.0;
         self.items.push(Item::Shadow {
-            rect: knob.offset(0.0, 3.0),
-            radius: d / 2.0,
-            blur: 8.0,
-            color: Color::rgba(0.0, 0.0, 0.0, 0.15),
+            rect: knob.offset(0.0, dy),
+            radius: r,
+            blur,
+            color: Color::rgba(0.0, 0.0, 0.0, alpha),
         });
+        let shape = if knob.width > knob.height {
+            Shape::RoundedRect {
+                rect: knob,
+                radius: r,
+                continuous: false,
+            }
+        } else {
+            Shape::Ellipse(knob)
+        };
         self.items.push(Item::Fill {
-            shape: Shape::Ellipse(knob),
+            shape,
             paint: Paint::Solid(Color::WHITE),
         });
     }
 
-    /// A slider: a 4 pt track filled up to the knob, and a white 27 pt knob with a shadow.
-    fn slider(&mut self, fraction: f32, tint: Color, track: Color, f: Rect) {
+    /// A slider: a track filled up to the knob, and a white knob (circle or pill) with a shadow.
+    fn slider(
+        &mut self,
+        fraction: f32,
+        (tint, track): (Color, Color),
+        knob: (f32, f32),
+        thickness: f32,
+        f: Rect,
+    ) {
         let fraction = clamp_unit(fraction);
-        let d = 27.0_f32.min(f.height).max(0.0);
-        let h = 4.0_f32.min(f.height);
+        let d = knob.0.min(f.width).max(0.0);
+        let kh = knob.1.min(f.height).max(0.0);
+        let h = thickness.min(f.height);
         let y = f.y + (f.height - h) / 2.0;
         let travel = (f.width - d).max(0.0);
         let knob_x = f.x + travel * fraction;
@@ -799,17 +839,8 @@ impl Painter<'_> {
                 paint: Paint::Solid(tint),
             });
         }
-        let knob = Rect::new(knob_x, f.y + (f.height - d) / 2.0, d, d);
-        self.items.push(Item::Shadow {
-            rect: knob.offset(0.0, 2.0),
-            radius: d / 2.0,
-            blur: 6.0,
-            color: Color::rgba(0.0, 0.0, 0.0, 0.18),
-        });
-        self.items.push(Item::Fill {
-            shape: Shape::Ellipse(knob),
-            paint: Paint::Solid(Color::WHITE),
-        });
+        let knob = Rect::new(knob_x, f.y + (f.height - kh) / 2.0, d, kh);
+        self.knob(knob, 2.0, 6.0, 0.18);
     }
 
     /// A linear progress bar: a rounded track and its filled part.

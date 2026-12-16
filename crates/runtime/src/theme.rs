@@ -4,7 +4,8 @@
 //! semantics. Colors are system color names resolved against the color scheme.
 
 use swiftpeek_layout::{Insets, Size};
-use swiftpeek_text::TextStyle;
+use swiftpeek_render::Color;
+use swiftpeek_text::{DynamicTypeSize, TextStyle, style_spec_at};
 
 /// Metrics of lists and forms.
 #[derive(Debug, Clone, Copy)]
@@ -39,12 +40,16 @@ pub(crate) struct ListMetrics {
     pub(crate) icon_spacing: f32,
     /// Width reserved for the icon of a `Label` row (the separator starts after it).
     pub(crate) icon_width: f32,
-    /// Section header text style (inset-grouped: uppercase).
+    /// Section header text style (inset-grouped).
     pub(crate) header_style: TextStyle,
+    /// Inset-grouped section headers are uppercased (iOS 17 / 18).
+    pub(crate) header_uppercase: bool,
     /// Section header text style (plain).
     pub(crate) plain_header_style: TextStyle,
     /// Footer text style.
     pub(crate) footer_style: TextStyle,
+    /// Separators stop at the trailing margin (iOS 26) instead of the card's edge.
+    pub(crate) separator_trailing_inset: bool,
 }
 
 impl ListMetrics {
@@ -57,6 +62,18 @@ impl ListMetrics {
             self.margin_compact
         }
     }
+
+    /// Space a row keeps above and below its text at a Dynamic Type size: what keeps a
+    /// one-line body row at the minimum row height, `(44 − body leading) / 2` — 11 pt at
+    /// the default size, 9 pt at xxLarge (recorded in the iOS 18.6 Simulator, Stage 13c:
+    /// plain and `Label` rows stay 44 pt high at xxLarge). Clamped between the flexible
+    /// row padding and `row_vertical`; the accessibility sizes are not recorded yet.
+    pub(crate) fn row_text_padding(&self, size: DynamicTypeSize) -> f32 {
+        let leading = style_spec_at(TextStyle::Body, size)
+            .line_height
+            .unwrap_or(self.row_min_height - 2.0 * self.row_vertical);
+        ((self.row_min_height - leading) / 2.0).clamp(self.flexible_row_vertical, self.row_vertical)
+    }
 }
 
 /// Metrics of buttons.
@@ -68,6 +85,13 @@ pub(crate) struct ButtonMetrics {
     pub(crate) radius: [f32; 5],
     /// Opacity of the tint behind a `.bordered` button.
     pub(crate) bordered_tint_opacity: f32,
+    /// Padding of the glass buttons (`.glass`, `.glassProminent`), by control size.
+    pub(crate) glass_insets: [Insets; 5],
+    /// Bordered and prominent buttons are capsules (iOS 26).
+    pub(crate) capsule: bool,
+    /// System color behind a `.bordered` button (iOS 26: a gray fill); `None`: the tint at
+    /// `bordered_tint_opacity`.
+    pub(crate) bordered_fill: Option<&'static str>,
 }
 
 /// Metrics of the other controls.
@@ -75,8 +99,14 @@ pub(crate) struct ButtonMetrics {
 pub(crate) struct ControlMetrics {
     /// `Toggle` switch.
     pub(crate) switch_size: Size,
-    /// Height of a `Slider` and diameter of its knob.
+    /// Width of the switch knob (its height is the track's less 4 pt; iOS 26 draws a pill).
+    pub(crate) switch_knob_width: f32,
+    /// Height of a `Slider`.
     pub(crate) slider_height: f32,
+    /// Slider knob (iOS 18: a 27 pt circle; iOS 26: a pill).
+    pub(crate) slider_knob: Size,
+    /// Thickness of the slider track.
+    pub(crate) slider_track: f32,
     /// Thickness of a linear `ProgressView`.
     pub(crate) progress_track: f32,
     /// Side of the regular circular `ProgressView`.
@@ -87,6 +117,10 @@ pub(crate) struct ControlMetrics {
     pub(crate) stepper_size: Size,
     /// Corner radius of the stepper.
     pub(crate) stepper_radius: f32,
+    /// Weight of the stepper's − and + symbols.
+    pub(crate) stepper_symbol_weight: f32,
+    /// Height of the hairline between the stepper's halves.
+    pub(crate) stepper_divider: f32,
     /// Height of a segmented `Picker`.
     pub(crate) segmented_height: f32,
     /// Corner radius of a segmented picker.
@@ -136,6 +170,51 @@ pub(crate) struct BarMetrics {
     pub(crate) sheet_radius: f32,
     /// The bars of a compact vertical size class (iPhones in landscape).
     pub(crate) compact: CompactBars,
+    /// Liquid Glass bars (iOS 26): no bar backgrounds, the navigation bar starts at the
+    /// top safe-area inset, bar items sit on glass, the tab bar floats.
+    pub(crate) glass: Option<GlassBars>,
+    /// The search field of `.searchable`.
+    pub(crate) search: SearchMetrics,
+    /// System color of the unselected tab items.
+    pub(crate) tab_unselected: &'static str,
+}
+
+/// The iOS 26 bars (measured on the iPhone 17 Pro and Pro Max screenshots, Stage 13c).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct GlassBars {
+    /// Height of a navigation bar item's glass (a circle around a symbol, else a capsule).
+    pub(crate) item_height: f32,
+    /// Horizontal padding of a text bar item inside its capsule.
+    pub(crate) item_padding: f32,
+    /// Height of a bottom toolbar item's glass.
+    pub(crate) bottom_item_height: f32,
+    /// Height of the floating tab bar capsule.
+    pub(crate) tab_bar_height: f32,
+    /// Width of one tab in the floating tab bar.
+    pub(crate) tab_width: f32,
+    /// Inset of the tab bar's content and of the selected tab's pill.
+    pub(crate) tab_inset: f32,
+    /// System color of the selected tab's pill.
+    pub(crate) tab_pill: &'static str,
+}
+
+/// The search field of `.searchable`.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct SearchMetrics {
+    /// Height of the field.
+    pub(crate) height: f32,
+    /// Corner radius (`height / 2`: a capsule).
+    pub(crate) radius: f32,
+    /// System color of the field.
+    pub(crate) fill: &'static str,
+    /// Padding around the field (the search bar under the navigation bar).
+    pub(crate) insets: Insets,
+    /// Padding of the icon and text inside the field.
+    pub(crate) padding: f32,
+    /// Point size of the magnifying glass.
+    pub(crate) icon_size: f32,
+    /// System color of the magnifying glass.
+    pub(crate) icon_color: &'static str,
 }
 
 /// Bar metrics of a compact vertical size class (iPhones in landscape): shorter bars, no
@@ -171,6 +250,34 @@ impl BarMetrics {
     }
 }
 
+/// Liquid Glass paint (ADR-0022): flat translucent fills with a hairline rim and a soft
+/// shadow, no blur.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct GlassMetrics {
+    /// `Glass.regular` over a light background.
+    pub(crate) fill_light: Color,
+    /// `Glass.regular` over a dark background.
+    pub(crate) fill_dark: Color,
+    /// `Glass.clear`, light.
+    pub(crate) clear_light: Color,
+    /// `Glass.clear`, dark.
+    pub(crate) clear_dark: Color,
+    /// Opacity of a tint (`.glassProminent`, `Glass.tint(_:)`).
+    pub(crate) tint_opacity: f32,
+    /// Rim, light.
+    pub(crate) rim_light: Color,
+    /// Rim, dark.
+    pub(crate) rim_dark: Color,
+    /// Rim width (0: none).
+    pub(crate) rim_width: f32,
+    /// Shadow color (transparent: none).
+    pub(crate) shadow: Color,
+    /// Shadow blur radius.
+    pub(crate) shadow_radius: f32,
+    /// Shadow offset down.
+    pub(crate) shadow_y: f32,
+}
+
 /// A chrome theme.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Theme {
@@ -182,7 +289,38 @@ pub(crate) struct Theme {
     pub(crate) control: ControlMetrics,
     /// Bars.
     pub(crate) bar: BarMetrics,
+    /// Liquid Glass paint (the iOS 26 bars and controls, and the glass styles anywhere).
+    pub(crate) glass: GlassMetrics,
 }
+
+/// Padding of the glass buttons by control size (mini … extra large): the bordered
+/// buttons' (iOS 26.2 Simulator: a `.glass` button is 34.33 pt high, `.glassProminent`
+/// as wide as `.borderedProminent`).
+const GLASS_BUTTON_INSETS: [Insets; 5] = [
+    Insets::new(2.0, 8.0, 2.0, 8.0),
+    Insets::new(5.0, 10.0, 5.0, 10.0),
+    Insets::new(7.0, 12.0, 7.0, 12.0),
+    Insets::new(15.0, 20.0, 15.0, 20.0),
+    Insets::new(16.0, 24.0, 16.0, 24.0),
+];
+
+/// Glass paint, the same in both themes (the glass styles exist on iOS 26 only, but a
+/// preview drawn with the iOS 18 theme still shows them). Read off the iOS 26.2 Simulator
+/// screenshots (Stage 13c): light glass is a nearly opaque white with a diffuse shadow,
+/// dark glass a near-black gray with a brighter 1 pt rim.
+const GLASS: GlassMetrics = GlassMetrics {
+    fill_light: Color::rgba(1.0, 1.0, 1.0, 0.8),
+    fill_dark: Color::rgba(0.11, 0.11, 0.12, 0.9),
+    clear_light: Color::rgba(1.0, 1.0, 1.0, 0.3),
+    clear_dark: Color::rgba(0.11, 0.11, 0.12, 0.3),
+    tint_opacity: 1.0,
+    rim_light: Color::rgba(0.0, 0.0, 0.0, 0.04),
+    rim_dark: Color::rgba(1.0, 1.0, 1.0, 0.1),
+    rim_width: 1.0,
+    shadow: Color::rgba(0.0, 0.0, 0.0, 0.08),
+    shadow_radius: 12.0,
+    shadow_y: 2.0,
+};
 
 /// iOS 17 / 18 metrics (measured on iPhone 16 Pro screenshots at the "Large" Dynamic Type
 /// size).
@@ -210,8 +348,10 @@ pub(crate) const IOS18: Theme = Theme {
         // Measured: a `Label` row's title starts ≈ 44 pt after the icon's leading edge.
         icon_width: 32.0,
         header_style: TextStyle::Footnote,
+        header_uppercase: true,
         plain_header_style: TextStyle::Headline,
         footer_style: TextStyle::Footnote,
+        separator_trailing_inset: false,
     },
     button: ButtonMetrics {
         insets: [
@@ -219,25 +359,35 @@ pub(crate) const IOS18: Theme = Theme {
             // Small: 28 pt high around a subheadline label (iOS 18.6 Simulator).
             Insets::new(5.0, 10.0, 5.0, 10.0),
             Insets::new(7.0, 12.0, 7.0, 12.0),
-            Insets::new(14.0, 20.0, 14.0, 20.0),
+            // Large: 50.33 pt high around a body label (iOS 18.6 control gallery, Stage 13c).
+            Insets::new(15.0, 20.0, 15.0, 20.0),
             Insets::new(16.0, 24.0, 16.0, 24.0),
         ],
         radius: [6.0, 7.0, 8.0, 12.0, 14.0],
         bordered_tint_opacity: 0.15,
+        glass_insets: GLASS_BUTTON_INSETS,
+        capsule: false,
+        bordered_fill: None,
     },
     control: ControlMetrics {
         switch_size: Size::new(51.0, 31.0),
+        switch_knob_width: 27.0,
         // Frames measured in the iOS 18.6 Simulator (the knob stays 27 pt).
         slider_height: 31.0,
+        slider_knob: Size::new(27.0, 27.0),
+        slider_track: 4.0,
         progress_track: 4.0,
         spinner_size: 20.0,
         spinner_large: 37.0,
         stepper_size: Size::new(94.0, 32.0),
         stepper_radius: 8.0,
+        stepper_symbol_weight: 500.0,
+        stepper_divider: 18.0,
         segmented_height: 31.0,
         segmented_radius: 9.0,
         segmented_inset: 2.0,
-        rounded_field_insets: Insets::new(7.0, 8.0, 7.0, 8.0),
+        // 34 pt high around a 20.33 pt body line (iOS 18.6 control gallery, Stage 13c).
+        rounded_field_insets: Insets::new(41.0 / 6.0, 8.0, 41.0 / 6.0, 8.0),
         rounded_field_radius: 5.0,
         pill_insets: Insets::new(6.0, 11.0, 6.0, 11.0),
         pill_radius: 6.0,
@@ -271,5 +421,96 @@ pub(crate) const IOS18: Theme = Theme {
             tab_title_size: 13.0,
             tab_item_spacing: 6.0,
         },
+        glass: None,
+        search: SearchMetrics {
+            height: 36.0,
+            radius: 10.0,
+            fill: "tertiarySystemFill",
+            // The search bar under a navigation bar is 52 pt high (iOS 18 Simulator).
+            insets: Insets::new(6.0, 16.0, 10.0, 16.0),
+            padding: 8.0,
+            icon_size: 15.0,
+            icon_color: "secondaryLabel",
+        },
+        tab_unselected: "systemGray",
     },
+    glass: GLASS,
 };
+
+/// iOS 26 (Liquid Glass) metrics, read off the iOS 26.2 Simulator screenshots of the
+/// iPhone 17 Pro and Pro Max (Stage 13c; the conformance JSON of that run is missing, so
+/// these are pixel measurements at @3x, ±0.33 pt). What is not listed is unchanged.
+pub(crate) const IOS26: Theme = Theme {
+    // Inset-grouped rows of 52 pt in cards of radius 26; section headers in the headline
+    // style, not uppercased; a `Label` row's title 40 pt after the icon's leading edge.
+    list: ListMetrics {
+        card_radius: 26.0,
+        row_min_height: 52.0,
+        row_vertical: 15.0,
+        header_padding: (17.0, 10.0),
+        icon_width: 28.0,
+        header_style: TextStyle::Headline,
+        header_uppercase: false,
+        separator_trailing_inset: true,
+        ..IOS18.list
+    },
+    // Bordered and prominent buttons keep their sizes but become capsules; `.bordered`
+    // sits on a gray fill instead of the tint.
+    button: ButtonMetrics {
+        capsule: true,
+        bordered_fill: Some("secondarySystemFill"),
+        ..IOS18.button
+    },
+    // Switch 63 × 28 with a 37 × 24 pill knob; slider track 6 pt with a 38 × 24 pill knob;
+    // stepper and segmented control are capsules 32 pt high on the same tertiary fill.
+    control: ControlMetrics {
+        switch_size: Size::new(63.0, 28.0),
+        switch_knob_width: 37.0,
+        slider_knob: Size::new(38.0, 24.0),
+        slider_track: 6.0,
+        stepper_size: Size::new(93.0, 32.0),
+        stepper_radius: 16.0,
+        stepper_symbol_weight: 600.0,
+        stepper_divider: 22.0,
+        segmented_height: 32.0,
+        segmented_radius: 16.0,
+        segmented_inset: 2.5,
+        ..IOS18.control
+    },
+    // The navigation bar starts at the top safe-area inset; bar items are 44 pt glass
+    // circles and capsules 20 pt from the screen edges; the large title is 41/3 pt below
+    // the bar; the search field is a 44 pt capsule; the tab bar floats (a 62 pt capsule,
+    // 21 pt above the screen bottom, 88 pt per tab).
+    bar: BarMetrics {
+        large_title_insets: Insets::new(41.0 / 3.0, 20.0, 8.0, 20.0),
+        bar_item_margin: 20.0,
+        bar_item_spacing: 12.0,
+        glass: Some(GlassBars {
+            item_height: 44.0,
+            item_padding: 14.0,
+            bottom_item_height: 48.0,
+            tab_bar_height: 62.0,
+            tab_width: 88.0,
+            tab_inset: 4.0,
+            tab_pill: "secondarySystemFill",
+        }),
+        search: SearchMetrics {
+            height: 44.0,
+            radius: 22.0,
+            fill: "secondarySystemFill",
+            // Measured right under the large title (top at 169 on the Pro Max).
+            insets: Insets::new(0.0, 20.0, 8.0, 20.0),
+            padding: 14.0,
+            icon_size: 17.0,
+            icon_color: "label",
+        },
+        tab_unselected: "label",
+        ..IOS18.bar
+    },
+    glass: GLASS,
+};
+
+/// The theme of an iOS major: Liquid Glass from iOS 26, the iOS 17 / 18 look before.
+pub(crate) fn for_ios(major: u8) -> &'static Theme {
+    if major >= 26 { &IOS26 } else { &IOS18 }
+}

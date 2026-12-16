@@ -261,7 +261,7 @@ pub enum Command {
     },
     /// Pop the navigation stack or dismiss the top presentation.
     NavigateBack,
-    /// Device, orientation, appearance, Dynamic Type, locale, layout direction.
+    /// Device, orientation, appearance, Dynamic Type, locale, layout direction, theme.
     SetEnvironment {
         /// Device id (`iphone-16-pro`, `iphone-se-3`, …).
         device: Option<String>,
@@ -276,6 +276,9 @@ pub enum Command {
         /// `Some(true)`: right to left (`layout_direction: "rightToLeft"`); `None`: the
         /// locale's direction when the locale changes, else unchanged.
         right_to_left: Option<bool>,
+        /// Chrome theme: `Some(Some(26))` for `theme: "ios26"`, `Some(None)` for `"auto"`
+        /// (the device's iOS), `None`: unchanged.
+        theme: Option<Option<u8>>,
     },
     /// Structured diagnostics.
     GetDiagnostics {
@@ -800,9 +803,17 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
                     "dynamic_type",
                     "locale",
                     "layout_direction",
+                    "theme",
                     SHOT,
                 ],
             )?;
+            let theme = match a.string("theme")?.as_deref() {
+                None => None,
+                Some("auto") => Some(None),
+                Some("ios18") => Some(Some(18)),
+                Some("ios26") => Some(Some(26)),
+                Some(_) => return Err(a.bad("theme", "`ios18`, `ios26` or `auto`")),
+            };
             let right_to_left = match a.string("layout_direction")?.as_deref() {
                 None => None,
                 Some("leftToRight") => Some(false),
@@ -823,6 +834,7 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
                     dynamic_type: a.string("dynamic_type")?,
                     locale: a.string("locale")?,
                     right_to_left,
+                    theme,
                 },
                 a.bool(SHOT)?,
             )

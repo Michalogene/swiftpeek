@@ -345,6 +345,46 @@ fn render_options_select_device_scheme_and_layout_dump() {
 }
 
 #[test]
+fn render_theme_overrides_the_devices_ios_look() {
+    let dir = temp_dir("render-theme");
+    let file = fixture("corpus/03_settings_form/SettingsView.swift");
+    let render = |name: &str, extra: &[&str]| {
+        let png = dir.join(name);
+        let out = swiftpeek()
+            .arg("render")
+            .args(extra)
+            .arg("-o")
+            .arg(&png)
+            .arg(&file)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        std::fs::read(&png).unwrap()
+    };
+    let auto = render("auto.png", &[]);
+    let ios18 = render("ios18.png", &["--theme", "ios18"]);
+    let ios26 = render("ios26.png", &["--theme", "ios26"]);
+    assert_eq!(auto, ios18, "the iPhone 16 Pro runs iOS 18");
+    assert_ne!(ios18, ios26);
+    let pro17 = render("17.png", &["--device", "iphone-17-pro"]);
+    let pro17_old = render(
+        "17-18.png",
+        &["--device", "iphone-17-pro", "--theme", "ios18"],
+    );
+    assert_ne!(pro17, pro17_old);
+    let out = swiftpeek()
+        .args(["render", "--theme", "ios7"])
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+}
+
+#[test]
 fn render_lists_hig_findings_and_can_draw_them() {
     let dir = temp_dir("render-hig");
     let plain = dir.join("plain.png");

@@ -132,6 +132,16 @@ fn argument_errors_are_explicit() {
             ..
         })
     ));
+    assert!(parse("set_environment", json!({"theme": "ios17"})).is_err());
+    for (name, ios) in [("auto", None), ("ios18", Some(18)), ("ios26", Some(26))] {
+        assert!(matches!(
+            parse("set_environment", json!({"theme": name})),
+            Ok(Request {
+                command: Command::SetEnvironment { theme: Some(t), .. },
+                ..
+            }) if t == ios
+        ));
+    }
     assert!(parse("scroll", json!({})).is_err());
     assert!(parse("get_ui_tree", json!({"include": ["colors"]})).is_err());
     assert!(parse("get_diagnostics", json!({"severity": "fatal"})).is_err());

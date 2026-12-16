@@ -160,7 +160,7 @@ pub fn tool_specs() -> Vec<Json> {
         tool(
             "set_environment",
             "Set environment",
-            "Change the device, its orientation, the appearance (light / dark), the Dynamic Type size, the locale or the layout direction. View state is kept.",
+            "Change the device, its orientation, the appearance (light / dark), the Dynamic Type size, the locale, the layout direction or the iOS look (theme). View state is kept.",
             json!({
                 "device": { "type": "string", "description": "Device id, see capabilities (iphone-16-pro, iphone-se-3, iphone-16e, iphone-17-pro, iphone-17-pro-max, iphone-air)." },
                 "appearance": { "type": "string", "enum": ["light", "dark"] },
@@ -172,6 +172,7 @@ pub fn tool_specs() -> Vec<Json> {
                 },
                 "locale": { "type": "string", "description": "Locale identifier, see capabilities (en_US, en_GB, fr_FR, de_DE, es_ES, it_IT, pt_BR, ja_JP, ar, he_IL). Formats numbers and dates; Arabic and Hebrew also turn the layout right to left." },
                 "layout_direction": { "type": "string", "enum": ["leftToRight", "rightToLeft"], "description": "Mirror the screen (default: the locale's direction)." },
+                "theme": { "type": "string", "enum": ["auto", "ios18", "ios26"], "description": "iOS look of the bars and controls: `ios26` (Liquid Glass, approximated without blur) or `ios18`; `auto` (default) follows the device (iOS 26 on the iPhone 17 family and Air)." },
                 "screenshot": shot()
             }),
             &[],

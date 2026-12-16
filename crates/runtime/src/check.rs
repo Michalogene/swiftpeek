@@ -21,7 +21,8 @@ pub fn check_render(source: &str, twice: bool) -> Result<(), String> {
     let count = index.previews_in("main.swift").count().min(MAX_PREVIEWS);
     for n in 0..count {
         // Previews alternate the scheme; every third one is laid out at an accessibility
-        // size, every fourth one in landscape and every fifth one right to left in Arabic.
+        // size, every fourth one in landscape, every fifth one right to left in Arabic and
+        // every other one with the iOS 26 (Liquid Glass) theme.
         let options = RenderOptions {
             device: if n % 4 == 3 {
                 swiftpeek_devices::IPHONE_SE_3.oriented(swiftpeek_devices::Orientation::Landscape)
@@ -45,6 +46,7 @@ pub fn check_render(source: &str, twice: bool) -> Result<(), String> {
                 &crate::locale::EN_US
             },
             right_to_left: n % 5 == 4,
+            ios: Some(if n % 2 == 1 { 26 } else { 18 }),
         };
         let open = || {
             Session::open_with(

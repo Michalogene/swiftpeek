@@ -24,6 +24,7 @@ mod compose;
 mod controls;
 mod direction;
 mod gesture;
+mod glass;
 mod interact;
 mod json;
 mod list;
@@ -41,6 +42,8 @@ mod direction_tests;
 mod environment_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod theme_tests;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -65,7 +68,7 @@ pub use crate::assets::Assets;
 pub use crate::build::StateStore;
 pub use crate::interact::Key;
 pub use crate::json::ui_tree;
-pub use crate::style::{Scheme, system_color};
+pub use crate::style::{Scheme, system_color, system_color_for};
 pub use crate::tree::{
     ChartDraw, ChartMark, ChartValue, Draw, Fill, MarkKind, MarkSize, NodeId, ShapeKind, SourceLoc,
     TextDraw, UnitPoint, ViewNode, ViewTree, num,
@@ -93,6 +96,17 @@ pub struct RenderOptions {
     /// The layout direction is right to left (`@Environment(\.layoutDirection)`): the
     /// screen, its bars and controls are mirrored (ADR-0021). [`Locale::rtl`] by default.
     pub right_to_left: bool,
+    /// The iOS major whose chrome theme is drawn (18 or 26, ADR-0022); `None` takes the
+    /// device's [`DeviceProfile::ios`].
+    pub ios: Option<u8>,
+}
+
+impl RenderOptions {
+    /// The iOS major whose look is drawn: [`Self::ios`] or the device's.
+    #[must_use]
+    pub fn ios_major(&self) -> u8 {
+        self.ios.unwrap_or(self.device.ios)
+    }
 }
 
 impl Default for RenderOptions {
@@ -104,6 +118,7 @@ impl Default for RenderOptions {
             dynamic_type: DynamicTypeSize::Large,
             locale: &locale::EN_US,
             right_to_left: false,
+            ios: None,
         }
     }
 }
@@ -472,6 +487,11 @@ impl Session {
         sync_environment(&mut self.interp, &self.options);
     }
 
+    /// Switches the iOS look (`None`: the device's, ADR-0022); state is kept.
+    pub fn set_ios(&mut self, ios: Option<u8>) {
+        self.options.ios = ios;
+    }
+
     /// `true` when nothing is pending: no deferred work queued, no flung scroll view moving,
     /// no transition running. [`Self::settle`] makes a session idle unless the program keeps
     /// scheduling work (a repeating timer).
@@ -636,10 +656,12 @@ impl Session {
         builder.transition = transition;
         builder.nav_bar_top = self.options.device.navigation_bar_top;
         builder.compact_height = self.options.device.is_landscape();
+        builder.theme = theme::for_ios(self.options.ios_major());
         let mut env = build::Env::new(scheme);
         env.dynamic_type = self.options.dynamic_type;
         env.rtl = self.options.right_to_left;
         env.locale = self.options.locale;
+        env.ios = self.options.ios_major();
         let nodes = builder.build(&self.root, &env, "0");
         let root = match builder.vstack_or_single("root", nodes).first() {
             Some(&r) => r,

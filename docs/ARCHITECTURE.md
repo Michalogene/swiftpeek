@@ -173,8 +173,9 @@ returned to every client. A screenshot is always of a settled generation.
   `TabView` (classic and iOS 18 `Tab`), `sheet`/`fullScreenCover`/`alert`/`confirmationDialog`
   (`popover` adapts to a sheet on iPhone), `toolbar` placements, `searchable`.
 - **System chrome as a theme**: navigation bar, large titles, tab bar, inset-grouped lists and
-  control styles live in a theme module — `ios18` first, `ios26` (Liquid Glass) later — so the
-  visual generation can evolve without touching layout or semantics.
+  control styles live in a theme module — `ios18` and `ios26` (Liquid Glass, chosen by the
+  device's iOS version, ADR-0022) — so the visual generation can evolve without touching
+  layout or semantics.
 - **Status (Stage 4, ADR-0008)**: the headless pipeline is in place. `Session` (open / render
   / tap / hit_test) builds a resolved `ViewTree` from interpreter values (environment resolved
   while building, layout/drawing modifiers as wrapper nodes, `@State` kept by identity path),
@@ -233,6 +234,10 @@ returned to every client. A screenshot is always of a settled generation.
 - **Status (Stage 13a, ADR-0020)**: the Dynamic Type table covers the twelve sizes
   (`DynamicTypeSize`, `style_spec_at`, `scaled_value`); custom fonts scale relative to a text
   style unless `fixedSize`; bars keep the default size.
+- **Status (Stage 13c, ADR-0022)**: two themes, `IOS18` and `IOS26` (Liquid Glass), chosen
+  by the device's iOS major (`DeviceProfile.ios`) or forced (`RenderOptions.ios`,
+  `set_environment {theme}`, `--theme`); glass is a flat translucent fill with a rim and a
+  shadow (`glass.rs`); iOS 26 colors come from `system_color_for`.
 
 ### 4.7 SF Symbols equivalents (`crates/symbols`)
 - Apple's SF Symbols cannot be redistributed. We ship a **mapping table** from SF Symbol names
@@ -458,5 +463,5 @@ Rules: `#![forbid(unsafe_code)]` in every crate except `shell-win`; every crate 
 | Layout drifts from real SwiftUI | Differential tests on macOS CI; layout rules written from observed behavior |
 | Grammar gaps (new macros, typed throws, `~Copyable`…) | Vendored grammar we can patch and upstream; parser isolated behind one crate |
 | Visual identity without SF fonts/symbols | Inter with optical sizes + Dynamic Type tables; curated symbol mapping; opt-in local SF fonts |
-| Liquid Glass (iOS 26) is costly on CPU | Theme abstraction; cached blurred layers; ship `ios18` look first |
+| Liquid Glass (iOS 26) is costly on CPU | Theme abstraction; glass painted as flat translucent fills, no blur (ADR-0022) |
 | Scope creep | Strict stage Definition of Done; the compatibility matrix makes gaps explicit |

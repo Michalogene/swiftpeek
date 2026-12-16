@@ -208,7 +208,12 @@ impl Builder<'_> {
                         Kind::Divider,
                         Draw::Divider(env.color("separator")),
                     ));
-                    let d = self.padded(d, Insets::new(0.0, leading, 0.0, 0.0));
+                    let trailing = if m.separator_trailing_inset {
+                        margin
+                    } else {
+                        0.0
+                    };
+                    let d = self.padded(d, Insets::new(0.0, leading, 0.0, trailing));
                     let above =
                         self.overlaid(above, d, Alignment::new(HAlign::Leading, VAlign::Bottom));
                     cells.push(above);
@@ -254,7 +259,7 @@ impl Builder<'_> {
                         ".padding",
                         Kind::RowPadding {
                             insets,
-                            text: m.row_vertical,
+                            text: m.row_text_padding(env.dynamic_type),
                         },
                         Draw::None,
                     )
@@ -329,7 +334,9 @@ impl Builder<'_> {
                     base: Some(FontBase::Style(m.header_style)),
                     ..FontDesc::default()
                 };
-                he.uppercase = Some(true);
+                if m.header_uppercase {
+                    he.uppercase = Some(true);
+                }
             }
             let kids = self.section_part(h, &he, &format!("{p}/header"));
             for k in kids {

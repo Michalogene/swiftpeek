@@ -10,6 +10,13 @@ Source of truth: `crates/devices/src/lib.rs`. Every number has a confidence leve
   display corner radius and bar frames; its report puts them next to these values. The
   Dynamic Island and home indicator rectangles are not exposed by any API.
 
+Each profile also names the iOS major it ships with (`ios`), which picks the default look
+(ADR-0022): **iOS 18** for the iPhone 16 Pro, 16e and SE (the `ios18` theme), **iOS 26** for
+the iPhone 17 Pro, 17 Pro Max and Air (the `ios26` Liquid Glass theme). `set_environment
+{theme}` and `swiftpeek render --theme` override it. In landscape, iOS 26 hides the status
+bar like iOS 18 (iPhone 17 Pro and Pro Max screenshots, iOS 26.2): the 20 pt top inset of
+the 17 family stays empty.
+
 All values are in points (pt), portrait, unless stated otherwise. Verified on 2026-12-10
 (iPhone 16 Pro, SE) and 2026-12-16 (16e, 17 Pro, 17 Pro Max, Air).
 

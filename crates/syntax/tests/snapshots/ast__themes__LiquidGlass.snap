@@ -1,0 +1,177 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct ControlGallery @8:1
+  (: View)
+  (var @9:5 @State private on = true)
+  (var @10:5 @State private value = 0.4)
+  (var @11:5 @State private count = 3)
+  (var @12:5 @State private segment = 0)
+  (var @13:5 @State private text = "Text")
+  (var @15:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (alignment: .leading)
+            (spacing: 12)
+            (trailing
+              (closure
+                (call HStack
+                  (spacing: 8)
+                  (trailing
+                    (closure
+                      (call (. (call Button "Plain" (trailing (closure))) accessibilityIdentifier) "g.plain")
+                      (call
+                        (.
+                          (call (. (call Button "Bordered" (trailing (closure))) buttonStyle) .bordered)
+                          accessibilityIdentifier)
+                        "g.bordered")
+                      (call
+                        (.
+                          (call (. (call Button "Prominent" (trailing (closure))) buttonStyle) .borderedProminent)
+                          accessibilityIdentifier)
+                        "g.prominent"))))
+                (call HStack (spacing: 8) (trailing (closure glassButtons)))
+                (call HStack
+                  (spacing: 8)
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call
+                            (. (call (. (call Button "Small" (trailing (closure))) buttonStyle) .bordered) controlSize)
+                            .small)
+                          accessibilityIdentifier)
+                        "g.small")
+                      (call
+                        (.
+                          (call
+                            (. (call (. (call Button "Large" (trailing (closure))) buttonStyle) .borderedProminent) controlSize)
+                            .large)
+                          accessibilityIdentifier)
+                        "g.large")
+                      (call
+                        (.
+                          (call
+                            (. (call (. (call Button "Capsule" (trailing (closure))) buttonStyle) .bordered) buttonBorderShape)
+                            .capsule)
+                          accessibilityIdentifier)
+                        "g.capsule"))))
+                (call (. (call Toggle "Toggle" (isOn: $on)) accessibilityIdentifier) "g.toggle")
+                (call (. (call Slider (value: $value)) accessibilityIdentifier) "g.slider")
+                (call
+                  (. (call Stepper (str "Stepper " (\ count)) (value: $count)) accessibilityIdentifier)
+                  "g.stepper")
+                (call
+                  (.
+                    (call
+                      (.
+                        (call Picker "Segments"
+                          (selection: $segment)
+                          (trailing
+                            (closure
+                              (call (. (call Text "One") tag) 0)
+                              (call (. (call Text "Two") tag) 1)
+                              (call (. (call Text "Three") tag) 2))))
+                        pickerStyle)
+                      .segmented)
+                    accessibilityIdentifier)
+                  "g.segmented")
+                (call
+                  (.
+                    (call (. (call TextField "Field" (text: $text)) textFieldStyle) .roundedBorder)
+                    accessibilityIdentifier)
+                  "g.field")
+                (call (. (call ProgressView (value: 0.6)) accessibilityIdentifier) "g.progress")
+                (call
+                  (.
+                    (call Menu "Menu" (trailing (closure (call Button "Item" (trailing (closure))))))
+                    accessibilityIdentifier)
+                  "g.menu"))))
+          padding))))
+  (var @56:5 @ViewBuilder private glassButtons : some View
+    (get
+      (call
+        (. (call (. (call Button "Glass" (trailing (closure))) buttonStyle) .glass) accessibilityIdentifier)
+        "g.glass")
+      (call
+        (.
+          (call (. (call Button "Glass prominent" (trailing (closure))) buttonStyle) .glassProminent)
+          accessibilityIdentifier)
+        "g.glassProminent")
+      (call
+        (. (call (. (call (. (call Text "Effect") padding)) glassEffect)) accessibilityIdentifier)
+        "g.glassEffect"))))
+(struct NavigationGallery @66:1
+  (: View)
+  (var @67:5 @State private query = "")
+  (var @69:5 body : some View
+    (get
+      (call TabView
+        (trailing
+          (closure
+            (call
+              (.
+                (call NavigationStack
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call List
+                                        (trailing
+                                          (closure
+                                            (call Section "Section"
+                                              (trailing
+                                                (closure
+                                                  (call (. (call Text "Row one") accessibilityIdentifier) "n.row1")
+                                                  (call Text "Row two")
+                                                  (call Toggle "Switch" (isOn: (call .constant true))))))
+                                            (call Section
+                                              (trailing
+                                                (closure
+                                                  (call Label "Label" (systemImage: "star"))
+                                                  (call NavigationLink "Link" (trailing (closure (call Text "Detail"))))))))))
+                                      listStyle)
+                                    .insetGrouped)
+                                  navigationTitle)
+                                "Title")
+                              searchable)
+                            (text: $query))
+                          toolbar)
+                        (trailing
+                          (closure
+                            (call ToolbarItem
+                              (placement: .topBarTrailing)
+                              (trailing
+                                (closure (call (. (call Button "Edit" (trailing (closure))) accessibilityIdentifier) "n.edit"))))
+                            (call ToolbarItem
+                              (placement: .topBarLeading)
+                              (trailing
+                                (closure
+                                  (call
+                                    (.
+                                      (call Button (trailing (closure)) (trailing label: (closure (call Image (systemName: "plus")))))
+                                      accessibilityIdentifier)
+                                    "n.plus"))))
+                            (call ToolbarItem
+                              (placement: .bottomBar)
+                              (trailing
+                                (closure (call (. (call Button "Bottom" (trailing (closure))) accessibilityIdentifier) "n.bottom"))))))))))
+                tabItem)
+              (trailing (closure (call Label "Home" (systemImage: "house")))))
+            (call
+              (. (call Text "Second") tabItem)
+              (trailing (closure (call Label "Settings" (systemImage: "gearshape")))))
+            (call
+              (. (call Text "Third") tabItem)
+              (trailing (closure (call Label "Profile" (systemImage: "person")))))))))))
+(#Preview "Controls" (trailing (closure (call ControlGallery))))
+(#Preview "Navigation" (trailing (closure (call NavigationGallery))))

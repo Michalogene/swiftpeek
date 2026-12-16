@@ -21,7 +21,7 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | 10 | HIG checks & richer diagnostics | v0.2 | ✅ done |
 | 11 | Differential conformance vs real SwiftUI | v0.2 | ✅ 11a, 11b, 11c done (no unexplained drift; macOS job gates) |
 | 12 | API coverage II | v0.2 | ✅ done (12a, 12b, 12c) |
-| 13 | iOS 26 chrome, devices, Dynamic Type, localization | v0.3 | 🟡 13a done (devices, landscape, Dynamic Type); 13b done (RTL, locales, accessibility inspector, iOS 18 references); 13c ⬜ |
+| 13 | iOS 26 chrome, devices, Dynamic Type, localization | v0.3 | 🟡 13a done (devices, landscape, Dynamic Type); 13b done (RTL, locales, accessibility inspector, iOS 18 references); 13c done (Liquid Glass theme, iOS 18 drifts); 13d ⬜ |
 | 14 | Real projects at scale | v0.3 | ⬜ |
 | 15 | Ecosystem & community | v0.3 | ⬜ |
 
@@ -253,7 +253,7 @@ Split in three parts:
 Liquid Glass theme approximation, more devices (17 Pro, Pro Max, 16e…), landscape, Dynamic Type
 sizes, RTL & locales, accessibility inspector view.
 
-Split in three parts:
+Split in four parts:
 - **13a** ✅ — devices (16e with a notch, 17 Pro, 17 Pro Max, Air), landscape for every device
   (compact bars, side insets, turned bezel), the twelve Dynamic Type sizes (text styles, scaled
   custom fonts, `.dynamicTypeSize`, environment reads, size classes), MCP / CLI / window
@@ -269,10 +269,17 @@ Split in three parts:
   control gallery and simulator screenshots (artifacts only), and the iOS 18.6 references
   of the 16 Pro, 16e and SE (44 pt compact navigation bar, list margins by the screen's
   short side) (ADR-0021). See `docs/handoff/STAGE-13b.md`.
-- **13c** ⬜ — Liquid Glass / iOS 26 theme approximation (bars, tab bar, controls) from the
-  iOS 26 run (chrome views, gallery, screenshots) with the 17-family and Air references, the
-  iOS 26 landscape status bar, and the remaining iOS 18 drifts (L36 Dynamic Type layout,
-  L16 / L26 on the 16e).
+- **13c** ✅ — an `IOS26` Liquid Glass theme next to `IOS18`, chosen by the device's iOS
+  version or forced (`set_environment {theme}`, `--theme`, window menu): glass as flat
+  translucent paint, glass bar items, floating tab bar, capsule controls, 52 pt rows, the
+  iOS 26 palette, the `.glass` / `.glassProminent` styles and `glassEffect`; the iOS 18
+  drifts 39 → 0 (row padding rule, button and field heights, font-width cascades accepted,
+  `L39_TextWidths`); implicit `Shape` functions; landscape status bar answered (hidden on
+  iOS 26 too). Measured on the iOS 26.2 screenshots: that run wrote no JSON (harness fix
+  committed, not yet run) (ADR-0022). See `docs/handoff/STAGE-13c.md`.
+- **13d** ⬜ — the iOS 26 references (17 Pro, 17 Pro Max, Air) from a new run, `IOS26`
+  values replaced by recorded frames, the landscape iOS 26 bars, grouped toolbar capsules
+  and prominent confirmation items, and an Inter width table if L39 justifies it.
 
 ## Stage 14 — Real projects at scale (v0.3)
 SwiftPM / Xcode target discovery, asset catalogs (color sets, SVG/PDF), custom fonts, several

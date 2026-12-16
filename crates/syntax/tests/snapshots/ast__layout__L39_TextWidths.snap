@@ -1,0 +1,105 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct TextWidthsView @5:1
+  (: View)
+  (let @6:5 weight : Font.Weight)
+  (let @7:5 prefix : String)
+  (var @9:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call VStack
+                (alignment: .leading)
+                (spacing: 0)
+                (trailing
+                  (closure
+                    (call
+                      (.
+                        (call
+                          (. (call (. (call Text "Hamburg 42") font) (call .system (size: 11) (weight: weight))) fixedSize))
+                        accessibilityIdentifier)
+                      (str (\ prefix) "11"))
+                    (call
+                      (.
+                        (call
+                          (. (call (. (call Text "Hamburg 42") font) (call .system (size: 12) (weight: weight))) fixedSize))
+                        accessibilityIdentifier)
+                      (str (\ prefix) "12"))
+                    (call
+                      (.
+                        (call
+                          (. (call (. (call Text "Hamburg 42") font) (call .system (size: 13) (weight: weight))) fixedSize))
+                        accessibilityIdentifier)
+                      (str (\ prefix) "13"))
+                    (call
+                      (.
+                        (call
+                          (. (call (. (call Text "Hamburg 42") font) (call .system (size: 15) (weight: weight))) fixedSize))
+                        accessibilityIdentifier)
+                      (str (\ prefix) "15"))
+                    (call
+                      (.
+                        (call
+                          (. (call (. (call Text "Hamburg 42") font) (call .system (size: 17) (weight: weight))) fixedSize))
+                        accessibilityIdentifier)
+                      (str (\ prefix) "17"))
+                    (call
+                      (.
+                        (call
+                          (. (call (. (call Text "Hamburg 42") font) (call .system (size: 20) (weight: weight))) fixedSize))
+                        accessibilityIdentifier)
+                      (str (\ prefix) "20"))
+                    (call
+                      (.
+                        (call
+                          (. (call (. (call Text "Hamburg 42") font) (call .system (size: 22) (weight: weight))) fixedSize))
+                        accessibilityIdentifier)
+                      (str (\ prefix) "22"))
+                    (call
+                      (.
+                        (call
+                          (. (call (. (call Text "Hamburg 42") font) (call .system (size: 24) (weight: weight))) fixedSize))
+                        accessibilityIdentifier)
+                      (str (\ prefix) "24"))
+                    (call
+                      (.
+                        (call
+                          (. (call (. (call Text "Hamburg 42") font) (call .system (size: 28) (weight: weight))) fixedSize))
+                        accessibilityIdentifier)
+                      (str (\ prefix) "28"))
+                    (call
+                      (.
+                        (call
+                          (. (call (. (call Text "Hamburg 42") font) (call .system (size: 34) (weight: weight))) fixedSize))
+                        accessibilityIdentifier)
+                      (str (\ prefix) "34"))
+                    (call
+                      (.
+                        (call
+                          (. (call (. (call Text "Hamburg 42") font) (call .system (size: 40) (weight: weight))) fixedSize))
+                        accessibilityIdentifier)
+                      (str (\ prefix) "40"))
+                    (call
+                      (.
+                        (call
+                          (. (call (. (call Text "Hamburg 42") font) (call .system (size: 48) (weight: weight))) fixedSize))
+                        accessibilityIdentifier)
+                      (str (\ prefix) "48"))
+                    (call
+                      (.
+                        (call
+                          (. (call (. (call Text "Hamburg 42") font) (call .system (size: 56) (weight: weight))) fixedSize))
+                        accessibilityIdentifier)
+                      (str (\ prefix) "56")))))
+              frame)
+            (maxWidth: .infinity)
+            (alignment: .leading))
+          padding)
+        .horizontal))))
+(#Preview "Regular" (trailing (closure (call TextWidthsView (weight: .regular) (prefix: "r")))))
+(#Preview "Semibold" (trailing (closure (call TextWidthsView (weight: .semibold) (prefix: "s")))))
+(#Preview "Bold" (trailing (closure (call TextWidthsView (weight: .bold) (prefix: "b")))))

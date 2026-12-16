@@ -350,9 +350,18 @@ final class ConformanceRunner {
             "symbols": SymbolMetrics.measure(),
             "fixtures": results,
         ]
+        // JSON has no NaN or infinity, and `JSONSerialization` raises an Objective-C
+        // exception on them, which Swift cannot catch: the app then dies before writing
+        // anything (the iOS 26.2 run of Stage 13c timed out on every device after its last
+        // screenshot). Non-finite numbers become `null`.
+        let clean = Self.sanitized(document)
+        guard JSONSerialization.isValidJSONObject(clean) else {
+            log("the results are not a valid JSON object")
+            exit(1)
+        }
         do {
             let data = try JSONSerialization.data(
-                withJSONObject: document, options: [.prettyPrinted, .sortedKeys])
+                withJSONObject: clean, options: [.prettyPrinted, .sortedKeys])
             let dir = try FileManager.default.url(
                 for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             try data.write(to: dir.appendingPathComponent("conformance.json"), options: .atomic)
@@ -367,6 +376,20 @@ final class ConformanceRunner {
     }
 
     // MARK: - Helpers
+
+    /// `value` with every non-finite number replaced by `NSNull`.
+    private static func sanitized(_ value: Any) -> Any {
+        switch value {
+        case let b as Bool: return b
+        case let i as Int: return i
+        case let d as Double: return d.isFinite ? d : NSNull()
+        case let f as CGFloat: return f.isFinite ? Double(f) : NSNull()
+        case let f as Float: return f.isFinite ? Double(f) : NSNull()
+        case let list as [Any]: return list.map(sanitized)
+        case let map as [String: Any]: return map.mapValues(sanitized)
+        default: return value
+        }
+    }
 
     private func after(_ delay: TimeInterval, _ body: @escaping @MainActor () -> Void) {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {

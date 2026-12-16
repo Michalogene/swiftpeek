@@ -199,6 +199,10 @@ pub struct DeviceProfile {
     pub top_cutout: TopCutout,
     /// Home button or home indicator.
     pub home: HomeAffordance,
+    /// The iOS major the device is previewed with by default, which picks the chrome theme
+    /// (ADR-0022): 18 for the phones the iOS 18 references were recorded on, 26 for the
+    /// iPhone 17 family and the Air, which only run iOS 26 (Liquid Glass).
+    pub ios: u8,
     /// References for the numbers above.
     pub sources: &'static [Source],
 }
@@ -373,6 +377,7 @@ pub const IPHONE_16_PRO: DeviceProfile = DeviceProfile {
         },
         confidence: Confidence::Estimated,
     },
+    ios: 18,
     sources: &[
         Source {
             covers: "screen 402×874 pt, scale 3, 1206×2622 px, safe areas, status bar 54 pt",
@@ -415,6 +420,7 @@ pub const IPHONE_SE_3: DeviceProfile = DeviceProfile {
     display_corner_radius_confidence: Confidence::Official,
     top_cutout: TopCutout::None,
     home: HomeAffordance::HomeButton,
+    ios: 18,
     sources: &[
         Source {
             covers: "screen 375×667 pt @2x (4.7\" class)",
@@ -492,6 +498,8 @@ const fn island_phone(
             },
             confidence: Confidence::Estimated,
         },
+        // Only the 2025 phones use this constructor; they ship with iOS 26.
+        ios: 26,
         sources,
     }
 }
@@ -584,6 +592,7 @@ pub const IPHONE_16E: DeviceProfile = DeviceProfile {
         },
         confidence: Confidence::Estimated,
     },
+    ios: 18,
     sources: &[
         Source {
             covers: "screen 390×844 pt @3x, 1170×2532 px, safe areas 47/34 portrait and \

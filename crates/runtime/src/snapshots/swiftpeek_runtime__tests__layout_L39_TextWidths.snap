@@ -1,0 +1,34 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+TextWidthsView @ 0 139 375×409
+  .padding(0, 16, 0, 16) @ 0 139 375×409
+    .frame(maxWidth: infinity) @ 16 139 343×409
+      VStack(spacing: 0) @ 16 139 310.5×409
+        .fixedSize #r11 @ 16 139 65.5×13.5
+          Text("Hamburg 42") @ 16 139 65.5×13.5
+        .fixedSize #r12 @ 16 152.5 71×14.5
+          Text("Hamburg 42") @ 16 152.5 71×14.5
+        .fixedSize #r13 @ 16 167 76×16
+          Text("Hamburg 42") @ 16 167 76×16
+        .fixedSize #r15 @ 16 183 86×18
+          Text("Hamburg 42") @ 16 183 86×18
+        .fixedSize #r17 @ 16 201 95×20.5
+          Text("Hamburg 42") @ 16 201 95×20.5
+        .fixedSize #r20 @ 16 221.5 111×24
+          Text("Hamburg 42") @ 16 221.5 111×24
+        .fixedSize #r22 @ 16 245.5 123.5×26.5
+          Text("Hamburg 42") @ 16 245.5 123.5×26.5
+        .fixedSize #r24 @ 16 272 137×29
+          Text("Hamburg 42") @ 16 272 137×29
+        .fixedSize #r28 @ 16 301 160×33.5
+          Text("Hamburg 42") @ 16 301 160×33.5
+        .fixedSize #r34 @ 16 334.5 190.5×41
+          Text("Hamburg 42") @ 16 334.5 190.5×41
+        .fixedSize #r40 @ 16 375.5 223×48
+          Text("Hamburg 42") @ 16 375.5 223×48
+        .fixedSize #r48 @ 16 423.5 267×57.5
+          Text("Hamburg 42") @ 16 423.5 267×57.5
+        .fixedSize #r56 @ 16 481 310.5×67
+          Text("Hamburg 42") @ 16 481 310.5×67

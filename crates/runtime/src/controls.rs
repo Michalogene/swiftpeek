@@ -141,7 +141,8 @@ impl Builder<'_> {
         let disabled_fg = env.color("tertiaryLabel");
         label_env.foreground = Some(Fill::Color(match style {
             _ if env.disabled => disabled_fg,
-            ButtonStyle::Prominent => Color::WHITE,
+            ButtonStyle::Prominent | ButtonStyle::GlassProminent => Color::WHITE,
+            ButtonStyle::Glass if env.foreground.is_none() => env.color("label"),
             _ => match &env.foreground {
                 Some(f) if !env.in_list && !env.in_bar && style == ButtonStyle::Plain => {
                     f.main_color()
@@ -159,8 +160,13 @@ impl Builder<'_> {
             label_env.foreground = env.foreground.clone();
         }
         // A small bordered button draws its label in the subheadline style.
-        if matches!(style, ButtonStyle::Bordered | ButtonStyle::Prominent)
-            && env.control_size == 1
+        if matches!(
+            style,
+            ButtonStyle::Bordered
+                | ButtonStyle::Prominent
+                | ButtonStyle::Glass
+                | ButtonStyle::GlassProminent
+        ) && env.control_size == 1
             && label_env.font.base.is_none()
         {
             label_env.font.base = Some(FontBase::Style(TextStyle::Subheadline));
@@ -182,9 +188,12 @@ impl Builder<'_> {
             let fill = match style {
                 _ if env.disabled => Fill::Color(env.color("tertiarySystemFill")),
                 ButtonStyle::Prominent => Fill::Color(tint),
-                _ => Fill::Color(tint.with_opacity(m.bordered_tint_opacity)),
+                _ => Fill::Color(match m.bordered_fill {
+                    Some(name) => env.color(name),
+                    None => tint.with_opacity(m.bordered_tint_opacity),
+                }),
             };
-            let shape = if env.capsule_buttons {
+            let shape = if env.capsule_buttons || m.capsule {
                 ShapeKind::Capsule
             } else {
                 ShapeKind::RoundedRect {
@@ -195,6 +204,24 @@ impl Builder<'_> {
             let insets = m.insets.get(size).copied().unwrap_or_default();
             let padded = self.padded(root, insets);
             root = self.behind(padded, shape, fill, "ButtonBackground");
+        } else if matches!(style, ButtonStyle::Glass | ButtonStyle::GlassProminent) {
+            let size = env.control_size.min(4);
+            let insets = self
+                .theme
+                .button
+                .glass_insets
+                .get(size)
+                .copied()
+                .unwrap_or_default();
+            let padded = self.padded(root, insets);
+            let tint = (style == ButtonStyle::GlassProminent && !env.disabled).then_some(tint);
+            root = self.on_glass(
+                padded,
+                ShapeKind::Capsule,
+                crate::glass::GlassKind::Regular,
+                tint,
+                env,
+            );
         } else if env.in_bar {
             // A bar button's frame is 4 pt larger than its label on every side (iOS 18
             // Simulator: "Cancel" is 28.33 pt high at body size).
@@ -324,15 +351,15 @@ impl Builder<'_> {
                 tint.with_opacity(m.bordered_tint_opacity)
             };
             let radius = m.radius.get(size).copied().unwrap_or(8.0);
-            self.behind(
-                padded,
+            let shape = if env.capsule_buttons || m.capsule {
+                ShapeKind::Capsule
+            } else {
                 ShapeKind::RoundedRect {
                     radius,
                     continuous: true,
-                },
-                Fill::Color(fill),
-                "ButtonBackground",
-            )
+                }
+            };
+            self.behind(padded, shape, Fill::Color(fill), "ButtonBackground")
         } else {
             let mut row = self.field_label(n, env, p);
             row.push(self.spacer(p));
@@ -342,7 +369,16 @@ impl Builder<'_> {
                 &format!("{p}/switch"),
                 "Switch",
                 self.theme.control.switch_size,
-                Draw::Switch { on, tint, off },
+                Draw::Switch {
+                    on,
+                    tint,
+                    off,
+                    track: (
+                        self.theme.control.switch_size.width,
+                        self.theme.control.switch_size.height,
+                    ),
+                    knob: self.theme.control.switch_knob_width,
+                },
             ));
             self.hstack(&format!("{p}/row"), row, None, VAlign::Center)
         };
@@ -894,10 +930,10 @@ impl Builder<'_> {
                 } else {
                     Color::WHITE
                 };
-                let shape = ShapeKind::RoundedRect {
-                    radius: c.segmented_radius - c.segmented_inset,
-                    continuous: true,
-                };
+                let shape = rounded(
+                    c.segmented_radius - c.segmented_inset,
+                    c.segmented_height - 2.0 * c.segmented_inset,
+                );
                 let bg = self.shape_node(
                     shape,
                     Some(Fill::Color(fill)),
@@ -957,10 +993,7 @@ impl Builder<'_> {
         );
         let track = self.behind(
             padded,
-            ShapeKind::RoundedRect {
-                radius: c.segmented_radius,
-                continuous: true,
-            },
+            rounded(c.segmented_radius, c.segmented_height),
             Fill::Color(env.color("tertiarySystemFill")),
             "SegmentedBackground",
         );
@@ -1069,6 +1102,8 @@ impl Builder<'_> {
                 fraction: f,
                 tint: env.accent(),
                 track: env.color("systemFill"),
+                knob: (c.slider_knob.width, c.slider_knob.height),
+                thickness: c.slider_track,
             },
         );
         let mut kids = Vec::new();
@@ -1137,7 +1172,7 @@ impl Builder<'_> {
             } else {
                 env.color("label")
             };
-            let e = Self::symbol_env(env, 17.0, Some(500.0));
+            let e = Self::symbol_env(env, 17.0, Some(c.stepper_symbol_weight));
             let s = self.symbol_node(sym, &e, &format!("{p}/{key}"), Some(Fill::Color(color)));
             let s = self.sized(s, Some(half), Some(c.stepper_size.height));
             if !env.disabled && !dim {
@@ -1170,7 +1205,7 @@ impl Builder<'_> {
                 let d = self.fixed_leaf(
                     &format!("{p}/divider"),
                     "Divider",
-                    Size::new(1.0 / self.scale, 18.0),
+                    Size::new(1.0 / self.scale, c.stepper_divider),
                     Draw::Divider(env.color("opaqueSeparator")),
                 );
                 parts.push(d);
@@ -1179,10 +1214,7 @@ impl Builder<'_> {
         let control = self.hstack(&format!("{p}/control"), parts, Some(0.0), VAlign::Center);
         let control = self.behind(
             control,
-            ShapeKind::RoundedRect {
-                radius: c.stepper_radius,
-                continuous: true,
-            },
+            rounded(c.stepper_radius, c.stepper_size.height),
             Fill::Color(env.color("tertiarySystemFill")),
             "StepperBackground",
         );
@@ -1771,5 +1803,18 @@ impl Builder<'_> {
         } else {
             Color::rgb8(0xF9, 0xF9, 0xF9, 0.94)
         })
+    }
+}
+
+/// A continuous rounded rectangle, or a capsule when the radius reaches half the height
+/// (continuous corners that large would not round the ends fully).
+fn rounded(radius: f32, height: f32) -> ShapeKind {
+    if radius * 2.0 >= height {
+        ShapeKind::Capsule
+    } else {
+        ShapeKind::RoundedRect {
+            radius,
+            continuous: true,
+        }
     }
 }

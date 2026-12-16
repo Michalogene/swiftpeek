@@ -13,6 +13,25 @@ layout/L19_DarkCard.swift subtitle [iphone-se-3] Inter breaks the line after ano
 hig/Offscreen.swift scrollable-* x accumulates the Inter width differences of the preceding cards of the horizontal scroll
 layout/L32_Grid.swift divider an unsized divider spans the grid, whose columns are 2 pt narrower with Inter's header widths
 
+# Text width cascades (Stage 13c): Inter is ~1-3 % narrower than SF Pro at 17 pt and 3-5 %
+# wider above 20 pt (regular weight). Measured over the iOS 18.6 references; the
+# `L39_TextWidths` fixture records the per-size table for a tracking calibration.
+layout/L36_DynamicType.swift large-title the stack is centred and as wide as its widest text; Inter's large sizes are 3-5 % wider than SF Pro's, so the wrapped body and the stack differ
+layout/L36_DynamicType.swift headline placed in a stack centred on its Inter text widths (see large-title); y follows a body that wraps onto one more line in Inter
+layout/L36_DynamicType.swift body Inter breaks the lines of the body after other words than SF Pro at the large sizes (one more line at xxxLarge on the 16e and SE)
+layout/L36_DynamicType.swift symbol placed in a stack centred on its Inter text widths (see large-title)
+layout/L36_DynamicType.swift footnote placed in a stack centred on its Inter text widths (see large-title)
+layout/L36_DynamicType.swift caption2 placed in a stack centred on its Inter text widths (see large-title)
+layout/L36_DynamicType.swift fixed placed in a stack centred on its Inter text widths (see large-title)
+layout/L37_Landscape.swift bar a flexible Color beside a text takes the width the text leaves; "Trailing" is 0.67 pt narrower in Inter
+layout/L16_LayoutPriority.swift second-equal [iphone-16e] the two 17 pt texts' ideal row is 363 pt in SF Pro (over the 16e's 358 pt, so the row is constrained and rewraps) and 349.67 pt in Inter (it fits)
+
+# Pixel grid (Stage 13c): the 16e simulator places this centred content 1 pt higher than its
+# safe area implies, off the pixel grid (1479.5 px); the 16 Pro and the SE match SwiftPeek.
+layout/L26_Symbols.swift heart-bold [iphone-16e] centred content off the pixel grid in the 16e simulator (0.67 pt)
+layout/L26_Symbols.swift seal [iphone-16e] centred content off the pixel grid in the 16e simulator (0.83 pt)
+layout/L26_Symbols.swift star-large [iphone-16e] centred content off the pixel grid in the 16e simulator (0.67 pt)
+
 # Decision (Stage 11c): a leaf that ignores the safe area reports the frame it draws.
 layout/L12_SafeArea.swift background SwiftUI's geometry keeps the safe-area layout frame of a leaf that ignores the safe area; SwiftPeek's UI tree reports the drawn (extended) frame on purpose (ADR-0016 §8)
 

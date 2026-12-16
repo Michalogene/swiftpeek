@@ -133,6 +133,38 @@ pub fn system_color(name: &str, scheme: Scheme) -> Option<Color> {
     })
 }
 
+/// A system color as iOS `ios` draws it: iOS 26 renewed the vivid colors (HIG iOS 26
+/// palette; blue `#0088FF` / `#0091FF` and green measured in the iOS 26.2 Simulator, Stage
+/// 13c); the gray, label, background, separator and fill colors are unchanged.
+#[must_use]
+pub fn system_color_for(name: &str, scheme: Scheme, ios: u8) -> Option<Color> {
+    if ios >= 26 {
+        let dark = scheme == Scheme::Dark;
+        let pick = |l: u32, d: u32| hex(if dark { d } else { l }, 1.0);
+        let c = match name {
+            "red" | "systemRed" => Some(pick(0xFF383C, 0xFF4245)),
+            "orange" | "systemOrange" => Some(pick(0xFF8D28, 0xFF9230)),
+            "yellow" | "systemYellow" => Some(pick(0xFFCC00, 0xFFD600)),
+            "green" | "systemGreen" => Some(pick(0x34C759, 0x30D158)),
+            "mint" | "systemMint" => Some(pick(0x00C8B3, 0x00DAC3)),
+            "teal" | "systemTeal" => Some(pick(0x00C3D0, 0x00D2E0)),
+            "cyan" | "systemCyan" => Some(pick(0x00C0E8, 0x3CD3FE)),
+            "blue" | "systemBlue" | "accentColor" | "tint" | "link" => {
+                Some(pick(0x0088FF, 0x0091FF))
+            }
+            "indigo" | "systemIndigo" => Some(pick(0x6155F5, 0x6D7CFF)),
+            "purple" | "systemPurple" => Some(pick(0xCB30E0, 0xDB34F2)),
+            "pink" | "systemPink" => Some(pick(0xFF2D55, 0xFF375F)),
+            "brown" | "systemBrown" => Some(pick(0xAC7F5E, 0xB78A66)),
+            _ => None,
+        };
+        if c.is_some() {
+            return c;
+        }
+    }
+    system_color(name, scheme)
+}
+
 /// HSB → RGB (all components in `0…1`).
 fn hsb(h: f32, s: f32, b: f32) -> (f32, f32, f32) {
     let h = (h.rem_euclid(1.0)) * 6.0;
@@ -154,6 +186,8 @@ fn hsb(h: f32, s: f32, b: f32) -> (f32, f32, f32) {
 #[derive(Debug, Clone)]
 pub(crate) struct StyleCtx {
     pub(crate) scheme: Scheme,
+    /// The iOS major whose palette system colors take.
+    pub(crate) ios: u8,
     pub(crate) foreground: Option<Fill>,
     pub(crate) tint: Color,
 }
@@ -263,7 +297,7 @@ pub(crate) fn fill(v: &Value, cx: &StyleCtx, issues: &mut Vec<StyleIssue>) -> Op
             }
             None
         }
-        ("Color" | "UIColor", name) => system_color(name, cx.scheme).map(Fill::Color),
+        ("Color" | "UIColor", name) => system_color_for(name, cx.scheme, cx.ios).map(Fill::Color),
         ("HierarchicalShapeStyle", level) => {
             let base = cx.foreground.clone().unwrap_or_else(|| {
                 Fill::Color(system_color("primary", cx.scheme).unwrap_or(Color::BLACK))

@@ -139,6 +139,23 @@ impl Interp {
                     return self.call_value(&t, args, span, ctx, exp);
                 }
                 let f = self.eval_implicit(name.as_str(), callee.span, ctx, exp)?;
+                // `.rect(cornerRadius: 8)` where `Shape`: the static property `rect` was
+                // found first and its value is a `Rectangle`, which has no such method; the
+                // method belongs to the protocol.
+                if let Value::Native(n) = &f
+                    && n.recv.is_none()
+                    && n.args.is_empty()
+                    && !args.is_empty()
+                    && self.api.static_methods(&n.ty, &n.member).is_empty()
+                    && let Some(Ty::Named { name: tn, .. }) = exp.map(Ty::unwrap_optional)
+                    && let Some(owner) = self
+                        .api
+                        .resolve_name(crate::eval::strip_module(tn), None)
+                        .and_then(|t| self.api.static_method_owner(t, name.as_str()))
+                        .map(Rc::<str>::from)
+                {
+                    return self.native_call(&owner, name.as_str(), None, args, span, ctx, exp);
+                }
                 self.call_value(&f, args, span, ctx, exp)
             }
             ExprKind::Type(ty) => {

@@ -49,6 +49,8 @@ Usage:
                                     (default), en_GB, fr_FR, de_DE, es_ES, it_IT, pt_BR,
                                     ja_JP, ar, he_IL (Arabic and Hebrew lay out right to left)
       --rtl / --ltr                 Force the layout direction
+      --theme <ios18|ios26>         iOS look of the bars and controls (default: the
+                                    device's; ios26 on the iPhone 17 family and Air)
       --dark                        Dark color scheme
       --no-chrome                   Do not draw the status bar, Dynamic Island and home
                                     indicator
@@ -551,6 +553,14 @@ fn parse_render_args<'a>(args: &[&'a str]) -> Result<RenderArgs<'a>, String> {
         match a {
             "--landscape" => landscape = true,
             "--rtl" => direction = Some(true),
+            "--theme" => {
+                r.options.ios = match it.next().copied() {
+                    Some("ios18") => Some(18),
+                    Some("ios26") => Some(26),
+                    Some("auto") => None,
+                    _ => return Err("--theme expects ios18, ios26 or auto".into()),
+                };
+            }
             "--ltr" => direction = Some(false),
             "--locale" => {
                 let id = it.next().ok_or("--locale expects an identifier")?;

@@ -912,6 +912,7 @@ struct BorderlessButtonStyle: PrimitiveButtonStyle {}
 struct PlainButtonStyle: ButtonStyle {}
 struct DefaultButtonStyle: PrimitiveButtonStyle {}
 struct GlassButtonStyle: PrimitiveButtonStyle {}
+struct GlassProminentButtonStyle: PrimitiveButtonStyle {}
 extension PrimitiveButtonStyle {
     static var automatic: DefaultButtonStyle
     static var bordered: BorderedButtonStyle
@@ -919,6 +920,32 @@ extension PrimitiveButtonStyle {
     static var borderless: BorderlessButtonStyle
     static var plain: PlainButtonStyle
     static var glass: GlassButtonStyle
+    static var glassProminent: GlassProminentButtonStyle
+}
+/// iOS 26 Liquid Glass material (drawn as a flat translucent fill with a hairline).
+struct Glass {
+    static var regular: Glass
+    static var clear: Glass
+    static var identity: Glass
+    func tint(_ color: Color?) -> Glass {}
+    func interactive(_ isEnabled: Bool = true) -> Glass {}
+}
+struct GlassEffectContainer: View {
+    init(spacing: CGFloat? = nil, @ViewBuilder content: () -> View) {}
+}
+enum TabBarMinimizeBehavior: Hashable {
+    case automatic, never, onScrollDown, onScrollUp
+}
+struct ScrollEdgeEffectStyle: Hashable {
+    static var automatic: ScrollEdgeEffectStyle
+    static var hard: ScrollEdgeEffectStyle
+    static var soft: ScrollEdgeEffectStyle
+}
+struct ToolbarSpacer: ToolbarContent {
+    init(_ sizing: SpacerSizing = .flexible, placement: ToolbarItemPlacement = .automatic) {}
+}
+enum SpacerSizing: Hashable {
+    case flexible, fixed
 }
 enum ButtonBorderShape: Hashable {
     case automatic, capsule, circle, roundedRectangle
@@ -1616,6 +1643,11 @@ extension View {
     func toolbarColorScheme(_ colorScheme: ColorScheme?, for bars: ToolbarPlacement...) -> some View {}
     func toolbarRole(_ role: ToolbarRole) -> some View {}
     func toolbarTitleDisplayMode(_ mode: ToolbarTitleDisplayMode) -> some View {}
+    func glassEffect(_ glass: Glass = .regular, in shape: Shape = Capsule()) -> some View {}
+    func glassEffectID(_ id: Any, in namespace: Any) -> some View {}
+    func tabBarMinimizeBehavior(_ behavior: TabBarMinimizeBehavior) -> some View {}
+    func scrollEdgeEffectStyle(_ style: ScrollEdgeEffectStyle?, for edges: Edge.Set) -> some View {}
+    func backgroundExtensionEffect() -> some View {}
     func sheet(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: () -> View) -> some View {}
     func sheet(item: Binding<Any>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: (Any) -> View) -> some View {}
     func fullScreenCover(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: () -> View) -> some View {}

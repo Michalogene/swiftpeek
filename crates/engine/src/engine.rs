@@ -72,6 +72,8 @@ pub struct Engine {
     dynamic_type: DynamicTypeSize,
     locale: &'static Locale,
     right_to_left: bool,
+    /// The iOS look forced by `set_environment {theme}` (`None`: the device's).
+    ios: Option<u8>,
     /// Diagnostics already reported (the next action reports only new ones).
     reported: BTreeSet<String>,
 }
@@ -90,6 +92,7 @@ impl Engine {
             dynamic_type: DynamicTypeSize::Large,
             locale: &swiftpeek_runtime::locale::EN_US,
             right_to_left: false,
+            ios: None,
             reported: BTreeSet::new(),
         }
     }
@@ -217,6 +220,7 @@ impl Engine {
                 dynamic_type,
                 locale,
                 right_to_left,
+                theme,
             } => self.set_environment(
                 device.as_deref(),
                 appearance,
@@ -225,8 +229,8 @@ impl Engine {
                     swiftpeek_protocol::Orientation::Landscape => Orientation::Landscape,
                 }),
                 dynamic_type.as_deref(),
-                locale.as_deref(),
-                right_to_left,
+                (locale.as_deref(), right_to_left),
+                theme,
             ),
             Command::ResetState => self.act(None, |a| {
                 a.session.reset_state();
@@ -387,6 +391,7 @@ impl Engine {
             dynamic_type: self.dynamic_type,
             locale: self.locale,
             right_to_left: self.right_to_left,
+            ios: self.ios,
         };
         let assets = Assets::scan(index.root());
         let Some(mut session) = Session::open(&index, &preview_key, n, options, assets) else {
@@ -519,6 +524,15 @@ impl Engine {
     }
 
     /// `generation`, `stale`, file, device, appearance, title, navigation.
+    /// The theme drawn: `ios26` or `ios18`.
+    fn theme_name(&self) -> &'static str {
+        if self.ios.unwrap_or(self.device.ios) >= 26 {
+            "ios26"
+        } else {
+            "ios18"
+        }
+    }
+
     fn status_json(&self) -> Json {
         let mut m = Map::new();
         m.insert("generation".into(), Json::from(self.generation));
@@ -546,6 +560,7 @@ impl Engine {
                 "leftToRight"
             }),
         );
+        m.insert("theme".into(), Json::from(self.theme_name()));
         Json::Object(m)
     }
 
@@ -942,8 +957,8 @@ impl Engine {
         appearance: Option<Appearance>,
         orientation: Option<Orientation>,
         dynamic_type: Option<&str>,
-        locale: Option<&str>,
-        right_to_left: Option<bool>,
+        (locale, right_to_left): (Option<&str>, Option<bool>),
+        theme: Option<Option<u8>>,
     ) -> Outcome {
         let orientation = orientation.unwrap_or(self.device.orientation);
         let device = match device {
@@ -1002,6 +1017,10 @@ impl Engine {
         self.dynamic_type = dynamic_type;
         self.locale = locale;
         self.right_to_left = right_to_left;
+        if let Some(t) = theme {
+            self.ios = t;
+        }
+        let ios = self.ios;
         if let Some(ap) = appearance {
             self.scheme = if ap == Appearance::Dark {
                 Scheme::Dark
@@ -1019,11 +1038,14 @@ impl Engine {
                 o.dynamic_type,
                 o.locale.id,
                 o.right_to_left,
+                o.ios_major(),
             );
             a.session.set_device(dev);
             a.session.set_scheme(scheme);
             a.session.set_dynamic_type(dynamic_type);
             a.session.set_locale(locale, right_to_left);
+            a.session.set_ios(ios);
+            let major = a.session.options().ios_major();
             Ok(before
                 != (
                     dev.id,
@@ -1032,6 +1054,7 @@ impl Engine {
                     dynamic_type,
                     locale.id,
                     right_to_left,
+                    major,
                 ))
         })
     }
@@ -1447,6 +1470,8 @@ pub struct View {
     pub locale: &'static Locale,
     /// Right to left.
     pub right_to_left: bool,
+    /// The iOS 26 (Liquid Glass) theme is drawn.
+    pub ios26: bool,
     /// The file (canonical path).
     pub file: Option<PathBuf>,
     /// Its project root.
@@ -1513,6 +1538,7 @@ impl Engine {
             dynamic_type: self.dynamic_type,
             locale: self.locale,
             right_to_left: self.right_to_left,
+            ios26: self.theme_name() == "ios26",
             file: a.map(|a| a.path.clone()),
             root: a.map(|a| a.index.root().to_path_buf()),
             key: a.map(|a| a.key.clone()),
@@ -1966,6 +1992,7 @@ fn capabilities() -> Outcome {
                     swiftpeek_devices::TopCutout::Notch { .. } => "notch",
                     swiftpeek_devices::TopCutout::None => "none",
                 },
+                "theme": if d.ios >= 26 { "ios26" } else { "ios18" },
                 "default": d.id == swiftpeek_devices::default_device().id,
             })
         })
@@ -1973,7 +2000,8 @@ fn capabilities() -> Outcome {
     let data = json!({
         "name": "SwiftPeek",
         "version": env!("CARGO_PKG_VERSION"),
-        "theme": "ios18",
+        "theme": "auto",
+        "themes": ["ios18", "ios26"],
         "devices": devices,
         "appearances": ["light", "dark"],
         "orientations": ["portrait", "landscape"],

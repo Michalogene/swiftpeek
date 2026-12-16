@@ -8,7 +8,7 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | device | system | previews | views | exact | text | drift | accepted | missing-swiftpeek | missing-simulator | offscreen |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `iphone-se-3` | iOS 18.6 · SwiftPeek conformance iphone-se-3 · Xcode 16.4 | 54 | 329 | 193 | 109 | 11 | 16 | 0 | 0 | 0 |
+| `iphone-se-3` | iOS 18.6 · SwiftPeek conformance iphone-se-3 · Xcode 16.4 | 54 | 329 | 193 | 111 | 0 | 25 | 0 | 0 | 0 |
 
 ## iPhone SE (3rd generation) (`iphone-se-3`)
 
@@ -391,10 +391,12 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 | `large-title` | text | 25 121 243×62.5 | 32.5 121 230.5×62.5 | -7.5 | 0 | 12.5 | 0 |
 | `headline` | text | 25 191.5 163×48 | 32.5 191.5 160×48 | -7.5 | 0 | 3 | 0 |
 | `body` | text | 25 247.5 325×192 | 32.5 247.5 310×192 | -7.5 | 0 | 15 | 0 |
-| `symbol` | drift · text | 25 447.5 51.5×47.5 | 32.5 447.5 51.5×47 | -7.5 | 0 | 0 | 0.5 |
+| `symbol` | accepted · text | 25 447.5 51.5×47.5 | 32.5 447.5 51.5×47 | -7.5 | 0 | 0 | 0.5 |
 | `footnote` | text | 84.5 451.5 131.5×39.5 | 92 451.25 126.5×39.5 | -7.5 | 0.25 | 5 | 0 |
 | `caption2` | text | 25 503 128×35 | 32.5 502.5 122×35 | -7.5 | 0.5 | 6 | 0 |
-| `fixed` | drift · text | 25 546 79.5×20.5 | 32.5 545.5 82×20.5 | -7.5 | 0.5 | -2.5 | 0 |
+| `fixed` | accepted · text | 25 546 79.5×20.5 | 32.5 545.5 82×20.5 | -7.5 | 0.5 | -2.5 | 0 |
+
+- Accepted (`symbol`, `fixed`): placed in a stack centred on its Inter text widths (see large-title)
 
 #### layout/L36_DynamicType.swift #1
 
@@ -412,19 +414,24 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `large-title` | drift · text | 23.5 209 188×48 | 17 223.5 178.5×48 | 6.5 | -14.5 | 9.5 | 0 |
-| `headline` | drift · text | 23.5 265 94.5×27.5 | 17 279.5 92.5×27.5 | 6.5 | -14.5 | 2 | 0 |
-| `body` | drift · text | 23.5 300.5 328.5×85.5 | 17 315 341×56.5 | 6.5 | -14.5 | -12.5 | 29 |
-| `symbol` | drift · text | 23.5 394 30×27.5 | 17 379.5 29.5×27 | 6.5 | 14.5 | 0.5 | 0.5 |
-| `footnote` | drift · text | 61.5 396 74.5×23 | 54.5 381.5 76×23 | 7 | 14.5 | -1.5 | 0 |
-| `caption2` | drift · text | 23.5 429.5 73×20.5 | 17 414.5 73.5×20.5 | 6.5 | 15 | -0.5 | 0 |
-| `fixed` | drift · text | 23.5 458 79.5×20.5 | 17 443 82×20.5 | 6.5 | 15 | -2.5 | 0 |
+| `large-title` | accepted · text | 23.5 209 188×48 | 17 223.5 178.5×48 | 6.5 | -14.5 | 9.5 | 0 |
+| `headline` | accepted · text | 23.5 265 94.5×27.5 | 17 279.5 92.5×27.5 | 6.5 | -14.5 | 2 | 0 |
+| `body` | accepted · text | 23.5 300.5 328.5×85.5 | 17 315 341×56.5 | 6.5 | -14.5 | -12.5 | 29 |
+| `symbol` | accepted · text | 23.5 394 30×27.5 | 17 379.5 29.5×27 | 6.5 | 14.5 | 0.5 | 0.5 |
+| `footnote` | accepted · text | 61.5 396 74.5×23 | 54.5 381.5 76×23 | 7 | 14.5 | -1.5 | 0 |
+| `caption2` | accepted · text | 23.5 429.5 73×20.5 | 17 414.5 73.5×20.5 | 6.5 | 15 | -0.5 | 0 |
+| `fixed` | accepted · text | 23.5 458 79.5×20.5 | 17 443 82×20.5 | 6.5 | 15 | -2.5 | 0 |
+
+- Accepted (`large-title`): the stack is centred and as wide as its widest text; Inter's large sizes are 3-5 % wider than SF Pro's, so the wrapped body and the stack differ
+- Accepted (`headline`): placed in a stack centred on its Inter text widths (see large-title); y follows a body that wraps onto one more line in Inter
+- Accepted (`body`): Inter breaks the lines of the body after other words than SF Pro at the large sizes (one more line at xxxLarge on the 16e and SE)
+- Accepted (`symbol`, `footnote`, `caption2`, `fixed`): placed in a stack centred on its Inter text widths (see large-title)
 
 #### layout/L36_DynamicType.swift #3
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `row` | drift · text | 32 74.5 84.5×25.5 | 32 72.75 82.5×25.5 | 0 | 1.75 | 2 | 0 |
-| `label-row` | drift · text | 32 118.5 134.5×33 | 32 113 137.5×33 | 0 | 5.5 | -3 | 0 |
+| `row` | text | 32 73 84.5×25.5 | 32 72.75 82.5×25.5 | 0 | 0.25 | 2 | 0 |
+| `label-row` | text | 32 113 134.5×33 | 32 113 137.5×33 | 0 | 0 | -3 | 0 |
 
 14 of 54 previews have every view within the strict tolerance.

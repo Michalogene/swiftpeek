@@ -14,7 +14,7 @@ use swiftpeek_render::{Frame, decode_png, encode_png, encode_png_compact};
 
 use super::*;
 
-fn repo() -> PathBuf {
+pub(crate) fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
@@ -32,7 +32,7 @@ fn index_of(file: &Path) -> (ProjectIndex, String) {
     (index, key)
 }
 
-fn render_file(file: &Path, preview: usize, options: RenderOptions) -> Rendered {
+pub(crate) fn render_file(file: &Path, preview: usize, options: RenderOptions) -> Rendered {
     let (index, key) = index_of(file);
     let assets = Assets::scan(index.root());
     render_preview(&index, &key, preview, options, assets).unwrap()
@@ -53,7 +53,7 @@ fn se() -> RenderOptions {
 }
 
 /// Compares `frame` with `fixtures/goldens/<name>.png` (or writes it when blessing).
-fn check_golden(name: &str, frame: &Frame) -> Result<(), String> {
+pub(crate) fn check_golden(name: &str, frame: &Frame) -> Result<(), String> {
     let path = repo().join("fixtures/goldens").join(format!("{name}.png"));
     let png = encode_png_compact(frame).map_err(|e| e.to_string())?;
     if std::env::var_os("SWIFTPEEK_BLESS").is_some() {

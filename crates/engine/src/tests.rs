@@ -217,6 +217,21 @@ fn screenshots_and_environment() {
         assert_eq!(caps["dynamicType"].as_array().unwrap().len(), 12);
         assert_eq!(caps["devices"].as_array().unwrap().len(), 6);
         assert_eq!(caps["devices"][2]["cutout"], "notch");
+        assert_eq!(caps["themes"], json!(["ios18", "ios26"]));
+        // The look follows the device's iOS unless `theme` forces one.
+        assert_eq!(env["theme"], "ios18");
+        let shot = c.try_call("screenshot", json!({ "scale": 1 }));
+        let env = c.call("set_environment", json!({ "theme": "ios26" }));
+        assert_eq!(env["theme"], "ios26");
+        let glass = c.try_call("screenshot", json!({ "scale": 1 }));
+        assert_ne!(glass.images[0].bytes, shot.images[0].bytes);
+        let env = c.call(
+            "set_environment",
+            json!({ "theme": "auto", "device": "iphone-17-pro" }),
+        );
+        assert_eq!(env["theme"], "ios26");
+        let env = c.call("set_environment", json!({ "device": "iphone-16-pro" }));
+        assert_eq!(env["theme"], "ios18");
     });
 }
 

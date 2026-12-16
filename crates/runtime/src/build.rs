@@ -17,7 +17,9 @@ use swiftpeek_text::{Design, DynamicTypeSize, TextAlign};
 use crate::assets::Assets;
 use crate::interact::{Action, Field, Registered, Scope, UiState};
 use crate::present::Presentation;
-use crate::style::{self, FontDesc, Scheme, StyleCtx, StyleIssue, native, number, system_color};
+use crate::style::{
+    self, FontDesc, Scheme, StyleCtx, StyleIssue, native, number, system_color_for,
+};
 use crate::theme::{IOS18, Theme};
 use crate::tree::{Draw, Fill, NodeId, ShapeKind, SourceLoc, TextDraw, ViewNode, ViewTree, num};
 
@@ -96,6 +98,10 @@ pub(crate) enum ButtonStyle {
     Borderless,
     Bordered,
     Prominent,
+    /// `.glass` (iOS 26): the label on a capsule of glass.
+    Glass,
+    /// `.glassProminent` (iOS 26): the label on a capsule of tinted glass.
+    GlassProminent,
 }
 
 /// `listStyle`.
@@ -229,6 +235,8 @@ pub(crate) struct Env {
     pub(crate) chart: Option<Rc<crate::chart::ChartOpts>>,
     /// `\.layoutDirection` is right to left.
     pub(crate) rtl: bool,
+    /// The iOS major whose palette and look are drawn (18 or 26).
+    pub(crate) ios: u8,
     /// `\.locale`: the locale the program formats numbers and dates in below.
     pub(crate) locale: &'static Locale,
 }
@@ -273,6 +281,7 @@ impl Env {
             objects: Vec::new(),
             chart: None,
             rtl: false,
+            ios: 18,
             locale: &swiftpeek_interp::locale::EN_US,
         }
     }
@@ -297,7 +306,7 @@ impl Env {
     }
 
     pub(crate) fn color(&self, name: &str) -> Color {
-        system_color(name, self.scheme).unwrap_or(Color::BLACK)
+        system_color_for(name, self.scheme, self.ios).unwrap_or(Color::BLACK)
     }
 
     pub(crate) fn accent(&self) -> Color {
@@ -313,6 +322,7 @@ impl Env {
     pub(crate) fn style_ctx(&self) -> StyleCtx {
         StyleCtx {
             scheme: self.scheme,
+            ios: self.ios,
             foreground: self.foreground.clone(),
             tint: self.accent(),
         }
@@ -1290,6 +1300,8 @@ impl<'a> Builder<'a> {
                 e.button_style = match style.as_deref() {
                     Some("bordered") => ButtonStyle::Bordered,
                     Some("borderedProminent") => ButtonStyle::Prominent,
+                    Some("glass") => ButtonStyle::Glass,
+                    Some("glassProminent") => ButtonStyle::GlassProminent,
                     Some("plain") => ButtonStyle::Plain,
                     Some("borderless") => ButtonStyle::Borderless,
                     Some(_) => ButtonStyle::Automatic,
@@ -2161,6 +2173,16 @@ impl<'a> Builder<'a> {
                 w
             }
             "hidden" => self.wrap(k, &name, Kind::Passthrough, Draw::Hidden),
+            "glassEffect" => {
+                let (kind, tint) = self.glass_of(n.arg("glass"), env);
+                let shape = n
+                    .arg("shape")
+                    .and_then(style::shape)
+                    .unwrap_or(ShapeKind::Capsule);
+                self.on_glass(k, shape, kind, tint, env)
+            }
+            // Morphing between glass shapes is an animation; the static frame is unchanged.
+            "glassEffectID" => k,
             "scaleEffect" => {
                 let finite = |v: f32| {
                     if v.is_finite() {
