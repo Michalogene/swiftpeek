@@ -20,9 +20,62 @@ use crate::style::{self, FontDesc, Scheme, StyleCtx, StyleIssue, native, number,
 use crate::theme::{IOS18, Theme};
 use crate::tree::{Draw, Fill, NodeId, ShapeKind, SourceLoc, TextDraw, ViewNode, ViewTree, num};
 
-/// `imageScale(.large)` relative to the medium scale, fitted to the iOS 18 Simulator: a large
-/// `star.fill` at body size is 26.67–27 pt high, like the icon of a `Label` in a list row.
+/// The environment value of `imageScale(.large)`: measured symbols use the recorded large
+/// factor (`crates/symbols`, ADR-0019); unmeasured ones multiply their square by it (fitted
+/// in Stage 11c: a large `star.fill` at body size is 26.67–27 pt high).
 pub(crate) const IMAGE_SCALE_LARGE: f32 = 1.44;
+
+/// The environment value of `imageScale(.small)` (the multiplier of unmeasured symbols).
+pub(crate) const IMAGE_SCALE_SMALL: f32 = 0.8;
+
+/// Baseline of an unmeasured symbol, as a fraction of its height from the bottom.
+const UNMEASURED_SYMBOL_BASELINE: f32 = 0.18;
+
+/// The size and baseline (offset from the bottom) of `Image(systemName:)`, in points.
+pub(crate) struct SymbolBox {
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    pub(crate) baseline: f32,
+}
+
+/// The size of `Image(systemName:)`: the iOS Simulator metrics of the name (`crates/symbols`,
+/// ADR-0019) at the font's size and weight and the image scale, or a square of 1.1 × the point
+/// size for names that were not measured (names iOS does not know draw nothing in SwiftUI;
+/// SwiftPeek still draws the glyph they map to). `scale` is the environment's image scale: the
+/// small, medium and large scales use the measured factors; another value (a bar's icons)
+/// multiplies the medium size. A weight or scale grows a symbol about its centre, so the
+/// baseline moves by half of the height change.
+pub(crate) fn symbol_size(name: &str, point: f32, weight: f32, scale: f32) -> SymbolBox {
+    use swiftpeek_symbols::Scale;
+    let near = |v: f32| (scale - v).abs() < 1e-3;
+    let (s, extra) = if near(IMAGE_SCALE_LARGE) {
+        (Scale::Large, 1.0)
+    } else if near(IMAGE_SCALE_SMALL) {
+        (Scale::Small, 1.0)
+    } else {
+        (Scale::Medium, scale)
+    };
+    match swiftpeek_symbols::metrics(name) {
+        Some(m) => {
+            let (fw, fh) = swiftpeek_symbols::factor(weight, s);
+            let h0 = m.height * point;
+            let height = h0 * fh * extra;
+            SymbolBox {
+                width: m.width * point * fw * extra,
+                height,
+                baseline: (m.baseline * point + (height - h0) / 2.0).max(0.0),
+            }
+        }
+        None => {
+            let side = point * 1.1 * scale;
+            SymbolBox {
+                width: side,
+                height: side,
+                baseline: side * UNMEASURED_SYMBOL_BASELINE,
+            }
+        }
+    }
+}
 
 /// Deepest nesting of user views / builder values followed.
 const MAX_BUILD_DEPTH: usize = 96;
@@ -923,8 +976,8 @@ impl<'a> Builder<'a> {
         self.push(n)
     }
 
-    /// An SF Symbol leaf sized from the font: a square of 1.1 × the point size at the medium
-    /// scale (real symbols have their own aspect and height; see the Stage 11c handoff).
+    /// An SF Symbol leaf sized from the font with the measured metrics of its name
+    /// ([`symbol_size`]), rounded up to the pixel like the iOS Simulator.
     pub(crate) fn symbol_node(
         &mut self,
         name: &str,
@@ -933,8 +986,15 @@ impl<'a> Builder<'a> {
         fill: Option<Fill>,
     ) -> NodeId {
         let spec = env.font_spec();
-        let side = (spec.size * 1.1 * env.image_scale).max(1.0);
-        let side = (side * self.scale).round() / self.scale;
+        let m = symbol_size(name, spec.size, spec.weight, env.image_scale);
+        let px =
+            |v: f32| ((v.max(1.0) * self.scale - 0.05).ceil() / self.scale).max(1.0 / self.scale);
+        let (width, height) = (px(m.width), px(m.height));
+        let baseline = if m.height > 0.0 {
+            (m.baseline / m.height).clamp(0.0, 1.0)
+        } else {
+            UNMEASURED_SYMBOL_BASELINE
+        };
         let mut n = ViewNode::new(
             format!("{path}:Image"),
             "Image",
@@ -946,10 +1006,11 @@ impl<'a> Builder<'a> {
                     _ => env.foreground_fill(),
                 }),
                 weight: spec.weight,
+                baseline,
             },
         );
         n.props.push(("systemName".to_owned(), quote(name)));
-        n.intrinsic = Some(Size::new(side, side));
+        n.intrinsic = Some(Size::new(width, height));
         self.push(n)
     }
 
@@ -1299,7 +1360,7 @@ impl<'a> Builder<'a> {
                     .map(|n| n.member.to_string())
                     .as_deref()
                 {
-                    Some("small") => 0.8,
+                    Some("small") => IMAGE_SCALE_SMALL,
                     Some("large") => IMAGE_SCALE_LARGE,
                     _ => 1.0,
                 };

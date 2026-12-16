@@ -652,9 +652,9 @@ fn lazy_grid_in_a_horizontal_scroll_view_fills_the_offered_height() {
 }
 
 #[test]
-fn equally_flexible_children_are_served_from_the_last_one() {
-    // L25 (iOS 18 Simulator): two inflexible views, then a horizontal scroll view whose lazy
-    // grid fills any height: the scroll view is offered a third of the space.
+fn horizontal_scroll_views_are_served_first() {
+    // L25 / L31 (iOS 18 Simulator): a horizontal scroll view whose lazy grid fills any height
+    // is offered an equal share of the whole stack wherever it sits.
     let mut b = B::new();
     let a = b.fixed(100.0, 60.0);
     let c = b.fixed(100.0, 40.0);
@@ -664,7 +664,7 @@ fn equally_flexible_children_are_served_from_the_last_one() {
     let f = b.run(v);
     assert_eq!(f[s].height, 240.0);
     assert_eq!(f[v].height, 340.0);
-    // First in the stack: served last, it takes what the others leave.
+    // First in the stack: still a third (L31 "Scroll first").
     let mut b = B::new();
     let g = lazy_hgrid(&mut b, 4);
     let s = hscroll(&mut b, g);
@@ -672,7 +672,48 @@ fn equally_flexible_children_are_served_from_the_last_one() {
     let c = b.fixed(100.0, 40.0);
     let v = b.vstack(0.0, &[s, a, c]);
     let f = b.run(v);
-    assert_eq!(f[s].height, 620.0);
+    assert_eq!(f[s].height, 240.0);
+    // Two of them before an inflexible view: a third each (L31 "Ties").
+    let mut b = B::new();
+    let g1 = lazy_hgrid(&mut b, 4);
+    let s1 = hscroll(&mut b, g1);
+    let g2 = lazy_hgrid(&mut b, 4);
+    let s2 = hscroll(&mut b, g2);
+    let t = b.fixed(100.0, 20.0);
+    let v = b.vstack(0.0, &[s1, s2, t]);
+    let f = b.run(v);
+    assert_eq!((f[s1].height, f[s2].height), (240.0, 240.0));
+    // With a greedy color: half each (L31 "Color and scroll").
+    let mut b = B::new();
+    let color = b.flexible();
+    let g = lazy_hgrid(&mut b, 4);
+    let s = hscroll(&mut b, g);
+    let v = b.vstack(0.0, &[color, s]);
+    let f = b.run(v);
+    assert_eq!((f[color].height, f[s].height), (360.0, 360.0));
+}
+
+#[test]
+fn lazy_stacks_are_whole_points_long() {
+    let mut b = B::new();
+    let t = b.fixed(36.0, 20.33);
+    let s = b.node(
+        Kind::Stack {
+            axis: Axis::Vertical,
+            alignment: Alignment::new(HAlign::Leading, VAlign::Center),
+            spacing: None,
+        },
+        &[t],
+    );
+    b.tree.nodes[s].fill = Some(CrossFill {
+        horizontal: true,
+        vertical: false,
+        alignment: Alignment::new(HAlign::Leading, VAlign::Center),
+    });
+    let v = b.vstack(0.0, &[s]);
+    let f = b.run(v);
+    assert_eq!(f[s].height, 21.0);
+    assert_eq!(f[t].y, f[s].y, "content at the start");
 }
 
 #[test]

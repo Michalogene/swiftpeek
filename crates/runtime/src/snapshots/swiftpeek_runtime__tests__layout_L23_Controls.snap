@@ -36,10 +36,10 @@ ControlsView @ 0 176 375×335
           .background @ 264.5 286 94.5×32
             HStack @ 264.5 286 94.5×32
               .frame @ 264.5 286 47×32
-                Image(systemName: "minus") @ 279 293 18.5×18.5
+                Image(systemName: "minus") @ 279 300 18.5×4
               Divider @ 311.5 293 0.5×18
               .frame @ 312 286 47×32
-                Image(systemName: "plus") @ 326.5 293 18.5×18.5
+                Image(systemName: "plus") @ 326.5 293.5 18.5×17
             StepperBackground(cornerRadius: 8) @ 264.5 286 94.5×32
       Toggle(isOn: true) #toggle @ 16 334 343×31
         HStack @ 16 334 343×31

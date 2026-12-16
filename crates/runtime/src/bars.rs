@@ -975,11 +975,24 @@ impl Builder<'_> {
                     icon.clone()
                 };
                 let e = Self::symbol_env(env, b.tab_icon_size, None);
-                let mut sym = self.symbol_node(
+                let sym = self.symbol_node(
                     &name,
                     &e,
                     &format!("{}/tabIcon", it.path),
                     Some(fill.clone()),
+                );
+                // UIKit centres tab icons in a box of one height so the titles line up
+                // whatever each symbol's own height (ADR-0019).
+                let box_height = (b.tab_icon_size * 1.1 * self.scale).round() / self.scale;
+                let mut sym = self.wrap(
+                    sym,
+                    ".frame",
+                    Kind::Frame {
+                        width: None,
+                        height: Some(box_height),
+                        alignment: Alignment::CENTER,
+                    },
+                    Draw::None,
                 );
                 if let Some(badge) = &it.badge {
                     let mut be = env.clone();

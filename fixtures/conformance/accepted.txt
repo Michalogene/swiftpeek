@@ -11,13 +11,7 @@ layout/L15_Baselines.swift last-small placed after a two-line title that is 7 pt
 layout/L08_BackgroundOverlay.swift badge-dot overlay on a badge whose Inter text is 1.67 pt wider; the dot follows its trailing edge
 layout/L19_DarkCard.swift subtitle [iphone-se-3] Inter breaks the line after another word than SF Pro, so the paragraph is wider
 hig/Offscreen.swift scrollable-* x accumulates the Inter width differences of the preceding cards of the horizontal scroll
-
-# SF Symbol metrics: symbols are drawn as squares of 1.1 × the point size (× 1.44 at the
-# large scale); real symbols have their own width and height per glyph, weight and scale.
-layout/L26_Symbols.swift heart-bold SF Symbol glyph metrics (heart is wider than high, bold is larger)
-layout/L26_Symbols.swift seal SF Symbol glyph metrics (checkmark.seal.fill is 1.28 × the point size)
-layout/L26_Symbols.swift star-large SF Symbol glyph metrics (x follows the other symbols of the row)
-hig/TouchTargets.swift * the xmark symbol is 3.3 pt shorter in SF Symbols than SwiftPeek's square, which moves the centred stack by half of that
+layout/L32_Grid.swift divider an unsized divider spans the grid, whose columns are 2 pt narrower with Inter's header widths
 
 # Decision (Stage 11c): a leaf that ignores the safe area reports the frame it draws.
 layout/L12_SafeArea.swift background SwiftUI's geometry keeps the safe-area layout frame of a leaf that ignores the safe area; SwiftPeek's UI tree reports the drawn (extended) frame on purpose (ADR-0016 §8)

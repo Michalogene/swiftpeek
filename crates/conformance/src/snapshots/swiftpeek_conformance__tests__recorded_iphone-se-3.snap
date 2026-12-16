@@ -8,7 +8,7 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | device | system | previews | views | exact | text | drift | accepted | missing-swiftpeek | missing-simulator | offscreen |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `iphone-se-3` | iOS 18.6 · SwiftPeek conformance iphone-se-3 · Xcode 16.4 | 38 | 226 | 128 | 75 | 0 | 23 | 0 | 0 | 0 |
+| `iphone-se-3` | iOS 18.6 · SwiftPeek conformance iphone-se-3 · Xcode 16.4 | 47 | 299 | 186 | 97 | 0 | 16 | 0 | 0 | 0 |
 
 ## iPhone SE (3rd generation) (`iphone-se-3`)
 
@@ -93,13 +93,8 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `edit` | accepted · text | 173.5 172 28.5×20.5 | 172.75 173.5 29.5×20.5 | 0.75 | -1.5 | -1 | 0 |
-| `large-label` | accepted · text | 165.5 259 44×44 | 165.5 257.5 44×44 | 0 | 1.5 | 0 | 0 |
-| `toggle` | accepted · text | 16 327 343×31 | 16 325.5 343×31 | 0 | 1.5 | 0 | 0 |
-| `bordered` | accepted · text | 140.5 382 94×34.5 | 140 380.5 95×34.5 | 0.5 | 1.5 | -1 | 0 |
-| `star` | accepted · text | 172.5 440.5 30×30 | 172.5 439 30×30 | 0 | 1.5 | 0 | 0 |
-
-- Accepted (`edit`, `large-label`, `toggle`, `bordered`, `star`): the xmark symbol is 3.3 pt shorter in SF Symbols than SwiftPeek's square, which moves the centred stack by half of that
+| `edit` | text | 173.5 173.5 28.5×20.5 | 172.75 173.5 29.5×20.5 | 0.75 | 0 | -1 | 0 |
+| `bordered` | text | 140.5 381 94×34.5 | 140 380.5 95×34.5 | 0.5 | 0.5 | -1 | 0 |
 
 #### hig/Truncated.swift #0
 
@@ -263,24 +258,12 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `inbox` | accepted · text | 16 76.5 85.5×27 | 16 79 343×22 | 0 | -2.5 | -257.5 | 5 |
+| `inbox` | accepted · text | 16 79 85.5×22 | 16 79 343×22 | 0 | 0 | -257.5 | 0 |
 | `drafts` | text | 16 120.5 89×27 | 16 120.5 91×27 | 0 | 0 | -2 | 0 |
 | `hidden-separator` | text | 16 168 180×20.5 | 16 167.75 182×20.5 | 0 | 0.25 | -2 | 0 |
 | `custom-background` | text | 16 212 153.5×20.5 | 16 211.75 154.5×20.5 | 0 | 0.25 | -1 | 0 |
 
 - Accepted (`inbox`): a badged list row's identifier covers the whole row content (362 pt wide, 22 pt high) in SwiftUI; SwiftPeek identifies the label inside it
-
-#### layout/L26_Symbols.swift #0
-
-| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
-|---|---|---|---|---|---|---|---|
-| `heart-bold` | accepted · text | 16 405 31×31 | 16 414.75 35.5×31.5 | 0 | -9.75 | -4.5 | -0.5 |
-| `seal` | accepted · text | 110 402 37.5×37.5 | 116.5 408.5 44×44 | -6.5 | -6.5 | -6.5 | -6.5 |
-| `star-large` | accepted · text | 163.5 407 27×27 | 176.5 417 28×27 | -13 | -10 | -1 | 0 |
-
-- Accepted (`heart-bold`): SF Symbol glyph metrics (heart is wider than high, bold is larger)
-- Accepted (`seal`): SF Symbol glyph metrics (checkmark.seal.fill is 1.28 × the point size)
-- Accepted (`star-large`): SF Symbol glyph metrics (x follows the other symbols of the row)
 
 #### layout/L27_ToolbarInline.swift #0
 
@@ -319,4 +302,57 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 |---|---|---|---|---|---|---|---|
 | `wrapped` | text | 32 319 285.5×42.5 | 32 319 292.5×42.5 | 0 | 0 | -7 | 0 |
 
-7 of 38 previews have every view within the strict tolerance.
+#### layout/L31_LazyContainers.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `footer` | text | 163.5 493 48.5×20.5 | 162.75 493.08 49.5×20.5 | 0.75 | -0.08 | -1 | 0 |
+
+#### layout/L31_LazyContainers.swift #1
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `footer` | text | 163.5 459.5 48.5×20.5 | 162.75 459.33 49.5×20.5 | 0.75 | 0.17 | -1 | 0 |
+
+#### layout/L32_Grid.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `table` | text | 87.5 198.5 200×106.5 | 86.5 198.25 202×106.5 | 1 | 0.25 | -2 | 0 |
+| `head-name` | text | 87.5 198.5 46×20.5 | 86.5 198.25 46.5×20.5 | 1 | 0.25 | -0.5 | 0 |
+| `head-price` | text | 247.5 198.5 40×20.5 | 247.5 198.25 41×20.5 | 0 | 0.25 | -1 | 0 |
+| `divider` | accepted | 87.5 225 200×0.5 | 86.5 224.75 202×0.5 | 1 | 0.25 | -2 | 0 |
+| `name-0` | text | 87.5 231.5 52.5×20.5 | 86.5 231.25 53×20.5 | 1 | 0.25 | -0.5 | 0 |
+| `name-1` | text | 87.5 258 91.5×20.5 | 86.5 257.75 92×20.5 | 1 | 0.25 | -0.5 | 0 |
+| `qty-1` | text | 203 258 16.5×20.5 | 202 257.75 17.5×20.5 | 1 | 0.25 | -1 | 0 |
+| `price-1` | text | 233 258 54.5×20.5 | 234 257.75 54.5×20.5 | -1 | 0.25 | 0 | 0 |
+| `total-label` | text | 87.5 284.5 38×20.5 | 86.5 284.25 39×20.5 | 1 | 0.25 | -1 | 0 |
+| `total` | text | 231.5 284.5 56×20.5 | 231.5 284.25 57×20.5 | 0 | 0.25 | -1 | 0 |
+
+- Accepted (`divider`): an unsized divider spans the grid, whose columns are 2 pt narrower with Inter's header widths
+
+#### layout/L33_ViewThatFits.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `narrow` | text | 98.5 251.5 178×43 | 97.25 251.5 180.5×43 | 1.25 | 0 | -2.5 | 0 |
+| `short` | text | 167 314.5 41×20.5 | 166.5 314.5 42×20.5 | 0.5 | 0 | -1 | 0 |
+| `fits` | text | 174.5 415 26.5×20.5 | 173.75 415 27.5×20.5 | 0.75 | 0 | -1 | 0 |
+
+#### layout/L34_GeometryReader.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `global-text` | text | 16 416.5 103.5×20.5 | 16 416.25 104.5×20.5 | 0 | 0.25 | -1 | 0 |
+
+#### layout/L35_CustomLayout.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `tag-Swift` | text | 16 267.5 57.5×28.5 | 16 267.5 58.5×28.5 | 0 | 0 | -1 | 0 |
+| `tag-SwiftUI` | text | 79.5 267.5 74×28.5 | 80.5 267.5 75×28.5 | -1 | 0 | -1 | 0 |
+| `tag-Rust` | text | 159.5 267.5 53.5×28.5 | 161.5 267.5 54.5×28.5 | -2 | 0 | -1 | 0 |
+| `tag-Windows` | text | 219 267.5 90.5×28.5 | 222 267.5 90×28.5 | -3 | 0 | 0.5 | 0 |
+| `any-1` | text | 183 399 51×20.5 | 182.25 399 51.5×20.5 | 0.75 | 0 | -0.5 | 0 |
+
+11 of 47 previews have every view within the strict tolerance.

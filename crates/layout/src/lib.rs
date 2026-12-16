@@ -759,6 +759,34 @@ impl<'a> Engine<'a> {
     }
 
     /// `true` if `id` is a `Spacer`, possibly inside transparent wrappers.
+    /// `true` if `id` is a horizontal-only scroll view, seen through modifiers that do not fix
+    /// its height (padding, backgrounds, overlays, offsets).
+    fn is_horizontal_scroll(&self, id: NodeId) -> bool {
+        let mut cur = id;
+        for _ in 0..MAX_DEPTH {
+            let Some(n) = self.node(cur) else {
+                return false;
+            };
+            match n.kind {
+                Kind::Scroll {
+                    horizontal: true,
+                    vertical: false,
+                    ..
+                } => return true,
+                Kind::Passthrough
+                | Kind::Padding(_)
+                | Kind::Background { .. }
+                | Kind::Overlay { .. }
+                | Kind::Offset { .. } => match n.children.first() {
+                    Some(&c) => cur = c,
+                    None => return false,
+                },
+                _ => return false,
+            }
+        }
+        false
+    }
+
     fn is_spacer(&self, id: NodeId) -> bool {
         let mut cur = id;
         for _ in 0..MAX_DEPTH {
@@ -907,8 +935,30 @@ impl<'a> Engine<'a> {
     /// Size and child placements of a container for proposal `p` (with its cross-axis fill).
     fn arrange(&mut self, id: NodeId, p: Proposal, depth: usize) -> (Size, Vec<Placement>) {
         let (size, mut places) = self.arrange_kind(id, p, depth);
-        let Some(f) = self.node(id).and_then(|n| n.fill) else {
+        let Some(node) = self.node(id) else {
             return (size, places);
+        };
+        let Some(f) = node.fill else {
+            return (size, places);
+        };
+        // A lazy stack is a whole number of points long on its axis, its content at the start
+        // (iOS 18 Simulator, L31: a `LazyVStack` holding a 20.33 pt text is 21 pt high, a
+        // `LazyHStack` holding a 32.67 pt text is 33 pt wide).
+        let size = match node.kind {
+            Kind::Stack { axis, .. } => {
+                let whole = |v: f32| {
+                    if v.is_finite() {
+                        (v - 0.01).ceil().max(v)
+                    } else {
+                        v
+                    }
+                };
+                match axis {
+                    Axis::Vertical => Size::new(size.width, whole(size.height)),
+                    Axis::Horizontal => Size::new(whole(size.width), size.height),
+                }
+            }
+            _ => size,
         };
         let grow = |on: bool, v: f32, pv: Option<f32>| match pv {
             Some(pv) if on && pv.is_finite() && v.is_finite() => v.max(pv),
@@ -1830,6 +1880,13 @@ impl<'a> Engine<'a> {
                 // infinitely flexible views (`HStack { Text(long); Spacer() }` keeps the text
                 // on one line when it fits). Each tier is offered the remaining length minus
                 // the minimum lengths of the tiers after it.
+                //
+                // A horizontal scroll view in a vertical stack is served before every other
+                // child of its priority, with an equal share of what the whole priority has
+                // (iOS 18 Simulator, L25 / L31: a carousel whose lazy grid fills any height
+                // gets a third of a stack of three children wherever it sits, two of them a
+                // third each, and half of a stack it shares with a `Color`). SwiftUI's
+                // flexibility probe evidently ranks it below the inflexible views.
                 struct Info {
                     i: usize,
                     key: (f32, u8),
@@ -1847,7 +1904,11 @@ impl<'a> Engine<'a> {
                     let priority = self.priority(c);
                     let priority = if priority.is_finite() { priority } else { 0.0 };
                     let flex = max - min;
-                    let tier = u8::from(flex.is_finite() && !self.is_spacer(c));
+                    let tier = if axis == Axis::Vertical && self.is_horizontal_scroll(c) {
+                        2
+                    } else {
+                        u8::from(flex.is_finite() && !self.is_spacer(c))
+                    };
                     info.push(Info {
                         i,
                         key: (priority, tier),
@@ -1867,12 +1928,25 @@ impl<'a> Engine<'a> {
                         .map(|x| finite(x.min))
                         .sum();
                     let mut group: Vec<&Info> = info.iter().filter(|x| x.key == *key).collect();
-                    // Least flexible first; children of equal flexibility are served from the
-                    // last one (iOS 18 Simulator, Stage 12: a horizontal scroll view after two
-                    // lazy grids of the same flexibility is offered a third of the space).
-                    group.sort_by(|a, b| a.flex.total_cmp(&b.flex).then(b.i.cmp(&a.i)));
-                    let mut avail = (remaining - lower).max(0.0);
-                    let mut count = group.len();
+                    // Least flexible first; children of equal flexibility keep their order
+                    // (Stage 12c: the last-first order inferred from L25 in 12a was the
+                    // first-served scroll view above; no reference depends on the tie order).
+                    group.sort_by(|a, b| a.flex.total_cmp(&b.flex).then(a.i.cmp(&b.i)));
+                    // The first-served tier shares the space of its whole priority group.
+                    let (mut avail, mut count) = if key.1 == 2 {
+                        let lower_priority: f32 = info
+                            .iter()
+                            .filter(|x| x.key.0 < key.0)
+                            .map(|x| finite(x.min))
+                            .sum();
+                        let peers = info
+                            .iter()
+                            .filter(|x| x.key.0.total_cmp(&key.0).is_eq())
+                            .count();
+                        ((remaining - lower_priority).max(0.0), peers)
+                    } else {
+                        ((remaining - lower).max(0.0), group.len())
+                    };
                     for x in group {
                         let i = x.i;
                         let share = (avail / count.max(1) as f32).max(0.0);

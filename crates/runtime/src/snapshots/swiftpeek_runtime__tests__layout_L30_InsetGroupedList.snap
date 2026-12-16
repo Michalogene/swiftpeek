@@ -23,9 +23,9 @@ InsetGroupedListView @ 0 20 375×647
                     .overlay @ 16 103 343×44
                       Row @ 16 103 343×44
                         .padding @ 16 104 149.5×42.5
-                          Label("Label row") #label @ 32 111.5 117.5×27
-                            .frame @ 32 111.5 32×27
-                              Image(systemName: "star") @ 34.5 111.5 27×27
+                          Label("Label row") #label @ 32 112 117.5×26.5
+                            .frame @ 32 112 32×26.5
+                              Image(systemName: "star") @ 34 112 28×26.5
                             Text("Label row") @ 76 115 73.5×20.5
                       .padding @ 16 146.5 343×0.5
                         Divider @ 76 146.5 283×0.5

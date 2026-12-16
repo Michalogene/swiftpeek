@@ -17,10 +17,10 @@ PlainListView @ 0 20 375×647
                 .overlay @ 0 68 375×44
                   Row @ 0 68 375×44
                     .padding @ 0 69 375×42.5
-                      HStack @ 16 76.5 343×27
-                        Label("Inbox") #inbox @ 16 76.5 85.5×27
-                          .frame @ 16 76.5 32×27
-                            Image(systemName: "tray") @ 18.5 76.5 27×27
+                      HStack @ 16 79 343×22
+                        Label("Inbox") #inbox @ 16 79 85.5×22
+                          .frame @ 16 79 32×22
+                            Image(systemName: "tray") @ 17 79 30.5×22
                           Text("Inbox") @ 60 80 41.5×20.5
                         Spacer @ 109.5 90 231×0
                         Text("4") @ 348.5 80 10.5×20.5
@@ -31,7 +31,7 @@ PlainListView @ 0 20 375×647
                     .padding @ 0 113 121×42.5
                       Label("Drafts") #drafts @ 16 120.5 89×27
                         .frame @ 16 120.5 32×27
-                          Image(systemName: "doc") @ 18.5 120.5 27×27
+                          Image(systemName: "doc") @ 20.5 120.5 23.5×27
                         Text("Drafts") @ 60 124 45×20.5
                   .padding @ 0 155.5 375×0.5
                     Divider @ 60 155.5 315×0.5
@@ -49,7 +49,7 @@ PlainListView @ 0 20 375×647
                 Row @ 0 244 375×44
                   .padding @ 0 245 375×42.5
                     NavigationLink @ 16 256 343×20.5
-                      .frame @ 16 256 320.5×20.5
+                      .frame @ 16 256 325×20.5
                         Text("Settings") @ 16 256 61.5×20.5
-                      Image(systemName: "chevron.right") @ 344.5 259 14.5×14.5
+                      Image(systemName: "chevron.right") @ 349 259 10×14
     ListBackground @ 0 0 375×667

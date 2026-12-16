@@ -60,7 +60,7 @@ expression: json
                                   {
                                     "id": "0:CounterView:VStack/1:HStack/0:Button/label:Image",
                                     "type": "Image",
-                                    "frame": [149.67, 474.67, 18.67, 18.67],
+                                    "frame": [150, 482, 18, 4],
                                     "props": {"systemName": "\"minus\""}
                                   }
                                 ]
@@ -102,7 +102,7 @@ expression: json
                                   {
                                     "id": "0:CounterView:VStack/1:HStack/1:Button/label:Image",
                                     "type": "Image",
-                                    "frame": [233.67, 474.67, 18.67, 18.67],
+                                    "frame": [234, 475.67, 18, 16.33],
                                     "props": {"systemName": "\"plus\""}
                                   }
                                 ]

@@ -5,46 +5,46 @@ expression: r.layout_dump()
 PlayerView @ 0 62 402×778
   ZStack @ 0 62 402×778
     LinearGradient(linear(#5e5ce6ff #000000ff)) @ 0 0 402×874
-    .padding(0, 28, 0, 28) @ 0 113 402×676
-      VStack(spacing: 28) @ 28 113 346×676
-        .frame(width: 40, height: 5) @ 181 113 40×5
-          Capsule(fill: #ffffff66) @ 181 113 40×5
-        .scaleEffect(0.85) @ 28 146 346×346
-          .shadow(radius: 20) @ 28 146 346×346
-            .overlay @ 28 146 346×346
-              .aspectRatio @ 28 146 346×346
-                RoundedRectangle(cornerRadius: 12, fill: linear(#bf5af2ff #0a84ffff #40cbe0ff #bf5af2ff)) @ 28 146 346×346
-              Image(systemName: "music.note") @ 151.67 269.67 99×99
-        HStack @ 28 520 346×54.33
-          VStack(spacing: 4) @ 28 520 161×54.33
-            Text("Northern Lights") @ 28 520 161×26.33
-            .opacity(0.7) @ 28 550.33 144×24
-              Text("The Quiet Hours") @ 28 550.33 144×24
-          Spacer @ 197 547.33 144.67×0
-          Button @ 349.67 535 24.33×24.33
-            Image(systemName: "heart") @ 349.67 535 24.33×24.33
-        VStack(spacing: 6) @ 28 602.33 346×51.33
-          Slider(value: 0.35) @ 28 602.33 346×31
-            HStack @ 28 602.33 346×31
-              .frame @ 28 602.33 346×31
-                SliderTrack @ 28 602.33 346×31
-          .opacity(0.7) @ 28 639.33 346×14.33
-            HStack @ 28 639.33 346×14.33
-              Text("1:15") @ 28 639.33 26.67×14.33
-              Spacer @ 62.67 646.67 268.67×0
-              Text("-2:19") @ 339.33 639.33 34.67×14.33
-        HStack(spacing: 48) @ 98.33 681.67 205.33×48.33
-          Button @ 98.33 690.67 30.67×30.67
-            Image(systemName: "backward.fill") @ 98.33 690.67 30.67×30.67
-          Button @ 177 681.67 48.33×48.33
-            Image(systemName: "play.fill") @ 177 681.67 48.33×48.33
-          Button @ 273.33 690.67 30.67×30.67
-            Image(systemName: "forward.fill") @ 273.33 690.67 30.67×30.67
-        .opacity(0.8) @ 28 758 346×31
-          HStack(spacing: 12) @ 28 758 346×31
-            Image(systemName: "speaker.fill") @ 28 767 13.33×13.33
-            Slider(value: 0.6) @ 53.33 758 295.33×31
-              HStack @ 53.33 758 295.33×31
-                .frame @ 53.33 758 295.33×31
-                  SliderTrack @ 53.33 758 295.33×31
-            Image(systemName: "speaker.wave.3.fill") @ 360.67 767 13.33×13.33
+    .padding(0, 28, 0, 28) @ 0 115.67 402×670.67
+      VStack(spacing: 28) @ 28 115.67 346×670.67
+        .frame(width: 40, height: 5) @ 181 115.67 40×5
+          Capsule(fill: #ffffff66) @ 181 115.67 40×5
+        .scaleEffect(0.85) @ 28 148.67 346×346.33
+          .shadow(radius: 20) @ 28 148.67 346×346.33
+            .overlay @ 28 148.67 346×346.33
+              .aspectRatio @ 28 148.67 346×346.33
+                RoundedRectangle(cornerRadius: 12, fill: linear(#bf5af2ff #0a84ffff #40cbe0ff #bf5af2ff)) @ 28 148.67 346×346.33
+              Image(systemName: "music.note") @ 163.67 271.33 75×101
+        HStack @ 28 523 346×54
+          VStack(spacing: 4) @ 28 523 161×54
+            Text("Northern Lights") @ 28 523 161×26
+            .opacity(0.7) @ 28 553 144×24
+              Text("The Quiet Hours") @ 28 553 144×24
+          Spacer @ 197 550 142×0
+          Button @ 347 538.67 27×23
+            Image(systemName: "heart") @ 347 538.67 27×23
+        VStack(spacing: 6) @ 28 605 346×51.33
+          Slider(value: 0.35) @ 28 605 346×31
+            HStack @ 28 605 346×31
+              .frame @ 28 605 346×31
+                SliderTrack @ 28 605 346×31
+          .opacity(0.7) @ 28 642 346×14.33
+            HStack @ 28 642 346×14.33
+              Text("1:15") @ 28 642 26.67×14.33
+              Spacer @ 62.67 649.33 268.67×0
+              Text("-2:19") @ 339.33 642 34.67×14.33
+        HStack(spacing: 48) @ 92.33 684.67 217.33×42.67
+          Button @ 92.33 693.33 41.33×25
+            Image(systemName: "backward.fill") @ 92.33 693.33 41.33×25
+          Button @ 181.67 684.67 38.67×42.67
+            Image(systemName: "play.fill") @ 181.67 684.67 38.67×42.67
+          Button @ 268.33 693.33 41.33×25
+            Image(systemName: "forward.fill") @ 268.33 693.33 41.33×25
+        .opacity(0.8) @ 28 755.33 346×31
+          HStack(spacing: 12) @ 28 755.33 346×31
+            Image(systemName: "speaker.fill") @ 28 764.67 12×12.33
+            Slider(value: 0.6) @ 52 755.33 290.33×31
+              HStack @ 52 755.33 290.33×31
+                .frame @ 52 755.33 290.33×31
+                  SliderTrack @ 52 755.33 290.33×31
+            Image(systemName: "speaker.wave.3.fill") @ 354.33 764 19.67×13.33

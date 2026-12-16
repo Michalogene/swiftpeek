@@ -100,7 +100,10 @@ impl Measure for Measurer<'_> {
                 let l = fit_text(self.text, t, Some(width), Some(size.height), self.scale);
                 Some((l.first_baseline, l.last_baseline))
             }
-            Draw::Symbol { .. } => Some((size.height * 0.82, size.height * 0.82)),
+            Draw::Symbol { baseline, .. } => {
+                let b = size.height * (1.0 - baseline.clamp(0.0, 1.0));
+                Some((b, b))
+            }
             _ => None,
         }
     }
@@ -487,7 +490,9 @@ impl Painter<'_> {
                     });
                 }
             }
-            Draw::Symbol { name, fill, weight } => self.symbol(name, fill, *weight, f),
+            Draw::Symbol {
+                name, fill, weight, ..
+            } => self.symbol(name, fill, *weight, f),
             Draw::Divider(c) => self.items.push(Item::Fill {
                 shape: Shape::Rect(f),
                 paint: Paint::Solid(*c),
@@ -631,10 +636,12 @@ impl Painter<'_> {
     }
 
     /// An SF Symbol: the mapped open-source glyph (`crates/symbols`) scaled into the frame,
-    /// or a neutral glyph when the name is not mapped.
+    /// or a neutral glyph when the name is not mapped. The frame has the SF Symbol's measured
+    /// proportions (ADR-0019) while a Phosphor / Lucide glyph is drawn in a square box whose
+    /// dominant dimension it fills, so the box is the frame's longer side, centred.
     fn symbol(&mut self, name: &str, fill: &Fill, weight: f32, f: Rect) {
         let paint = paint_of(fill, f);
-        let s = f.width.min(f.height);
+        let s = f.width.max(f.height);
         let cx = f.x + f.width / 2.0;
         let cy = f.y + f.height / 2.0;
         if let Some(sym) = swiftpeek_symbols::resolve(name, weight >= 590.0) {

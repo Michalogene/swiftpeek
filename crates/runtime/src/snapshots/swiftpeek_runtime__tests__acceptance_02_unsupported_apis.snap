@@ -17,13 +17,13 @@ StoreView @ 0 62 402×778
             .clipShape(RoundedRectangle(12, continuous)) @ 16 380 370×220
               .frame(height: 220) @ 16 380 370×220
                 Placeholder(label: "Map") @ 16 380 370×220
-            Button #favoriteButton @ 16 616 167.33×34.33
-              .background @ 16 616 167.33×34.33
-                .padding @ 16 616 167.33×34.33
-                  Label("Add to favorites") @ 28 623 143.33×20.33
-                    Image(systemName: "heart.fill") @ 28 624 18.67×18.67
-                    Text("Add to favorites") @ 52.67 623 118.67×20.33
-                ButtonBackground(cornerRadius: 8) @ 16 616 167.33×34.33
+            Button #favoriteButton @ 16 616 169.67×34.33
+              .background @ 16 616 169.67×34.33
+                .padding @ 16 616 169.67×34.33
+                  Label("Add to favorites") @ 28 623 145.67×20.33
+                    Image(systemName: "heart.fill") @ 28 624.33 21×17.67
+                    Text("Add to favorites") @ 55 623 118.67×20.33
+                ButtonBackground(cornerRadius: 8) @ 16 616 169.67×34.33
             Text("Favorited 0 times") #favoritesLabel @ 16 666.33 129.33×20.33
             Button #copyButton @ 16 702.67 105×20.33
               Text("Copy address") @ 16 702.67 105×20.33

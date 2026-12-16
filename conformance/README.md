@@ -47,7 +47,10 @@ installs and launches the app, waits for its result, then deletes the simulator.
 (`<device>-devicetype.json`, for maintainers: never commit Apple files or images).
 
 The GitHub workflow `.github/workflows/conformance.yml` does the same on `macos-15` and
-publishes the report in the job summary and as the `conformance` artifact.
+publishes the report in the job summary and as the `conformance` artifact. When GitHub cannot
+provide an arm64 runner ("The job was not acquired by Runner of type hosted"), dispatch it on
+Intel: `gh workflow run conformance.yml -f ios=18 -f runner=macos-15-intel` (Stage 12c: the
+Intel simulator records the same frames).
 
 `prepare` and `compare` run on any OS: a reference recorded on a Mac can be compared on
 Windows.

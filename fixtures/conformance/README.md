@@ -7,3 +7,5 @@ Mac) and commit them here. The test `recorded_reference_reports` of `swiftpeek-c
 keeps each one's drift report as a reviewed snapshot.
 
 Only numbers recorded by the harness belong here — never Apple images, fonts or device files.
+The SF Symbol table of `iphone-16-pro.json` also feeds `crates/symbols/data/metrics.txt`: run
+`cargo xtask symbols` after committing a new reference (ADR-0019).

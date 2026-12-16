@@ -56,6 +56,8 @@ on their cross axis and align their content in it. The L25 reference shows a `La
 two 30 pt rows in a horizontal `ScrollView` taking a third of the free height.
 
 ### 4. A horizontal scroll view is as tall as its content's answer; ties are served last-first
+> Amended by ADR-0019 §1 (Stage 12c): the L31 recording shows the scroll view served *first*
+> wherever it sits; ties keep their source order.
 A horizontal-only `ScrollView` answers its content's height for the proposed height, without
 clamping it to the proposal (`hig/Offscreen` shows it hugging an `HStack`; L25 shows it taking
 what its lazy grid takes). In a stack, children of equal flexibility are now served from the

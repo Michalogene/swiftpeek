@@ -11,13 +11,13 @@ CounterView @ 109 329 184×244.33
           .background @ 125 455 68×58
             .padding @ 125 455 68×58
               .frame(width: 44, height: 44) @ 137 462 44×44
-                Image(systemName: "minus") @ 149.67 474.67 18.67×18.67
+                Image(systemName: "minus") @ 150 482 18×4
             ButtonBackground(cornerRadius: 8) @ 125 455 68×58
         Button @ 209 455 68×58
           .background @ 209 455 68×58
             .padding @ 209 455 68×58
               .frame(width: 44, height: 44) @ 221 462 44×44
-                Image(systemName: "plus") @ 233.67 474.67 18.67×18.67
+                Image(systemName: "plus") @ 234 475.67 18×16.33
             ButtonBackground(cornerRadius: 8) @ 209 455 68×58
       .opacity(0) @ 179.67 537 42.67×20.33
         Button(role: destructive) @ 179.67 537 42.67×20.33

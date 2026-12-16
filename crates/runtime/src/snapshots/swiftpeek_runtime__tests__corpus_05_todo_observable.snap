@@ -7,17 +7,17 @@ TodoListView @ 0 62 402×778
     .navigationBar @ 0 56.33 402×783.67
       NavigationStack(title: "Todos") @ 0 56.33 402×783.67
         NavigationBar @ 0 56.33 402×44
-          .padding @ 0 62.33 402×32.33
-            HStack @ 16 62.33 370×32.33
+          .padding @ 0 64 402×29
+            HStack @ 16 64 370×29
               HStack @ 16 64.33 36.33×28.33
                 EditButton @ 16 64.33 36.33×28.33
                   .padding @ 16 64.33 36.33×28.33
                     Text("Edit") @ 20 68.33 28.33×20.33
-              Spacer @ 52.33 78.33 301.33×0
-              HStack @ 353.67 62.33 32.33×32.33
-                Button @ 353.67 62.33 32.33×32.33
-                  .padding @ 353.67 62.33 32.33×32.33
-                    Image(systemName: "plus") @ 357.67 66.33 24.33×24.33
+              Spacer @ 52.33 78.33 302.33×0
+              HStack @ 354.67 64 31.33×29
+                Button @ 354.67 64 31.33×29
+                  .padding @ 354.67 64 31.33×29
+                    Image(systemName: "plus") @ 358.67 67.67 23.33×21.33
         LargeTitle @ 0 100.33 402×51.67
           .padding @ 0 100.33 129×51.67
             Text("Todos") @ 16 103.33 97×40.67
@@ -31,31 +31,31 @@ TodoListView @ 0 62 402×778
                       VStack @ 0 152 402×132
                         .overlay @ 0 152 402×44
                           Row @ 0 152 402×44
-                            .padding @ 0 153 219.67×42.33
-                              TodoRow @ 20 160.67 179.67×27
-                                Button @ 20 160.67 179.67×27
-                                  HStack @ 20 160.67 179.67×27
-                                    Image(systemName: "circle") @ 20 160.67 27×27
-                                    Text("Write release notes") @ 55 164 144.67×20.33
+                            .padding @ 0 153 218.33×42.33
+                              TodoRow @ 20 161 178.33×26
+                                Button @ 20 161 178.33×26
+                                  HStack @ 20 161 178.33×26
+                                    Image(systemName: "circle") @ 20 161 25.67×26
+                                    Text("Write release notes") @ 53.67 164 144.67×20.33
                           .padding @ 0 195.67 402×0.33
                             Divider @ 20 195.67 382×0.33
                         .overlay @ 0 196 402×44
                           Row @ 0 196 402×44
-                            .padding @ 0 197 221.33×42.33
-                              TodoRow @ 20 204.67 181.33×27
-                                Button @ 20 204.67 181.33×27
-                                  HStack @ 20 204.67 181.33×27
-                                    Image(systemName: "checkmark.circle.fill") @ 20 204.67 27×27
-                                    Text("Review pull request") @ 55 208 146.33×20.33
+                            .padding @ 0 197 220×42.33
+                              TodoRow @ 20 205.33 180×25.67
+                                Button @ 20 205.33 180×25.67
+                                  HStack @ 20 205.33 180×25.67
+                                    Image(systemName: "checkmark.circle.fill") @ 20 205.33 25.67×25.67
+                                    Text("Review pull request") @ 53.67 208 146.33×20.33
                           .padding @ 0 239.67 402×0.33
                             Divider @ 20 239.67 382×0.33
                         Row @ 0 240 402×44
-                          .padding @ 0 241 154.33×42.33
-                            TodoRow @ 20 248.67 114.33×27
-                              Button @ 20 248.67 114.33×27
-                                HStack @ 20 248.67 114.33×27
-                                  Image(systemName: "circle") @ 20 248.67 27×27
-                                  Text("Plan sprint") @ 55 252 79.33×20.33
+                          .padding @ 0 241 153×42.33
+                            TodoRow @ 20 249.33 113×25.33
+                              Button @ 20 249.33 113×25.33
+                                HStack @ 20 249.33 113×25.33
+                                  Image(systemName: "circle") @ 20 249.33 25.67×25.33
+                                  Text("Plan sprint") @ 53.67 252 79.33×20.33
             ListBackground @ 0 152 402×639
         .overlay @ 0 791 402×49
           .background @ 0 791 402×49

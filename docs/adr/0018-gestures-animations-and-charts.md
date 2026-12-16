@@ -93,7 +93,7 @@ The conformance harness records, for each symbol SwiftPeek maps, the `UIImage` s
 alignment insets and baseline and the SwiftUI size at 100 pt, plus a weight × scale grid for a
 sample. Only these numbers are committed (`fixtures/conformance/*.json`); no Apple glyph or
 file is. They replace the 1.1× square model of symbol sizes once a reference has been
-recorded.
+recorded (done in Stage 12c, ADR-0019 §2).
 
 ## Consequences
 - Gesture handlers, long presses and refreshes are testable headlessly and over MCP with exact

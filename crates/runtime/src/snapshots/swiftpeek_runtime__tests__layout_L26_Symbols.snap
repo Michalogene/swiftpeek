@@ -2,32 +2,32 @@
 source: crates/runtime/src/tests.rs
 expression: r.layout_dump()
 ---
-SymbolsView @ 0 232 375×223.5
-  .padding(16) @ 0 232 375×223.5
-    VStack(spacing: 16) @ 16 248 343×191.5
-      LazyVGrid(tracks: 5) @ 16 248 343×138
-        Image(systemName: "house") @ 35 248 24×24
-        Image(systemName: "house.fill") @ 105.5 248 24×24
-        Image(systemName: "magnifyingglass") @ 175.5 248 24×24
-        Image(systemName: "heart") @ 245.5 248 24×24
-        Image(systemName: "heart.fill") @ 316 248 24×24
-        Image(systemName: "star.fill") @ 35 286 24×24
-        Image(systemName: "gearshape") @ 105.5 286 24×24
-        Image(systemName: "person.crop.circle") @ 175.5 286 24×24
-        Image(systemName: "bell.badge") @ 245.5 286 24×24
-        Image(systemName: "trash") @ 316 286 24×24
-        Image(systemName: "square.and.arrow.up") @ 35 324 24×24
-        Image(systemName: "chevron.right") @ 105.5 324 24×24
-        Image(systemName: "plus.circle.fill") @ 175.5 324 24×24
-        Image(systemName: "checkmark.circle.fill") @ 245.5 324 24×24
-        Image(systemName: "xmark") @ 316 324 24×24
-        Image(systemName: "calendar") @ 35 362 24×24
-        Image(systemName: "cloud.sun.rain") @ 105.5 362 24×24
-        Image(systemName: "cart") @ 175.5 362 24×24
-        Image(systemName: "bolt.fill") @ 245.5 362 24×24
-        Image(systemName: "not.a.real.symbol") @ 316 362 24×24
-      HStack(spacing: 16) @ 16 402 174.5×37.5
-        Image(systemName: "heart") #heart-bold @ 16 405 31×31
-        Image(systemName: "heart") @ 63 405 31×31
-        Image(systemName: "checkmark.seal.fill") #seal @ 110 402 37.5×37.5
-        Image(systemName: "star.fill") #star-large @ 163.5 407 27×27
+SymbolsView @ 0 218.5 375×250.5
+  .padding(16) @ 0 218.5 375×250.5
+    VStack(spacing: 16) @ 16 234.5 343×218.5
+      LazyVGrid(tracks: 5) @ 16 234.5 343×158.5
+        Image(systemName: "house") @ 31.5 234.5 31.5×26
+        Image(systemName: "house.fill") @ 101.5 234.5 31.5×26
+        Image(systemName: "magnifyingglass") @ 174.5 235 26.5×24.5
+        Image(systemName: "heart") @ 244 236 27×23
+        Image(systemName: "heart.fill") @ 314.5 236 27×23
+        Image(systemName: "star.fill") @ 33 275 28.5×26.5
+        Image(systemName: "gearshape") @ 104 275 27×26.5
+        Image(systemName: "person.crop.circle") @ 174.5 275.5 26×25.5
+        Image(systemName: "bell.badge") @ 245 274.5 25×27
+        Image(systemName: "trash") @ 315.5 274.5 24.5×27.5
+        Image(systemName: "square.and.arrow.up") @ 34.5 316 25×29.5
+        Image(systemName: "chevron.right") @ 109 319.5 16.5×22
+        Image(systemName: "plus.circle.fill") @ 174.5 318 26×25.5
+        Image(systemName: "checkmark.circle.fill") @ 244.5 318 26×25.5
+        Image(systemName: "xmark") @ 316.5 320.5 22.5×20.5
+        Image(systemName: "calendar") @ 33.5 364.5 27×23
+        Image(systemName: "cloud.sun.rain") @ 101.5 359.5 31.5×33.5
+        Image(systemName: "cart") @ 172.5 364 30×24.5
+        Image(systemName: "bolt.fill") @ 247 362 21.5×28
+        Image(systemName: "not.a.real.symbol") @ 315.5 364 24.5×24.5
+      HStack(spacing: 16) @ 16 409 188.5×44
+        Image(systemName: "heart") #heart-bold @ 16 415 35.5×31.5
+        Image(systemName: "heart") @ 67.5 416.5 33×28.5
+        Image(systemName: "checkmark.seal.fill") #seal @ 116.5 409 44×44
+        Image(systemName: "star.fill") #star-large @ 176.5 417.5 28×26.5

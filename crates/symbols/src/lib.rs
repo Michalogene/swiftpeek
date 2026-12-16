@@ -14,6 +14,10 @@
 
 use std::sync::OnceLock;
 
+mod metrics;
+
+pub use metrics::{Metrics, Scale, factor, metrics, metrics_count, size};
+
 /// Name of this crate, used by `swiftpeek --version --verbose` and diagnostics.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 

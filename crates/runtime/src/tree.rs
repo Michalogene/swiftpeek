@@ -378,7 +378,7 @@ pub enum Draw {
         /// Index into [`ViewTree::images`].
         image: usize,
     },
-    /// An SF Symbol (drawn with a neutral glyph until Stage 5 maps names).
+    /// An SF Symbol, drawn with the free glyph its name maps to (`crates/symbols`).
     Symbol {
         /// Symbol name.
         name: String,
@@ -386,6 +386,9 @@ pub enum Draw {
         fill: Fill,
         /// Weight of the surrounding font.
         weight: f32,
+        /// Baseline offset from the bottom of the frame, as a fraction of its height (the
+        /// iOS Simulator metrics of the name, ADR-0019; 0.18 for unmeasured names).
+        baseline: f32,
     },
     /// A hairline divider.
     Divider(Color),

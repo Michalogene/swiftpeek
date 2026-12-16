@@ -25,10 +25,10 @@ ProductGridView @ 0 62 402×778
                       .overlay @ 16 168 177×177
                         .aspectRatio @ 16 168 177×177
                           RoundedRectangle(cornerRadius: 16, fill: linear(#ffa21fff #ff9500ff)) @ 16 168 177×177
-                        Image(systemName: "shoeprints.fill") @ 80.33 232.33 48.33×48.33
-                      Button @ 158.33 168 34.67×34.67
-                        .padding(8) @ 158.33 168 34.67×34.67
-                          Image(systemName: "heart") @ 166.33 176 18.67×18.67
+                        Image(systemName: "shoeprints.fill") @ 79 228.33 51×56.33
+                      Button @ 156 168 37×33.67
+                        .padding(8) @ 156 168 37×33.67
+                          Image(systemName: "heart") @ 164 176 21×17.67
                     Text("Trail Runner") @ 16 353 84.33×18
                     Text("$129.00") @ 16 379 55×18
                   VStack(spacing: 8) @ 209 168 177×229
@@ -36,10 +36,10 @@ ProductGridView @ 0 62 402×778
                       .overlay @ 209 168 177×177
                         .aspectRatio @ 209 168 177×177
                           RoundedRectangle(cornerRadius: 16, fill: linear(#49b9ceff #30b0c7ff)) @ 209 168 177×177
-                        Image(systemName: "backpack.fill") @ 273.33 232.33 48.33×48.33
-                      Button @ 351.33 168 34.67×34.67
-                        .padding(8) @ 351.33 168 34.67×34.67
-                          Image(systemName: "heart.fill") @ 359.33 176 18.67×18.67
+                        Image(systemName: "backpack.fill") @ 274.33 226.33 46.33×60.33
+                      Button @ 349 168 37×33.67
+                        .padding(8) @ 349 168 37×33.67
+                          Image(systemName: "heart.fill") @ 357 176 21×17.67
                     Text("Day Pack") @ 209 353 65.33×18
                     Text("$89.50") @ 209 379 49×18
                   VStack(spacing: 8) @ 16 413 177×229
@@ -47,10 +47,10 @@ ProductGridView @ 0 62 402×778
                       .overlay @ 16 413 177×177
                         .aspectRatio @ 16 413 177×177
                           RoundedRectangle(cornerRadius: 16, fill: linear(#1f8affff #007affff)) @ 16 413 177×177
-                        Image(systemName: "waterbottle.fill") @ 80.33 477.33 48.33×48.33
-                      Button @ 158.33 413 34.67×34.67
-                        .padding(8) @ 158.33 413 34.67×34.67
-                          Image(systemName: "heart") @ 166.33 421 18.67×18.67
+                        Image(systemName: "waterbottle.fill") @ 87.33 473 34.67×57.33
+                      Button @ 156 413 37×33.67
+                        .padding(8) @ 156 413 37×33.67
+                          Image(systemName: "heart") @ 164 421 21×17.67
                     Text("Water Bottle") @ 16 598 86.33×18
                     Text("$24.00") @ 16 624 49.33×18
                   VStack(spacing: 8) @ 209 413 177×229
@@ -58,10 +58,10 @@ ProductGridView @ 0 62 402×778
                       .overlay @ 209 413 177×177
                         .aspectRatio @ 209 413 177×177
                           RoundedRectangle(cornerRadius: 16, fill: linear(#6c6adbff #5856d6ff)) @ 209 413 177×177
-                        Image(systemName: "cloud.rain.fill") @ 273.33 477.33 48.33×48.33
-                      Button @ 351.33 413 34.67×34.67
-                        .padding(8) @ 351.33 413 34.67×34.67
-                          Image(systemName: "heart") @ 359.33 421 18.67×18.67
+                        Image(systemName: "cloud.rain.fill") @ 270 473.67 55×56
+                      Button @ 349 413 37×33.67
+                        .padding(8) @ 349 413 37×33.67
+                          Image(systemName: "heart") @ 357 421 21×17.67
                     Text("Rain Shell") @ 209 598 68.33×18
                     Text("$199.00") @ 209 624 55×18
                   VStack(spacing: 8) @ 16 658 177×229
@@ -69,10 +69,10 @@ ProductGridView @ 0 62 402×778
                       .overlay @ 16 658 177×177
                         .aspectRatio @ 16 658 177×177
                           RoundedRectangle(cornerRadius: 16, fill: linear(#ffd21fff #ffcc00ff)) @ 16 658 177×177
-                        Image(systemName: "flashlight.on.fill") @ 80.33 722.33 48.33×48.33
-                      Button @ 158.33 658 34.67×34.67
-                        .padding(8) @ 158.33 658 34.67×34.67
-                          Image(systemName: "heart") @ 166.33 666 18.67×18.67
+                        Image(systemName: "flashlight.on.fill") @ 88.33 718 32.33×57.33
+                      Button @ 156 658 37×33.67
+                        .padding(8) @ 156 658 37×33.67
+                          Image(systemName: "heart") @ 164 666 21×17.67
                     Text("Headlamp") @ 16 843 71.67×18
                     Text("$45.00") @ 16 869 49.33×18
                   VStack(spacing: 8) @ 209 658 177×229
@@ -80,10 +80,10 @@ ProductGridView @ 0 62 402×778
                       .overlay @ 209 658 177×177
                         .aspectRatio @ 209 658 177×177
                           RoundedRectangle(cornerRadius: 16, fill: linear(#4cce6dff #34c759ff)) @ 209 658 177×177
-                        Image(systemName: "figure.hiking") @ 273.33 722.33 48.33×48.33
-                      Button @ 351.33 658 34.67×34.67
-                        .padding(8) @ 351.33 658 34.67×34.67
-                          Image(systemName: "heart") @ 359.33 666 18.67×18.67
+                        Image(systemName: "figure.hiking") @ 276.67 718 41.67×57
+                      Button @ 349 658 37×33.67
+                        .padding(8) @ 349 658 37×33.67
+                          Image(systemName: "heart") @ 357 666 21×17.67
                     Text("Trek Poles") @ 209 843 73×18
                     Text("$79.00") @ 209 869 48.33×18
     NavigationBackground @ 0 0 402×874

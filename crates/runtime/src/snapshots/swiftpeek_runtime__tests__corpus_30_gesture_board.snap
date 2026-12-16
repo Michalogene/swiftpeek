@@ -29,19 +29,19 @@ GestureBoardView @ 0 62 402×778
                   .onTapGesture(gestures: tap×2) @ 77 348 72×72
                     .background @ 77 348 72×72
                       .frame(width: 72, height: 72) @ 77 348 72×72
-                        Image(systemName: "leaf.fill") @ 95.33 366.33 35.33×35.33
+                        Image(systemName: "leaf.fill") @ 93.33 367.33 39.67×33.67
                       Fill(cornerRadius: 16) @ 77 348 72×72
                 .onLongPressGesture(gestures: longPress) #sticker-2 @ 165 348 72×72
                   .onTapGesture(gestures: tap×2) @ 165 348 72×72
                     .background @ 165 348 72×72
                       .frame(width: 72, height: 72) @ 165 348 72×72
-                        Image(systemName: "sun.max.fill") @ 183.33 366.33 35.33×35.33
+                        Image(systemName: "sun.max.fill") @ 181.33 364.67 39.67×38.67
                       Fill(cornerRadius: 16) @ 165 348 72×72
                 .onLongPressGesture(gestures: longPress) #sticker-3 @ 253 348 72×72
                   .onTapGesture(gestures: tap×2) @ 253 348 72×72
                     .background @ 253 348 72×72
                       .frame(width: 72, height: 72) @ 253 348 72×72
-                        Image(systemName: "star.fill") @ 271.33 366.33 35.33×35.33
+                        Image(systemName: "star.fill") @ 268.33 365 41.33×38
                       Fill(cornerRadius: 16) @ 253 348 72×72
               Text("Drag the card or tap a sticker") #status @ 96.67 444 209×19.33
               Spacer @ 201 487.33 0×352.67

@@ -41,10 +41,10 @@ CartView @ 0 62 402×778
                                           .background @ 267.67 185.33 94.33×32
                                             HStack @ 267.67 185.33 94.33×32
                                               .frame @ 267.67 185.33 47×32
-                                                Image(systemName: "minus") @ 282 192 18.67×18.67
+                                                Image(systemName: "minus") @ 282 199.33 18.33×4
                                               Divider @ 314.67 192.33 0.33×18
                                               .frame @ 315 185.33 47×32
-                                                Image(systemName: "plus") @ 329.33 192 18.67×18.67
+                                                Image(systemName: "plus") @ 329.33 193 18.33×16.67
                                             StepperBackground(cornerRadius: 8) @ 267.67 185.33 94.33×32
                               .padding @ 20 230.33 362×0.33
                                 Divider @ 40 230.33 342×0.33
@@ -64,10 +64,10 @@ CartView @ 0 62 402×778
                                           .background @ 267.67 244 94.33×32
                                             HStack @ 267.67 244 94.33×32
                                               .frame @ 267.67 244 47×32
-                                                Image(systemName: "minus") @ 281.67 250.67 18.67×18.67
+                                                Image(systemName: "minus") @ 282 258 18.33×4.33
                                               Divider @ 314.67 251 0.33×18
                                               .frame @ 315 244 47×32
-                                                Image(systemName: "plus") @ 329.33 250.67 18.67×18.67
+                                                Image(systemName: "plus") @ 329.33 251.67 18.33×16.67
                                             StepperBackground(cornerRadius: 8) @ 267.67 244 94.33×32
                               .padding @ 20 289 362×0.33
                                 Divider @ 40 289 342×0.33
@@ -86,10 +86,10 @@ CartView @ 0 62 402×778
                                         .background @ 267.67 302.67 94.33×32
                                           HStack @ 267.67 302.67 94.33×32
                                             .frame @ 267.67 302.67 47×32
-                                              Image(systemName: "minus") @ 282 309.33 18.67×18.67
+                                              Image(systemName: "minus") @ 282 316.67 18.33×4.33
                                             Divider @ 314.67 309.67 0.33×18
                                             .frame @ 315 302.67 47×32
-                                              Image(systemName: "plus") @ 329.33 309.33 18.67×18.67
+                                              Image(systemName: "plus") @ 329.33 310.33 18.33×16.67
                                           StepperBackground(cornerRadius: 8) @ 267.67 302.67 94.33×32
                           SectionBackground(cornerRadius: 10) @ 20 172 362×176
                   .padding @ 0 365.67 402×144.33
@@ -104,8 +104,8 @@ CartView @ 0 62 402×778
                                 .padding @ 20 405.33 362×42.33
                                   HStack @ 40 416.33 322×20.33
                                     Text("Standard (3–5 days)") @ 40 416.33 151.67×20.33
-                                    Spacer @ 199.67 426.33 135.67×0
-                                    Image(systemName: "checkmark") @ 343.33 417 18.67×18.67
+                                    Spacer @ 199.67 426.33 135.33×0
+                                    Image(systemName: "checkmark") @ 343 417.67 19×17.67
                               .padding @ 20 448 362×0.33
                                 Divider @ 40 448 342×0.33
                             Row @ 20 448.33 362×44
