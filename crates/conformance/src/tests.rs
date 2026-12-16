@@ -130,7 +130,7 @@ fn every_fixture_identifier_is_found_by_swiftpeek() {
         if ids.is_empty() {
             continue;
         }
-        for &(device, _) in crate::DEVICES {
+        for &(device, _, _) in crate::DEVICES {
             let d = swiftpeek_devices::by_id(device).unwrap();
             let mut ours = Vec::new();
             for preview in 0..16 {

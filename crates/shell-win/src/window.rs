@@ -20,9 +20,9 @@ use std::sync::atomic::Ordering;
 
 use swiftpeek_engine::{Engine, Input};
 use swiftpeek_layout::Point;
-use swiftpeek_protocol::{Appearance, Command, KeyName, Request};
+use swiftpeek_protocol::{Appearance, Command, KeyName, Orientation, Request};
 use swiftpeek_render::{Color, DisplayList, Item, Paint, PathEl, Rect, Shape, Size};
-use swiftpeek_runtime::Scheme;
+use swiftpeek_runtime::{DynamicTypeSize, Scheme};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
     AC_SRC_ALPHA, AC_SRC_OVER, BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BLENDFUNCTION,
@@ -123,6 +123,9 @@ pub(crate) mod cmd {
     pub(crate) const ZOOM_RESET: usize = 1206;
     pub(crate) const CLOSE: usize = 1207;
     pub(crate) const HIG: usize = 1208;
+    pub(crate) const ROTATE: usize = 1209;
+    /// Dynamic Type sizes, `TEXT_SIZE + index` in `DynamicTypeSize::ALL`.
+    pub(crate) const TEXT_SIZE: usize = 1300;
 }
 
 /// Which menu to open.
@@ -787,6 +790,7 @@ impl Ui {
                         } else {
                             Appearance::Light
                         }),
+                        orientation: None,
                         dynamic_type: None,
                         locale: None,
                     },
@@ -797,6 +801,37 @@ impl Ui {
                 command: Command::ResetState,
                 screenshot: false,
             }),
+            cmd::ROTATE => {
+                let landscape = f.is_some_and(|f| f.device.is_landscape());
+                self.post_request(Request {
+                    command: Command::SetEnvironment {
+                        device: None,
+                        appearance: None,
+                        orientation: Some(if landscape {
+                            Orientation::Portrait
+                        } else {
+                            Orientation::Landscape
+                        }),
+                        dynamic_type: None,
+                        locale: None,
+                    },
+                    screenshot: false,
+                });
+            }
+            id if (cmd::TEXT_SIZE..cmd::TEXT_SIZE + DynamicTypeSize::ALL.len()).contains(&id) => {
+                if let Some(d) = DynamicTypeSize::ALL.get(id - cmd::TEXT_SIZE) {
+                    self.post_request(Request {
+                        command: Command::SetEnvironment {
+                            device: None,
+                            appearance: None,
+                            orientation: None,
+                            dynamic_type: Some(d.as_str().to_owned()),
+                            locale: None,
+                        },
+                        screenshot: false,
+                    });
+                }
+            }
             cmd::TOPMOST => {
                 self.topmost = !self.topmost;
                 return Some(After::Topmost(self.topmost));
@@ -834,6 +869,7 @@ impl Ui {
                         command: Command::SetEnvironment {
                             device: Some(d.id.to_owned()),
                             appearance: None,
+                            orientation: None,
                             dynamic_type: None,
                             locale: None,
                         },
@@ -920,6 +956,7 @@ impl Ui {
             0x52 => self.command(cmd::RESET),
             0x54 => self.command(cmd::TOPMOST),
             0x48 => self.command(cmd::HIG),
+            0x4C => self.command(cmd::ROTATE),
             _ => {
                 // SAFETY: a pure lookup in the active keyboard layout.
                 let ch = unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_CHAR) };
@@ -1196,6 +1233,26 @@ fn run_menu(
             if !dm.is_null() {
                 devices(dm);
                 add(menu, MF_POPUP, dm as usize, "Device");
+            }
+            let landscape = frame.is_some_and(|f| f.device.is_landscape());
+            add(
+                menu,
+                MF_STRING | if landscape { MF_CHECKED } else { 0 },
+                cmd::ROTATE,
+                "Landscape\tCtrl+L",
+            );
+            // SAFETY: as above.
+            let tm = unsafe { CreatePopupMenu() };
+            if !tm.is_null() {
+                for (i, d) in DynamicTypeSize::ALL.iter().enumerate() {
+                    let checked = if frame.is_some_and(|f| f.dynamic_type == *d) {
+                        MF_CHECKED
+                    } else {
+                        0
+                    };
+                    add(tm, MF_STRING | checked, cmd::TEXT_SIZE + i, d.as_str());
+                }
+                add(menu, MF_POPUP, tm as usize, "Text size (Dynamic Type)");
             }
             add(menu, MF_SEPARATOR, 0, "");
             let dark = frame.is_some_and(|f| f.scheme == Scheme::Dark);

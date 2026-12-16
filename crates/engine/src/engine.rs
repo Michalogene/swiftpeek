@@ -5,14 +5,16 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value as Json, json};
-use swiftpeek_devices::DeviceProfile;
+use swiftpeek_devices::{DeviceProfile, Orientation};
 use swiftpeek_index::{Category, Diagnostic, ProjectIndex, Severity};
 use swiftpeek_layout::{Kind, Point, Rect};
 use swiftpeek_protocol::{
     Appearance, Command, Direction, DragTo, Include, KeyName, Outcome, Png, PreviewSel, Request,
     Target,
 };
-use swiftpeek_runtime::{Assets, Key, NodeId, RenderOptions, Rendered, Scheme, Session};
+use swiftpeek_runtime::{
+    Assets, DynamicTypeSize, Key, NodeId, RenderOptions, Rendered, Scheme, Session,
+};
 
 use crate::ui::{self, Refs, Snapshot};
 
@@ -66,6 +68,7 @@ pub struct Engine {
     generation: u64,
     device: &'static DeviceProfile,
     scheme: Scheme,
+    dynamic_type: DynamicTypeSize,
     /// Diagnostics already reported (the next action reports only new ones).
     reported: BTreeSet<String>,
 }
@@ -81,6 +84,7 @@ impl Engine {
             generation: 0,
             device: swiftpeek_devices::default_device(),
             scheme: Scheme::Light,
+            dynamic_type: DynamicTypeSize::Large,
             reported: BTreeSet::new(),
         }
     }
@@ -204,9 +208,19 @@ impl Engine {
             Command::SetEnvironment {
                 device,
                 appearance,
+                orientation,
                 dynamic_type,
                 locale,
-            } => self.set_environment(device.as_deref(), appearance, dynamic_type, locale),
+            } => self.set_environment(
+                device.as_deref(),
+                appearance,
+                orientation.map(|o| match o {
+                    swiftpeek_protocol::Orientation::Portrait => Orientation::Portrait,
+                    swiftpeek_protocol::Orientation::Landscape => Orientation::Landscape,
+                }),
+                dynamic_type.as_deref(),
+                locale,
+            ),
             Command::ResetState => self.act(None, |a| {
                 a.session.reset_state();
                 Ok(true)
@@ -363,6 +377,7 @@ impl Engine {
             device: self.device,
             scheme: self.scheme,
             chrome: true,
+            dynamic_type: self.dynamic_type,
         };
         let assets = Assets::scan(index.root());
         let Some(mut session) = Session::open(&index, &preview_key, n, options, assets) else {
@@ -507,7 +522,12 @@ impl Engine {
             }
         }
         m.insert("device".into(), Json::from(self.device.id));
+        m.insert(
+            "orientation".into(),
+            Json::from(self.device.orientation.as_str()),
+        );
         m.insert("appearance".into(), Json::from(self.scheme.as_str()));
+        m.insert("dynamicType".into(), Json::from(self.dynamic_type.as_str()));
         Json::Object(m)
     }
 
@@ -902,13 +922,15 @@ impl Engine {
         &mut self,
         device: Option<&str>,
         appearance: Option<Appearance>,
-        dynamic_type: Option<String>,
+        orientation: Option<Orientation>,
+        dynamic_type: Option<&str>,
         locale: Option<String>,
     ) -> Outcome {
+        let orientation = orientation.unwrap_or(self.device.orientation);
         let device = match device {
-            None => None,
-            Some(id) => match swiftpeek_devices::by_id(id) {
-                Some(d) => Some(d),
+            None => self.device.oriented(orientation),
+            Some(id) => match swiftpeek_devices::by_id_oriented(id, orientation) {
+                Some(d) => d,
                 None => {
                     let ids: Vec<&str> = swiftpeek_devices::ALL.iter().map(|d| d.id).collect();
                     return Outcome::error(
@@ -919,20 +941,29 @@ impl Engine {
                 }
             },
         };
+        let dynamic_type = match dynamic_type {
+            None => self.dynamic_type,
+            Some(name) => match DynamicTypeSize::from_name(name) {
+                Some(d) => d,
+                None => {
+                    let sizes: Vec<&str> =
+                        DynamicTypeSize::ALL.iter().map(|d| d.as_str()).collect();
+                    return Outcome::error(
+                        "environment.unknown-dynamic-type",
+                        format!("Unknown Dynamic Type size `{name}`."),
+                        json!({ "dynamicType": sizes }),
+                    );
+                }
+            },
+        };
         let mut ignored = Vec::new();
-        if let Some(d) = dynamic_type.filter(|d| d != "large") {
-            ignored.push(format!(
-                "dynamic_type `{d}` is not supported before v0.3; the `large` size is used"
-            ));
-        }
         if let Some(l) = locale.filter(|l| l != "en_US") {
             ignored.push(format!(
-                "locale `{l}` is not supported before v0.3; `en_US` is used"
+                "locale `{l}` is not supported yet (Stage 13b); `en_US` is used"
             ));
         }
-        if let Some(d) = device {
-            self.device = d;
-        }
+        self.device = device;
+        self.dynamic_type = dynamic_type;
         if let Some(ap) = appearance {
             self.scheme = if ap == Appearance::Dark {
                 Scheme::Dark
@@ -942,10 +973,12 @@ impl Engine {
         }
         let (dev, scheme) = (self.device, self.scheme);
         let mut out = self.act(None, move |a| {
-            let before = (a.session.options().device.id, a.session.options().scheme);
+            let o = a.session.options();
+            let before = (o.device.id, o.device.orientation, o.scheme, o.dynamic_type);
             a.session.set_device(dev);
             a.session.set_scheme(scheme);
-            Ok(before != (dev.id, scheme))
+            a.session.set_dynamic_type(dynamic_type);
+            Ok(before != (dev.id, dev.orientation, scheme, dynamic_type))
         });
         if !ignored.is_empty()
             && let Json::Object(m) = &mut out.data
@@ -1335,6 +1368,8 @@ pub struct View {
     pub device: &'static DeviceProfile,
     /// Appearance.
     pub scheme: Scheme,
+    /// Dynamic Type size.
+    pub dynamic_type: DynamicTypeSize,
     /// The file (canonical path).
     pub file: Option<PathBuf>,
     /// Its project root.
@@ -1398,6 +1433,7 @@ impl Engine {
             }),
             device: self.device,
             scheme: self.scheme,
+            dynamic_type: self.dynamic_type,
             file: a.map(|a| a.path.clone()),
             root: a.map(|a| a.index.root().to_path_buf()),
             key: a.map(|a| a.key.clone()),
@@ -1846,6 +1882,11 @@ fn capabilities() -> Outcome {
                 "name": d.name,
                 "points": [d.screen.width, d.screen.height],
                 "scale": d.scale,
+                "cutout": match d.top_cutout {
+                    swiftpeek_devices::TopCutout::DynamicIsland { .. } => "dynamic-island",
+                    swiftpeek_devices::TopCutout::Notch { .. } => "notch",
+                    swiftpeek_devices::TopCutout::None => "none",
+                },
                 "default": d.id == swiftpeek_devices::default_device().id,
             })
         })
@@ -1856,7 +1897,8 @@ fn capabilities() -> Outcome {
         "theme": "ios18",
         "devices": devices,
         "appearances": ["light", "dark"],
-        "dynamicType": ["large"],
+        "orientations": ["portrait", "landscape"],
+        "dynamicType": DynamicTypeSize::ALL.iter().map(|d| d.as_str()).collect::<Vec<_>>(),
         "locales": ["en_US"],
         "modules": modules,
         "views": views,

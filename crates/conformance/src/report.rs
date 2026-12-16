@@ -9,11 +9,11 @@ use serde_json::{Value, json};
 use swiftpeek_devices::DeviceProfile;
 use swiftpeek_layout::Rect;
 use swiftpeek_runtime::num;
-use swiftpeek_text::{SF_LINE_HEIGHT, TextStyle, style_spec};
+use swiftpeek_text::{DynamicTypeSize, SF_LINE_HEIGHT, TextStyle, style_spec, style_spec_at};
 
 use crate::compare::{Accepted, Entry, Tolerance, Verdict, compare};
 use crate::ours::measure;
-use crate::reference::Reference;
+use crate::reference::{FontMetrics, Landscape, Reference};
 
 /// One compared preview.
 #[derive(Debug, Clone, PartialEq)]
@@ -226,13 +226,16 @@ fn device_section(s: &mut String, r: &DeviceReport) {
     for (bar, f) in &r.reference.chrome {
         let _ = writeln!(s, "| {bar} | — | {} |", rect(*f));
     }
+    if let Some(l) = &r.reference.landscape {
+        landscape_section(s, d, l);
+    }
     if !r.reference.fonts.is_empty() {
         s.push_str(
             "\n### Text styles\n\n| style | size | SwiftPeek line height | simulator line \
              height | SwiftPeek line pitch | ascender | descender | leading |\n\
              |---|---|---|---|---|---|---|---|\n",
         );
-        for f in &r.reference.fonts {
+        for f in r.reference.fonts.iter().filter(|f| f.category == "large") {
             let ours = TextStyle::from_name(&f.style).map(style_spec);
             let size = match ours {
                 Some(spec) if (spec.size - f.point_size).abs() > 0.01 => {
@@ -253,6 +256,9 @@ fn device_section(s: &mut String, r: &DeviceReport) {
                 num(f.leading),
             );
         }
+    }
+    if r.reference.fonts.iter().any(|f| f.category != "large") {
+        dynamic_type_section(s, &r.reference.fonts);
     }
     s.push_str("\n### Views\n");
     let mut exact = 0usize;
@@ -321,6 +327,83 @@ fn device_section(s: &mut String, r: &DeviceReport) {
         "\n{exact} of {} previews have every view within the strict tolerance.",
         r.fixtures.len()
     );
+}
+
+/// The device in landscape next to SwiftPeek's landscape profile.
+fn landscape_section(s: &mut String, d: Option<&'static DeviceProfile>, l: &Landscape) {
+    let d = d.map(|d| d.oriented(swiftpeek_devices::Orientation::Landscape));
+    s.push_str("\n### Landscape\n\n| property | SwiftPeek | simulator |\n|---|---|---|\n");
+    let _ = writeln!(
+        s,
+        "| screen | {} | {} |",
+        d.map_or_else(dash, |d| format!(
+            "{}×{}",
+            num(d.screen.width),
+            num(d.screen.height)
+        )),
+        l.screen
+            .map_or_else(dash, |sc| format!("{}×{}", num(sc.width), num(sc.height))),
+    );
+    let _ = writeln!(
+        s,
+        "| safe area (top, left, bottom, right) | {} | {} |",
+        d.map_or_else(dash, |d| {
+            let i = d.safe_area();
+            insets([i.top, i.left, i.bottom, i.right])
+        }),
+        l.safe_area.map_or_else(dash, insets),
+    );
+    let _ = writeln!(
+        s,
+        "| status bar height | {} | {} |",
+        d.map_or_else(dash, |d| num(d.status_bar_height)),
+        l.status_bar.map_or_else(dash, |b| num(b.height)),
+    );
+    for (bar, f) in &l.chrome {
+        let _ = writeln!(s, "| {bar} | — | {} |", rect(*f));
+    }
+}
+
+/// Text style point sizes and line heights at every size category against SwiftPeek's
+/// Dynamic Type table.
+fn dynamic_type_section(s: &mut String, fonts: &[FontMetrics]) {
+    s.push_str(
+        "\n### Dynamic Type\n\n| size | point sizes as SwiftPeek | differences (SwiftPeek / \
+         simulator) |\n|---|---|---|\n",
+    );
+    for size in DynamicTypeSize::ALL {
+        let rows: Vec<&FontMetrics> = fonts
+            .iter()
+            .filter(|f| f.category == size.as_str())
+            .collect();
+        if rows.is_empty() {
+            continue;
+        }
+        let mut same = 0usize;
+        let mut diffs = Vec::new();
+        for f in &rows {
+            let Some(style) = TextStyle::from_name(&f.style) else {
+                continue;
+            };
+            let ours = style_spec_at(style, size).size;
+            if (ours - f.point_size).abs() <= 0.01 {
+                same += 1;
+            } else {
+                diffs.push(format!("{} {} / {}", f.style, num(ours), num(f.point_size)));
+            }
+        }
+        let _ = writeln!(
+            s,
+            "| {} | {same}/{} | {} |",
+            size.as_str(),
+            rows.len(),
+            if diffs.is_empty() {
+                "—".to_owned()
+            } else {
+                diffs.join(", ")
+            }
+        );
+    }
 }
 
 /// The JSON report of several devices (every view, exact ones included).

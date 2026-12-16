@@ -164,8 +164,14 @@ fn run_cmd(root: &Path, args: &[&str]) -> Result<(), String> {
     let timeout = value(&pairs, "--timeout")
         .map_or(Ok(600), str::parse::<u64>)
         .map_err(|e| format!("--timeout: {e}"))?;
+    let major: u32 = ios
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .parse()
+        .map_err(|_| format!("--ios {ios}: not a number"))?;
     let wanted: Vec<&str> = value(&pairs, "--devices").map_or_else(
-        || DEVICES.iter().map(|d| d.0).collect(),
+        || swiftpeek_conformance::devices_for(major),
         |d| d.split(',').collect(),
     );
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -232,7 +238,7 @@ fn run_cmd(root: &Path, args: &[&str]) -> Result<(), String> {
 
     let mut failures = Vec::new();
     for id in wanted {
-        let Some(&(_, type_name)) = DEVICES.iter().find(|d| d.0 == id) else {
+        let Some(&(_, type_name, _)) = DEVICES.iter().find(|d| d.0 == id) else {
             failures.push(format!("{id}: unknown device"));
             continue;
         };

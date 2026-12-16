@@ -259,14 +259,15 @@ impl<'a> Context<'a> {
         short(t.trim(), 40)
     }
 
-    /// The Dynamic Island, if the device has one.
-    pub(crate) fn island(&self) -> Option<Rect> {
-        match self.device.top_cutout {
-            TopCutout::DynamicIsland { frame, .. } => {
-                Some(Rect::new(frame.x, frame.y, frame.width, frame.height))
-            }
-            TopCutout::None => None,
-        }
+    /// The Dynamic Island or the notch, if the device has one, with its name.
+    pub(crate) fn island(&self) -> Option<(Rect, &'static str)> {
+        let name = match self.device.top_cutout {
+            TopCutout::DynamicIsland { .. } => "the Dynamic Island",
+            TopCutout::Notch { .. } => "the notch",
+            TopCutout::None => return None,
+        };
+        let f = self.device.top_cutout.frame()?;
+        Some((Rect::new(f.x, f.y, f.width, f.height), name))
     }
 
     /// The home indicator, if the device has one.

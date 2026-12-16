@@ -10,7 +10,8 @@ Source of truth: `crates/devices/src/lib.rs`. Every number has a confidence leve
   display corner radius and bar frames; its report puts them next to these values. The
   Dynamic Island and home indicator rectangles are not exposed by any API.
 
-All values are in points (pt), portrait, unless stated otherwise. Verified on 2026-12-10.
+All values are in points (pt), portrait, unless stated otherwise. Verified on 2026-12-10
+(iPhone 16 Pro, SE) and 2026-12-16 (16e, 17 Pro, 17 Pro Max, Air).
 
 ## iPhone 16 Pro (default) — `iphone-16-pro`
 | Property | Value | Confidence | Source |
@@ -42,6 +43,46 @@ All values are in points (pt), portrait, unless stated otherwise. Verified on 20
 Note [6] also documents an iOS 26 beta bug where `safeAreaInsets.top` is 0 on the SE when the
 status bar is initially hidden; SwiftPeek models the normal 20 pt behaviour.
 
+## iPhone 16e — `iphone-16e`
+| Property | Value | Confidence | Source |
+|---|---|---|---|
+| Screen | 390 × 844 pt | Official / Measured | [1], [8] |
+| Scale | @3x | Official | [8] |
+| Native resolution | 1170 × 2532 px | Official | [8] |
+| Safe area, portrait | top 47, bottom 34 | Measured (iPhone 14 class) | [1] |
+| Safe area, landscape | top 0, bottom 21, left 47, right 47 | Measured (iPhone 14 class) | [1] |
+| Status bar height | 47 pt | Measured (iPhone 14 class) | [1] |
+| Navigation bar top | 47 pt | **Estimated** | — |
+| Display corner radius | 47.33 pt | **Estimated** (iPhone 12–14 `_displayCornerRadius` reported by developers) | [3] |
+| Notch | 162 × 34 pt at (114, 0), lower corners 20 pt | **Estimated** (iPhone 13 / 14 notch) | — |
+| Home indicator | 134 × 5 pt, 8 pt above the bottom edge | **Estimated** | — |
+
+## iPhone 17 Pro — `iphone-17-pro`, iPhone 17 Pro Max — `iphone-17-pro-max`, iPhone Air — `iphone-air`
+| Property | 17 Pro | 17 Pro Max | Air | Confidence | Source |
+|---|---|---|---|---|---|
+| Screen | 402 × 874 pt | 440 × 956 pt | 420 × 912 pt | Official / Measured | [9] |
+| Scale | @3x | @3x | @3x | Official | [9] |
+| Native resolution | 1206 × 2622 px | 1320 × 2868 px | 1260 × 2736 px | Official | [9] |
+| Safe area, portrait | 62 / 34 | 62 / 34 | 68 / 34 | Measured (community) | [9] |
+| Safe area, landscape (top / left / bottom / right) | 20 / 62 / 20 / 62 | 20 / 62 / 20 / 62 | 20 / 68 / 29 / 68 | Measured (community, iOS 26 adds a 20 pt top inset) | [9] |
+| Status bar height | 54 pt | 54 pt | 54 pt | Measured (community) | [9] |
+| Navigation bar top | 56.33 pt | 56.33 pt | 62.33 pt | **Estimated** (5.67 pt above the safe-area top, as measured on the 16 Pro) | [7] |
+| Display corner radius | 62 pt | 62 pt | 62 pt | **Estimated** | [3] |
+| Dynamic Island | 126 × 37 pt, 14 pt below the top, centred | same | same, 20 pt below the top | **Estimated** | — |
+| Home indicator | 134 × 5 pt, 8 pt above the bottom edge | same | same | **Estimated** | — |
+
+These devices need an iOS 26 simulator runtime (Xcode 26) to be recorded by the harness; iOS 26
+draws Liquid Glass bars (Stage 13b).
+
+## Landscape
+`swiftpeek_devices::landscape` derives the landscape profile of every device (`ALL_LANDSCAPE`):
+the device is turned a quarter counter-clockwise (UIKit's `landscapeRight`, the top of the phone
+on the left), the screen and pixels are swapped, the safe area is the landscape one, the status
+bar is hidden (iPhones hide it in landscape), the navigation bar starts at the top, the cutout is
+on the left edge and the home indicator runs along the new bottom edge, centred and 214 pt long
+(**estimated**). Bars use the compact vertical size class (32 pt, no large titles; **estimated**
+until the harness's `landscape` section is recorded). See ADR-0020.
+
 ## Sources
 1. Use Your Loaf, "iPhone 16 Screen Sizes" — <https://useyourloaf.com/blog/iphone-16-screen-sizes/>
    (402 × 874 @3x, 1206 × 2622, insets 62/34 portrait and 0/21/62/62 landscape, 54 pt status bar;
@@ -59,7 +100,13 @@ status bar is initially hidden; SwiftPeek models the normal 20 pt behaviour.
    inline navigation bar 44 pt and large-title bar 96 pt below the status bar; tab bar 49 pt plus
    the bottom inset (83 pt on the 16 Pro); toolbar 49 pt above the bottom inset.
 
+8. Apple, iPhone 16e technical specifications — <https://www.apple.com/iphone-16e/specs/>.
+9. Use Your Loaf, "iPhone 17 Screen Sizes" — <https://useyourloaf.com/blog/iphone-17-screen-sizes/>
+   (17, 17 Pro, 17 Pro Max and Air: sizes, scale, portrait and landscape insets).
+
 ## Adding a device
-Add a `DeviceProfile` constant with its sources, append it to `ALL`, and extend this table. The
+Add a `DeviceProfile` constant with its sources, append it to `ALL_PORTRAIT` (its landscape
+profile follows), add it to `DEVICES` in `crates/conformance/src/lib.rs` with the first iOS
+major whose simulator runtime has it, and extend this table. The
 unit tests check that pixels = points × scale and that every cutout and indicator lies inside the
 screen and the safe areas.

@@ -53,6 +53,13 @@ extension ConformanceFixtures {
         fixture_layout_L33_ViewThatFits_0,
         fixture_layout_L34_GeometryReader_0,
         fixture_layout_L35_CustomLayout_0,
+        fixture_layout_L36_DynamicType_0,
+        fixture_layout_L36_DynamicType_1,
+        fixture_layout_L36_DynamicType_2,
+        fixture_layout_L36_DynamicType_3,
+        fixture_layout_L37_Landscape_0,
+        fixture_layout_L37_Landscape_1,
+        fixture_layout_L37_Landscape_2,
     ]
 }
 

@@ -81,6 +81,15 @@ pub enum Appearance {
     Both,
 }
 
+/// How the device is held (`set_environment {orientation}`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Orientation {
+    /// Upright.
+    Portrait,
+    /// Turned a quarter counter-clockwise (the top of the phone on the left).
+    Landscape,
+}
+
 /// Where a `drag` goes.
 #[derive(Debug, Clone, PartialEq)]
 pub enum DragTo {
@@ -248,15 +257,17 @@ pub enum Command {
     },
     /// Pop the navigation stack or dismiss the top presentation.
     NavigateBack,
-    /// Device, appearance, Dynamic Type, locale.
+    /// Device, orientation, appearance, Dynamic Type, locale.
     SetEnvironment {
-        /// Device id (`iphone-16-pro`, `iphone-se-3`).
+        /// Device id (`iphone-16-pro`, `iphone-se-3`, …).
         device: Option<String>,
         /// `light` or `dark`.
         appearance: Option<Appearance>,
-        /// Dynamic Type size (`large` only before Stage 13).
+        /// `portrait` or `landscape`.
+        orientation: Option<Orientation>,
+        /// Dynamic Type size (`xSmall` … `accessibility5`, validated by the engine).
         dynamic_type: Option<String>,
-        /// Locale (`en_US` only before Stage 13).
+        /// Locale (`en_US` only before Stage 13b).
         locale: Option<String>,
     },
     /// Structured diagnostics.
@@ -773,12 +784,26 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
             let a = Args::new(
                 tool,
                 args,
-                &["device", "appearance", "dynamic_type", "locale", SHOT],
+                &[
+                    "device",
+                    "appearance",
+                    "orientation",
+                    "dynamic_type",
+                    "locale",
+                    SHOT,
+                ],
             )?;
+            let orientation = match a.string("orientation")?.as_deref() {
+                None => None,
+                Some("portrait") => Some(Orientation::Portrait),
+                Some("landscape") => Some(Orientation::Landscape),
+                Some(_) => return Err(a.bad("orientation", "`portrait` or `landscape`")),
+            };
             (
                 Command::SetEnvironment {
                     device: a.string("device")?,
                     appearance: a.appearance("appearance", false)?,
+                    orientation,
                     dynamic_type: a.string("dynamic_type")?,
                     locale: a.string("locale")?,
                 },

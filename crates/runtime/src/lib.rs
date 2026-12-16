@@ -35,6 +35,8 @@ mod views;
 pub mod visible;
 
 #[cfg(test)]
+mod environment_tests;
+#[cfg(test)]
 mod tests;
 
 use std::cell::RefCell;
@@ -47,6 +49,7 @@ use swiftpeek_interp::value::List;
 use swiftpeek_interp::{Config, HostRequest, Interp, Program, Value};
 use swiftpeek_layout::{Kind, Point, Rect, Screen, Size};
 use swiftpeek_render::{Color, DisplayList, Frame};
+pub use swiftpeek_text::DynamicTypeSize;
 use swiftpeek_text::TextSystem;
 
 use crate::interact::{
@@ -79,6 +82,8 @@ pub struct RenderOptions {
     pub scheme: Scheme,
     /// Draw the status bar, Dynamic Island and home indicator.
     pub chrome: bool,
+    /// The Dynamic Type size (`@Environment(\.dynamicTypeSize)`, text styles, symbols).
+    pub dynamic_type: DynamicTypeSize,
 }
 
 impl Default for RenderOptions {
@@ -87,6 +92,7 @@ impl Default for RenderOptions {
             device: swiftpeek_devices::default_device(),
             scheme: Scheme::Light,
             chrome: true,
+            dynamic_type: DynamicTypeSize::Large,
         }
     }
 }
@@ -325,6 +331,30 @@ pub struct Session {
     rasterize: bool,
 }
 
+/// What the program reads from `@Environment` about the device and the text size: the
+/// Dynamic Type size and the size classes (iPhones are compact wide, except the large phones
+/// in landscape, and compact tall in landscape).
+fn sync_environment(interp: &mut Interp, options: &RenderOptions) {
+    let dt = options.dynamic_type;
+    interp.set_dynamic_type(dt.as_str(), dt.uikit_name());
+    let d = options.device;
+    let horizontal = if d.is_landscape() && d.screen.width >= LARGE_PHONE_LANDSCAPE_WIDTH {
+        "regular"
+    } else {
+        "compact"
+    };
+    let vertical = if d.is_landscape() {
+        "compact"
+    } else {
+        "regular"
+    };
+    interp.set_size_classes(horizontal, vertical);
+}
+
+/// Landscape width from which an iPhone has a regular horizontal size class (the Plus / Max
+/// phones, 896 pt and wider; the 874 pt Pro phones stay compact).
+const LARGE_PHONE_LANDSCAPE_WIDTH: f32 = 896.0;
+
 impl Session {
     /// Evaluates preview `n` of file `key` of `index`; `None` if there is no such preview.
     #[must_use]
@@ -357,6 +387,7 @@ impl Session {
             ..config
         };
         let mut interp = Interp::new(program, config);
+        sync_environment(&mut interp, &options);
         let root = interp.eval_preview(file, &preview);
         Some(Self {
             interp,
@@ -407,10 +438,19 @@ impl Session {
         self.interp.set_color_scheme(scheme.as_str());
     }
 
-    /// Switches the device profile; state is kept (scroll offsets are clamped to the new
-    /// layout at the next render).
+    /// Switches the device profile (or its orientation: landscape profiles are
+    /// `swiftpeek_devices::ALL_LANDSCAPE`); state is kept (scroll offsets are clamped to the
+    /// new layout at the next render).
     pub fn set_device(&mut self, device: &'static DeviceProfile) {
         self.options.device = device;
+        sync_environment(&mut self.interp, &self.options);
+    }
+
+    /// Switches the Dynamic Type size (also what `@Environment(\.dynamicTypeSize)` reads);
+    /// state is kept.
+    pub fn set_dynamic_type(&mut self, size: DynamicTypeSize) {
+        self.options.dynamic_type = size;
+        sync_environment(&mut self.interp, &self.options);
     }
 
     /// `true` when nothing is pending: no deferred work queued, no flung scroll view moving,
@@ -547,7 +587,7 @@ impl Session {
 
     fn screen(&self) -> Screen {
         let d = self.options.device;
-        let safe = d.safe_rect_portrait();
+        let safe = d.safe_rect();
         Screen {
             size: Size::new(d.screen.width, d.screen.height),
             safe_area: Rect::new(safe.x, safe.y, safe.width, safe.height),
@@ -576,7 +616,9 @@ impl Session {
         );
         builder.transition = transition;
         builder.nav_bar_top = self.options.device.navigation_bar_top;
-        let env = build::Env::new(scheme);
+        builder.compact_height = self.options.device.is_landscape();
+        let mut env = build::Env::new(scheme);
+        env.dynamic_type = self.options.dynamic_type;
         let nodes = builder.build(&self.root, &env, "0");
         let root = match builder.vstack_or_single("root", nodes).first() {
             Some(&r) => r,

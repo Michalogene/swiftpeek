@@ -21,6 +21,7 @@ extension ConformanceFixtures {
         preview: 0,
         label: "Named",
         dark: false,
+        landscape: false,
         make: { AnyView(ConformancePreviewRoot {
     Card()
         .conformanceIdentifier("card-\(1)")
@@ -32,6 +33,7 @@ extension ConformanceFixtures {
         preview: 1,
         label: "Preview",
         dark: false,
+        landscape: false,
         make: { AnyView(ConformancePreviewRoot {
     Card()
 }) }
@@ -56,6 +58,7 @@ extension ConformanceFixtures {
         preview: 0,
         label: "Preview",
         dark: false,
+        landscape: false,
         make: { AnyView(ConformancePreviewRoot {
     Card_layout_A()
 }) }

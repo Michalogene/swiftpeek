@@ -353,6 +353,7 @@ impl Builder<'_> {
     /// presenting view, nothing else.
     fn presented_env(env: &Env) -> Env {
         let mut e = Env::new(env.scheme);
+        e.dynamic_type = env.dynamic_type;
         e.objects.clone_from(&env.objects);
         e.tint = env.tint;
         e
@@ -409,14 +410,14 @@ impl Builder<'_> {
                 "Sheet",
                 Kind::Passthrough,
                 Draw::Clip(ShapeKind::RoundedRect {
-                    radius: self.theme.bar.sheet_radius,
+                    radius: self.bar().sheet_radius,
                     continuous: true,
                 }),
             );
             if let Some(n) = self.tree.nodes.get_mut(c) {
                 n.ignores_safe_area = Edges::BOTTOM;
             }
-            let b = self.theme.bar;
+            let b = self.bar();
             let home_button = self.screen.safe_area.max_y() >= self.screen.size.height;
             let top = if home_button {
                 b.sheet_top_home_button

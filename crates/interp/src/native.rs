@@ -248,6 +248,12 @@ impl Interp {
         if let Some(v) = crate::geometry::member(n, name) {
             return Ok(v);
         }
+        if matches!(name, "isAccessibilitySize" | "isAccessibilityCategory")
+            && let Some(rank) = crate::ops::size_category_rank(n)
+        {
+            // accessibility1 / accessibilityMedium and larger.
+            return Ok(Value::Bool(rank >= 7));
+        }
         // Stored properties of value types built by the runtime or the program
         // (`CGSize(width:height:).width`, `GeometryProxy.size`).
         if n.member.as_ref() == "init"
@@ -364,10 +370,22 @@ impl Interp {
                 let scheme = self.config.color_scheme.clone();
                 native("ColorScheme", &scheme)
             }
-            "horizontalSizeClass" => native("UserInterfaceSizeClass", "compact"),
-            "verticalSizeClass" => native("UserInterfaceSizeClass", "regular"),
-            "dynamicTypeSize" => native("DynamicTypeSize", "large"),
-            "sizeCategory" => native("ContentSizeCategory", "large"),
+            "horizontalSizeClass" => {
+                let c = self.config.horizontal_size_class.clone();
+                native("UserInterfaceSizeClass", &c)
+            }
+            "verticalSizeClass" => {
+                let c = self.config.vertical_size_class.clone();
+                native("UserInterfaceSizeClass", &c)
+            }
+            "dynamicTypeSize" => {
+                let s = self.config.dynamic_type.clone();
+                native("DynamicTypeSize", &s)
+            }
+            "sizeCategory" => {
+                let s = self.config.size_category.clone();
+                native("ContentSizeCategory", &s)
+            }
             "layoutDirection" => native("LayoutDirection", "leftToRight"),
             "scenePhase" => native("ScenePhase", "active"),
             "locale" => native("Locale", "current"),

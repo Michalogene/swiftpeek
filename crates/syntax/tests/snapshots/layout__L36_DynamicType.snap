@@ -1,0 +1,15 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 1904  lines: 65
+nodes: 570 (369 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     5  struct DynamicTypeSample
+    34  struct DynamicTypeListSample
+    47  #Preview Accessibility 3
+    52  #Preview Extra small
+    57  #Preview xxxLarge
+    62  #Preview List at xxLarge
+diagnostics: none

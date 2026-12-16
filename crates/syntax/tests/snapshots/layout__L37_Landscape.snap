@@ -1,0 +1,15 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 1606  lines: 61
+nodes: 471 (303 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     5  struct LandscapeListView
+    21  struct LandscapeEdgesView
+    39  struct LandscapeTabsView
+    51  #Preview List
+    55  #Preview Edges
+    59  #Preview Tabs
+diagnostics: none

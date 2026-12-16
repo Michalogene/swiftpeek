@@ -7,7 +7,7 @@ use swiftpeek_interp::Value;
 use swiftpeek_interp::value::NativeValue;
 use swiftpeek_layout::{Alignment, Edges, FlexFrame, HAlign, Insets, Kind, VAlign};
 use swiftpeek_render::Color;
-use swiftpeek_text::TextStyle;
+use swiftpeek_text::{DynamicTypeSize, TextStyle};
 
 use crate::build::{
     Builder, Env, NavCtx, Search, ToolbarEntry, member_name, quote, text_of_value, type_key,
@@ -232,7 +232,8 @@ impl Builder<'_> {
             );
         }
         let title = top.title;
-        let inline = top.inline;
+        // No large titles in a compact vertical size class (landscape iPhone).
+        let inline = top.inline || self.compact_height;
         let (top_items, bottom): (Vec<ToolbarEntry>, Vec<ToolbarEntry>) = top
             .toolbar
             .into_iter()
@@ -247,7 +248,7 @@ impl Builder<'_> {
             p,
         );
         let mut column = vec![bar];
-        let b = self.theme.bar;
+        let b = self.bar();
         if let Some(t) = title.as_deref().filter(|_| !inline) {
             let mut te = env.clone();
             te.foreground = None;
@@ -272,7 +273,9 @@ impl Builder<'_> {
             column.push(full);
         }
         if let Some(search) = &top.search {
-            column.push(self.search_field(search, env, p));
+            let mut pinned = env.clone();
+            pinned.dynamic_type = DynamicTypeSize::Large;
+            column.push(self.search_field(search, &pinned, p));
         }
         column.push(filled);
         if !bottom.is_empty() {
@@ -434,9 +437,11 @@ impl Builder<'_> {
         env: &Env,
         p: &str,
     ) -> NodeId {
-        let b = self.theme.bar;
+        let b = self.bar();
         let mut bar_env = env.clone();
         bar_env.in_bar = true;
+        // UIKit bars keep their size at every Dynamic Type size (large titles grow).
+        bar_env.dynamic_type = DynamicTypeSize::Large;
         bar_env.in_list = false;
         bar_env.foreground = None;
         bar_env.font = FontDesc::default();
@@ -648,9 +653,10 @@ impl Builder<'_> {
 
     /// The bottom toolbar: its items spread across a translucent bar.
     fn bottom_bar(&mut self, items: &[ToolbarEntry], env: &Env, p: &str) -> NodeId {
-        let b = self.theme.bar;
+        let b = self.bar();
         let mut e = env.clone();
         e.in_bar = true;
+        e.dynamic_type = DynamicTypeSize::Large;
         e.in_list = false;
         e.foreground = None;
         e.font = FontDesc::default();
@@ -717,7 +723,9 @@ impl Builder<'_> {
 
     /// A bar background that extends under the home indicator, with a top hairline.
     fn with_bar_chrome(&mut self, bar: NodeId, env: &Env) -> NodeId {
-        let w = self.behind_extended(bar, Self::bar_fill(env), Edges::BOTTOM, "BarBackground");
+        // The background runs under the bottom inset and, in landscape, the side insets.
+        let edges = Edges(Edges::BOTTOM.0 | Edges::HORIZONTAL.0);
+        let w = self.behind_extended(bar, Self::bar_fill(env), edges, "BarBackground");
         let path = format!("{}|hairline", self.node_id(bar));
         let line = self.push(ViewNode::new(
             path,
@@ -725,6 +733,9 @@ impl Builder<'_> {
             Kind::Divider,
             Draw::Divider(env.color("separator")),
         ));
+        if let Some(n) = self.tree.nodes.get_mut(line) {
+            n.ignores_safe_area = Edges::HORIZONTAL;
+        }
         self.overlaid(w, line, Alignment::new(HAlign::Center, VAlign::Top))
     }
 
@@ -957,7 +968,7 @@ impl Builder<'_> {
         env: &Env,
         p: &str,
     ) -> NodeId {
-        let b = self.theme.bar;
+        let b = self.bar();
         let mut cells = Vec::new();
         for (i, it) in items.iter().enumerate() {
             let color = if i == selected {
@@ -1034,7 +1045,17 @@ impl Builder<'_> {
             te.foreground = Some(fill);
             te.line_limit = Some(1);
             kids.push(self.text_node(&it.title, &te, &format!("{}/tabTitle", it.path)));
-            let cell = self.vstack(&format!("{}/tab", it.path), kids, Some(2.0), HAlign::Center);
+            // Compact tab bars (landscape) put the title beside the icon.
+            let cell = if self.compact_height {
+                self.hstack(
+                    &format!("{}/tab", it.path),
+                    kids,
+                    Some(b.compact.tab_item_spacing),
+                    VAlign::Center,
+                )
+            } else {
+                self.vstack(&format!("{}/tab", it.path), kids, Some(2.0), HAlign::Center)
+            };
             let cell = self.full_width(cell, HAlign::Center);
             let mut node = ViewNode::new(
                 format!("{}/tabItem", it.path),
@@ -1059,8 +1080,13 @@ impl Builder<'_> {
             );
             cells.push(cell);
         }
-        let row = self.hstack(&format!("{p}/tabBar"), cells, Some(0.0), VAlign::Top);
-        let row = self.padded(row, Insets::new(6.0, 0.0, 0.0, 0.0));
+        let (top_pad, valign) = if self.compact_height {
+            (0.0, VAlign::Center)
+        } else {
+            (6.0, VAlign::Top)
+        };
+        let row = self.hstack(&format!("{p}/tabBar"), cells, Some(0.0), valign);
+        let row = self.padded(row, Insets::new(top_pad, 0.0, 0.0, 0.0));
         let row = self.wrap(
             row,
             "TabBar",
@@ -1068,7 +1094,7 @@ impl Builder<'_> {
                 max_width: Some(f32::INFINITY),
                 min_height: Some(b.tab_bar_height),
                 max_height: Some(b.tab_bar_height),
-                alignment: Alignment::new(HAlign::Center, VAlign::Top),
+                alignment: Alignment::new(HAlign::Center, valign),
                 ..FlexFrame::default()
             }),
             Draw::None,
@@ -1078,7 +1104,7 @@ impl Builder<'_> {
 
     /// The page indicator of a page-style `TabView`.
     fn page_dots(&mut self, count: usize, selected: usize, env: &Env, p: &str) -> NodeId {
-        let d = self.theme.bar.page_dot;
+        let d = self.bar().page_dot;
         let mut dots = Vec::new();
         for i in 0..count.min(32) {
             let alpha = if i == selected { 1.0 } else { 0.35 };

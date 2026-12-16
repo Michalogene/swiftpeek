@@ -30,7 +30,9 @@ use parley::{
     LayoutContext, LineHeight, PositionedLayoutItem, StyleProperty,
 };
 
-pub use crate::dynamic_type::{TextStyle, style_spec, tracking_for_size};
+pub use crate::dynamic_type::{
+    DynamicTypeSize, TextStyle, scaled_value, style_spec, style_spec_at, tracking_for_size,
+};
 pub use parley::FontData;
 
 /// Name of this crate, used by `swiftpeek --version --verbose` and diagnostics.

@@ -122,10 +122,12 @@ pub fn generate(sources: &[FixtureSource]) -> Generated {
                 members,
                 "\n    static let {symbol} = ConformanceFixture(\n        file: {file},\n        \
                  preview: {n},\n        label: {label},\n        dark: {dark},\n        \
+                 landscape: {landscape},\n        \
                  make: {{ AnyView(ConformancePreviewRoot {body}) }}\n    )\n",
                 file = swift_string(&src.rel),
                 label = swift_string(&p.label),
                 dark = crate::is_dark(&src.rel),
+                landscape = crate::is_landscape(&src.rel),
                 body = transform(&body, &renames),
             );
             out.entries.push(Entry {

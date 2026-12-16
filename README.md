@@ -40,13 +40,13 @@ swiftpeek mcp                         # MCP server for agents, driving that wind
 swiftpeek mcp --headless              # the same tools without a window (CI, remote agents)
 swiftpeek setup claude|cursor|codex   # add the MCP server to an agent (--project, --exe, --dry-run)
 swiftpeek doctor [--json] [file]      # check the engine, the app and agent configurations
-swiftpeek render <file.swift> -o out.png [--device iphone-se-3] [--dark]
+swiftpeek render <file.swift> -o out.png [--device iphone-se-3] [--dark] [--landscape] [--dynamic-type ax3]
 swiftpeek eval <file.swift>           # view tree of the first #Preview
 swiftpeek parse | index ...           # front-end inspection (see `swiftpeek --help`)
 swiftpeek quit                        # close the window app
 ```
 In the window: hover for the toolbar (previews, device, appearance, reset, pin, zoom), right
-click for the menu; Ctrl+D dark / light, Ctrl+R reset state, Ctrl+T always on top, Ctrl+H HIG overlay, Ctrl+C copy
+click for the menu; Ctrl+D dark / light, Ctrl+R reset state, Ctrl+T always on top, Ctrl+H HIG overlay, Ctrl+L landscape, Ctrl+C copy
 the screen, Ctrl+V paste into a field, Ctrl+= / Ctrl+− / Ctrl+0 zoom, Esc back. MCP tools and
 error codes: [`docs/mcp.md`](docs/mcp.md); diagnostics: [`docs/diagnostics.md`](docs/diagnostics.md).
 

@@ -138,8 +138,10 @@ pub(crate) fn safe_area(cx: &Context<'_>) -> Vec<Finding> {
             r.and_then(|r| intersect(r, vis))
                 .filter(|i| i.width > SLACK && i.height > SLACK)
         };
-        let (what, tag, area) = if let Some(i) = overlap(island) {
-            ("the Dynamic Island", "island", i)
+        let (what, tag, area) = if let Some((i, name)) =
+            island.and_then(|(r, name)| overlap(Some(r)).map(|i| (i, name)))
+        {
+            (name, "island", i)
         } else if let Some(i) = overlap(Some(Rect::new(0.0, 0.0, cx.r.list.size.width, status))) {
             ("the status bar", "status bar", i)
         } else if let Some(i) =

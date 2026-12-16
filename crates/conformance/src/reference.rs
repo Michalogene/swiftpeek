@@ -9,7 +9,10 @@
 //!   "safeArea": { "top": 62, "left": 0, "bottom": 34, "right": 0 },
 //!   "statusBar": [0, 0, 402, 54],
 //!   "chrome": { "navigationBar": [0, 62, 402, 44] },
-//!   "fonts": [{ "style": "body", "pointSize": 17, "lineHeight": 20.29,
+//!   "landscape": { "screen": { "width": 874, "height": 402, "scale": 3 },
+//!                  "safeArea": { "top": 0, "left": 62, "bottom": 21, "right": 62 },
+//!                  "statusBar": [0, 0, 0, 0], "chrome": { "navigationBar": [0, 0, 874, 32] } },
+//!   "fonts": [{ "style": "body", "category": "large", "pointSize": 17, "lineHeight": 20.29,
 //!               "ascender": 16.2, "descender": -4.1, "leading": 0 }],
 //!   "fixtures": [{ "file": "layout/L01_VStackAlignment.swift", "preview": 0, "status": "ok",
 //!                  "frames": [{ "id": "leading-1", "frame": [115, 230.33, 60, 20.33],
@@ -41,7 +44,10 @@ pub struct Reference {
     pub status_bar: Option<Rect>,
     /// Named system bar frames (`navigationBar`, `navigationBarLarge`, `tabBar`, `toolbar`).
     pub chrome: Vec<(String, Rect)>,
-    /// Font metrics of the text styles at the default size category.
+    /// The device and its bars in landscape (Stage 13a; absent in older references).
+    pub landscape: Option<Landscape>,
+    /// Font metrics of the text styles, at every size category since Stage 13a (only the
+    /// default one before).
     pub fonts: Vec<FontMetrics>,
     /// SF Symbol metrics (Stage 12b; absent in older references).
     pub symbols: Option<SymbolTable>,
@@ -62,11 +68,27 @@ pub struct ScreenInfo {
     pub corner_radius: Option<f32>,
 }
 
-/// `UIFont.preferredFont(forTextStyle:)` metrics.
+/// The device turned to landscape (top on the left).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Landscape {
+    /// Window size and scale.
+    pub screen: Option<ScreenInfo>,
+    /// Safe-area insets: top, left, bottom, right.
+    pub safe_area: Option<[f32; 4]>,
+    /// Status bar frame (empty: hidden).
+    pub status_bar: Option<Rect>,
+    /// Named system bar frames.
+    pub chrome: Vec<(String, Rect)>,
+}
+
+/// `UIFont.preferredFont(forTextStyle:compatibleWith:)` metrics.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct FontMetrics {
     /// SwiftUI style name (`largeTitle`, `body`…).
     pub style: String,
+    /// The size category, as a SwiftUI `DynamicTypeSize` name (`large` when the reference
+    /// does not say).
+    pub category: String,
     /// Point size.
     pub point_size: f32,
     /// Line height (ascender − descender + leading).
@@ -134,6 +156,37 @@ pub struct RefFrame {
     pub ax: Option<Rect>,
 }
 
+fn screen_info(v: &Value) -> Option<ScreenInfo> {
+    v.get("screen").map(|s| ScreenInfo {
+        width: num(s.get("width")),
+        height: num(s.get("height")),
+        scale: num(s.get("scale")),
+        corner_radius: s.get("cornerRadius").and_then(Value::as_f64).map(to_f32),
+    })
+}
+
+fn safe_area_of(v: &Value) -> Option<[f32; 4]> {
+    v.get("safeArea").map(|s| {
+        [
+            num(s.get("top")),
+            num(s.get("left")),
+            num(s.get("bottom")),
+            num(s.get("right")),
+        ]
+    })
+}
+
+fn chrome_of(v: &Value) -> Vec<(String, Rect)> {
+    v.get("chrome")
+        .and_then(Value::as_object)
+        .map(|m| {
+            m.iter()
+                .filter_map(|(k, r)| rect(r).map(|r| (k.clone(), r)))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// Parses a reference file.
 ///
 /// # Errors
@@ -168,29 +221,18 @@ pub fn parse(text: &str) -> Result<Reference, String> {
         }
         parts.join(" · ")
     });
-    let screen = v.get("screen").map(|s| ScreenInfo {
-        width: num(s.get("width")),
-        height: num(s.get("height")),
-        scale: num(s.get("scale")),
-        corner_radius: s.get("cornerRadius").and_then(Value::as_f64).map(to_f32),
-    });
-    let safe_area = v.get("safeArea").map(|s| {
-        [
-            num(s.get("top")),
-            num(s.get("left")),
-            num(s.get("bottom")),
-            num(s.get("right")),
-        ]
-    });
-    let chrome = v
-        .get("chrome")
-        .and_then(Value::as_object)
-        .map(|m| {
-            m.iter()
-                .filter_map(|(k, r)| rect(r).map(|r| (k.clone(), r)))
-                .collect()
-        })
-        .unwrap_or_default();
+    let screen = screen_info(&v);
+    let safe_area = safe_area_of(&v);
+    let chrome = chrome_of(&v);
+    let landscape = v
+        .get("landscape")
+        .filter(|l| l.as_object().is_some_and(|m| !m.is_empty()))
+        .map(|l| Landscape {
+            screen: screen_info(l),
+            safe_area: safe_area_of(l),
+            status_bar: l.get("statusBar").and_then(rect),
+            chrome: chrome_of(l),
+        });
     let fonts = array(&v, "fonts")
         .iter()
         .map(|f| FontMetrics {
@@ -198,6 +240,11 @@ pub fn parse(text: &str) -> Result<Reference, String> {
                 .get("style")
                 .and_then(Value::as_str)
                 .unwrap_or("")
+                .to_owned(),
+            category: f
+                .get("category")
+                .and_then(Value::as_str)
+                .unwrap_or("large")
                 .to_owned(),
             point_size: num(f.get("pointSize")),
             line_height: num(f.get("lineHeight")),
@@ -243,6 +290,7 @@ pub fn parse(text: &str) -> Result<Reference, String> {
         safe_area,
         status_bar: v.get("statusBar").and_then(rect),
         chrome,
+        landscape,
         fonts,
         symbols: v.get("symbols").map(symbol_table),
         fixtures,

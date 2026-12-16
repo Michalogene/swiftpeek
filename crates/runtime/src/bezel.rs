@@ -3,7 +3,9 @@
 //!
 //! SwiftPeek draws a generic phone silhouette from the public screen dimensions of the
 //! device profile — a metal band, a black border, side buttons and, on home-button devices,
-//! chins with a home button. No Apple artwork is used (ARCHITECTURE §8).
+//! chins with a home button. No Apple artwork is used (ARCHITECTURE §8). A landscape device
+//! is the portrait frame turned a quarter counter-clockwise (the top of the phone on the
+//! left).
 
 use swiftpeek_devices::{DeviceProfile, HomeAffordance};
 use swiftpeek_layout::{Rect, Size};
@@ -38,7 +40,41 @@ pub struct BezelGeometry {
 /// The frame geometry of `device`.
 #[must_use]
 pub fn geometry(device: &DeviceProfile) -> BezelGeometry {
-    let (w, h) = (device.screen.width, device.screen.height);
+    let g = upright_geometry(device);
+    if device.is_landscape() {
+        let width = g.size.width;
+        BezelGeometry {
+            size: Size::new(g.size.height, g.size.width),
+            body: turn(g.body, width),
+            body_radius: g.body_radius,
+            screen: turn(g.screen, width),
+        }
+    } else {
+        g
+    }
+}
+
+/// A rectangle of an upright image `width` points wide, turned with the phone.
+fn turn(r: Rect, width: f32) -> Rect {
+    Rect::new(r.y, width - r.x - r.width, r.height, r.width)
+}
+
+/// [`turn`] undone: a rectangle of the turned image (whose height is the upright width).
+fn unturn(r: Rect, width: f32) -> Rect {
+    Rect::new(width - r.y - r.height, r.x, r.height, r.width)
+}
+
+fn turn_point(p: Point, width: f32) -> Point {
+    Point::new(p.y, width - p.x)
+}
+
+/// The frame geometry of `device` held upright.
+fn upright_geometry(device: &DeviceProfile) -> BezelGeometry {
+    let (w, h) = if device.is_landscape() {
+        (device.screen.height, device.screen.width)
+    } else {
+        (device.screen.width, device.screen.height)
+    };
     let (side, top, bottom, radius) = match device.home {
         HomeAffordance::HomeButton => (SE_SIDE, SE_CHIN, SE_CHIN, 54.0),
         HomeAffordance::HomeIndicator { .. } => (
@@ -97,7 +133,19 @@ pub fn framed(screen: &Frame, device: &DeviceProfile, scale: f32) -> Frame {
         screen.width as f32 / scale,
         screen.height as f32 / scale,
     );
-    let mut frame = swiftpeek_render::rasterize(&body_list(&g, device, screen_rect), scale);
+    let body = if device.is_landscape() {
+        let upright = upright_geometry(device);
+        let width = upright.size.width;
+        let mut list = body_list(&upright, device, unturn(screen_rect, width));
+        list.size = g.size;
+        for item in &mut list.items {
+            turn_item(item, width);
+        }
+        list
+    } else {
+        body_list(&g, device, screen_rect)
+    };
+    let mut frame = swiftpeek_render::rasterize(&body, scale);
     // Coverage of the screen's rounded corners.
     let mask = swiftpeek_render::rasterize(
         &DisplayList {
@@ -130,7 +178,7 @@ fn screen_shape(device: &DeviceProfile, r: Rect) -> Shape {
 fn body_list(g: &BezelGeometry, device: &DeviceProfile, screen: Rect) -> DisplayList {
     let b = g.body;
     let mut items = vec![Item::Shadow {
-        rect: Rect::new(b.x, b.y + 8.0, b.width, b.height),
+        rect: Rect::new(b.x, b.y + SHADOW_DROP, b.width, b.height),
         radius: g.body_radius,
         blur: 36.0,
         color: Color::rgb8(0, 0, 0, 0.45),
@@ -225,6 +273,41 @@ fn body_list(g: &BezelGeometry, device: &DeviceProfile, screen: Rect) -> Display
         items,
     }
 }
+
+/// Turns a frame item (shadows keep falling downwards).
+fn turn_item(item: &mut Item, width: f32) {
+    let turn_shape = |shape: &mut Shape| match shape {
+        Shape::Rect(r) | Shape::Ellipse(r) | Shape::RoundedRect { rect: r, .. } => {
+            *r = turn(*r, width);
+        }
+        Shape::Path(_) => {}
+    };
+    let turn_paint = |paint: &mut Paint| {
+        if let Paint::Linear { start, end, .. } = paint {
+            *start = turn_point(*start, width);
+            *end = turn_point(*end, width);
+        } else if let Paint::Radial { center, .. } = paint {
+            *center = turn_point(*center, width);
+        }
+    };
+    match item {
+        Item::Shadow { rect, .. } => {
+            let r = turn(
+                Rect::new(rect.x, rect.y - SHADOW_DROP, rect.width, rect.height),
+                width,
+            );
+            *rect = Rect::new(r.x, r.y + SHADOW_DROP, r.width, r.height);
+        }
+        Item::Fill { shape, paint } | Item::Stroke { shape, paint, .. } => {
+            turn_shape(shape);
+            turn_paint(paint);
+        }
+        _ => {}
+    }
+}
+
+/// How far the body's shadow falls below it.
+const SHADOW_DROP: f32 = 8.0;
 
 fn inset(r: Rect, d: f32) -> Rect {
     Rect::new(r.x + d, r.y + d, r.width - 2.0 * d, r.height - 2.0 * d)
@@ -343,8 +426,11 @@ pub fn banner(
     message: &str,
     text: &mut TextSystem,
 ) {
-    let top = device.safe_rect_portrait().y + 6.0;
-    let width = list.size.width - 24.0;
+    // Inside the safe area: in landscape it keeps clear of the rounded corners and the
+    // cutout.
+    let safe = device.safe_rect();
+    let top = safe.y + 6.0;
+    let width = safe.width - 24.0;
     let spec = FontSpec {
         size: 13.0,
         weight: 600.0,
@@ -363,7 +449,7 @@ pub fn banner(
     let t = text.layout(title, &spec, options);
     let m = text.layout(message, &body, options);
     let height = 10.0 + t.height + 2.0 + m.height + 10.0;
-    let rect = Rect::new(12.0, top, width, height);
+    let rect = Rect::new(safe.x + 12.0, top, width, height);
     list.items.push(Item::Shadow {
         rect: Rect::new(rect.x, rect.y + 2.0, rect.width, rect.height),
         radius: 14.0,

@@ -34,6 +34,11 @@ pub fn measure(
     device: &'static DeviceProfile,
 ) -> Result<Vec<OurFrame>, String> {
     let file = fixtures.join(rel);
+    let device = if crate::is_landscape(rel) {
+        device.oriented(swiftpeek_devices::Orientation::Landscape)
+    } else {
+        device
+    };
     let scheme = if crate::is_dark(rel) {
         Scheme::Dark
     } else {
@@ -56,6 +61,7 @@ pub fn measure(
             device,
             scheme,
             chrome: true,
+            dynamic_type: swiftpeek_runtime::DynamicTypeSize::Large,
         };
         let r = render_preview(&index, &key, preview, options, assets)
             .ok_or_else(|| format!("{rel}: no preview #{preview}"))?;

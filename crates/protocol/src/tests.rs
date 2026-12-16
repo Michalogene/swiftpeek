@@ -121,6 +121,17 @@ fn argument_errors_are_explicit() {
     assert!(parse("screenshot", json!({"scale": 9})).is_err());
     assert!(parse("screenshot", json!({"appearance": "sepia"})).is_err());
     assert!(parse("set_environment", json!({"appearance": "both"})).is_err());
+    assert!(parse("set_environment", json!({"orientation": "sideways"})).is_err());
+    assert!(matches!(
+        parse("set_environment", json!({"orientation": "landscape"})),
+        Ok(Request {
+            command: Command::SetEnvironment {
+                orientation: Some(Orientation::Landscape),
+                ..
+            },
+            ..
+        })
+    ));
     assert!(parse("scroll", json!({})).is_err());
     assert!(parse("get_ui_tree", json!({"include": ["colors"]})).is_err());
     assert!(parse("get_diagnostics", json!({"severity": "fatal"})).is_err());

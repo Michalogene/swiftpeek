@@ -61,6 +61,7 @@ pub(crate) struct WindowFrame {
     pub(crate) scale: f32,
     pub(crate) device: &'static DeviceProfile,
     pub(crate) scheme: Scheme,
+    pub(crate) dynamic_type: swiftpeek_runtime::DynamicTypeSize,
     /// Pixel offset of the screen in the frame.
     pub(crate) screen_px: (u32, u32),
     /// What the window title and menus show.
@@ -130,9 +131,19 @@ impl std::fmt::Debug for App {
     }
 }
 
-/// What a published frame shows: generation, stale message, device, appearance, scale bits,
+/// What a published frame shows: generation, stale message, device, orientation, appearance,
+/// Dynamic Type size, scale bits,
 /// HIG overlay.
-type FrameKey = (u64, Option<String>, &'static str, &'static str, u32, bool);
+type FrameKey = (
+    u64,
+    Option<String>,
+    &'static str,
+    &'static str,
+    &'static str,
+    &'static str,
+    u32,
+    bool,
+);
 
 /// What the hook published last.
 #[derive(Default)]
@@ -213,7 +224,9 @@ pub fn run_app(opts: &AppOptions) -> i32 {
                 view.generation,
                 view.stale.clone(),
                 view.device.id,
+                view.device.orientation.as_str(),
                 view.scheme.as_str(),
+                view.dynamic_type.as_str(),
                 scale.to_bits(),
                 overlay,
             );
@@ -415,6 +428,7 @@ pub(crate) fn render_frame(
         scale,
         device,
         scheme: view.scheme,
+        dynamic_type: view.dynamic_type,
         screen_px: bezel::screen_origin_px(device, scale),
         file: view.file.clone(),
         key: view.key.clone(),

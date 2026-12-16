@@ -100,6 +100,35 @@ pub(crate) fn as_f64(v: &Value) -> Option<f64> {
     }
 }
 
+/// `DynamicTypeSize` and `ContentSizeCategory` members, smallest first (both orders agree).
+const SIZE_CATEGORIES: [(&str, &str); 12] = [
+    ("xSmall", "extraSmall"),
+    ("small", "small"),
+    ("medium", "medium"),
+    ("large", "large"),
+    ("xLarge", "extraLarge"),
+    ("xxLarge", "extraExtraLarge"),
+    ("xxxLarge", "extraExtraExtraLarge"),
+    ("accessibility1", "accessibilityMedium"),
+    ("accessibility2", "accessibilityLarge"),
+    ("accessibility3", "accessibilityExtraLarge"),
+    ("accessibility4", "accessibilityExtraExtraLarge"),
+    ("accessibility5", "accessibilityExtraExtraExtraLarge"),
+];
+
+/// The rank of a Dynamic Type size value (`.xxLarge`, `ContentSizeCategory.extraLarge`).
+pub(crate) fn size_category_rank(n: &crate::value::NativeValue) -> Option<usize> {
+    if n.recv.is_some() || !n.args.is_empty() {
+        return None;
+    }
+    let m: &str = &n.member;
+    match &*n.ty {
+        "DynamicTypeSize" => SIZE_CATEGORIES.iter().position(|c| c.0 == m),
+        "ContentSizeCategory" => SIZE_CATEGORIES.iter().position(|c| c.1 == m),
+        _ => None,
+    }
+}
+
 /// Ordering of two built-in values (numbers, strings, booleans, dates, tuples, arrays,
 /// enum cases by declaration order). `None` when they are not comparable.
 pub(crate) fn compare(a: &Value, b: &Value) -> Option<Ordering> {
@@ -144,6 +173,11 @@ pub(crate) fn compare(a: &Value, b: &Value) -> Option<Ordering> {
             }
         }
         (Value::Nil, Value::Nil) => Some(Ordering::Equal),
+        (Value::Native(x), Value::Native(y)) => {
+            let i = size_category_rank(x)?;
+            let j = size_category_rank(y)?;
+            Some(i.cmp(&j))
+        }
         _ => {
             let x = as_f64(a)?;
             let y = as_f64(b)?;

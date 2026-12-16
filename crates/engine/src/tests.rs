@@ -173,6 +173,32 @@ fn screenshots_and_environment() {
         assert_eq!(shot.data["images"][0]["width"], 750);
         let bad = c.try_call("set_environment", json!({ "device": "pixel" }));
         assert_eq!(bad.data["error"]["code"], "environment.unknown-device");
+        // Landscape keeps the device; a new device keeps the orientation.
+        let env = c.call(
+            "set_environment",
+            json!({ "orientation": "landscape", "dynamic_type": "ax2" }),
+        );
+        assert_eq!(env["device"], "iphone-se-3");
+        assert_eq!(env["orientation"], "landscape");
+        assert_eq!(env["dynamicType"], "accessibility2");
+        let shot = c.try_call("screenshot", json!({ "scale": 1 }));
+        assert_eq!(shot.data["images"][0]["width"], 667);
+        let env = c.call("set_environment", json!({ "device": "iphone-16e" }));
+        assert_eq!(env["orientation"], "landscape");
+        assert_eq!(env["dynamicType"], "accessibility2");
+        let shot = c.try_call("screenshot", json!({ "scale": 1 }));
+        assert_eq!(shot.data["images"][0]["width"], 844);
+        let bad = c.try_call("set_environment", json!({ "dynamic_type": "huge" }));
+        assert_eq!(
+            bad.data["error"]["code"],
+            "environment.unknown-dynamic-type"
+        );
+        assert_eq!(bad.data["error"]["dynamicType"][11], "accessibility5");
+        let caps = c.call("capabilities", json!({}));
+        assert_eq!(caps["orientations"], json!(["portrait", "landscape"]));
+        assert_eq!(caps["dynamicType"].as_array().unwrap().len(), 12);
+        assert_eq!(caps["devices"].as_array().unwrap().len(), 6);
+        assert_eq!(caps["devices"][2]["cutout"], "notch");
     });
 }
 

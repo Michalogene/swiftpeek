@@ -160,11 +160,16 @@ pub fn tool_specs() -> Vec<Json> {
         tool(
             "set_environment",
             "Set environment",
-            "Change the device, the appearance (light / dark), the Dynamic Type size or the locale. View state is kept.",
+            "Change the device, its orientation, the appearance (light / dark), the Dynamic Type size or the locale. View state is kept.",
             json!({
-                "device": { "type": "string", "description": "Device id, see capabilities (iphone-16-pro, iphone-se-3)." },
+                "device": { "type": "string", "description": "Device id, see capabilities (iphone-16-pro, iphone-se-3, iphone-16e, iphone-17-pro, iphone-17-pro-max, iphone-air)." },
                 "appearance": { "type": "string", "enum": ["light", "dark"] },
-                "dynamic_type": { "type": "string", "description": "Only `large` before v0.3." },
+                "orientation": { "type": "string", "enum": ["portrait", "landscape"] },
+                "dynamic_type": {
+                    "type": "string",
+                    "enum": ["xSmall", "small", "medium", "large", "xLarge", "xxLarge", "xxxLarge", "accessibility1", "accessibility2", "accessibility3", "accessibility4", "accessibility5"],
+                    "description": "Dynamic Type size (default `large`)."
+                },
                 "locale": { "type": "string", "description": "Only `en_US` before v0.3." },
                 "screenshot": shot()
             }),

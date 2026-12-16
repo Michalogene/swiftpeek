@@ -15,6 +15,9 @@ struct ConformanceFixture {
     let label: String
     /// Rendered in dark mode (file names containing "Dark", like SwiftPeek's goldens).
     let dark: Bool
+    /// Rendered in landscape, top of the device on the left (file names containing
+    /// "Landscape").
+    let landscape: Bool
     /// The preview's content, as written in `#Preview { … }`.
     let make: @MainActor () -> AnyView
 }

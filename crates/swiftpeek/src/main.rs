@@ -40,7 +40,11 @@ Usage:
       -o, --output <out.png>        Output file (default: <file name>.png in the current
                                     directory)
       --preview <N>                 Render preview N (from 0)
-      --device <id>                 Device profile: iphone-16-pro (default), iphone-se-3
+      --device <id>                 Device profile: iphone-16-pro (default), iphone-se-3,
+                                    iphone-16e, iphone-17-pro, iphone-17-pro-max, iphone-air
+      --landscape                   Hold the device in landscape (top on the left)
+      --dynamic-type <size>         Dynamic Type size: xSmall … large (default) … xxxLarge,
+                                    accessibility1 … accessibility5 (or ax1 … ax5)
       --dark                        Dark color scheme
       --no-chrome                   Do not draw the status bar, Dynamic Island and home
                                     indicator
@@ -536,9 +540,25 @@ fn parse_render_args<'a>(args: &[&'a str]) -> Result<RenderArgs<'a>, String> {
         hig_overlay: false,
     };
     let mut file = None;
+    let mut landscape = false;
     let mut it = args.iter();
     while let Some(&a) = it.next() {
         match a {
+            "--landscape" => landscape = true,
+            "--dynamic-type" => {
+                let s = it.next().ok_or("--dynamic-type expects a size")?;
+                r.options.dynamic_type = swiftpeek_runtime::DynamicTypeSize::from_name(s)
+                    .ok_or_else(|| {
+                        let all: Vec<&str> = swiftpeek_runtime::DynamicTypeSize::ALL
+                            .iter()
+                            .map(|d| d.as_str())
+                            .collect();
+                        format!(
+                            "unknown Dynamic Type size `{s}` (known: {})",
+                            all.join(", ")
+                        )
+                    })?;
+            }
             "-o" | "--output" => {
                 r.output = Some(it.next().ok_or("-o expects a file name")?);
             }
@@ -568,6 +588,12 @@ fn parse_render_args<'a>(args: &[&'a str]) -> Result<RenderArgs<'a>, String> {
             f if !f.starts_with('-') && file.is_none() => file = Some(f),
             other => return Err(format!("unexpected argument `{other}`")),
         }
+    }
+    if landscape {
+        r.options.device = r
+            .options
+            .device
+            .oriented(swiftpeek_devices::Orientation::Landscape);
     }
     r.file = file.ok_or("render expects a .swift file")?;
     Ok(r)

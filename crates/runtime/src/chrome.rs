@@ -1,6 +1,7 @@
 //! System chrome drawn over the content (the `ios18` look): status bar (time, signal,
-//! battery), Dynamic Island and home indicator, from the device profile. SwiftPeek draws
-//! them itself — no Apple artwork (ARCHITECTURE §8).
+//! battery), Dynamic Island or notch and home indicator, from the device profile. SwiftPeek
+//! draws them itself — no Apple artwork (ARCHITECTURE §8). In landscape iPhones hide the
+//! status bar; the cutout is on the left edge.
 
 use swiftpeek_devices::{DeviceProfile, HomeAffordance, TopCutout};
 use swiftpeek_render::{Color, Glyph, GlyphRun, Item, Paint, Rect, Shape};
@@ -23,6 +24,58 @@ pub(crate) fn draw(
         Scheme::Light => Color::BLACK,
         Scheme::Dark => Color::WHITE,
     };
+    if device.status_bar_height > 0.0 {
+        status_bar(device, fg, text, items);
+    }
+    match device.top_cutout {
+        TopCutout::DynamicIsland { frame, .. } => {
+            let f = rect(frame);
+            items.push(Item::Fill {
+                shape: Shape::RoundedRect {
+                    rect: f,
+                    radius: f.width.min(f.height) / 2.0,
+                    continuous: false,
+                },
+                paint: Paint::Solid(Color::BLACK),
+            });
+        }
+        TopCutout::Notch { frame, .. } => {
+            // Only the inner corners are rounded: the shape runs past the screen edge.
+            let f = rect(frame);
+            let grown = if device.is_landscape() {
+                Rect::new(f.x - NOTCH_RADIUS, f.y, f.width + NOTCH_RADIUS, f.height)
+            } else {
+                Rect::new(f.x, f.y - NOTCH_RADIUS, f.width, f.height + NOTCH_RADIUS)
+            };
+            items.push(Item::Fill {
+                shape: Shape::RoundedRect {
+                    rect: grown,
+                    radius: NOTCH_RADIUS,
+                    continuous: true,
+                },
+                paint: Paint::Solid(Color::BLACK),
+            });
+        }
+        TopCutout::None => {}
+    }
+    if let HomeAffordance::HomeIndicator { frame, .. } = device.home {
+        let f = rect(frame);
+        items.push(Item::Fill {
+            shape: Shape::RoundedRect {
+                rect: f,
+                radius: f.height / 2.0,
+                continuous: false,
+            },
+            paint: Paint::Solid(fg),
+        });
+    }
+}
+
+/// Corner radius of the lower corners of a notch. **Estimated**.
+const NOTCH_RADIUS: f32 = 20.0;
+
+/// The time, signal bars and battery, on both sides of the cutout.
+fn status_bar(device: &DeviceProfile, fg: Color, text: &mut TextSystem, items: &mut Vec<Item>) {
     let width = device.screen.width;
     let bar = device.status_bar_height;
     // Status bar content is centred on the island (or in the bar) vertically.
@@ -30,6 +83,11 @@ pub(crate) fn draw(
         TopCutout::DynamicIsland { frame, .. } => {
             let f = rect(frame);
             (f.y + f.height / 2.0, f.x / 2.0, (f.max_x() + width) / 2.0)
+        }
+        // The status bar of notched phones is centred in the bar beside the notch.
+        TopCutout::Notch { frame, .. } => {
+            let f = rect(frame);
+            (bar / 2.0, f.x / 2.0, (f.max_x() + width) / 2.0)
         }
         TopCutout::None => (bar / 2.0, width / 2.0, width - 30.0),
     };
@@ -102,28 +160,6 @@ pub(crate) fn draw(
             shape: Shape::RoundedRect {
                 rect: Rect::new(sx + f32::from(i) * 4.5 * k, by + bh - h, 3.0 * k, h),
                 radius: 1.0 * k,
-                continuous: false,
-            },
-            paint: Paint::Solid(fg),
-        });
-    }
-    if let TopCutout::DynamicIsland { frame, .. } = device.top_cutout {
-        let f = rect(frame);
-        items.push(Item::Fill {
-            shape: Shape::RoundedRect {
-                rect: f,
-                radius: f.height / 2.0,
-                continuous: false,
-            },
-            paint: Paint::Solid(Color::BLACK),
-        });
-    }
-    if let HomeAffordance::HomeIndicator { frame, .. } = device.home {
-        let f = rect(frame);
-        items.push(Item::Fill {
-            shape: Shape::RoundedRect {
-                rect: f,
-                radius: f.height / 2.0,
                 continuous: false,
             },
             paint: Paint::Solid(fg),

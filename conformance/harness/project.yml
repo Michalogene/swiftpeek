@@ -37,8 +37,12 @@ targets:
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
+        # Landscape fixtures (file names containing "Landscape") and the landscape bars turn
+        # the window scene; the app starts in portrait.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeRight
+          - UIInterfaceOrientationLandscapeLeft
 schemes:
   ConformanceHarness:
     build:

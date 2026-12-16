@@ -133,6 +133,41 @@ pub(crate) struct BarMetrics {
     pub(crate) sheet_top_home_button: f32,
     /// Corner radius of a page sheet.
     pub(crate) sheet_radius: f32,
+    /// The bars of a compact vertical size class (iPhones in landscape).
+    pub(crate) compact: CompactBars,
+}
+
+/// Bar metrics of a compact vertical size class (iPhones in landscape): shorter bars, no
+/// large titles, tab items with the title beside the icon, full-height sheets.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CompactBars {
+    /// Height of the navigation bar.
+    pub(crate) nav_bar_height: f32,
+    /// Height of the tab bar above the bottom inset.
+    pub(crate) tab_bar_height: f32,
+    /// Height of a bottom toolbar.
+    pub(crate) bottom_bar_height: f32,
+    /// Size of a tab bar icon (font size).
+    pub(crate) tab_icon_size: f32,
+    /// Size of a tab bar title (font size).
+    pub(crate) tab_title_size: f32,
+    /// Space between a tab icon and its title.
+    pub(crate) tab_item_spacing: f32,
+}
+
+impl BarMetrics {
+    /// The metrics of a compact vertical size class.
+    pub(crate) fn compacted(mut self) -> Self {
+        let c = self.compact;
+        self.nav_bar_height = c.nav_bar_height;
+        self.tab_bar_height = c.tab_bar_height;
+        self.bottom_bar_height = c.bottom_bar_height;
+        self.tab_icon_size = c.tab_icon_size;
+        self.tab_title_size = c.tab_title_size;
+        self.sheet_top = 0.0;
+        self.sheet_top_home_button = 0.0;
+        self
+    }
 }
 
 /// A chrome theme.
@@ -221,5 +256,16 @@ pub(crate) const IOS18: Theme = Theme {
         sheet_top: 10.0,
         sheet_top_home_button: 20.0,
         sheet_radius: 10.0,
+        // UIKit's compact bars (iOS 17 / 18): 32 pt navigation, tab and tool bars; tab items
+        // put a smaller icon beside the title. **Estimated** until the harness records the
+        // landscape bars.
+        compact: CompactBars {
+            nav_bar_height: 32.0,
+            tab_bar_height: 32.0,
+            bottom_bar_height: 32.0,
+            tab_icon_size: 18.0,
+            tab_title_size: 13.0,
+            tab_item_spacing: 6.0,
+        },
     },
 };

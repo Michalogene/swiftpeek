@@ -142,6 +142,20 @@ impl Interp {
         scheme.clone_into(&mut self.config.color_scheme);
     }
 
+    /// The Dynamic Type size `@Environment(\.dynamicTypeSize)` and `\.sizeCategory` read:
+    /// the `DynamicTypeSize` and `ContentSizeCategory` member names.
+    pub fn set_dynamic_type(&mut self, size: &str, category: &str) {
+        size.clone_into(&mut self.config.dynamic_type);
+        category.clone_into(&mut self.config.size_category);
+    }
+
+    /// The size classes `@Environment(\.horizontalSizeClass)` / `\.verticalSizeClass` read
+    /// (`compact` or `regular`).
+    pub fn set_size_classes(&mut self, horizontal: &str, vertical: &str) {
+        horizontal.clone_into(&mut self.config.horizontal_size_class);
+        vertical.clone_into(&mut self.config.vertical_size_class);
+    }
+
     /// Properties of user view `v` waiting for an object from the environment
     /// (`@EnvironmentObject var session: SessionStore`, `@Environment(Model.self) var model`):
     /// `(field index, type name)`.

@@ -230,6 +230,9 @@ returned to every client. A screenshot is always of a settled generation.
 - **Status (Stage 4)**: Inter 4.1 variable is bundled uncompressed (880 KB, embedded); the other
   faces, subsetting/compression and system fallback come later; `.rounded`/`.serif`/`.monospaced`
   fall back to Inter.
+- **Status (Stage 13a, ADR-0020)**: the Dynamic Type table covers the twelve sizes
+  (`DynamicTypeSize`, `style_spec_at`, `scaled_value`); custom fonts scale relative to a text
+  style unless `fixedSize`; bars keep the default size.
 
 ### 4.7 SF Symbols equivalents (`crates/symbols`)
 - Apple's SF Symbols cannot be redistributed. We ship a **mapping table** from SF Symbol names
@@ -376,7 +379,7 @@ swiftpeek/
 │  ├─ text/      fonts, shaping, Dynamic Type
 │  ├─ symbols/   SF Symbol name → free glyph mapping (build-time compiled)
 │  ├─ render/    display list, rasterizer, PNG
-│  ├─ devices/   device profiles (data files: size, scale, safe areas, corner radius, island)
+│  ├─ devices/   device profiles (size, scale, safe areas, corner radius, island / notch; landscape derived)
 │  ├─ lint/      HIG checks
 │  ├─ conformance/ differential conformance: harness sources, frame comparison, drift report
 │  ├─ engine/    sessions, actor, virtual clock, settle, determinism

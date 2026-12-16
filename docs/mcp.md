@@ -60,10 +60,10 @@ Every tool result has a text block (a one-line summary, then the data as compact
 | `scroll` | `target?` (scroll view), `direction` + `amount?`, or `to` (target to bring into view) | action result |
 | `drag` | `from` (target or point), `to` (target or point) or `by: {dx, dy}`, `steps?` (1–120, one frame each; default from the distance) | action result: `DragGesture` handlers ran, or the scroll view under the finger scrolled, or a pull of 60 pt at the top ran `refreshable` |
 | `navigate_back` | — | action result (pops the stack or dismisses the top presentation) |
-| `set_environment` | `device?`, `appearance?`, `dynamic_type?`, `locale?` | action result (+ `ignored` for values not modelled yet) |
+| `set_environment` | `device?`, `appearance?`, `orientation?` (`portrait` / `landscape`), `dynamic_type?` (`xSmall` … `large` … `accessibility5`, or `ax1`…`ax5`), `locale?` | action result (+ `ignored` for values not modelled yet: locales before Stage 13b); unknown devices / sizes are errors (`environment.unknown-device`, `environment.unknown-dynamic-type`) |
 | `get_diagnostics` | `severity?` (minimum), `category?` (one or an array), `code?` (code or prefix: `hig.contrast`, `hig`, `runtime.`), `element?` (a ref) | `diagnostics` (each with `element` when it maps to one; HIG ones also carry `frame`), `counts`, `byCategory` |
 | `reset_state` | — | action result (state, navigation, focus cleared) |
-| `capabilities` | — | version, theme, devices, appearances, dynamic types, locales, modules (supported / stubbed), views, modifiers, mapped symbol count |
+| `capabilities` | — | version, theme, devices (with their cutout), appearances, orientations, dynamic types, locales, modules (supported / stubbed), views, modifiers, mapped symbol count |
 
 **Frames**: `frame` is the layout frame `[x, y, width, height]` in points. When only part of
 it is drawn — cut by `.clipped()` / `clipShape`, a scroll view or list viewport, or the

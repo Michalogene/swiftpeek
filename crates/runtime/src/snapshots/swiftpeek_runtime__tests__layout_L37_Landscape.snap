@@ -1,0 +1,40 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+LandscapeListView @ 0 0 667×375
+  .background @ 0 0 667×375
+    NavigationStack(title: "Landscape", titleDisplayMode: inline) @ 0 0 667×375
+      .overlay @ 0 0 667×32
+        NavigationBar @ 0 0 667×32
+          .padding @ 0 16 667×0
+            HStack @ 16 16 635×0
+              HStack @ 16 16 0×0
+              Spacer @ 16 16 635×0
+              HStack @ 651 16 0×0
+        .padding @ 211 6 245.5×20.5
+          Text("Landscape") @ 291 6 85.5×20.5
+      Content @ 0 32 667×343
+        .background @ 0 32 667×343
+          List(style: insetGrouped) @ 0 32 667×343
+            .padding @ 0 32 667×147
+              VStack @ 0 32 667×127
+                .padding @ 0 32 667×127
+                  Section @ 20 32 627×127
+                    .padding @ 20 32 97×39
+                      Text("SECTION") @ 40 49 57×16
+                    .clipShape @ 20 71 627×88
+                      .background @ 20 71 627×88
+                        VStack @ 20 71 627×88
+                          .overlay @ 20 71 627×44
+                            Row @ 20 71 627×44
+                              .padding @ 20 72 105×42.5
+                                Text("First row") #first @ 40 83 65×20.5
+                            .padding @ 20 114.5 627×0.5
+                              Divider @ 40 114.5 607×0.5
+                          Row @ 20 115 627×44
+                            .padding @ 20 116 130.5×42.5
+                              Text("Second row") #second @ 40 127 90.5×20.5
+                        SectionBackground(cornerRadius: 10) @ 20 71 627×88
+          ListBackground @ 0 32 667×343
+    NavigationBackground @ 0 0 667×375

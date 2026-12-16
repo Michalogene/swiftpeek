@@ -19,6 +19,12 @@ on:
         default: macos-15
         type: choice
         options: [macos-15, macos-15-intel]
+      devices:
+        description: >-
+          Comma-separated SwiftPeek device ids (default: every device the iOS runtime knows,
+          see DEVICES in crates/conformance/src/lib.rs)
+        default: ""
+
   push:
     branches: [main]
     paths:
@@ -45,7 +51,7 @@ jobs:
   simulator:
     name: SwiftUI frames vs SwiftPeek
     runs-on: ${{ inputs.runner || 'macos-15' }}
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
       - run: rustup show active-toolchain
@@ -56,12 +62,17 @@ jobs:
           xcodebuild -version
           xcrun simctl list runtimes
       - name: Record the simulator frames
-        run: cargo xtask conformance run --out target/conformance --ios "${{ inputs.ios || '18' }}"
+        env:
+          DEVICES: ${{ inputs.devices }}
+        run: |
+          set -- --out target/conformance --ios "${{ inputs.ios || '18' }}"
+          if [ -n "$DEVICES" ]; then set -- "$@" --devices "$DEVICES"; fi
+          cargo xtask conformance run "$@"
       - name: Compare with SwiftPeek
         run: |
           set +e
-          cargo xtask conformance compare target/conformance/iphone-16-pro.json \
-            target/conformance/iphone-se-3.json --fail-on-drift \
+          files=$(ls target/conformance/iphone-*.json | grep -v -- '-devicetype.json$')
+          cargo xtask conformance compare $files --fail-on-drift \
             --markdown target/conformance/report.md --json target/conformance/report.json
           status=$?
           cat target/conformance/report.md >> "$GITHUB_STEP_SUMMARY"

@@ -123,6 +123,11 @@ fn layout_fixtures_match_their_goldens_and_snapshots() {
             if stem.contains("Dark") {
                 options.scheme = Scheme::Dark;
             }
+            if stem.contains("Landscape") {
+                options.device = options
+                    .device
+                    .oriented(swiftpeek_devices::Orientation::Landscape);
+            }
             let r = render_file(file, 0, options);
             let errors: Vec<String> = r
                 .diagnostics
@@ -1032,11 +1037,21 @@ import SwiftUI
 fn device_frames_match_their_goldens() {
     let mut text = TextSystem::new();
     let mut failures = Vec::new();
-    for (id, scheme) in [
-        ("iphone-16-pro", Scheme::Light),
-        ("iphone-se-3", Scheme::Dark),
+    use swiftpeek_devices::Orientation::{Landscape, Portrait};
+    for (name, scheme, orientation) in [
+        ("iphone-16-pro", Scheme::Light, Portrait),
+        ("iphone-se-3", Scheme::Dark, Portrait),
+        ("iphone-16e", Scheme::Light, Portrait),
+        ("iphone-16-pro", Scheme::Dark, Landscape),
+        ("iphone-se-3", Scheme::Light, Landscape),
     ] {
-        let device = swiftpeek_devices::by_id(id).unwrap();
+        let device = swiftpeek_devices::by_id_oriented(name, orientation).unwrap();
+        let id = if orientation == Landscape {
+            format!("{name}-landscape")
+        } else {
+            name.to_owned()
+        };
+        let id = id.as_str();
         let g = bezel::geometry(device);
         // The screen sits inside the body, the body inside the image.
         assert!(

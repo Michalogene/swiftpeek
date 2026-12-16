@@ -21,7 +21,7 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | 10 | HIG checks & richer diagnostics | v0.2 | ✅ done |
 | 11 | Differential conformance vs real SwiftUI | v0.2 | ✅ 11a, 11b, 11c done (no unexplained drift; macOS job gates) |
 | 12 | API coverage II | v0.2 | ✅ done (12a, 12b, 12c) |
-| 13 | iOS 26 chrome, devices, Dynamic Type, localization | v0.3 | ⬜ |
+| 13 | iOS 26 chrome, devices, Dynamic Type, localization | v0.3 | 🟡 13a done (devices, landscape, Dynamic Type); 13b ⬜ |
 | 14 | Real projects at scale | v0.3 | ⬜ |
 | 15 | Ecosystem & community | v0.3 | ⬜ |
 
@@ -252,6 +252,17 @@ Split in three parts:
 ## Stage 13 — iOS 26 chrome, devices, Dynamic Type, localization (v0.3)
 Liquid Glass theme approximation, more devices (17 Pro, Pro Max, 16e…), landscape, Dynamic Type
 sizes, RTL & locales, accessibility inspector view.
+
+Split in two parts:
+- **13a** ✅ — devices (16e with a notch, 17 Pro, 17 Pro Max, Air), landscape for every device
+  (compact bars, side insets, turned bezel), the twelve Dynamic Type sizes (text styles, scaled
+  custom fonts, `.dynamicTypeSize`, environment reads, size classes), MCP / CLI / window
+  controls, harness prepared for landscape and per-size fonts (ADR-0020). See
+  `docs/handoff/STAGE-13a.md`.
+- **13b** ⬜ — Liquid Glass / iOS 26 theme approximation (bars, tab bar, controls) recorded on
+  an iOS 26 runtime with the 17-family references, RTL & locales (`layoutDirection`,
+  `.environment(\.locale)`, mirrored stacks), accessibility inspector view, and the 13a
+  references (landscape, Dynamic Type fonts, 16e) once recorded.
 
 ## Stage 14 — Real projects at scale (v0.3)
 SwiftPM / Xcode target discovery, asset catalogs (color sets, SVG/PDF), custom fonts, several

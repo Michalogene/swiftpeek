@@ -47,6 +47,14 @@ pub struct Config {
     pub seed: u64,
     /// `light` or `dark` (`@Environment(\.colorScheme)`).
     pub color_scheme: String,
+    /// The `DynamicTypeSize` member `@Environment(\.dynamicTypeSize)` reads (`large`…).
+    pub dynamic_type: String,
+    /// The `ContentSizeCategory` member `@Environment(\.sizeCategory)` reads.
+    pub size_category: String,
+    /// `compact` or `regular` (`@Environment(\.horizontalSizeClass)`).
+    pub horizontal_size_class: String,
+    /// `compact` or `regular` (`@Environment(\.verticalSizeClass)`).
+    pub vertical_size_class: String,
     /// Limits.
     pub limits: Limits,
 }
@@ -57,6 +65,10 @@ impl Default for Config {
             now: 1_749_462_060.0,
             seed: 0x5eed_5eed_5eed_5eed,
             color_scheme: "light".to_owned(),
+            dynamic_type: "large".to_owned(),
+            size_category: "large".to_owned(),
+            horizontal_size_class: "compact".to_owned(),
+            vertical_size_class: "regular".to_owned(),
             limits: Limits::default(),
         }
     }

@@ -11,7 +11,7 @@ use swiftpeek_interp::value::{BindingValue, Func, NativeValue, values_equal};
 use swiftpeek_interp::{Interp, StateCells, Value};
 use swiftpeek_layout::{Alignment, Axis, Edges, FlexFrame, HAlign, Insets, Kind, Size, VAlign};
 use swiftpeek_render::Color;
-use swiftpeek_text::{Design, TextAlign};
+use swiftpeek_text::{Design, DynamicTypeSize, TextAlign};
 
 use crate::assets::Assets;
 use crate::interact::{Action, Field, Registered, Scope, UiState};
@@ -180,6 +180,8 @@ pub(crate) struct ToolbarEntry {
 #[derive(Debug, Clone)]
 pub(crate) struct Env {
     pub(crate) scheme: Scheme,
+    /// The Dynamic Type size text styles are resolved at.
+    pub(crate) dynamic_type: DynamicTypeSize,
     pub(crate) font: FontDesc,
     pub(crate) foreground: Option<Fill>,
     pub(crate) tint: Option<Color>,
@@ -230,6 +232,7 @@ impl Env {
     pub(crate) fn new(scheme: Scheme) -> Self {
         Self {
             scheme,
+            dynamic_type: DynamicTypeSize::Large,
             font: FontDesc::default(),
             foreground: None,
             tint: None,
@@ -290,7 +293,7 @@ impl Env {
     }
 
     pub(crate) fn font_spec(&self) -> swiftpeek_text::FontSpec {
-        let mut spec = self.font.spec();
+        let mut spec = self.font.spec(self.dynamic_type);
         spec.tracking += self.tracking;
         spec
     }
@@ -395,6 +398,8 @@ pub(crate) struct Builder<'a> {
     /// Top of a navigation bar on the device (above the safe-area top on Dynamic Island
     /// phones).
     pub(crate) nav_bar_top: f32,
+    /// A compact vertical size class (landscape iPhone): compact bars, no large titles.
+    pub(crate) compact_height: bool,
     /// The screen (presentations are placed in screen coordinates).
     pub(crate) screen: swiftpeek_layout::Screen,
     /// Where `dismiss()` applies for the actions registered now.
@@ -425,6 +430,15 @@ pub(crate) struct Builder<'a> {
 }
 
 impl<'a> Builder<'a> {
+    /// The bar metrics of the theme in the current size class.
+    pub(crate) fn bar(&self) -> crate::theme::BarMetrics {
+        if self.compact_height {
+            self.theme.bar.compacted()
+        } else {
+            self.theme.bar
+        }
+    }
+
     pub(crate) fn new(
         interp: &'a mut Interp,
         store: &'a mut StateStore,
@@ -455,6 +469,7 @@ impl<'a> Builder<'a> {
             ui,
             scale: screen.scale,
             nav_bar_top: screen.safe_area.y,
+            compact_height: false,
             screen,
             scope: Scope::Root,
             nav_ctx: Vec::new(),
@@ -1083,6 +1098,12 @@ impl<'a> Builder<'a> {
             }
             "fontWeight" => {
                 e.font.weight = first.as_ref().and_then(style::weight);
+                true
+            }
+            "dynamicTypeSize" => {
+                if let Some(v) = first.as_ref() {
+                    e.dynamic_type = style::clamp_dynamic_type(v, e.dynamic_type);
+                }
                 true
             }
             "fontDesign" => {
@@ -2303,7 +2324,6 @@ fn is_semantic_modifier(m: &str) -> bool {
                 | "sensoryFeedback"
                 | "privacySensitive"
                 | "redacted"
-                | "dynamicTypeSize"
                 | "minimumScaleFactor"
                 | "truncationMode"
                 | "allowsTightening"

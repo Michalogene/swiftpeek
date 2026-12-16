@@ -239,3 +239,55 @@ fn system_size_fonts_have_no_leading() {
         assert!((two.height - 2.0 * size * SF_LINE_HEIGHT).abs() < 1e-3);
     }
 }
+
+#[test]
+fn dynamic_type_sizes_grow_every_style() {
+    use crate::{DynamicTypeSize as D, TextStyle, scaled_value, style_spec, style_spec_at};
+    for style in TextStyle::ALL {
+        // `large` is the default table, unchanged.
+        assert_eq!(style_spec_at(style, D::Large), style_spec(style));
+        let mut prev = 0.0;
+        for size in D::ALL {
+            let spec = style_spec_at(style, size);
+            assert!(spec.size >= prev, "{style:?} at {size:?}");
+            assert!(
+                spec.line_height.unwrap() > spec.size,
+                "{style:?} at {size:?}"
+            );
+            assert_eq!(spec.weight, style_spec(style).weight);
+            prev = spec.size;
+        }
+    }
+    // HIG rows.
+    let body = |s| {
+        let f = style_spec_at(TextStyle::Body, s);
+        (f.size, f.line_height.unwrap())
+    };
+    assert_eq!(body(D::XSmall), (14.0, 19.0));
+    assert_eq!(body(D::XxxLarge), (23.0, 29.0));
+    assert_eq!(body(D::Accessibility5), (53.0, 62.0));
+    assert_eq!(
+        style_spec_at(TextStyle::LargeTitle, D::Accessibility3).size,
+        52.0
+    );
+    assert_eq!(style_spec_at(TextStyle::Caption2, D::Medium).size, 11.0);
+    // Scaled metrics follow the body (or the given style).
+    assert_eq!(scaled_value(34.0, D::Large, TextStyle::Body), 34.0);
+    assert!((scaled_value(17.0, D::Accessibility1, TextStyle::Body) - 28.0).abs() < 1e-4);
+    assert!((scaled_value(10.0, D::XSmall, TextStyle::Title) - 10.0 * 25.0 / 28.0).abs() < 1e-4);
+}
+
+#[test]
+fn dynamic_type_names_parse() {
+    use crate::DynamicTypeSize as D;
+    for s in D::ALL {
+        assert_eq!(D::from_name(s.as_str()), Some(s));
+        assert_eq!(D::from_name(s.uikit_name()), Some(s));
+    }
+    assert_eq!(D::from_name("AX3"), Some(D::Accessibility3));
+    assert_eq!(D::from_name("XXXLARGE"), Some(D::XxxLarge));
+    assert_eq!(D::from_name("ax6"), None);
+    assert_eq!(D::from_name("huge"), None);
+    assert!(D::Accessibility1.is_accessibility() && !D::XxxLarge.is_accessibility());
+    assert_eq!(D::default(), D::Large);
+}

@@ -20,14 +20,25 @@ pub fn check_render(source: &str, twice: bool) -> Result<(), String> {
     index.set_file("main.swift", source);
     let count = index.previews_in("main.swift").count().min(MAX_PREVIEWS);
     for n in 0..count {
+        // Previews alternate the scheme; every third one is laid out at an accessibility
+        // size and every fourth one in landscape.
         let options = RenderOptions {
-            device: &swiftpeek_devices::IPHONE_SE_3,
+            device: if n % 4 == 3 {
+                swiftpeek_devices::IPHONE_SE_3.oriented(swiftpeek_devices::Orientation::Landscape)
+            } else {
+                &swiftpeek_devices::IPHONE_SE_3
+            },
             scheme: if n % 2 == 0 {
                 Scheme::Light
             } else {
                 Scheme::Dark
             },
             chrome: false,
+            dynamic_type: if n % 3 == 2 {
+                crate::DynamicTypeSize::Accessibility3
+            } else {
+                crate::DynamicTypeSize::Large
+            },
         };
         let open = || {
             Session::open_with(

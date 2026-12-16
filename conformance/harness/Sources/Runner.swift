@@ -1,6 +1,8 @@
 // SwiftPeek differential conformance harness: measures the device, the system bars, the
-// text styles, the SF Symbols SwiftPeek maps and every fixture preview, writes `Documents/conformance.json`
-// (`swiftpeek-conformance/1`, parsed by crates/conformance/src/reference.rs), then exits.
+// text styles at every Dynamic Type size, the SF Symbols SwiftPeek maps and every fixture
+// preview (landscape ones turned), then the device and the bars in landscape, writes
+// `Documents/conformance.json` (`swiftpeek-conformance/1`, parsed by
+// crates/conformance/src/reference.rs), then exits.
 
 import SwiftUI
 import UIKit
@@ -11,7 +13,10 @@ final class ConformanceRunner {
     /// Time given to SwiftUI to lay a screen out and run its appear actions.
     private let settle: TimeInterval = 0.6
     private var chrome: [String: Any] = [:]
+    private var landscape: [String: Any] = [:]
     private var results: [[String: Any]] = []
+    /// The orientation last requested (the window starts in portrait).
+    private var isLandscape = false
 
     init(window: UIWindow) {
         self.window = window
@@ -20,8 +25,56 @@ final class ConformanceRunner {
     func start() {
         UIView.setAnimationsEnabled(false)
         log("measuring \(ConformanceFixtures.all.count) previews")
-        measureChrome { [self] in
+        measureChrome { [self] bars in
+            chrome = bars
             next(0)
+        }
+    }
+
+    // MARK: - Orientation
+
+    /// Turns the window scene to landscape (top of the device on the left, UIKit's
+    /// `landscapeRight`) or back to portrait, then waits for the rotation to settle.
+    private func orient(landscape: Bool, then done: @escaping () -> Void) {
+        guard landscape != isLandscape, let scene = window.windowScene else {
+            done()
+            return
+        }
+        isLandscape = landscape
+        let mask: UIInterfaceOrientationMask = landscape ? .landscapeRight : .portrait
+        scene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { error in
+            print("[swiftpeek-conformance] rotation failed: \(error)")
+        }
+        after(1.0) {
+            done()
+        }
+    }
+
+    /// The device and the bars in landscape.
+    private func measureLandscape(then done: @escaping () -> Void) {
+        window.rootViewController = UIViewController()
+        orient(landscape: true) { [self] in
+            measureChrome { [self] bars in
+                let screen = window.screen
+                let insets = window.safeAreaInsets
+                let statusBar = window.windowScene?.statusBarManager?.statusBarFrame ?? .zero
+                landscape = [
+                    "screen": [
+                        "width": Double(window.bounds.width),
+                        "height": Double(window.bounds.height),
+                        "scale": Double(screen.scale),
+                    ],
+                    "safeArea": [
+                        "top": Double(insets.top),
+                        "left": Double(insets.left),
+                        "bottom": Double(insets.bottom),
+                        "right": Double(insets.right),
+                    ],
+                    "statusBar": rect(statusBar),
+                    "chrome": bars,
+                ]
+                orient(landscape: false, then: done)
+            }
         }
     }
 
@@ -29,7 +82,8 @@ final class ConformanceRunner {
 
     /// The frames of an inline and a large navigation bar, a toolbar and a tab bar, as UIKit
     /// lays them out on this device (SwiftUI's bars are these UIKit bars).
-    private func measureChrome(then done: @escaping () -> Void) {
+    private func measureChrome(then done: @escaping ([String: Any]) -> Void) {
+        var bars: [String: Any] = [:]
         let inline = UIViewController()
         inline.title = "Inline"
         inline.navigationItem.largeTitleDisplayMode = .never
@@ -38,15 +92,15 @@ final class ConformanceRunner {
         nav.setToolbarHidden(false, animated: false)
         window.rootViewController = nav
         after(settle) { [self] in
-            chrome["navigationBar"] = rect(inWindow: nav.navigationBar)
-            chrome["toolbar"] = rect(inWindow: nav.toolbar)
+            bars["navigationBar"] = rect(inWindow: nav.navigationBar)
+            bars["toolbar"] = rect(inWindow: nav.toolbar)
             let large = UIViewController()
             large.title = "Large"
             let largeNav = UINavigationController(rootViewController: large)
             largeNav.navigationBar.prefersLargeTitles = true
             window.rootViewController = largeNav
             after(settle) { [self] in
-                chrome["navigationBarLarge"] = rect(inWindow: largeNav.navigationBar)
+                bars["navigationBarLarge"] = rect(inWindow: largeNav.navigationBar)
                 let tabs = UITabBarController()
                 let first = UIViewController()
                 first.tabBarItem = UITabBarItem(
@@ -57,8 +111,8 @@ final class ConformanceRunner {
                 tabs.viewControllers = [first, second]
                 window.rootViewController = tabs
                 after(settle) { [self] in
-                    chrome["tabBar"] = rect(inWindow: tabs.tabBar)
-                    done()
+                    bars["tabBar"] = rect(inWindow: tabs.tabBar)
+                    done(bars)
                 }
             }
         }
@@ -69,12 +123,21 @@ final class ConformanceRunner {
     private func next(_ i: Int) {
         let all = ConformanceFixtures.all
         guard i < all.count else {
-            finish()
+            measureLandscape { [self] in
+                finish()
+            }
             return
         }
         let fixture = all[i]
         // Nothing of the previous fixture may stay on screen (a presented sheet).
         window.rootViewController?.dismiss(animated: false)
+        orient(landscape: fixture.landscape) { [self] in
+            show(fixture, then: { [self] in next(i + 1) })
+        }
+    }
+
+    /// Shows one fixture preview and records its probe frames.
+    private func show(_ fixture: ConformanceFixture, then done: @escaping () -> Void) {
         FrameRecorder.shared.reset()
         window.overrideUserInterfaceStyle = fixture.dark ? .dark : .light
         let host = UIHostingController(rootView: fixture.make())
@@ -107,7 +170,7 @@ final class ConformanceRunner {
                     "frames": frames,
                 ])
                 log("\(fixture.file) #\(fixture.preview): \(frames.count) frames")
-                next(i + 1)
+                done()
             }
         }
     }
@@ -151,7 +214,8 @@ final class ConformanceRunner {
 
     // MARK: - Device and output
 
-    /// `UIFont.preferredFont(forTextStyle:)` at the default size category (Large).
+    /// `UIFont.preferredFont(forTextStyle:compatibleWith:)` at every size category, named
+    /// like SwiftUI's `DynamicTypeSize` (`large` is the default).
     private func fonts() -> [[String: Any]] {
         let styles: [(String, UIFont.TextStyle)] = [
             ("largeTitle", .largeTitle), ("title", .title1), ("title2", .title2),
@@ -159,18 +223,31 @@ final class ConformanceRunner {
             ("callout", .callout), ("subheadline", .subheadline), ("footnote", .footnote),
             ("caption", .caption1), ("caption2", .caption2),
         ]
-        let traits = UITraitCollection(preferredContentSizeCategory: .large)
-        return styles.map { name, style in
-            let font = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
-            return [
-                "style": name,
-                "pointSize": Double(font.pointSize),
-                "lineHeight": Double(font.lineHeight),
-                "ascender": Double(font.ascender),
-                "descender": Double(font.descender),
-                "leading": Double(font.leading),
-            ]
+        let categories: [(String, UIContentSizeCategory)] = [
+            ("xSmall", .extraSmall), ("small", .small), ("medium", .medium), ("large", .large),
+            ("xLarge", .extraLarge), ("xxLarge", .extraExtraLarge),
+            ("xxxLarge", .extraExtraExtraLarge), ("accessibility1", .accessibilityMedium),
+            ("accessibility2", .accessibilityLarge), ("accessibility3", .accessibilityExtraLarge),
+            ("accessibility4", .accessibilityExtraExtraLarge),
+            ("accessibility5", .accessibilityExtraExtraExtraLarge),
+        ]
+        var out: [[String: Any]] = []
+        for (category, size) in categories {
+            let traits = UITraitCollection(preferredContentSizeCategory: size)
+            for (name, style) in styles {
+                let font = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
+                out.append([
+                    "style": name,
+                    "category": category,
+                    "pointSize": Double(font.pointSize),
+                    "lineHeight": Double(font.lineHeight),
+                    "ascender": Double(font.ascender),
+                    "descender": Double(font.descender),
+                    "leading": Double(font.leading),
+                ])
+            }
         }
+        return out
     }
 
     private func finish() {
@@ -209,6 +286,7 @@ final class ConformanceRunner {
             ],
             "statusBar": rect(statusBar),
             "chrome": chrome,
+            "landscape": landscape,
             "fonts": fonts(),
             "symbols": SymbolMetrics.measure(),
             "fixtures": results,

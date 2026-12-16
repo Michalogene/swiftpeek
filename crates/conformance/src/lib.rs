@@ -30,15 +30,39 @@ pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 /// The fixture sets compared against the simulator, as directories of `fixtures/`.
 pub const FIXTURE_SETS: &[&str] = &["layout", "hig"];
 
-/// The devices the harness runs on: SwiftPeek profile id and Simulator device type name.
-pub const DEVICES: &[(&str, &str)] = &[
-    ("iphone-16-pro", "iPhone 16 Pro"),
-    ("iphone-se-3", "iPhone SE (3rd generation)"),
+/// The devices the harness runs on: SwiftPeek profile id, Simulator device type name and the
+/// first iOS major version whose simulator runtime has that device type.
+pub const DEVICES: &[(&str, &str, u32)] = &[
+    ("iphone-16-pro", "iPhone 16 Pro", 18),
+    ("iphone-se-3", "iPhone SE (3rd generation)", 15),
+    ("iphone-16e", "iPhone 16e", 18),
+    ("iphone-17-pro", "iPhone 17 Pro", 26),
+    ("iphone-17-pro-max", "iPhone 17 Pro Max", 26),
+    ("iphone-air", "iPhone Air", 26),
 ];
+
+/// The devices `run` records by default on iOS `major`: those its runtime knows.
+#[must_use]
+pub fn devices_for(major: u32) -> Vec<&'static str> {
+    DEVICES
+        .iter()
+        .filter(|d| d.2 <= major)
+        .map(|d| d.0)
+        .collect()
+}
 
 /// Whether a fixture is rendered in dark mode, by its file name (the layout goldens and the
 /// harness follow the same rule).
 #[must_use]
 pub fn is_dark(file: &str) -> bool {
     file.rsplit('/').next().is_some_and(|f| f.contains("Dark"))
+}
+
+/// Whether a fixture is rendered in landscape (top of the device on the left), by its file
+/// name (the layout goldens and the harness follow the same rule).
+#[must_use]
+pub fn is_landscape(file: &str) -> bool {
+    file.rsplit('/')
+        .next()
+        .is_some_and(|f| f.contains("Landscape"))
 }

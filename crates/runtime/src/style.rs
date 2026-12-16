@@ -7,7 +7,9 @@ use swiftpeek_interp::Value;
 use swiftpeek_interp::value::NativeValue;
 use swiftpeek_layout::{Alignment, Edges, HAlign, Insets, VAlign};
 use swiftpeek_render::Color;
-use swiftpeek_text::{Design, FontSpec, TextStyle, style_spec, tracking_for_size};
+use swiftpeek_text::{
+    Design, DynamicTypeSize, FontSpec, TextStyle, scaled_value, style_spec_at, tracking_for_size,
+};
 
 use crate::tree::{Fill, ShapeKind, UnitPoint};
 
@@ -535,6 +537,43 @@ pub(crate) enum FontBase {
     Style(TextStyle),
     /// A fixed size.
     Size(f32),
+    /// A size that grows with Dynamic Type like `relative_to` (`Font.custom(_:size:)` scales
+    /// relative to the body).
+    Scaled(f32, TextStyle),
+}
+
+/// The Dynamic Type size named by a `DynamicTypeSize` or `ContentSizeCategory` value.
+pub(crate) fn dynamic_type_size(v: &Value) -> Option<DynamicTypeSize> {
+    let n = native(v)?;
+    if n.recv.is_some() {
+        return None;
+    }
+    DynamicTypeSize::from_name(&n.member)
+}
+
+/// `.dynamicTypeSize(_:)`: a size, or a range (`...DynamicTypeSize.xxLarge`,
+/// `.large ... .accessibility2`) the environment's size is clamped to.
+pub(crate) fn clamp_dynamic_type(v: &Value, current: DynamicTypeSize) -> DynamicTypeSize {
+    if let Value::Range(r) = v {
+        let mut out = current;
+        if let Some(lo) = r.lower.as_ref().and_then(dynamic_type_size) {
+            out = out.max(lo);
+        }
+        if let Some(hi) = r.upper.as_ref().and_then(dynamic_type_size) {
+            let hi = if r.closed {
+                hi
+            } else {
+                // `..<x`: the size below `x`.
+                DynamicTypeSize::ALL
+                    .get(hi.index().saturating_sub(1))
+                    .copied()
+                    .unwrap_or(hi)
+            };
+            out = out.min(hi);
+        }
+        return out;
+    }
+    dynamic_type_size(v).unwrap_or(current)
 }
 
 /// A `Font.Weight` value as 100…900.
@@ -608,11 +647,19 @@ pub(crate) fn font(v: &Value) -> Option<FontDesc> {
             })
         }
         "custom" => {
-            let size = arg_f(n, "size")
-                .or_else(|| arg_f(n, "fixedSize"))
-                .unwrap_or(17.0);
+            let base = if let Some(size) = arg_f(n, "fixedSize") {
+                FontBase::Size(size)
+            } else {
+                let relative = n
+                    .arg("relativeTo")
+                    .or_else(|| n.arg("textStyle"))
+                    .and_then(native)
+                    .and_then(|s| TextStyle::from_name(&s.member))
+                    .unwrap_or(TextStyle::Body);
+                FontBase::Scaled(arg_f(n, "size").unwrap_or(17.0), relative)
+            };
             Some(FontDesc {
-                base: Some(FontBase::Size(size)),
+                base: Some(base),
                 ..FontDesc::default()
             })
         }
@@ -621,11 +668,18 @@ pub(crate) fn font(v: &Value) -> Option<FontDesc> {
 }
 
 impl FontDesc {
-    /// The resolved font (environment overrides already merged into `self`).
-    pub(crate) fn spec(&self) -> FontSpec {
-        let mut spec = match self.base {
-            Some(FontBase::Style(s)) => style_spec(s),
-            Some(FontBase::Size(size)) => {
+    /// The resolved font (environment overrides already merged into `self`) at Dynamic Type
+    /// size `dt`.
+    pub(crate) fn spec(&self, dt: DynamicTypeSize) -> FontSpec {
+        let base = match self.base {
+            Some(FontBase::Scaled(size, relative)) => {
+                Some(FontBase::Size(scaled_value(size, dt, relative)))
+            }
+            other => other,
+        };
+        let mut spec = match base {
+            Some(FontBase::Style(s)) => style_spec_at(s, dt),
+            Some(FontBase::Scaled(size, _) | FontBase::Size(size)) => {
                 let size = if size.is_finite() {
                     size.clamp(1.0, 1000.0)
                 } else {
@@ -641,7 +695,7 @@ impl FontDesc {
                     monospaced_digits: false,
                 }
             }
-            None => style_spec(TextStyle::Body),
+            None => style_spec_at(TextStyle::Body, dt),
         };
         if let Some(w) = self.weight {
             spec.weight = w;
