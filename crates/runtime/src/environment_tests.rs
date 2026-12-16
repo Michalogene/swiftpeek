@@ -190,9 +190,10 @@ struct V: View {
     let r = render(src, landscape("iphone-16-pro"));
     assert_eq!(r.list.size, Size::new(874.0, 402.0));
     let (title, frame) = text(&r, "Title");
-    // The title is inline (headline) in the 32 pt bar at the top, not a large title.
+    // The title is inline (headline) in the 44 pt bar at the top (recorded in the iOS 18.6
+    // Simulator), not a large title.
     assert_eq!(title, 17.0);
-    assert!(frame.max_y() <= 32.0, "{frame:?}");
+    assert!(frame.y >= 0.0 && frame.max_y() <= 44.0, "{frame:?}");
     assert!(text(&portrait, "Title").0 > 30.0);
     // The tab title sits beside its icon in a 32 pt bar above the 21 pt inset.
     let (_, home) = text(&r, "Home");

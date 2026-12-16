@@ -81,11 +81,11 @@ pub fn tool_specs() -> Vec<Json> {
         tool(
             "get_ui_tree",
             "Get UI tree",
-            "The semantic UI tree of the screen: elements with a stable ref (e12), role (button, link, text, textField, toggle, image, list, navigation…), label, value, accessibility id, frame in points [x, y, width, height] (the layout frame), visibleFrame when only part of it is drawn (cut by .clipped(), a scroll view or the screen), offscreen: true when none of it is (scrolled out or clipped away), and enabled state; plus the navigation stacks and presentations (sheets, alerts, menus). Refs stay stable while the view's identity is stable.",
+            "The semantic UI tree of the screen: elements with a stable ref (e12), role (button, link, text, textField, toggle, image, list, navigation…), label and value (an .accessibilityLabel / .accessibilityValue wins over the text shown), hint and traits when set, accessibility id, frame in points [x, y, width, height] (the layout frame), visibleFrame when only part of it is drawn (cut by .clipped(), a scroll view or the screen), offscreen: true when none of it is (scrolled out or clipped away), and enabled state; plus the navigation stacks and presentations (sheets, alerts, menus). Refs stay stable while the view's identity is stable.",
             json!({
                 "root": target_schema("Only the subtree of this element"),
                 "depth": { "type": "integer", "minimum": 0, "description": "Most levels below the root." },
-                "include": { "type": "array", "items": { "type": "string", "enum": ["frames", "hidden", "state", "source", "nodes"] }, "description": "Optional parts (default [\"frames\"]): frames, hidden elements, raw view properties (state), source locations, the raw layout nodes." }
+                "include": { "type": "array", "items": { "type": "string", "enum": ["frames", "hidden", "state", "source", "nodes", "accessibility"] }, "description": "Optional parts (default [\"frames\"]): frames, hidden elements, raw view properties (state), source locations, the raw layout nodes, the accessibility inspector (VoiceOver stops in order with what VoiceOver says and issues: no-label, symbol-label, small-target)." }
             }),
             &[],
         ),
@@ -160,7 +160,7 @@ pub fn tool_specs() -> Vec<Json> {
         tool(
             "set_environment",
             "Set environment",
-            "Change the device, its orientation, the appearance (light / dark), the Dynamic Type size or the locale. View state is kept.",
+            "Change the device, its orientation, the appearance (light / dark), the Dynamic Type size, the locale or the layout direction. View state is kept.",
             json!({
                 "device": { "type": "string", "description": "Device id, see capabilities (iphone-16-pro, iphone-se-3, iphone-16e, iphone-17-pro, iphone-17-pro-max, iphone-air)." },
                 "appearance": { "type": "string", "enum": ["light", "dark"] },
@@ -170,7 +170,8 @@ pub fn tool_specs() -> Vec<Json> {
                     "enum": ["xSmall", "small", "medium", "large", "xLarge", "xxLarge", "xxxLarge", "accessibility1", "accessibility2", "accessibility3", "accessibility4", "accessibility5"],
                     "description": "Dynamic Type size (default `large`)."
                 },
-                "locale": { "type": "string", "description": "Only `en_US` before v0.3." },
+                "locale": { "type": "string", "description": "Locale identifier, see capabilities (en_US, en_GB, fr_FR, de_DE, es_ES, it_IT, pt_BR, ja_JP, ar, he_IL). Formats numbers and dates; Arabic and Hebrew also turn the layout right to left." },
+                "layout_direction": { "type": "string", "enum": ["leftToRight", "rightToLeft"], "description": "Mirror the screen (default: the locale's direction)." },
                 "screenshot": shot()
             }),
             &[],

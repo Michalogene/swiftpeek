@@ -508,6 +508,10 @@ pub struct ViewNode {
     /// The call in the program that produced the node (the view or modifier expression);
     /// `None` for nodes made by the runtime alone (bars, list chrome) or by user views.
     pub source: Option<SourceLoc>,
+    /// The layout direction changes at this node (`Some(true)`: right to left): the root
+    /// of a right-to-left session, or the first nodes under `.environment(\.layoutDirection,
+    /// _)` (ADR-0021). The subtree is laid out left to right, then mirrored.
+    pub rtl: Option<bool>,
 }
 
 /// A place in the program: file key (relative to the project root) and line / column range.
@@ -550,6 +554,7 @@ impl ViewNode {
             intrinsic: None,
             identifier: None,
             source: None,
+            rtl: None,
         }
     }
 }
@@ -626,6 +631,11 @@ impl ViewTree {
         if let Some(ident) = &n.identifier {
             out.push_str(" #");
             out.push_str(ident);
+        }
+        match n.rtl {
+            Some(true) => out.push_str(" [rtl]"),
+            Some(false) => out.push_str(" [ltr]"),
+            None => {}
         }
         if let Some(f) = frames.and_then(|f| f.get(id)) {
             out.push_str(&format!(

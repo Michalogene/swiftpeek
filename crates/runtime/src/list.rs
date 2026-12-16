@@ -77,7 +77,7 @@ impl Builder<'_> {
             });
         }
         let m = self.theme.list;
-        let margin = m.margin(self.screen.size.width);
+        let margin = m.margin(self.screen.size.width.min(self.screen.size.height));
         let mut built = Vec::new();
         let count = sections.len();
         for (i, s) in sections.iter().enumerate() {

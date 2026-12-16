@@ -168,7 +168,8 @@ fn screenshots_and_environment() {
         );
         assert_eq!(env["device"], "iphone-se-3");
         assert_eq!(env["appearance"], "dark");
-        assert!(env["ignored"][0].as_str().unwrap().contains("fr_FR"));
+        assert_eq!(env["locale"], "fr_FR");
+        assert_eq!(env["layoutDirection"], "leftToRight");
         let shot = c.try_call("screenshot", json!({}));
         assert_eq!(shot.data["images"][0]["width"], 750);
         let bad = c.try_call("set_environment", json!({ "device": "pixel" }));
@@ -194,7 +195,24 @@ fn screenshots_and_environment() {
             "environment.unknown-dynamic-type"
         );
         assert_eq!(bad.data["error"]["dynamicType"][11], "accessibility5");
+        // A right-to-left locale turns the layout; an explicit direction wins.
+        let env = c.call("set_environment", json!({ "locale": "ar_SA" }));
+        assert_eq!(env["locale"], "ar");
+        assert_eq!(env["layoutDirection"], "rightToLeft");
+        let env = c.call(
+            "set_environment",
+            json!({ "layout_direction": "leftToRight" }),
+        );
+        assert_eq!(env["locale"], "ar");
+        assert_eq!(env["layoutDirection"], "leftToRight");
+        let env = c.call("set_environment", json!({ "locale": "en_US" }));
+        assert_eq!(env["layoutDirection"], "leftToRight");
+        let bad = c.try_call("set_environment", json!({ "locale": "tlh" }));
+        assert_eq!(bad.data["error"]["code"], "environment.unknown-locale");
+        assert!(parse_request("set_environment", &json!({ "layout_direction": "up" })).is_err());
         let caps = c.call("capabilities", json!({}));
+        assert_eq!(caps["locales"].as_array().unwrap().len(), 10);
+        assert_eq!(caps["locales"][8]["rightToLeft"], true);
         assert_eq!(caps["orientations"], json!(["portrait", "landscape"]));
         assert_eq!(caps["dynamicType"].as_array().unwrap().len(), 12);
         assert_eq!(caps["devices"].as_array().unwrap().len(), 6);
@@ -764,5 +782,64 @@ fn drags_counted_taps_and_long_presses_drive_gestures() {
             )
             .is_err()
         );
+    });
+}
+
+/// Accessibility modifiers reach the UI tree, and the inspector lists the VoiceOver stops in
+/// order with what VoiceOver says and the issues found.
+#[test]
+fn accessibility_inspector_reads_modifiers_and_reports_issues() {
+    with_engine(|c| {
+        c.open("accessibility", "Inspector.swift");
+        let tree = c.call(
+            "get_ui_tree",
+            json!({ "include": ["frames", "accessibility"] }),
+        );
+        let els = flatten(&tree);
+        let by_id = |id: &str| find(&els, |e| e["id"] == id).cloned().unwrap();
+        assert_eq!(by_id("title")["traits"], json!(["header"]));
+        let profile = by_id("profile");
+        assert_eq!(profile["label"], "Ada Lovelace Administrator");
+        assert!(profile.get("children").is_none(), "{profile}");
+        let share = by_id("share");
+        assert_eq!(share["label"], "Share");
+        assert_eq!(share["hint"], "Shares the profile");
+        assert_eq!(by_id("volume")["label"], "Volume");
+        assert_eq!(by_id("volume")["value"], "50 percent");
+        assert_eq!(by_id("decoration")["accessibilityHidden"], true);
+        assert_eq!(by_id("traits")["traits"], json!(["selected"]));
+
+        let stops = tree["accessibility"].as_array().unwrap().clone();
+        let speech: Vec<&str> = stops
+            .iter()
+            .map(|s| s["speech"].as_str().unwrap())
+            .collect();
+        let at = |id: &str| {
+            stops
+                .iter()
+                .find(|s| s["id"] == id)
+                .unwrap_or_else(|| panic!("no stop {id}: {speech:?}"))
+                .clone()
+        };
+        assert_eq!(at("title")["speech"], "Settings, Heading");
+        assert_eq!(at("share")["speech"], "Share, Button, Shares the profile");
+        assert_eq!(at("volume")["speech"], "Volume, 50 percent, Adjustable");
+        assert_eq!(at("toggle")["speech"], "Notifications, On, Switch button");
+        assert_eq!(at("traits")["speech"], "Selected, Selected tab");
+        assert_eq!(
+            at("unlabeled")["issues"],
+            json!(["symbol-label", "small-target"])
+        );
+        assert!(at("share").get("issues").is_none());
+        assert!(stops.iter().all(|s| s["id"] != "decoration"), "{speech:?}");
+        // VoiceOver order follows the declarations; indices count from 1.
+        let order: Vec<i64> = ["title", "profile", "unlabeled", "share", "volume", "toggle"]
+            .iter()
+            .map(|id| at(id)["index"].as_i64().unwrap())
+            .collect();
+        assert!(order.windows(2).all(|w| w[0] < w[1]), "{order:?}");
+        assert!(order[0] >= 1);
+        // Without the option, no inspector.
+        assert!(c.tree().get("accessibility").is_none());
     });
 }

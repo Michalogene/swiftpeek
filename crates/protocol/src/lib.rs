@@ -162,6 +162,9 @@ pub struct Include {
     pub source: bool,
     /// The raw view tree (every layout node) in addition to the elements.
     pub nodes: bool,
+    /// The accessibility inspector: VoiceOver stops in order, what VoiceOver says and the
+    /// problems found.
+    pub accessibility: bool,
 }
 
 impl Default for Include {
@@ -172,6 +175,7 @@ impl Default for Include {
             state: false,
             source: false,
             nodes: false,
+            accessibility: false,
         }
     }
 }
@@ -257,7 +261,7 @@ pub enum Command {
     },
     /// Pop the navigation stack or dismiss the top presentation.
     NavigateBack,
-    /// Device, orientation, appearance, Dynamic Type, locale.
+    /// Device, orientation, appearance, Dynamic Type, locale, layout direction.
     SetEnvironment {
         /// Device id (`iphone-16-pro`, `iphone-se-3`, …).
         device: Option<String>,
@@ -267,8 +271,11 @@ pub enum Command {
         orientation: Option<Orientation>,
         /// Dynamic Type size (`xSmall` … `accessibility5`, validated by the engine).
         dynamic_type: Option<String>,
-        /// Locale (`en_US` only before Stage 13b).
+        /// Locale identifier (`fr_FR`, `ar`…, validated by the engine).
         locale: Option<String>,
+        /// `Some(true)`: right to left (`layout_direction: "rightToLeft"`); `None`: the
+        /// locale's direction when the locale changes, else unchanged.
+        right_to_left: Option<bool>,
     },
     /// Structured diagnostics.
     GetDiagnostics {
@@ -632,10 +639,12 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
                         Some("state") => include.state = true,
                         Some("source") => include.source = true,
                         Some("nodes") => include.nodes = true,
+                        Some("accessibility") => include.accessibility = true,
                         _ => {
                             return Err(a.bad(
                                 "include",
-                                "a list of `frames`, `hidden`, `state`, `source`, `nodes`",
+                                "a list of `frames`, `hidden`, `state`, `source`, `nodes`, \
+                                 `accessibility`",
                             ));
                         }
                     }
@@ -790,9 +799,16 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
                     "orientation",
                     "dynamic_type",
                     "locale",
+                    "layout_direction",
                     SHOT,
                 ],
             )?;
+            let right_to_left = match a.string("layout_direction")?.as_deref() {
+                None => None,
+                Some("leftToRight") => Some(false),
+                Some("rightToLeft") => Some(true),
+                Some(_) => return Err(a.bad("layout_direction", "`leftToRight` or `rightToLeft`")),
+            };
             let orientation = match a.string("orientation")?.as_deref() {
                 None => None,
                 Some("portrait") => Some(Orientation::Portrait),
@@ -806,6 +822,7 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
                     orientation,
                     dynamic_type: a.string("dynamic_type")?,
                     locale: a.string("locale")?,
+                    right_to_left,
                 },
                 a.bool(SHOT)?,
             )

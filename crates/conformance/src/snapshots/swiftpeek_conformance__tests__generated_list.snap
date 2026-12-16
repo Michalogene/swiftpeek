@@ -60,6 +60,8 @@ extension ConformanceFixtures {
         fixture_layout_L37_Landscape_0,
         fixture_layout_L37_Landscape_1,
         fixture_layout_L37_Landscape_2,
+        fixture_layout_L38_RightToLeft_0,
+        fixture_layout_L38_RightToLeft_1,
     ]
 }
 

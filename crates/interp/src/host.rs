@@ -42,6 +42,17 @@ pub enum HostRequest {
 /// Most jobs waiting at once (a runaway loop of `Task { }` stops there).
 const MAX_JOBS: usize = 1_000;
 
+/// The environment values the program reads about the session (`dynamicTypeSize`,
+/// `sizeCategory`, `locale`, `layoutDirection`), saved and restored by the runtime around a
+/// subtree whose environment changes them.
+#[derive(Debug, Clone)]
+pub struct EnvReads {
+    dynamic_type: String,
+    size_category: String,
+    locale: &'static crate::locale::Locale,
+    right_to_left: bool,
+}
+
 impl Interp {
     /// Queues `work` at virtual time `due`.
     pub(crate) fn schedule(&mut self, due: f64, work: Value) {
@@ -156,6 +167,38 @@ impl Interp {
         vertical.clone_into(&mut self.config.vertical_size_class);
     }
 
+    /// The locale numbers and dates are formatted in, and the layout direction
+    /// `@Environment(\.layoutDirection)` reads.
+    pub fn set_locale(&mut self, locale: &'static crate::locale::Locale, right_to_left: bool) {
+        self.config.locale = locale;
+        self.config.right_to_left = right_to_left;
+    }
+
+    /// The environment values the program reads (saved around a subtree that changes them).
+    #[must_use]
+    pub fn env_reads(&self) -> EnvReads {
+        EnvReads {
+            dynamic_type: self.config.dynamic_type.clone(),
+            size_category: self.config.size_category.clone(),
+            locale: self.config.locale,
+            right_to_left: self.config.right_to_left,
+        }
+    }
+
+    /// Restores values saved by [`Self::env_reads`].
+    pub fn set_env_reads(&mut self, r: EnvReads) {
+        self.config.dynamic_type = r.dynamic_type;
+        self.config.size_category = r.size_category;
+        self.config.locale = r.locale;
+        self.config.right_to_left = r.right_to_left;
+    }
+
+    /// The locale numbers and dates are formatted in.
+    #[must_use]
+    pub fn locale(&self) -> &'static crate::locale::Locale {
+        self.config.locale
+    }
+
     /// Properties of user view `v` waiting for an object from the environment
     /// (`@EnvironmentObject var session: SessionStore`, `@Environment(Model.self) var model`):
     /// `(field index, type name)`.
@@ -177,6 +220,41 @@ impl Interp {
                 _ => None,
             })
             .collect()
+    }
+
+    /// User view `v` with its `@Environment` properties read again (Stage 13b): the runtime
+    /// calls it while it builds a subtree whose environment changes what they read
+    /// (`.dynamicTypeSize`, `.environment(\.layoutDirection, _)`, `.environment(\.locale, _)`).
+    pub fn refresh_environment(&mut self, v: &Value) -> Value {
+        let Value::Struct(s) = v else {
+            return v.clone();
+        };
+        let def = Rc::clone(&s.ty);
+        let mut fields = s.fields.clone();
+        let mut changed = false;
+        for (i, prop) in def.stored.iter().enumerate() {
+            if prop.wrapper != Some(crate::program::Wrapper::Environment) {
+                continue;
+            }
+            let owner = self
+                .prog
+                .types
+                .get(&prop.owner)
+                .cloned()
+                .or_else(|| Some(Rc::clone(&def)));
+            let ctx = self.type_ctx(prop.file, owner);
+            let fresh = self.environment_value(prop, &ctx);
+            if let Some(f) = fields.get_mut(i)
+                && matches!(fresh, Value::Native(_) | Value::Bool(_))
+            {
+                *f = fresh;
+                changed = true;
+            }
+        }
+        if !changed {
+            return v.clone();
+        }
+        Value::Struct(Rc::new(StructValue { ty: def, fields }))
     }
 
     /// A copy of user view `v` with the given stored fields replaced.
@@ -549,7 +627,12 @@ impl Interp {
     #[must_use]
     pub fn format_date(&self, v: &Value, date: Option<&str>, time: Option<&str>) -> Option<String> {
         match v {
-            Value::Date(t) => Some(crate::foundation::format_date(*t, date, time)),
+            Value::Date(t) => Some(crate::foundation::format_date_in(
+                self.config.locale,
+                *t,
+                date,
+                time,
+            )),
             _ => None,
         }
     }

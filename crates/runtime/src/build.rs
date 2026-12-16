@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use swiftpeek_index::{Category, Diagnostic, Severity};
+use swiftpeek_interp::locale::Locale;
 use swiftpeek_interp::value::{BindingValue, Func, NativeValue, values_equal};
 use swiftpeek_interp::{Interp, StateCells, Value};
 use swiftpeek_layout::{Alignment, Axis, Edges, FlexFrame, HAlign, Insets, Kind, Size, VAlign};
@@ -226,6 +227,10 @@ pub(crate) struct Env {
     pub(crate) objects: Vec<(Rc<str>, Value)>,
     /// Options of the `chartâ€¦` modifiers.
     pub(crate) chart: Option<Rc<crate::chart::ChartOpts>>,
+    /// `\.layoutDirection` is right to left.
+    pub(crate) rtl: bool,
+    /// `\.locale`: the locale the program formats numbers and dates in below.
+    pub(crate) locale: &'static Locale,
 }
 
 impl Env {
@@ -267,6 +272,27 @@ impl Env {
             close: None,
             objects: Vec::new(),
             chart: None,
+            rtl: false,
+            locale: &swiftpeek_interp::locale::EN_US,
+        }
+    }
+
+    /// The alignment of a paragraph's lines: `leading` is the right edge right to left.
+    pub(crate) fn resolved_text_align(&self) -> TextAlign {
+        match (self.rtl, self.text_align) {
+            (true, TextAlign::Leading) => TextAlign::Trailing,
+            (true, TextAlign::Trailing) => TextAlign::Leading,
+            (_, a) => a,
+        }
+    }
+
+    /// A system chevron pointing forward (`chevron.right`, `chevron.left` right to left) or
+    /// backward.
+    pub(crate) fn chevron(&self, forward: bool) -> &'static str {
+        if forward != self.rtl {
+            "chevron.right"
+        } else {
+            "chevron.left"
         }
     }
 
@@ -367,6 +393,9 @@ pub(crate) struct Search {
 /// Builds a [`ViewTree`].
 pub(crate) struct Builder<'a> {
     pub(crate) interp: &'a mut Interp,
+    /// Building below an environment change the program reads (user views read their
+    /// `@Environment` properties again).
+    pub(crate) env_changed: bool,
     pub(crate) tree: ViewTree,
     pub(crate) store: &'a mut StateStore,
     pub(crate) assets: &'a Assets,
@@ -448,6 +477,7 @@ impl<'a> Builder<'a> {
     ) -> Self {
         Self {
             interp,
+            env_changed: false,
             tree: ViewTree::default(),
             store,
             assets,
@@ -833,6 +863,12 @@ impl<'a> Builder<'a> {
             .map_or_else(|| "View".to_owned(), |n| n.to_string());
         let path = format!("{path}:{name}");
         let v = self.inject(v, env);
+        // Below an environment change the program reads, the view reads its own values.
+        let v = if self.env_changed {
+            self.interp.refresh_environment(&v)
+        } else {
+            v
+        };
         if self.view_stack.iter().any(|a| same_view_inputs(a, &v)) {
             // Its body would contain itself again, forever (SwiftUI never finishes either):
             // stop here instead of expanding up to the node budget.
@@ -981,7 +1017,7 @@ impl<'a> Builder<'a> {
                 text: text.clone(),
                 font: env.font_spec(),
                 fill: env.foreground_fill(),
-                align: env.text_align,
+                align: env.resolved_text_align(),
                 line_limit: env.line_limit,
                 underline: env.underline,
                 strikethrough: env.strikethrough,
@@ -989,6 +1025,43 @@ impl<'a> Builder<'a> {
         );
         n.props.push((String::new(), quote(&text)));
         self.push(n)
+    }
+
+    /// Builds `base` in environment `e` changed from `outer`. When a value the program reads
+    /// changes (layout direction, locale, Dynamic Type size), the interpreter reads the new
+    /// one while the subtree is built; a direction change marks the subtree's first nodes.
+    fn build_in_environment(
+        &mut self,
+        base: &Value,
+        outer: &Env,
+        e: &Env,
+        path: &str,
+    ) -> Vec<NodeId> {
+        let reads_change = e.rtl != outer.rtl
+            || !std::ptr::eq(e.locale, outer.locale)
+            || e.dynamic_type != outer.dynamic_type;
+        let outer_changed = self.env_changed;
+        self.env_changed |= reads_change;
+        let saved = reads_change.then(|| {
+            let saved = self.interp.env_reads();
+            self.interp.set_locale(e.locale, e.rtl);
+            self.interp
+                .set_dynamic_type(e.dynamic_type.as_str(), e.dynamic_type.uikit_name());
+            saved
+        });
+        let nodes = self.build(base, e, path);
+        self.env_changed = outer_changed;
+        if let Some(saved) = saved {
+            self.interp.set_env_reads(saved);
+        }
+        if e.rtl != outer.rtl {
+            for &k in &nodes {
+                if let Some(n) = self.tree.nodes.get_mut(k) {
+                    n.rtl = Some(e.rtl);
+                }
+            }
+        }
+        nodes
     }
 
     /// An SF Symbol leaf sized from the font with the measured metrics of its name
@@ -1015,7 +1088,11 @@ impl<'a> Builder<'a> {
             "Image",
             Kind::Leaf,
             Draw::Symbol {
-                name: name.to_owned(),
+                name: if env.rtl {
+                    mirrored_symbol(name)
+                } else {
+                    name.to_owned()
+                },
                 fill: fill.unwrap_or_else(|| match &env.secondary_style {
                     Some(s) if name.ends_with(".fill") => s.clone(),
                     _ => env.foreground_fill(),
@@ -1401,13 +1478,36 @@ impl<'a> Builder<'a> {
                 if let (Some(Value::KeyPath(_)), Some(v)) =
                     (n.args.first().map(|a| &a.1), n.args.get(1).map(|a| &a.1))
                     && let Some(s) = native(v)
-                    && &*s.ty == "ColorScheme"
                 {
-                    e.scheme = if &*s.member == "dark" {
-                        Scheme::Dark
-                    } else {
-                        Scheme::Light
-                    };
+                    match &*s.ty {
+                        "ColorScheme" => {
+                            e.scheme = if &*s.member == "dark" {
+                                Scheme::Dark
+                            } else {
+                                Scheme::Light
+                            };
+                        }
+                        "LayoutDirection" => e.rtl = &*s.member == "rightToLeft",
+                        "Locale" => {
+                            if let Some((_, Value::Str(id))) =
+                                s.args.iter().find(|(k, _)| &**k == "identifier")
+                            {
+                                match swiftpeek_interp::locale::by_id(id) {
+                                    Some(l) => e.locale = l,
+                                    None => self.diag(
+                                        "environment.unknown-locale",
+                                        Severity::Info,
+                                        Category::Runtime,
+                                        format!(
+                                            "Locale `{id}` has no formatting data in SwiftPeek; \
+                                             the surrounding locale is used."
+                                        ),
+                                    ),
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
                 }
                 true
             }
@@ -1430,7 +1530,7 @@ impl<'a> Builder<'a> {
             _ => false,
         };
         if env_change {
-            return self.build(base, &e, path);
+            return self.build_in_environment(base, env, &e, path);
         }
         if is_semantic_modifier(member) {
             return self.build(base, env, path);
@@ -1628,6 +1728,63 @@ impl<'a> Builder<'a> {
                     && let Some(node) = kids.first().and_then(|&k| self.tree.nodes.get_mut(k))
                 {
                     node.identifier = Some(ident.to_string());
+                }
+                kids
+            }
+            // What VoiceOver reads (Stage 13b): recorded on the view for the accessibility
+            // inspector and the UI tree.
+            "accessibilityLabel"
+            | "accessibilityValue"
+            | "accessibilityHint"
+            | "accessibilityHidden"
+            | "accessibilityAddTraits"
+            | "accessibilityRemoveTraits"
+            | "accessibilityElement" => {
+                let kids = self.build(base, env, path);
+                let prop = match member {
+                    "accessibilityHidden" => Some((
+                        member,
+                        (!matches!(first, Some(Value::Bool(false)))).to_string(),
+                    )),
+                    "accessibilityAddTraits" | "accessibilityRemoveTraits" => {
+                        let sign = if member == "accessibilityAddTraits" {
+                            "+"
+                        } else {
+                            "-"
+                        };
+                        let traits = first.as_ref().map(accessibility_traits).unwrap_or_default();
+                        (!traits.is_empty()).then(|| {
+                            (
+                                "accessibilityTraits",
+                                traits
+                                    .iter()
+                                    .map(|t| format!("{sign}{t}"))
+                                    .collect::<Vec<_>>()
+                                    .join(" "),
+                            )
+                        })
+                    }
+                    "accessibilityElement" => Some((
+                        "accessibilityChildren",
+                        member_name(n.arg("children")).unwrap_or_else(|| "ignore".to_owned()),
+                    )),
+                    _ => first.as_ref().map(|v| {
+                        let v = self.interp.read_binding(v);
+                        (member, text_of_value(self.interp, &v))
+                    }),
+                };
+                if let Some((key, value)) = prop
+                    && let Some(node) = kids.first().and_then(|&k| self.tree.nodes.get_mut(k))
+                {
+                    match node.props.iter_mut().find(|(k, _)| k == key) {
+                        // Traits accumulate; the innermost label, value and hint win.
+                        Some((_, v)) if key == "accessibilityTraits" => {
+                            v.push(' ');
+                            v.push_str(&value);
+                        }
+                        Some(_) => {}
+                        None => node.props.push((key.to_owned(), value)),
+                    }
                 }
                 kids
             }
@@ -2362,6 +2519,41 @@ pub(crate) fn short_reason(reason: &str) -> String {
     match parts.next() {
         Some(name) if !name.is_empty() && name.len() <= 40 => name.to_owned(),
         _ => "Unsupported".to_owned(),
+    }
+}
+
+/// The names of an `AccessibilityTraits` value (`.isHeader`, `[.isButton, .isSelected]`),
+/// without their `is` prefix (`header`, `button`, `selected`).
+fn accessibility_traits(v: &Value) -> Vec<String> {
+    let one = |v: &Value| {
+        native(v).map(|n| {
+            let m = n.member.strip_prefix("is").unwrap_or(&n.member);
+            let mut c = m.chars();
+            c.next()
+                .map(|f| f.to_lowercase().chain(c).collect::<String>())
+                .unwrap_or_default()
+        })
+    };
+    match v {
+        Value::Array(items) => items.iter().filter_map(one).collect(),
+        other => one(other).into_iter().collect(),
+    }
+}
+
+/// The glyph a directional symbol is drawn with right to left: `*.forward` and
+/// `*.backward` names swap when both are mapped (`chevron.forward` points left).
+fn mirrored_symbol(name: &str) -> String {
+    let swapped = if name.contains("forward") {
+        name.replace("forward", "backward")
+    } else if name.contains("backward") {
+        name.replace("backward", "forward")
+    } else {
+        return name.to_owned();
+    };
+    if swiftpeek_symbols::contains(&swapped) {
+        swapped
+    } else {
+        name.to_owned()
     }
 }
 

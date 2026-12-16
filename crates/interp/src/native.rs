@@ -386,7 +386,14 @@ impl Interp {
                 let s = self.config.size_category.clone();
                 native("ContentSizeCategory", &s)
             }
-            "layoutDirection" => native("LayoutDirection", "leftToRight"),
+            "layoutDirection" => native(
+                "LayoutDirection",
+                if self.config.right_to_left {
+                    "rightToLeft"
+                } else {
+                    "leftToRight"
+                },
+            ),
             "scenePhase" => native("ScenePhase", "active"),
             "locale" => native("Locale", "current"),
             "calendar" => native("Calendar", "current"),

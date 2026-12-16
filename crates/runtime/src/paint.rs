@@ -179,6 +179,9 @@ pub(crate) struct Painter<'a> {
     pub(crate) screen_bottom: f32,
     /// Text nodes drawn truncated (a line limit or a frame too short for the paragraph).
     pub(crate) truncated: Vec<NodeId>,
+    /// The node being painted is laid out right to left (switches, sliders and progress
+    /// bars are drawn mirrored).
+    pub(crate) rtl: bool,
 }
 
 /// A render paint for a fill over `frame`.
@@ -373,7 +376,17 @@ impl Painter<'_> {
         self.frames.get(id).copied().unwrap_or_default()
     }
 
+    /// Paints node `id` and its subtree.
     pub(crate) fn paint(&mut self, id: NodeId, depth: usize) {
+        let outer = self.rtl;
+        if let Some(rtl) = self.tree.get(id).and_then(|n| n.rtl) {
+            self.rtl = rtl;
+        }
+        self.paint_node(id, depth);
+        self.rtl = outer;
+    }
+
+    fn paint_node(&mut self, id: NodeId, depth: usize) {
         let Some(n) = self.tree.get(id) else {
             return;
         };
@@ -497,17 +510,26 @@ impl Painter<'_> {
                 shape: Shape::Rect(f),
                 paint: Paint::Solid(*c),
             }),
-            Draw::Switch { on, tint, off } => self.switch(*on, *tint, *off, f),
+            Draw::Switch { on, tint, off } => {
+                self.switch(*on, *tint, *off, f);
+                self.mirror_from(start, f);
+            }
             Draw::Slider {
                 fraction,
                 tint,
                 track,
-            } => self.slider(*fraction, *tint, *track, f),
+            } => {
+                self.slider(*fraction, *tint, *track, f);
+                self.mirror_from(start, f);
+            }
             Draw::Progress {
                 fraction,
                 tint,
                 track,
-            } => self.progress(*fraction, *tint, *track, f),
+            } => {
+                self.progress(*fraction, *tint, *track, f);
+                self.mirror_from(start, f);
+            }
             Draw::Spinner { color } => self.spinner(*color, f),
             Draw::Ring {
                 fraction,
@@ -544,6 +566,24 @@ impl Painter<'_> {
         }
         for _ in 0..pops {
             self.items.push(Item::Pop);
+        }
+    }
+
+    /// Right to left: mirrors the commands drawn since `start` about the centre of `f` (a
+    /// switch is on when its knob is on the left, a slider fills from the right).
+    fn mirror_from(&mut self, start: usize, f: Rect) {
+        if !self.rtl {
+            return;
+        }
+        let m = ScaleAbout {
+            x: -1.0,
+            y: 1.0,
+            a: Point::new(f.x + f.width / 2.0, f.y),
+        };
+        if let Some(items) = self.items.get_mut(start..) {
+            for item in items {
+                m.item(item);
+            }
         }
     }
 

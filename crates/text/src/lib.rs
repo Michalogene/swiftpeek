@@ -44,6 +44,18 @@ pub static INTER_VARIABLE: &[u8] = include_bytes!("../../../assets/fonts/inter/I
 /// Family name of the bundled face.
 pub const INTER_FAMILY: &str = "Inter Variable";
 
+/// Noto Sans Arabic (weight axis, Arabic block), SIL OFL 1.1 — see
+/// `assets/fonts/noto/README.md`. The fallback for Arabic text and digits (Stage 13b).
+pub static NOTO_SANS_ARABIC: &[u8] =
+    include_bytes!("../../../assets/fonts/noto/NotoSansArabic-Subset.ttf");
+
+/// Noto Sans Hebrew (weight axis, Hebrew block), SIL OFL 1.1. The fallback for Hebrew text.
+pub static NOTO_SANS_HEBREW: &[u8] =
+    include_bytes!("../../../assets/fonts/noto/NotoSansHebrew-Subset.ttf");
+
+/// The families text is set in, in fallback order: Inter, then the right-to-left scripts.
+const FAMILIES: &str = "\"Inter Variable\", \"Noto Sans Arabic\", \"Noto Sans Hebrew\"";
+
 /// SF Pro's ascender per point of size (1950 / 2048 em, `UIFont.ascender`).
 pub const SF_ASCENT: f32 = 1950.0 / 2048.0;
 
@@ -216,8 +228,10 @@ impl TextSystem {
             }),
             source_cache: SourceCache::default(),
         };
-        fcx.collection
-            .register_fonts(Blob::new(Arc::new(INTER_VARIABLE)), None);
+        for font in [INTER_VARIABLE, NOTO_SANS_ARABIC, NOTO_SANS_HEBREW] {
+            fcx.collection
+                .register_fonts(Blob::new(Arc::new(font)), None);
+        }
         Self {
             fcx,
             lcx: LayoutContext::new(),
@@ -324,7 +338,7 @@ impl TextSystem {
             ""
         };
         let mut b = self.lcx.ranged_builder(&mut self.fcx, text, 1.0, false);
-        b.push_default(StyleProperty::FontFamily(FontFamily::named(INTER_FAMILY)));
+        b.push_default(StyleProperty::FontFamily(FontFamily::from(FAMILIES)));
         b.push_default(StyleProperty::FontSize(size));
         b.push_default(StyleProperty::FontWeight(FontWeight::new(weight)));
         b.push_default(StyleProperty::FontVariations(FontVariations::from(

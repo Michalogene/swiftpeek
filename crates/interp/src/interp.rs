@@ -55,6 +55,11 @@ pub struct Config {
     pub horizontal_size_class: String,
     /// `compact` or `regular` (`@Environment(\.verticalSizeClass)`).
     pub vertical_size_class: String,
+    /// The locale numbers and dates are formatted in (`@Environment(\.locale)`,
+    /// `Locale.current`).
+    pub locale: &'static crate::locale::Locale,
+    /// `@Environment(\.layoutDirection)` is `rightToLeft`.
+    pub right_to_left: bool,
     /// Limits.
     pub limits: Limits,
 }
@@ -69,6 +74,8 @@ impl Default for Config {
             size_category: "large".to_owned(),
             horizontal_size_class: "compact".to_owned(),
             vertical_size_class: "regular".to_owned(),
+            locale: &crate::locale::EN_US,
+            right_to_left: false,
             limits: Limits::default(),
         }
     }

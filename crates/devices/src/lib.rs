@@ -236,7 +236,7 @@ impl DeviceProfile {
         }
     }
 
-    /// `true` in landscape: iPhones have a compact vertical size class there (32 pt bars,
+    /// `true` in landscape: iPhones have a compact vertical size class there (32 pt tab and tool bars,
     /// no large titles).
     #[must_use]
     pub const fn is_landscape(&self) -> bool {
@@ -558,12 +558,13 @@ pub const IPHONE_16E: DeviceProfile = DeviceProfile {
     safe_area_portrait: Insets::new(47.0, 0.0, 34.0, 0.0),
     safe_area_landscape: Insets::new(0.0, 47.0, 21.0, 47.0),
     status_bar_height: 47.0,
-    // Notched phones put the navigation bar right below the status bar.
+    // Notched phones put the navigation bar right below the status bar (recorded by the
+    // conformance harness, iOS 18.6, Stage 13b).
     navigation_bar_top: 47.0,
-    navigation_bar_top_confidence: Confidence::Estimated,
-    // The iPhone 12–14 value of the private `_displayCornerRadius` reported by developers.
+    navigation_bar_top_confidence: Confidence::Measured,
+    // The private `_displayCornerRadius`, recorded by the harness (iOS 18.6).
     display_corner_radius: 47.33,
-    display_corner_radius_confidence: Confidence::Estimated,
+    display_corner_radius_confidence: Confidence::Measured,
     top_cutout: TopCutout::Notch {
         // The iPhone 13 / 14 notch, about 162 × 34 pt, centred.
         frame: Rect {

@@ -8,7 +8,7 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | device | system | previews | views | exact | text | drift | accepted | missing-swiftpeek | missing-simulator | offscreen |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `iphone-16-pro` | iOS 18.6 · SwiftPeek conformance iphone-16-pro · Xcode 16.4 | 47 | 299 | 163 | 122 | 0 | 14 | 0 | 0 | 0 |
+| `iphone-16-pro` | iOS 18.6 · SwiftPeek conformance iphone-16-pro · Xcode 16.4 | 54 | 329 | 168 | 140 | 7 | 14 | 0 | 0 | 0 |
 
 ## iPhone 16 Pro (`iphone-16-pro`)
 
@@ -25,6 +25,18 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 | tabBar | — | 0 791 402×83 |
 | toolbar | — | 0 791 402×49 |
 
+### Landscape
+
+| property | SwiftPeek | simulator |
+|---|---|---|
+| screen | 874×402 | 874×402 |
+| safe area (top, left, bottom, right) | 0, 62, 21, 62 | 0, 62, 21, 62 |
+| status bar height | 0 | 0 |
+| navigationBar | — | 0 0 874×44 |
+| navigationBarLarge | — | 0 0 874×44 |
+| tabBar | — | 0 349 874×53 |
+| toolbar | — | 0 349 874×32 |
+
 ### Text styles
 
 | style | size | SwiftPeek line height | simulator line height | SwiftPeek line pitch | ascender | descender | leading |
@@ -40,6 +52,23 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 | footnote | 13 | 15.51 | 15.51 | 18 | 12.38 | -3.14 | 2.49 |
 | caption | 12 | 14.32 | 14.32 | 16 | 11.43 | -2.89 | 1.68 |
 | caption2 | 11 | 13.13 | 13.13 | 13 | 10.47 | -2.65 | -0.13 |
+
+### Dynamic Type
+
+| size | point sizes as SwiftPeek | differences (SwiftPeek / simulator) |
+|---|---|---|
+| xSmall | 11/11 | — |
+| small | 11/11 | — |
+| medium | 11/11 | — |
+| large | 11/11 | — |
+| xLarge | 11/11 | — |
+| xxLarge | 11/11 | — |
+| xxxLarge | 11/11 | — |
+| accessibility1 | 11/11 | — |
+| accessibility2 | 11/11 | — |
+| accessibility3 | 11/11 | — |
+| accessibility4 | 11/11 | — |
+| accessibility5 | 11/11 | — |
 
 ### Views
 
@@ -386,4 +415,54 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 | `equal-0` | text | 70.67 462 80.33×20.33 | 70 462 80.67×20.33 | 0.67 | 0 | -0.33 | 0 |
 | `any-0` | text | 154.67 506.33 29.67×20.33 | 154.83 506.33 29×20.33 | -0.17 | 0 | 0.67 | 0 |
 
-9 of 47 previews have every view within the strict tolerance.
+#### layout/L36_DynamicType.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `large-title` | text | 19.67 228.67 243×62.33 | 19 228.67 230.33×62.33 | 0.67 | 0 | 12.67 | 0 |
+| `headline` | text | 19.67 299 162.67×48 | 19 299 160×48 | 0.67 | 0 | 2.67 | 0 |
+| `body` | text | 19.67 355 363×192 | 19 355 364×192 | 0.67 | 0 | -1 | 0 |
+| `symbol` | text | 19.67 555 51.67×47.33 | 19 555 51.33×47.33 | 0.67 | 0 | 0.33 | 0 |
+| `footnote` | text | 79.33 559 131.67×39.67 | 78.33 558.83 126.33×39.67 | 1 | 0.17 | 5.33 | 0 |
+| `caption2` | text | 19.67 610.33 128×34.67 | 19 610.33 121.67×34.67 | 0.67 | 0 | 6.33 | 0 |
+| `fixed` | text | 19.67 653 79.67×20.33 | 19 653 81.67×20.33 | 0.67 | 0 | -2 | 0 |
+
+#### layout/L36_DynamicType.swift #1
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `large-title` | text | 29.33 361 147.67×37 | 27.33 360.83 139.67×37 | 2 | 0.17 | 8 | 0 |
+| `headline` | text | 29.33 406 58.67×17 | 27.33 405.83 59.67×17 | 2 | 0.17 | -1 | 0 |
+| `body` | text | 29.33 431 343.67×36 | 27.33 430.83 347.33×36 | 2 | 0.17 | -3.67 | 0 |
+| `symbol` | text | 29.33 475 18×16.67 | 27.33 474.83 18.33×16.67 | 2 | 0.17 | -0.33 | 0 |
+| `footnote` | text | 55.33 476 50.33×14.33 | 53.67 476 50.67×14.33 | 1.67 | 0 | -0.33 | 0 |
+| `caption2` | text | 29.33 499.67 50.67×13.33 | 27.33 499.5 50.67×13.33 | 2 | 0.17 | 0 | 0 |
+| `fixed` | text | 29.33 521 79.67×20.33 | 27.33 520.83 81.67×20.33 | 2 | 0.17 | -2 | 0 |
+
+#### layout/L36_DynamicType.swift #2
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `large-title` | text | 21.33 331 188×48 | 16 330.83 178.67×48 | 5.33 | 0.17 | 9.33 | 0 |
+| `headline` | text | 21.33 387 94.33×27.67 | 16 386.83 92.67×27.67 | 5.33 | 0.17 | 1.67 | 0 |
+| `body` | text | 21.33 422.67 359.33×56.67 | 16 422.5 370×56.67 | 5.33 | 0.17 | -10.67 | 0 |
+| `symbol` | drift · text | 21.33 487.33 29.67×27.33 | 16 487.17 29.33×27.33 | 5.33 | 0.17 | 0.33 | 0 |
+| `footnote` | drift · text | 59 489.33 74.33×23 | 53.33 489.33 76×23 | 5.67 | 0 | -1.67 | 0 |
+| `caption2` | drift · text | 21.33 522.67 72.67×20.33 | 16 522.5 73.67×20.33 | 5.33 | 0.17 | -1 | 0 |
+| `fixed` | drift · text | 21.33 551 79.67×20.33 | 16 550.83 81.67×20.33 | 5.33 | 0.17 | -2 | 0 |
+
+#### layout/L36_DynamicType.swift #3
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `row` | drift · text | 40 116.33 84.33×25.33 | 40 114.67 82.33×25.33 | 0 | 1.67 | 2 | 0 |
+| `label-row` | drift · text | 40 160 134.33×33 | 40 155 137.33×32.67 | 0 | 5 | -3 | 0.33 |
+
+#### layout/L37_Landscape.swift #1
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `bar` | drift | 62 341 687.67×40 | 62 341 687×40 | 0 | 0 | 0.67 | 0 |
+| `trailing` | text | 757.67 351 54.33×20.33 | 757 350.83 55×20.33 | 0.67 | 0.17 | -0.67 | 0 |
+
+11 of 54 previews have every view within the strict tolerance.

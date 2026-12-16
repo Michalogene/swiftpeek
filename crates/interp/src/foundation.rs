@@ -7,6 +7,7 @@ use std::rc::Rc;
 use swiftpeek_syntax::Span;
 
 use crate::interp::{Ctx, Flow, Interp, R};
+use crate::locale::Locale;
 use crate::ops::{as_f64, to_f64};
 use crate::stdlib::Args;
 use crate::value::Value;
@@ -202,7 +203,14 @@ pub(crate) fn construct(
             }
             Value::native("Task", "init", None, Vec::new())
         }
-        "Calendar" | "Locale" | "TimeZone" => Value::native(name, "current", None, Vec::new()),
+        // `Locale(identifier: "fr_FR")` keeps its identifier.
+        "Locale" => match get("identifier") {
+            Some(id @ Value::Str(_)) => {
+                Value::native("Locale", "init", None, vec![(Rc::from("identifier"), id)])
+            }
+            _ => Value::native(name, "current", None, Vec::new()),
+        },
+        "Calendar" | "TimeZone" => Value::native(name, "current", None, Vec::new()),
         _ => {
             let _ = (span, ctx);
             Value::Void
@@ -238,8 +246,9 @@ pub(crate) fn call(
             "distance" => Value::Double(date_arg(&first).unwrap_or(*t) - t),
             "ISO8601Format" => Value::str(&iso8601(*t)),
             "formatted" => {
+                let locale = interp.config.locale;
                 let s = if args.is_empty() {
-                    format_date(*t, Some("numeric"), Some("shortened"))
+                    format_date_in(locale, *t, Some("numeric"), Some("shortened"))
                 } else if get("date").is_some() || get("time").is_some() {
                     let style = |v: Option<Value>| match v {
                         Some(Value::Native(n)) => Some(n.member.to_string()),
@@ -247,7 +256,8 @@ pub(crate) fn call(
                     };
                     let d = style(get("date"));
                     let tm = style(get("time"));
-                    format_date(
+                    format_date_in(
+                        locale,
                         *t,
                         d.as_deref().filter(|s| *s != "omitted"),
                         tm.as_deref().filter(|s| *s != "omitted"),
@@ -377,11 +387,12 @@ pub(crate) fn call(
             | "weekdaySymbols"
             | "monthSymbols"
             | "shortMonthSymbols"
-            | "veryShortWeekdaySymbols" => symbols(method),
+            | "veryShortWeekdaySymbols" => symbols(interp.config.locale, method),
             _ => Value::Void,
         }),
-        ("Locale", _) => Ok(match method {
-            "identifier" => Value::str("en_US"),
+        ("Locale", recv) => Ok(match method {
+            "identifier" => Value::str(&locale_of(interp, recv).0),
+            "languageCode" => Value::str(locale_of(interp, recv).0.split('_').next().unwrap_or("")),
             _ => Value::Void,
         }),
         ("UserDefaults", _) => Ok(match method {
@@ -445,15 +456,45 @@ pub(crate) fn call(
     }
 }
 
-fn symbols(name: &str) -> Value {
-    let list: &[&str] = match name {
-        "shortWeekdaySymbols" => &["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-        "veryShortWeekdaySymbols" => &["S", "M", "T", "W", "T", "F", "S"],
-        "weekdaySymbols" => &WEEKDAYS,
-        "monthSymbols" => &MONTHS,
-        _ => &[
-            "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-        ],
+/// The identifier of a `Locale` value (`Locale(identifier:)`, else the session's locale)
+/// and whether it is the session's.
+fn locale_of(interp: &Interp, recv: Option<&Value>) -> (String, bool) {
+    if let Some(Value::Native(n)) = recv
+        && let Some((_, Value::Str(s))) = n.args.iter().find(|(k, _)| &**k == "identifier")
+    {
+        return (s.to_string(), false);
+    }
+    (interp.config.locale.id.to_owned(), true)
+}
+
+/// `Calendar.current.monthSymbols` and friends, in the session's locale.
+fn symbols(locale: &Locale, name: &str) -> Value {
+    let list: Vec<String> = match name {
+        "shortWeekdaySymbols" => locale
+            .weekday_names(true)
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect(),
+        "veryShortWeekdaySymbols" => locale
+            .weekday_names(false)
+            .iter()
+            .map(|s| s.chars().next().map(String::from).unwrap_or_default())
+            .collect(),
+        "weekdaySymbols" => locale
+            .weekday_names(false)
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect(),
+        "monthSymbols" => locale
+            .month_names(false)
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect(),
+        _ => locale
+            .month_names(true)
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect(),
     };
     Value::array(list.iter().map(|s| Value::str(s)).collect())
 }
@@ -653,38 +694,29 @@ fn time_12h(p: &Parts, seconds: bool) -> String {
 }
 
 /// `date.formatted(date:time:)` in en_US, UTC.
+#[cfg(test)]
 pub(crate) fn format_date(t: f64, date: Option<&str>, time: Option<&str>) -> String {
+    format_date_in(&crate::locale::EN_US, t, date, time)
+}
+
+/// `date.formatted(date:time:)` in `locale`, UTC.
+pub(crate) fn format_date_in(
+    locale: &Locale,
+    t: f64,
+    date: Option<&str>,
+    time: Option<&str>,
+) -> String {
     let p = parts(t);
-    let d = date.map(|style| match style {
-        "numeric" => format!("{}/{}/{}", p.month, p.day, p.year),
-        "abbreviated" => format!("{} {}, {}", abbrev(month_name(p.month)), p.day, p.year),
-        "long" => format!("{} {}, {}", month_name(p.month), p.day, p.year),
-        _ => format!(
-            "{}, {} {}, {}",
-            weekday_name(p.weekday),
-            month_name(p.month),
-            p.day,
-            p.year
-        ),
-    });
-    let tm = time.map(|style| match style {
-        "standard" => time_12h(&p, true),
-        "complete" => format!("{} GMT", time_12h(&p, true)),
-        _ => time_12h(&p, false),
-    });
-    match (d, tm) {
-        (Some(d), Some(t)) => {
-            let sep = if date == Some("numeric") {
-                ", "
-            } else {
-                " at "
-            };
-            format!("{d}{sep}{t}")
-        }
-        (Some(d), None) => d,
-        (None, Some(t)) => t,
-        (None, None) => String::new(),
-    }
+    let dp = crate::locale::DateParts {
+        year: p.year,
+        month: p.month,
+        day: p.day,
+        hour: p.hour,
+        minute: p.minute,
+        second: p.second,
+        weekday: p.weekday,
+    };
+    locale.date(&dp, date, time)
 }
 
 /// `Date.description`: `2025-06-09 09:41:00 +0000`.
@@ -763,15 +795,15 @@ fn decimal(x: f64, min_frac: usize, max_frac: usize, grouping: bool) -> String {
     }
 }
 
-/// `value.formatted()` for numbers: grouped, up to six fraction digits.
-pub(crate) fn format_number_default(v: &Value) -> String {
+/// `value.formatted()` for numbers: grouped, up to six fraction digits, in `locale`.
+pub(crate) fn format_number_default(locale: &Locale, v: &Value) -> String {
     match v {
         Value::Int(i) => {
             let s = i.unsigned_abs().to_string();
-            format!("{}{}", if *i < 0 { "-" } else { "" }, group(&s))
+            locale.number(&format!("{}{}", if *i < 0 { "-" } else { "" }, group(&s)))
         }
-        Value::Double(d) => decimal(*d, 0, 6, true),
-        Value::Date(t) => format_date(*t, Some("numeric"), Some("shortened")),
+        Value::Double(d) => locale.number(&decimal(*d, 0, 6, true)),
+        Value::Date(t) => format_date_in(locale, *t, Some("numeric"), Some("shortened")),
         other => crate::describe::description(other),
     }
 }
@@ -801,8 +833,9 @@ impl Interp {
             cur = n.recv.clone();
         }
         chain.reverse();
+        let locale = self.config.locale;
         let Some((base, base_args)) = chain.first().cloned() else {
-            return format_number_default(v);
+            return format_number_default(locale, v);
         };
         let mut opts = NumberOptions::default();
         let mut date_fields: Vec<(String, Option<String>)> = Vec::new();
@@ -863,24 +896,24 @@ impl Interp {
             "number" => match (v, opts.max_frac) {
                 (Value::Int(_), None) => {
                     if opts.grouping == Some(false) {
-                        crate::describe::description(v)
+                        locale.digits(&crate::describe::description(v))
                     } else {
-                        format_number_default(v)
+                        format_number_default(locale, v)
                     }
                 }
-                _ => decimal(
+                _ => locale.number(&decimal(
                     x.unwrap_or(0.0),
                     opts.min_frac.unwrap_or(0),
                     opts.max_frac.unwrap_or(6),
                     opts.grouping.unwrap_or(true),
-                ),
+                )),
             },
             "percent" => {
                 let pct = match v {
                     Value::Int(i) => to_f64(*i),
                     _ => x.unwrap_or(0.0) * 100.0,
                 };
-                format!(
+                locale.percent(&format!(
                     "{}%",
                     decimal(
                         pct,
@@ -888,7 +921,7 @@ impl Interp {
                         opts.max_frac.unwrap_or(6),
                         opts.grouping.unwrap_or(true)
                     )
-                )
+                ))
             }
             "currency" => {
                 let code = base_args
@@ -899,22 +932,22 @@ impl Interp {
                         _ => None,
                     })
                     .unwrap_or_else(|| "USD".to_owned());
-                currency(x.unwrap_or(0.0), &code, &opts)
+                currency(locale, x.unwrap_or(0.0), &code, &opts)
             }
             "dateTime" => match v {
-                Value::Date(t) => format_fields(*t, &date_fields),
-                other => format_number_default(other),
+                Value::Date(t) => format_fields(locale, *t, &date_fields),
+                other => format_number_default(locale, other),
             },
             "iso8601" => match v {
                 Value::Date(t) => iso8601(*t),
-                other => format_number_default(other),
+                other => format_number_default(locale, other),
             },
-            _ => format_number_default(v),
+            _ => format_number_default(locale, v),
         }
     }
 }
 
-fn currency(x: f64, code: &str, opts: &NumberOptions) -> String {
+fn currency(locale: &Locale, x: f64, code: &str, opts: &NumberOptions) -> String {
     let (symbol, digits) = match code {
         "USD" => ("$", 2),
         "EUR" => ("€", 2),
@@ -930,20 +963,20 @@ fn currency(x: f64, code: &str, opts: &NumberOptions) -> String {
     let min = opts.min_frac.unwrap_or(digits);
     let max = opts.max_frac.unwrap_or(digits);
     let body = decimal(x.abs(), min, max, opts.grouping.unwrap_or(true));
-    let sign = if x < 0.0 { "-" } else { "" };
-    if symbol.is_empty() {
-        format!("{sign}{code}\u{a0}{body}")
-    } else {
-        format!("{sign}{symbol}{body}")
-    }
+    let symbol = if symbol.is_empty() { code } else { symbol };
+    locale.currency(x < 0.0, symbol, &body)
 }
 
-/// `.dateTime.<fields>` in en_US.
-fn format_fields(t: f64, fields: &[(String, Option<String>)]) -> String {
-    let p = parts(t);
+/// `.dateTime.<fields>`: the en_US field builder (other locales get their digits only).
+fn format_fields(locale: &Locale, t: f64, fields: &[(String, Option<String>)]) -> String {
     if fields.is_empty() {
-        return format_date(t, Some("numeric"), Some("shortened"));
+        return format_date_in(locale, t, Some("numeric"), Some("shortened"));
     }
+    locale.digits(&format_fields_en(t, fields))
+}
+
+fn format_fields_en(t: f64, fields: &[(String, Option<String>)]) -> String {
+    let p = parts(t);
     let has = |n: &str| fields.iter().find(|(f, _)| f == n).map(|(_, w)| w.clone());
     let mut date_part = String::new();
     let weekday = has("weekday").map(|w| match w.as_deref() {
@@ -1087,29 +1120,66 @@ mod tests {
             names.iter().map(|n| ((*n).to_owned(), None)).collect()
         };
         assert_eq!(
-            format_fields(NOW, &f(&["hour", "minute"])),
+            format_fields(&crate::locale::EN_US, NOW, &f(&["hour", "minute"])),
             "9:41\u{202f}AM"
         );
-        assert_eq!(format_fields(NOW, &f(&["month", "day"])), "Jun 9");
         assert_eq!(
-            format_fields(NOW, &[("weekday".into(), Some("wide".into()))]),
+            format_fields(&crate::locale::EN_US, NOW, &f(&["month", "day"])),
+            "Jun 9"
+        );
+        assert_eq!(
+            format_fields(
+                &crate::locale::EN_US,
+                NOW,
+                &[("weekday".into(), Some("wide".into()))]
+            ),
             "Monday"
         );
     }
 
     #[test]
     fn numbers() {
-        assert_eq!(format_number_default(&Value::Int(1_234_567)), "1,234,567");
-        assert_eq!(format_number_default(&Value::Int(-1_000)), "-1,000");
-        assert_eq!(format_number_default(&Value::Double(3.5)), "3.5");
+        assert_eq!(
+            format_number_default(&crate::locale::EN_US, &Value::Int(1_234_567)),
+            "1,234,567"
+        );
+        assert_eq!(
+            format_number_default(&crate::locale::EN_US, &Value::Int(-1_000)),
+            "-1,000"
+        );
+        assert_eq!(
+            format_number_default(&crate::locale::EN_US, &Value::Double(3.5)),
+            "3.5"
+        );
         assert_eq!(decimal(2.0 / 3.0, 0, 6, true), "0.666667");
         assert_eq!(decimal(1234.5, 2, 2, true), "1,234.50");
         assert_eq!(
-            currency(1234.5, "USD", &NumberOptions::default()),
+            currency(
+                &crate::locale::EN_US,
+                1234.5,
+                "USD",
+                &NumberOptions::default()
+            ),
             "$1,234.50"
         );
-        assert_eq!(currency(-5.0, "EUR", &NumberOptions::default()), "-€5.00");
-        assert_eq!(currency(1234.5, "JPY", &NumberOptions::default()), "¥1,234");
+        assert_eq!(
+            currency(
+                &crate::locale::EN_US,
+                -5.0,
+                "EUR",
+                &NumberOptions::default()
+            ),
+            "-€5.00"
+        );
+        assert_eq!(
+            currency(
+                &crate::locale::EN_US,
+                1234.5,
+                "JPY",
+                &NumberOptions::default()
+            ),
+            "¥1,234"
+        );
         assert_eq!(uuid_string(1), "00000000-0000-4000-8000-000000000001");
         assert_eq!(parse_uuid(&uuid_string(42)), Some(42));
     }

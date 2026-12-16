@@ -1,0 +1,92 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct InspectorView @5:1
+  (: View)
+  (var @6:5 @State private volume = 0.5)
+  (var @7:5 @State private on = true)
+  (var @9:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call VStack
+                      (alignment: .leading)
+                      (spacing: 16)
+                      (trailing
+                        (closure
+                          (call
+                            (.
+                              (call (. (call (. (call Text "Settings") font) .title) accessibilityAddTraits) .isHeader)
+                              accessibilityIdentifier)
+                            "title")
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call HStack
+                                    (trailing
+                                      (closure
+                                        (call Image (systemName: "person.circle"))
+                                        (call VStack
+                                          (alignment: .leading)
+                                          (trailing (closure (call Text "Ada Lovelace") (call Text "Administrator")))))))
+                                  accessibilityElement)
+                                (children: .combine))
+                              accessibilityIdentifier)
+                            "profile")
+                          (call
+                            (.
+                              (call Button
+                                (trailing (closure))
+                                (trailing label:
+                                  (closure (call (. (call Image (systemName: "heart")) frame) (width: 30) (height: 30)))))
+                              accessibilityIdentifier)
+                            "unlabeled")
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call Button
+                                        (trailing (closure))
+                                        (trailing label:
+                                          (closure (call (. (call Image (systemName: "square.and.arrow.up")) frame) (width: 60) (height: 60)))))
+                                      accessibilityLabel)
+                                    "Share")
+                                  accessibilityHint)
+                                "Shares the profile")
+                              accessibilityIdentifier)
+                            "share")
+                          (call
+                            (.
+                              (call
+                                (. (call (. (call Slider (value: $volume)) accessibilityLabel) "Volume") accessibilityValue)
+                                (str (\ (call Int (* volume 100))) " percent"))
+                              accessibilityIdentifier)
+                            "volume")
+                          (call (. (call Toggle "Notifications" (isOn: $on)) accessibilityIdentifier) "toggle")
+                          (call
+                            (.
+                              (call (. (call Image (systemName: "sparkles")) accessibilityHidden) true)
+                              accessibilityIdentifier)
+                            "decoration")
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call (. (call Text "Selected tab") accessibilityAddTraits) (array .isButton .isSelected))
+                                  accessibilityRemoveTraits)
+                                .isButton)
+                              accessibilityIdentifier)
+                            "traits"))))
+                    padding))
+                navigationTitle)
+              "Profile")))))))
+(#Preview (trailing (closure (call InspectorView))))

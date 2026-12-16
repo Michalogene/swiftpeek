@@ -62,6 +62,8 @@ pub(crate) struct WindowFrame {
     pub(crate) device: &'static DeviceProfile,
     pub(crate) scheme: Scheme,
     pub(crate) dynamic_type: swiftpeek_runtime::DynamicTypeSize,
+    pub(crate) locale: &'static swiftpeek_runtime::Locale,
+    pub(crate) right_to_left: bool,
     /// Pixel offset of the screen in the frame.
     pub(crate) screen_px: (u32, u32),
     /// What the window title and menus show.
@@ -74,6 +76,8 @@ pub(crate) struct WindowFrame {
     pub(crate) caret: Option<swiftpeek_layout::Rect>,
     /// HIG findings drawn over the screen (`None`: the overlay is off).
     pub(crate) hig: Option<usize>,
+    /// VoiceOver stops drawn by the accessibility inspector (`None`: it is off).
+    pub(crate) voiceover: Option<usize>,
 }
 
 /// State shared by the window, the engine hook, the pipe and the watcher.
@@ -89,6 +93,8 @@ pub(crate) struct Shared {
     pub(crate) hwnd: AtomicUsize,
     /// Draw the HIG findings over the screen (window only; screenshots never show them).
     pub(crate) overlay: AtomicBool,
+    /// Draw the accessibility inspector over the screen (window only, like the HIG overlay).
+    pub(crate) inspector: AtomicBool,
     /// A pending drag (from, to), merged while the engine is busy.
     pub(crate) drag: Mutex<Option<(swiftpeek_layout::Point, swiftpeek_layout::Point)>>,
 }
@@ -132,8 +138,7 @@ impl std::fmt::Debug for App {
 }
 
 /// What a published frame shows: generation, stale message, device, orientation, appearance,
-/// Dynamic Type size, scale bits,
-/// HIG overlay.
+/// Dynamic Type size, locale, right to left, scale bits, HIG overlay, accessibility inspector.
 type FrameKey = (
     u64,
     Option<String>,
@@ -141,7 +146,10 @@ type FrameKey = (
     &'static str,
     &'static str,
     &'static str,
+    &'static str,
+    bool,
     u32,
+    bool,
     bool,
 );
 
@@ -220,6 +228,7 @@ pub fn run_app(opts: &AppOptions) -> i32 {
             }
             let scale = hook_shared.scale();
             let overlay = hook_shared.overlay.load(Ordering::Acquire);
+            let inspector = hook_shared.inspector.load(Ordering::Acquire);
             let key = (
                 view.generation,
                 view.stale.clone(),
@@ -227,8 +236,11 @@ pub fn run_app(opts: &AppOptions) -> i32 {
                 view.device.orientation.as_str(),
                 view.scheme.as_str(),
                 view.dynamic_type.as_str(),
+                view.locale.id,
+                view.right_to_left,
                 scale.to_bits(),
                 overlay,
+                inspector,
             );
             let forced = hook_shared.force.swap(false, Ordering::AcqRel);
             if !forced && published.key.as_ref() == Some(&key) {
@@ -241,7 +253,8 @@ pub fn run_app(opts: &AppOptions) -> i32 {
             let text = text.get_or_insert_with(TextSystem::new);
             timing("text system ready");
             let findings = (overlay && view.list.is_some()).then(|| e.hig_findings());
-            let frame = render_frame(&view, scale, text, findings.as_deref());
+            let stops = (inspector && view.list.is_some()).then(|| e.accessibility_items());
+            let frame = render_frame(&view, scale, text, findings.as_deref(), stops.as_deref());
             timing("first frame rendered");
             if let Ok(mut slot) = hook_shared.frame.lock() {
                 *slot = Some(frame);
@@ -390,13 +403,15 @@ pub(crate) fn dropped_file(paths: &[PathBuf]) -> Option<PathBuf> {
         .cloned()
 }
 
-/// The screen of `view` (or the empty screen) at `scale`, in the device frame.
-/// The window frame of `view`; `hig`: findings to draw over the screen (overlay on).
+/// The window frame of `view` (or of the empty screen) at `scale`, in the device frame;
+/// `hig`: findings to draw over the screen (overlay on); `stops`: the accessibility
+/// inspector's VoiceOver stops (inspector on).
 pub(crate) fn render_frame(
     view: &View,
     scale: f32,
     text: &mut TextSystem,
     hig: Option<&[swiftpeek_lint::Finding]>,
+    stops: Option<&[swiftpeek_engine::AccessibilityItem]>,
 ) -> WindowFrame {
     let device = view.device;
     let mut list = match &view.list {
@@ -416,6 +431,9 @@ pub(crate) fn render_frame(
     if let Some(findings) = hig {
         swiftpeek_lint::overlay(&mut list, findings, text);
     }
+    if let Some(stops) = stops {
+        inspector_overlay(&mut list, stops, text);
+    }
     if let Some(msg) = &view.stale {
         bezel::banner(&mut list, device, msg, text);
     }
@@ -429,6 +447,8 @@ pub(crate) fn render_frame(
         device,
         scheme: view.scheme,
         dynamic_type: view.dynamic_type,
+        locale: view.locale,
+        right_to_left: view.right_to_left,
         screen_px: bezel::screen_origin_px(device, scale),
         file: view.file.clone(),
         key: view.key.clone(),
@@ -437,6 +457,31 @@ pub(crate) fn render_frame(
         has_preview: view.list.is_some(),
         caret: view.caret,
         hig: hig.map(<[_]>::len),
+        voiceover: stops.map(<[_]>::len),
+    }
+}
+
+/// Draws the accessibility inspector: each VoiceOver stop outlined with its number (blue),
+/// or its number and `!` (orange) when it has an issue (no label, a symbol name as label,
+/// a small touch target).
+fn inspector_overlay(
+    list: &mut swiftpeek_render::DisplayList,
+    stops: &[swiftpeek_engine::AccessibilityItem],
+    text: &mut TextSystem,
+) {
+    for s in stops {
+        let (tag, color) = if s.issues.is_empty() {
+            (
+                s.index.to_string(),
+                swiftpeek_render::Color::rgb8(0, 122, 255, 1.0),
+            )
+        } else {
+            (
+                format!("{} !", s.index),
+                swiftpeek_render::Color::rgb8(255, 149, 0, 1.0),
+            )
+        };
+        swiftpeek_lint::callout(list, s.rect, &tag, color, text);
     }
 }
 

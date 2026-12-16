@@ -1104,7 +1104,7 @@ fn numeric_method(
             let style = args.first().map(|(_, v)| v.clone());
             Ok(Value::str(&match style {
                 Some(s) => interp.format_with_style(recv, &s),
-                None => crate::foundation::format_number_default(recv),
+                None => crate::foundation::format_number_default(interp.config.locale, recv),
             }))
         }
         _ => Ok(interp.opaque(

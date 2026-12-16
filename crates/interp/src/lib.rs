@@ -23,6 +23,7 @@ pub mod geometry;
 mod host;
 mod ifconfig;
 mod interp;
+pub mod locale;
 mod member;
 mod native;
 mod ops;
@@ -46,7 +47,7 @@ use swiftpeek_syntax::ast::{Closure, DeclKind, Expr, ExprKind, MacroExpansion};
 use swiftpeek_syntax::visit::{self, Visitor};
 use swiftpeek_syntax::{ParsedFile, Span};
 
-pub use crate::host::{HostRequest, Job, StateCells};
+pub use crate::host::{EnvReads, HostRequest, Job, StateCells};
 pub use crate::interp::{Config, Interp, Limits};
 pub use crate::port::same_shape;
 pub use crate::program::{FileId, Program};

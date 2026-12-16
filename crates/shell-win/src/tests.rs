@@ -263,17 +263,24 @@ mod windows {
 
 #[cfg(windows)]
 #[test]
-fn window_title_counts_hig_findings_only_with_the_overlay() {
+fn window_title_counts_hig_findings_and_voiceover_stops_only_with_their_overlay() {
     use crate::window::window_title;
-    assert_eq!(window_title(None, None), "SwiftPeek");
-    assert_eq!(window_title(Some("A.swift"), None), "SwiftPeek — A.swift");
+    assert_eq!(window_title(None, None, None), "SwiftPeek");
     assert_eq!(
-        window_title(Some("A.swift"), Some(1)),
+        window_title(Some("A.swift"), None, None),
+        "SwiftPeek — A.swift"
+    );
+    assert_eq!(
+        window_title(Some("A.swift"), Some(1), None),
         "SwiftPeek — A.swift — HIG: 1 finding"
     );
     assert_eq!(
-        window_title(Some("A.swift"), Some(0)),
-        "SwiftPeek — A.swift — HIG: 0 findings"
+        window_title(Some("A.swift"), Some(0), Some(2)),
+        "SwiftPeek — A.swift — HIG: 0 findings — VoiceOver: 2 stops"
+    );
+    assert_eq!(
+        window_title(Some("A.swift"), None, Some(1)),
+        "SwiftPeek — A.swift — VoiceOver: 1 stop"
     );
 }
 
@@ -304,8 +311,8 @@ fn hig_overlay_draws_in_the_window_and_never_in_screenshots() {
             let view = e.view();
             let findings = e.hig_findings();
             let mut text = swiftpeek_text::TextSystem::new();
-            let plain = crate::app::render_frame(&view, 1.0, &mut text, None);
-            let overlaid = crate::app::render_frame(&view, 1.0, &mut text, Some(&findings));
+            let plain = crate::app::render_frame(&view, 1.0, &mut text, None, None);
+            let overlaid = crate::app::render_frame(&view, 1.0, &mut text, Some(&findings), None);
             (plain, overlaid, findings.len())
         })
         .unwrap();
@@ -313,5 +320,19 @@ fn hig_overlay_draws_in_the_window_and_never_in_screenshots() {
     assert_eq!(plain.hig, None);
     assert_eq!(overlaid.hig, Some(3));
     assert_ne!(plain.rgba, overlaid.rgba);
+    assert_eq!(before, shot());
+    // The accessibility inspector too: window pixels only.
+    let (inspected, stops) = engine
+        .run(|e: &mut Engine| {
+            let view = e.view();
+            let stops = e.accessibility_items();
+            let mut text = swiftpeek_text::TextSystem::new();
+            let frame = crate::app::render_frame(&view, 1.0, &mut text, None, Some(&stops));
+            (frame, stops.len())
+        })
+        .unwrap();
+    assert!(stops > 0);
+    assert_eq!(inspected.voiceover, Some(stops));
+    assert_ne!(plain.rgba, inspected.rgba);
     assert_eq!(before, shot());
 }

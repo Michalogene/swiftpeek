@@ -1,0 +1,13 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 3189  lines: 85
+nodes: 845 (559 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     7  struct RightToLeftView
+    56  struct RightToLeftStacksView
+    79  #Preview Arabic list
+    83  #Preview Stacks
+diagnostics: none

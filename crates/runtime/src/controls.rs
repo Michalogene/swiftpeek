@@ -789,7 +789,7 @@ impl Builder<'_> {
                     Some(color.clone()),
                 );
                 let (icon, icon_color) = if nav {
-                    ("chevron.right", Fill::Color(env.color("tertiaryLabel")))
+                    (env.chevron(true), Fill::Color(env.color("tertiaryLabel")))
                 } else {
                     ("chevron.up.chevron.down", color)
                 };
@@ -1615,7 +1615,7 @@ impl Builder<'_> {
         let icon = if expanded {
             "chevron.down"
         } else {
-            "chevron.right"
+            env.chevron(true)
         };
         row.push(self.symbol_node(
             icon,

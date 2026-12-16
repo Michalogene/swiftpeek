@@ -304,7 +304,7 @@ returned to every client. A screenshot is always of a settled generation.
 | `scroll` | `target?`, `direction` + `amount` or `to` | idem |
 | `drag` | `from`, `to` or `by`, `steps?` | idem (drag gestures, scrolling, `refreshable`; ADR-0018) |
 | `navigate_back` | — | pops the stack or dismisses the top presentation |
-| `set_environment` | `device?`, `appearance?`, `dynamic_type?`, `locale?` | idem |
+| `set_environment` | `device?`, `appearance?`, `orientation?`, `dynamic_type?`, `locale?`, `layout_direction?` | idem |
 | `get_diagnostics` | `severity?`, `category?` | structured diagnostics |
 | `reset_state` | — | clears state & navigation |
 | `capabilities` | — | devices, supported APIs, symbol coverage, version |

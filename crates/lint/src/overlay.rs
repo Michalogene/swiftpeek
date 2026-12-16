@@ -28,53 +28,58 @@ pub fn overlay_color(code: &str) -> Color {
 
 /// Draws `findings` over `list` (in their order: later ones on top).
 pub fn overlay(list: &mut DisplayList, findings: &[Finding], text: &mut TextSystem) {
+    for f in findings {
+        callout(list, f.rect, &f.tag, overlay_color(f.code), text);
+    }
+}
+
+/// Draws one tinted outline of `rect` (moved inside the screen) with the chip `tag` above
+/// it (none when empty): the HIG overlay's findings and the accessibility inspector's stops.
+pub fn callout(list: &mut DisplayList, rect: Rect, tag: &str, color: Color, text: &mut TextSystem) {
     let screen = list.size;
     let spec = FontSpec {
         size: TAG_SIZE,
         weight: 600.0,
         ..FontSpec::default()
     };
-    for f in findings {
-        let color = overlay_color(f.code);
-        let r = clamp_rect(f.rect, screen);
-        list.items.push(Item::Fill {
-            shape: Shape::Rect(r),
-            paint: Paint::Solid(color.with_opacity(0.14)),
-        });
-        list.items.push(Item::Stroke {
-            shape: Shape::Rect(r),
-            paint: Paint::Solid(color),
-            width: 1.5,
-        });
-        if f.tag.is_empty() {
-            continue;
-        }
-        let l = text.layout(&f.tag, &spec, TextOptions::default());
-        let chip = Size::new(l.width + 2.0 * TAG_PAD.0, l.height + 2.0 * TAG_PAD.1);
-        let x = r.x.min(screen.width - chip.width).max(0.0);
-        let y = if r.y - chip.height >= 0.0 {
-            r.y - chip.height
-        } else {
-            (r.y).min(screen.height - chip.height).max(0.0)
-        };
-        list.items.push(Item::Fill {
-            shape: Shape::RoundedRect {
-                rect: Rect::new(x, y, chip.width, chip.height),
-                radius: chip.height / 2.0,
-                continuous: true,
-            },
-            paint: Paint::Solid(color),
-        });
-        swiftpeek_runtime::bezel::push_text(
-            &mut list.items,
-            text,
-            &f.tag,
-            &spec,
-            TextOptions::default(),
-            Point::new(x + TAG_PAD.0, y + TAG_PAD.1),
-            Color::WHITE,
-        );
+    let r = clamp_rect(rect, screen);
+    list.items.push(Item::Fill {
+        shape: Shape::Rect(r),
+        paint: Paint::Solid(color.with_opacity(0.14)),
+    });
+    list.items.push(Item::Stroke {
+        shape: Shape::Rect(r),
+        paint: Paint::Solid(color),
+        width: 1.5,
+    });
+    if tag.is_empty() {
+        return;
     }
+    let l = text.layout(tag, &spec, TextOptions::default());
+    let chip = Size::new(l.width + 2.0 * TAG_PAD.0, l.height + 2.0 * TAG_PAD.1);
+    let x = r.x.min(screen.width - chip.width).max(0.0);
+    let y = if r.y - chip.height >= 0.0 {
+        r.y - chip.height
+    } else {
+        (r.y).min(screen.height - chip.height).max(0.0)
+    };
+    list.items.push(Item::Fill {
+        shape: Shape::RoundedRect {
+            rect: Rect::new(x, y, chip.width, chip.height),
+            radius: chip.height / 2.0,
+            continuous: true,
+        },
+        paint: Paint::Solid(color),
+    });
+    swiftpeek_runtime::bezel::push_text(
+        &mut list.items,
+        text,
+        tag,
+        &spec,
+        TextOptions::default(),
+        Point::new(x + TAG_PAD.0, y + TAG_PAD.1),
+        Color::WHITE,
+    );
 }
 
 /// `r` moved inside the screen where it sticks out (an offscreen view is outlined at the

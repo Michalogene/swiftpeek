@@ -59,6 +59,17 @@ pub(crate) struct Element {
     pub(crate) focused: bool,
     pub(crate) selected: bool,
     pub(crate) hidden: bool,
+    /// What VoiceOver adds after the label and value (`.accessibilityHint`).
+    pub(crate) hint: Option<String>,
+    /// Accessibility traits added by the program (`header`, `button`, `selected`…), minus
+    /// those it removed.
+    pub(crate) traits: Vec<String>,
+    /// Left out of the accessibility tree (`.accessibilityHidden(true)`, or inside such a
+    /// view); still drawn and tappable.
+    pub(crate) accessibility_hidden: bool,
+    /// The label is only the name of the SF Symbol the element shows (no text, no
+    /// `.accessibilityLabel`).
+    pub(crate) symbol_label: bool,
     pub(crate) source: Option<String>,
     pub(crate) props: Vec<(String, String)>,
     pub(crate) children: Vec<usize>,
@@ -205,6 +216,15 @@ impl Snapshot {
         if let Some(id) = &e.id {
             m.insert("id".into(), Json::from(id.as_str()));
         }
+        if let Some(h) = &e.hint {
+            m.insert("hint".into(), Json::from(h.as_str()));
+        }
+        if !e.traits.is_empty() {
+            m.insert("traits".into(), json!(e.traits));
+        }
+        if e.accessibility_hidden {
+            m.insert("accessibilityHidden".into(), Json::Bool(true));
+        }
         if include.frames {
             m.insert("frame".into(), frame_json(e.frame));
             if !e.hidden {
@@ -340,6 +360,7 @@ pub(crate) fn snapshot(rendered: &Rendered, session: &mut Session, refs: &mut Re
             parents,
             ..Snapshot::default()
         },
+        a11y_hidden: false,
     };
     if let Some(root) = tree.root {
         let roots = b.walk(root, false, 0);
@@ -355,6 +376,8 @@ struct Builder<'a> {
     tap_below: &'a [bool],
     visible: &'a [Option<Rect>],
     snap: Snapshot,
+    /// Inside a view marked `.accessibilityHidden(true)`.
+    a11y_hidden: bool,
 }
 
 impl Builder<'_> {
@@ -369,7 +392,11 @@ impl Builder<'_> {
         let hidden = hidden
             || matches!(n.draw, Draw::Hidden)
             || matches!(n.draw, Draw::Opacity(o) if o <= 0.001);
-        match self.classify(id, n) {
+        let was_a11y_hidden = self.a11y_hidden;
+        if prop_of(n, "accessibilityHidden").as_deref() == Some("true") {
+            self.a11y_hidden = true;
+        }
+        let out = match self.classify(id, n) {
             Class::Transparent => n
                 .children
                 .iter()
@@ -388,14 +415,45 @@ impl Builder<'_> {
                     .flat_map(|&c| self.walk(c, hidden, depth + 1))
                     .collect();
                 if kids.is_empty() && n.identifier.is_none() && EMPTY_HIDDEN.contains(&role) {
-                    return Vec::new();
+                    Vec::new()
+                } else {
+                    vec![self.element(id, n, r, role, hidden, kids)]
                 }
-                vec![self.element(id, n, r, role, hidden, kids)]
             }
-        }
+        };
+        self.a11y_hidden = was_a11y_hidden;
+        out
     }
 
     fn classify(&self, id: NodeId, n: &ViewNode) -> Class {
+        let class = self.classify_view(id, n);
+        // `.accessibilityElement(children: .combine / .ignore)` makes one element of the
+        // view; `.contain` (or any other accessibility property on a plain stack) a group.
+        match prop_of(n, "accessibilityChildren").as_deref() {
+            Some("combine" | "ignore") => {
+                return match class {
+                    Class::Leaf(role) | Class::Container(role) => Class::Leaf(role),
+                    Class::Transparent => Class::Leaf("group"),
+                };
+            }
+            Some(_) if matches!(class, Class::Transparent) => return Class::Container("group"),
+            _ => {}
+        }
+        if matches!(class, Class::Transparent)
+            && [
+                "accessibilityLabel",
+                "accessibilityValue",
+                "accessibilityHint",
+            ]
+            .iter()
+            .any(|k| prop_of(n, k).is_some())
+        {
+            return Class::Container("group");
+        }
+        class
+    }
+
+    fn classify_view(&self, id: NodeId, n: &ViewNode) -> Class {
         let tap_below = self.tap_below.get(id).copied().unwrap_or(false);
         let leaf_or = |role: &'static str| {
             if tap_below {
@@ -486,6 +544,7 @@ impl Builder<'_> {
                 .map(|(_, v)| v.trim_matches('"').to_owned())
         };
         let mut value = None;
+        let mut symbol_label = false;
         let label = match role {
             "navigation" => prop("title").unwrap_or_default(),
             "textField" => {
@@ -497,19 +556,31 @@ impl Builder<'_> {
                 }
             }
             "image" => match &n.draw {
-                Draw::Symbol { name, .. } => name.clone(),
+                Draw::Symbol { name, .. } => {
+                    symbol_label = true;
+                    name.clone()
+                }
                 _ => prop("name").or_else(|| prop("")).unwrap_or_default(),
             },
             "placeholder" => match &n.draw {
                 Draw::Placeholder { label, .. } => label.clone(),
                 _ => String::new(),
             },
+            // A combined element (`.accessibilityElement(children: .combine)`) reads its texts.
+            "group"
+                if prop("accessibilityChildren")
+                    .is_some_and(|c| c == "combine" || c == "ignore") =>
+            {
+                r.text_of(id)
+            }
             "list" | "scrollView" | "tabView" | "tabBar" | "navigationBar" | "group"
             | "section" | "menu" => String::new(),
             _ => {
                 let t = r.text_of(id);
                 if t.is_empty() {
-                    first_symbol(r, id).unwrap_or_default()
+                    let s = first_symbol(r, id);
+                    symbol_label = s.is_some();
+                    s.unwrap_or_default()
                 } else {
                     t
                 }
@@ -525,6 +596,20 @@ impl Builder<'_> {
         if n.name == "BackButton" {
             value = Some("back".to_owned());
         }
+        // What the program tells VoiceOver wins over what the view shows.
+        let label = match prop("accessibilityLabel") {
+            Some(l) => {
+                symbol_label = false;
+                l
+            }
+            None => label,
+        };
+        if let Some(v) = prop("accessibilityValue") {
+            value = Some(v);
+        }
+        let traits = prop("accessibilityTraits")
+            .map(|t| accessibility_traits(&t))
+            .unwrap_or_default();
         let focused = prop("focused").as_deref() == Some("true")
             || self
                 .session
@@ -543,6 +628,10 @@ impl Builder<'_> {
             focused,
             selected: prop("selected").as_deref() == Some("true"),
             hidden,
+            hint: prop("accessibilityHint").filter(|h| !h.is_empty()),
+            traits,
+            accessibility_hidden: self.a11y_hidden,
+            symbol_label,
             source: n.source.as_ref().map(swiftpeek_runtime::SourceLoc::short),
             props: n.props.clone(),
             children,
@@ -552,6 +641,31 @@ impl Builder<'_> {
         self.snap.by_node.insert(id, i);
         i
     }
+}
+
+/// The property `key` of `n`, without quotes.
+fn prop_of(n: &ViewNode, key: &str) -> Option<String> {
+    n.props
+        .iter()
+        .find(|(k, _)| k == key)
+        .map(|(_, v)| v.trim_matches('"').to_owned())
+}
+
+/// The traits of an `accessibilityTraits` property (`+header -button +selected`): those
+/// added and not removed afterwards, in order, without duplicates.
+fn accessibility_traits(spec: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for t in spec.split_whitespace() {
+        if let Some(name) = t.strip_prefix('-') {
+            out.retain(|x| x != name);
+        } else {
+            let name = t.strip_prefix('+').unwrap_or(t);
+            if !name.is_empty() && !out.iter().any(|x| x == name) {
+                out.push(name.to_owned());
+            }
+        }
+    }
+    out
 }
 
 /// The first SF Symbol drawn in the subtree of `id`.

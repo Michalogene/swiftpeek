@@ -45,6 +45,10 @@ Usage:
       --landscape                   Hold the device in landscape (top on the left)
       --dynamic-type <size>         Dynamic Type size: xSmall … large (default) … xxxLarge,
                                     accessibility1 … accessibility5 (or ax1 … ax5)
+      --locale <id>                 Locale numbers and dates are formatted in: en_US
+                                    (default), en_GB, fr_FR, de_DE, es_ES, it_IT, pt_BR,
+                                    ja_JP, ar, he_IL (Arabic and Hebrew lay out right to left)
+      --rtl / --ltr                 Force the layout direction
       --dark                        Dark color scheme
       --no-chrome                   Do not draw the status bar, Dynamic Island and home
                                     indicator
@@ -541,10 +545,23 @@ fn parse_render_args<'a>(args: &[&'a str]) -> Result<RenderArgs<'a>, String> {
     };
     let mut file = None;
     let mut landscape = false;
+    let mut direction = None;
     let mut it = args.iter();
     while let Some(&a) = it.next() {
         match a {
             "--landscape" => landscape = true,
+            "--rtl" => direction = Some(true),
+            "--ltr" => direction = Some(false),
+            "--locale" => {
+                let id = it.next().ok_or("--locale expects an identifier")?;
+                r.options.locale = swiftpeek_runtime::locale::by_id(id).ok_or_else(|| {
+                    let ids: Vec<&str> = swiftpeek_runtime::locale::ALL
+                        .iter()
+                        .map(|l| l.id)
+                        .collect();
+                    format!("unknown locale `{id}` (known: {})", ids.join(", "))
+                })?;
+            }
             "--dynamic-type" => {
                 let s = it.next().ok_or("--dynamic-type expects a size")?;
                 r.options.dynamic_type = swiftpeek_runtime::DynamicTypeSize::from_name(s)
@@ -589,6 +606,7 @@ fn parse_render_args<'a>(args: &[&'a str]) -> Result<RenderArgs<'a>, String> {
             other => return Err(format!("unexpected argument `{other}`")),
         }
     }
+    r.options.right_to_left = direction.unwrap_or(r.options.locale.rtl);
     if landscape {
         r.options.device = r
             .options

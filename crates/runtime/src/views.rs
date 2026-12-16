@@ -574,7 +574,7 @@ impl Builder<'_> {
         let chevron_env = Self::symbol_env(env, 13.0, Some(600.0));
         let fill = Fill::Color(env.color("tertiaryLabel"));
         row.push(self.symbol_node(
-            "chevron.right",
+            env.chevron(true),
             &chevron_env,
             &format!("{p}/chevron"),
             Some(fill),

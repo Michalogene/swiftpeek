@@ -22,6 +22,7 @@ pub mod check;
 mod chrome;
 mod compose;
 mod controls;
+mod direction;
 mod gesture;
 mod interact;
 mod json;
@@ -35,6 +36,8 @@ mod views;
 pub mod visible;
 
 #[cfg(test)]
+mod direction_tests;
+#[cfg(test)]
 mod environment_tests;
 #[cfg(test)]
 mod tests;
@@ -45,6 +48,7 @@ use std::rc::Rc;
 
 use swiftpeek_devices::DeviceProfile;
 use swiftpeek_index::{Diagnostic, ProjectIndex};
+pub use swiftpeek_interp::locale::{self, Locale};
 use swiftpeek_interp::value::List;
 use swiftpeek_interp::{Config, HostRequest, Interp, Program, Value};
 use swiftpeek_layout::{Kind, Point, Rect, Screen, Size};
@@ -84,6 +88,11 @@ pub struct RenderOptions {
     pub chrome: bool,
     /// The Dynamic Type size (`@Environment(\.dynamicTypeSize)`, text styles, symbols).
     pub dynamic_type: DynamicTypeSize,
+    /// The locale numbers and dates are formatted in (`@Environment(\.locale)`).
+    pub locale: &'static Locale,
+    /// The layout direction is right to left (`@Environment(\.layoutDirection)`): the
+    /// screen, its bars and controls are mirrored (ADR-0021). [`Locale::rtl`] by default.
+    pub right_to_left: bool,
 }
 
 impl Default for RenderOptions {
@@ -93,6 +102,8 @@ impl Default for RenderOptions {
             scheme: Scheme::Light,
             chrome: true,
             dynamic_type: DynamicTypeSize::Large,
+            locale: &locale::EN_US,
+            right_to_left: false,
         }
     }
 }
@@ -337,6 +348,7 @@ pub struct Session {
 fn sync_environment(interp: &mut Interp, options: &RenderOptions) {
     let dt = options.dynamic_type;
     interp.set_dynamic_type(dt.as_str(), dt.uikit_name());
+    interp.set_locale(options.locale, options.right_to_left);
     let d = options.device;
     let horizontal = if d.is_landscape() && d.screen.width >= LARGE_PHONE_LANDSCAPE_WIDTH {
         "regular"
@@ -450,6 +462,13 @@ impl Session {
     /// state is kept.
     pub fn set_dynamic_type(&mut self, size: DynamicTypeSize) {
         self.options.dynamic_type = size;
+        sync_environment(&mut self.interp, &self.options);
+    }
+
+    /// Changes the locale and the layout direction (ADR-0021); view state is kept.
+    pub fn set_locale(&mut self, locale: &'static Locale, right_to_left: bool) {
+        self.options.locale = locale;
+        self.options.right_to_left = right_to_left;
         sync_environment(&mut self.interp, &self.options);
     }
 
@@ -619,12 +638,20 @@ impl Session {
         builder.compact_height = self.options.device.is_landscape();
         let mut env = build::Env::new(scheme);
         env.dynamic_type = self.options.dynamic_type;
+        env.rtl = self.options.right_to_left;
+        env.locale = self.options.locale;
         let nodes = builder.build(&self.root, &env, "0");
         let root = match builder.vstack_or_single("root", nodes).first() {
             Some(&r) => r,
             None => builder.container("root", "EmptyView", Kind::Leaf, Vec::new()),
         };
         let root = builder.present_layers(root);
+        if self.options.right_to_left
+            && let Some(n) = builder.tree.nodes.get_mut(root)
+            && n.rtl.is_none()
+        {
+            n.rtl = Some(true);
+        }
         builder.tree.root = Some(root);
         let mut laid = laid_out(
             &builder.tree,
@@ -838,6 +865,7 @@ impl Session {
                 safe_bottom: screen.safe_area.max_y(),
                 screen_bottom: screen.size.height,
                 truncated: Vec::new(),
+                rtl: false,
             };
             painter.paint(root, 0);
             truncated = painter.truncated;
@@ -973,6 +1001,14 @@ impl Session {
     /// Records how far each scroll view of `tree` can scroll and clamps the stored offsets.
     fn update_scroll_limits(&mut self, tree: &ViewTree, frames: &[Rect]) {
         self.ui.scroll_limits.clear();
+        self.ui.rtl_scrolls = direction::right_to_left_nodes(tree)
+            .into_iter()
+            .filter_map(|i| {
+                tree.get(i)
+                    .filter(|n| matches!(n.layout, Kind::Scroll { .. }))
+                    .map(|n| n.id.clone())
+            })
+            .collect();
         for (i, node) in tree.nodes.iter().enumerate() {
             let Kind::Scroll {
                 horizontal,
@@ -1022,6 +1058,12 @@ impl Session {
             return false;
         };
         let dx = if dx.is_finite() { dx } else { 0.0 };
+        // Right to left, the content is mirrored: its offset grows as it moves right.
+        let dx = if self.ui.rtl_scrolls.contains(id) {
+            -dx
+        } else {
+            dx
+        };
         let dy = if dy.is_finite() { dy } else { 0.0 };
         let cur = self
             .ui
@@ -1071,8 +1113,13 @@ impl Session {
             self.ui.momentum.remove(&id);
             return self.scroll(&id, from.x - to.x, from.y - to.y);
         }
-        let dx = to.x - from.x;
-        if from.x < 20.0 && dx > 80.0 && (to.y - from.y).abs() < dx {
+        // The back swipe starts at the leading edge: the right one right to left.
+        let (edge, dx) = if self.options.right_to_left {
+            (self.options.device.screen.width - from.x, from.x - to.x)
+        } else {
+            (from.x, to.x - from.x)
+        };
+        if edge < 20.0 && dx > 80.0 && (to.y - from.y).abs() < dx {
             return self.navigate_back();
         }
         false
@@ -1672,7 +1719,9 @@ fn laid_out(
         scale: screen.scale,
         layouts: Some(layouts),
     };
-    swiftpeek_layout::layout_detailed(&ltree, root, screen, &mut m)
+    let mut laid = swiftpeek_layout::layout_detailed(&ltree, root, screen, &mut m);
+    direction::mirror(tree, root, &mut laid.frames);
+    laid
 }
 
 /// The `GeometryProxy` of a reader laid out at `frame` (screen coordinates): its size, its

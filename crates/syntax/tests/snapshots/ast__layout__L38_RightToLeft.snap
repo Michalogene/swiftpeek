@@ -1,0 +1,100 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct RightToLeftView @7:1
+  (: View)
+  (var @8:5 @State private on = true)
+  (var @9:5 @State private level = 0.3)
+  (var @11:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call NavigationStack
+                (trailing
+                  (closure
+                    (call
+                      (.
+                        (call List
+                          (trailing
+                            (closure
+                              (call Section "القسم"
+                                (trailing
+                                  (closure
+                                    (call HStack
+                                      (trailing
+                                        (closure
+                                          (call (. (call Image (systemName: "star.fill")) accessibilityIdentifier) "star")
+                                          (call (. (call Text "مرحبا") accessibilityIdentifier) "hello")
+                                          (call Spacer)
+                                          (call (. (call Text 1234.5 (format: .number)) accessibilityIdentifier) "number"))))
+                                    (call (. (call Toggle "تشغيل" (isOn: $on)) accessibilityIdentifier) "toggle")
+                                    (call (. (call Slider (value: $level)) accessibilityIdentifier) "slider")
+                                    (call (. (call ProgressView (value: 0.25)) accessibilityIdentifier) "progress")
+                                    (call
+                                      (.
+                                        (call NavigationLink "التالي" (trailing (closure (call Text "التفاصيل"))))
+                                        accessibilityIdentifier)
+                                      "link"))))
+                              (call Section
+                                (trailing
+                                  (closure
+                                    (call
+                                      (.
+                                        (call HStack
+                                          (trailing
+                                            (closure
+                                              (call (. (call Text "A") accessibilityIdentifier) "ltr-a")
+                                              (call (. (call Text "B") accessibilityIdentifier) "ltr-b"))))
+                                        environment)
+                                      \.layoutDirection
+                                      .leftToRight)
+                                    (call (. (call (. (call Text "Leading") padding) .leading 30) accessibilityIdentifier) "padded")))))))
+                        navigationTitle)
+                      "العنوان"))))
+              environment)
+            \.layoutDirection
+            .rightToLeft)
+          environment)
+        \.locale
+        (call Locale (identifier: "ar"))))))
+(struct RightToLeftStacksView @56:1
+  (: View)
+  (var @57:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call VStack
+                (alignment: .leading)
+                (spacing: 8)
+                (trailing
+                  (closure
+                    (call HStack
+                      (spacing: 10)
+                      (trailing
+                        (closure
+                          (call (. (call (. (. Color red) frame) (width: 40) (height: 40)) accessibilityIdentifier) "first")
+                          (call
+                            (. (call (. (. Color green) frame) (width: 60) (height: 40)) accessibilityIdentifier)
+                            "second"))))
+                    (call (. (call Text "Leading text") accessibilityIdentifier) "leading")
+                    (call
+                      (.
+                        (call (. (call (. (. Color blue) frame) (width: 50) (height: 20)) offset) (x: 20))
+                        accessibilityIdentifier)
+                      "offset")
+                    (call
+                      (.
+                        (call (. (call Text "Trailing") frame) (maxWidth: .infinity) (alignment: .trailing))
+                        accessibilityIdentifier)
+                      "trailing"))))
+              padding))
+          environment)
+        \.layoutDirection
+        .rightToLeft))))
+(#Preview "Arabic list" (trailing (closure (call RightToLeftView))))
+(#Preview "Stacks" (trailing (closure (call RightToLeftStacksView))))

@@ -62,6 +62,7 @@ pub fn measure(
             scheme,
             chrome: true,
             dynamic_type: swiftpeek_runtime::DynamicTypeSize::Large,
+            ..RenderOptions::default()
         };
         let r = render_preview(&index, &key, preview, options, assets)
             .ok_or_else(|| format!("{rel}: no preview #{preview}"))?;

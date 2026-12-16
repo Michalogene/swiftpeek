@@ -533,7 +533,7 @@ impl Builder<'_> {
         let tint = Fill::Color(env.accent());
         let e = Self::symbol_env(env, 17.0, Some(600.0));
         let chevron = self.symbol_node(
-            "chevron.left",
+            env.chevron(false),
             &e,
             &format!("{p}/back/chevron"),
             Some(tint.clone()),

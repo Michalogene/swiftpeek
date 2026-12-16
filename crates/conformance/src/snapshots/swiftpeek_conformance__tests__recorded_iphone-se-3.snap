@@ -8,7 +8,7 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | device | system | previews | views | exact | text | drift | accepted | missing-swiftpeek | missing-simulator | offscreen |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `iphone-se-3` | iOS 18.6 · SwiftPeek conformance iphone-se-3 · Xcode 16.4 | 47 | 299 | 186 | 97 | 0 | 16 | 0 | 0 | 0 |
+| `iphone-se-3` | iOS 18.6 · SwiftPeek conformance iphone-se-3 · Xcode 16.4 | 54 | 329 | 193 | 109 | 11 | 16 | 0 | 0 | 0 |
 
 ## iPhone SE (3rd generation) (`iphone-se-3`)
 
@@ -25,6 +25,18 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 | tabBar | — | 0 618 375×49 |
 | toolbar | — | 0 618 375×49 |
 
+### Landscape
+
+| property | SwiftPeek | simulator |
+|---|---|---|
+| screen | 667×375 | 667×375 |
+| safe area (top, left, bottom, right) | 0, 0, 0, 0 | 0, 0, 0, 0 |
+| status bar height | 0 | 0 |
+| navigationBar | — | 0 0 667×44 |
+| navigationBarLarge | — | 0 0 667×44 |
+| tabBar | — | 0 343 667×32 |
+| toolbar | — | 0 343 667×32 |
+
 ### Text styles
 
 | style | size | SwiftPeek line height | simulator line height | SwiftPeek line pitch | ascender | descender | leading |
@@ -40,6 +52,23 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 | footnote | 13 | 15.51 | 15.51 | 18 | 12.38 | -3.14 | 2.49 |
 | caption | 12 | 14.32 | 14.32 | 16 | 11.43 | -2.89 | 1.68 |
 | caption2 | 11 | 13.13 | 13.13 | 13 | 10.47 | -2.65 | -0.13 |
+
+### Dynamic Type
+
+| size | point sizes as SwiftPeek | differences (SwiftPeek / simulator) |
+|---|---|---|
+| xSmall | 11/11 | — |
+| small | 11/11 | — |
+| medium | 11/11 | — |
+| large | 11/11 | — |
+| xLarge | 11/11 | — |
+| xxLarge | 11/11 | — |
+| xxxLarge | 11/11 | — |
+| accessibility1 | 11/11 | — |
+| accessibility2 | 11/11 | — |
+| accessibility3 | 11/11 | — |
+| accessibility4 | 11/11 | — |
+| accessibility5 | 11/11 | — |
 
 ### Views
 
@@ -355,4 +384,47 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 | `tag-Windows` | text | 219 267.5 90.5×28.5 | 222 267.5 90×28.5 | -3 | 0 | 0.5 | 0 |
 | `any-1` | text | 183 399 51×20.5 | 182.25 399 51.5×20.5 | 0.75 | 0 | -0.5 | 0 |
 
-11 of 47 previews have every view within the strict tolerance.
+#### layout/L36_DynamicType.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `large-title` | text | 25 121 243×62.5 | 32.5 121 230.5×62.5 | -7.5 | 0 | 12.5 | 0 |
+| `headline` | text | 25 191.5 163×48 | 32.5 191.5 160×48 | -7.5 | 0 | 3 | 0 |
+| `body` | text | 25 247.5 325×192 | 32.5 247.5 310×192 | -7.5 | 0 | 15 | 0 |
+| `symbol` | drift · text | 25 447.5 51.5×47.5 | 32.5 447.5 51.5×47 | -7.5 | 0 | 0 | 0.5 |
+| `footnote` | text | 84.5 451.5 131.5×39.5 | 92 451.25 126.5×39.5 | -7.5 | 0.25 | 5 | 0 |
+| `caption2` | text | 25 503 128×35 | 32.5 502.5 122×35 | -7.5 | 0.5 | 6 | 0 |
+| `fixed` | drift · text | 25 546 79.5×20.5 | 32.5 545.5 82×20.5 | -7.5 | 0.5 | -2.5 | 0 |
+
+#### layout/L36_DynamicType.swift #1
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `large-title` | text | 32 253 148×37 | 30 253 139.5×37 | 2 | 0 | 8.5 | 0 |
+| `headline` | text | 32 298 59×17 | 30 298 59.5×17 | 2 | 0 | -0.5 | 0 |
+| `body` | text | 32 323 311.5×36 | 30 323 315×36 | 2 | 0 | -3.5 | 0 |
+| `symbol` | text | 32 367 18×17 | 30 367 18.5×17 | 2 | 0 | -0.5 | 0 |
+| `footnote` | text | 58 368.5 50.5×14.5 | 56.5 368.25 51×14.5 | 1.5 | 0.25 | -0.5 | 0 |
+| `caption2` | text | 32 392 51×13.5 | 30 392 51×13.5 | 2 | 0 | 0 | 0 |
+| `fixed` | text | 32 413.5 79.5×20.5 | 30 413.5 82×20.5 | 2 | 0 | -2.5 | 0 |
+
+#### layout/L36_DynamicType.swift #2
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `large-title` | drift · text | 23.5 209 188×48 | 17 223.5 178.5×48 | 6.5 | -14.5 | 9.5 | 0 |
+| `headline` | drift · text | 23.5 265 94.5×27.5 | 17 279.5 92.5×27.5 | 6.5 | -14.5 | 2 | 0 |
+| `body` | drift · text | 23.5 300.5 328.5×85.5 | 17 315 341×56.5 | 6.5 | -14.5 | -12.5 | 29 |
+| `symbol` | drift · text | 23.5 394 30×27.5 | 17 379.5 29.5×27 | 6.5 | 14.5 | 0.5 | 0.5 |
+| `footnote` | drift · text | 61.5 396 74.5×23 | 54.5 381.5 76×23 | 7 | 14.5 | -1.5 | 0 |
+| `caption2` | drift · text | 23.5 429.5 73×20.5 | 17 414.5 73.5×20.5 | 6.5 | 15 | -0.5 | 0 |
+| `fixed` | drift · text | 23.5 458 79.5×20.5 | 17 443 82×20.5 | 6.5 | 15 | -2.5 | 0 |
+
+#### layout/L36_DynamicType.swift #3
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `row` | drift · text | 32 74.5 84.5×25.5 | 32 72.75 82.5×25.5 | 0 | 1.75 | 2 | 0 |
+| `label-row` | drift · text | 32 118.5 134.5×33 | 32 113 137.5×33 | 0 | 5.5 | -3 | 0 |
+
+14 of 54 previews have every view within the strict tolerance.

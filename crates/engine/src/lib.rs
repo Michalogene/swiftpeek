@@ -16,6 +16,7 @@
 
 #![forbid(unsafe_code)]
 
+mod a11y;
 mod engine;
 mod ui;
 
@@ -28,6 +29,7 @@ use std::thread::JoinHandle;
 
 use swiftpeek_protocol::{Outcome, Request, json};
 
+pub use crate::a11y::{AccessibilityItem, NO_LABEL, SMALL_TARGET, SYMBOL_LABEL};
 pub use crate::engine::{Engine, Input, View};
 
 /// Name of this crate, used by `swiftpeek --version --verbose` and diagnostics.

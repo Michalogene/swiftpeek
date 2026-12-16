@@ -220,6 +220,8 @@ pub(crate) struct UiState {
     pub(crate) scroll_offsets: BTreeMap<String, (f32, f32)>,
     /// Largest offset of each scroll view of the last render.
     pub(crate) scroll_limits: BTreeMap<String, (f32, f32)>,
+    /// Scroll views laid out right to left: a finger moving right scrolls them forward.
+    pub(crate) rtl_scrolls: BTreeSet<String>,
     /// Scroll views moving after a fling.
     pub(crate) momentum: BTreeMap<String, Momentum>,
     /// Frames of the last render by identity (menus open next to their button).

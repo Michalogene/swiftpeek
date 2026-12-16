@@ -32,7 +32,7 @@ use swiftpeek_layout::Rect;
 use swiftpeek_runtime::{NodeId, Rendered, SourceLoc};
 
 pub use crate::contrast::{contrast_ratio, relative_luminance};
-pub use crate::overlay::{overlay, overlay_color};
+pub use crate::overlay::{callout, overlay, overlay_color};
 
 /// Name of this crate, used by `swiftpeek --version --verbose` and diagnostics.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");

@@ -21,7 +21,7 @@ pub fn check_render(source: &str, twice: bool) -> Result<(), String> {
     let count = index.previews_in("main.swift").count().min(MAX_PREVIEWS);
     for n in 0..count {
         // Previews alternate the scheme; every third one is laid out at an accessibility
-        // size and every fourth one in landscape.
+        // size, every fourth one in landscape and every fifth one right to left in Arabic.
         let options = RenderOptions {
             device: if n % 4 == 3 {
                 swiftpeek_devices::IPHONE_SE_3.oriented(swiftpeek_devices::Orientation::Landscape)
@@ -39,6 +39,12 @@ pub fn check_render(source: &str, twice: bool) -> Result<(), String> {
             } else {
                 crate::DynamicTypeSize::Large
             },
+            locale: if n % 5 == 4 {
+                crate::locale::by_id("ar").unwrap_or(&crate::locale::EN_US)
+            } else {
+                &crate::locale::EN_US
+            },
+            right_to_left: n % 5 == 4,
         };
         let open = || {
             Session::open_with(

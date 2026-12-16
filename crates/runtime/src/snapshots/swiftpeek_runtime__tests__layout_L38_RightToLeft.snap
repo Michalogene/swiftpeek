@@ -1,0 +1,94 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+RightToLeftView @ 0 20 375×647
+  .background [rtl] @ 0 20 375×647
+    NavigationStack(title: "العنوان") @ 0 20 375×647
+      NavigationBar @ 0 20 375×44
+        .padding @ 0 42 375×0
+          HStack @ 16 42 343×0
+            HStack @ 359 42 0×0
+            Spacer @ 16 42 343×0
+            HStack @ 16 42 0×0
+      LargeTitle @ 0 64 375×52
+        .padding @ 239.5 64 135.5×52
+          Text("العنوان") @ 255.5 67 103.5×41
+      Content @ 0 116 375×551
+        .background @ 0 116 375×551
+          List(style: insetGrouped) @ 0 116 375×551
+            .padding @ 0 116 375×402
+              VStack @ 0 116 375×382
+                .padding @ 0 116 375×276.5
+                  Section @ 16 116 343×259
+                    .padding @ 295.5 116 63.5×39
+                      Text("القسم") @ 311.5 133 31.5×16
+                    .clipShape @ 16 155 343×220
+                      .background @ 16 155 343×220
+                        VStack @ 16 155 343×220
+                          .overlay @ 16 155 343×44
+                            Row @ 16 155 343×44
+                              .padding @ 16 156 343×42.5
+                                HStack @ 32 167 311×20.5
+                                  Image(systemName: "star.fill") #star @ 321 167 22×20.5
+                                  Text("مرحبا") #hello @ 277 167 36×20.5
+                                  Spacer @ 97 177 172×0
+                                  Text("١٬٢٣٤٫٥") #number @ 32 167 57×20.5
+                            .padding @ 16 198.5 343×0.5
+                              Divider @ 16 198.5 327×0.5
+                          .overlay @ 16 199 343×44
+                            Row @ 16 199 343×44
+                              .padding @ 16 200 343×42.5
+                                Toggle(isOn: true) #toggle @ 32 205.5 311×31
+                                  HStack @ 32 205.5 311×31
+                                    Text("تشغيل") @ 295.5 211 47.5×20.5
+                                    Spacer @ 91 221 196.5×0
+                                    Switch @ 32 205.5 51×31
+                            .padding @ 16 242.5 343×0.5
+                              Divider @ 16 242.5 327×0.5
+                          .overlay @ 16 243 343×44
+                            Row @ 16 243 343×44
+                              .padding @ 16 245.5 343×39
+                                Slider(value: 0.3) #slider @ 32 249.5 311×31
+                                  HStack @ 32 249.5 311×31
+                                    .frame @ 32 249.5 311×31
+                                      SliderTrack @ 32 249.5 311×31
+                            .padding @ 16 286.5 343×0.5
+                              Divider @ 16 286.5 327×0.5
+                          .overlay @ 16 287 343×44
+                            Row @ 16 287 343×44
+                              .padding @ 16 303 343×12
+                                ProgressView(value: 0.25) #progress @ 32 307 311×4
+                                  .frame @ 32 307 311×4
+                                    VStack @ 32 307 311×4
+                                      .frame @ 32 307 311×4
+                                        ProgressBar @ 32 307 311×4
+                            .padding @ 16 330.5 343×0.5
+                              Divider @ 16 330.5 327×0.5
+                          Row @ 16 331 343×44
+                            .padding @ 16 332 343×42.5
+                              NavigationLink #link @ 32 343 311×20.5
+                                .frame @ 50 343 293×20.5
+                                  Text("التالي") @ 306 343 37×20.5
+                                Image(systemName: "chevron.left") @ 32 346 10×14
+                        SectionBackground(cornerRadius: 10) @ 16 155 343×220
+                .padding @ 0 392.5 375×105.5
+                  Section @ 16 410 343×88
+                    .clipShape @ 16 410 343×88
+                      .background @ 16 410 343×88
+                        VStack @ 16 410 343×88
+                          .overlay @ 16 410 343×44
+                            Row @ 16 410 343×44
+                              .padding @ 296.5 411 62.5×42.5
+                                HStack [ltr] @ 312.5 422 30.5×20.5
+                                  Text("A") #ltr-a @ 312.5 422 11.5×20.5
+                                  Text("B") #ltr-b @ 332 422 11×20.5
+                            .padding @ 16 453.5 343×0.5
+                              Divider @ 16 453.5 327×0.5
+                          Row @ 16 454 343×44
+                            .padding @ 236.5 455 122.5×42.5
+                              .padding(0, 30, 0, 0) #padded @ 252.5 466 90.5×20.5
+                                Text("Leading") @ 252.5 466 60.5×20.5
+                        SectionBackground(cornerRadius: 10) @ 16 410 343×88
+          ListBackground @ 0 116 375×551
+    NavigationBackground @ 0 0 375×667

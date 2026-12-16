@@ -124,8 +124,12 @@ pub(crate) mod cmd {
     pub(crate) const CLOSE: usize = 1207;
     pub(crate) const HIG: usize = 1208;
     pub(crate) const ROTATE: usize = 1209;
+    pub(crate) const RTL: usize = 1210;
+    pub(crate) const INSPECTOR: usize = 1211;
     /// Dynamic Type sizes, `TEXT_SIZE + index` in `DynamicTypeSize::ALL`.
     pub(crate) const TEXT_SIZE: usize = 1300;
+    /// Locales, `LOCALE + index` in `swiftpeek_runtime::locale::ALL`.
+    pub(crate) const LOCALE: usize = 1400;
 }
 
 /// Which menu to open.
@@ -793,6 +797,7 @@ impl Ui {
                         orientation: None,
                         dynamic_type: None,
                         locale: None,
+                        right_to_left: None,
                     },
                     screenshot: false,
                 });
@@ -814,6 +819,7 @@ impl Ui {
                         }),
                         dynamic_type: None,
                         locale: None,
+                        right_to_left: None,
                     },
                     screenshot: false,
                 });
@@ -827,6 +833,38 @@ impl Ui {
                             orientation: None,
                             dynamic_type: Some(d.as_str().to_owned()),
                             locale: None,
+                            right_to_left: None,
+                        },
+                        screenshot: false,
+                    });
+                }
+            }
+            cmd::RTL => {
+                let rtl = !f.is_some_and(|f| f.right_to_left);
+                self.post_request(Request {
+                    command: Command::SetEnvironment {
+                        device: None,
+                        appearance: None,
+                        orientation: None,
+                        dynamic_type: None,
+                        locale: None,
+                        right_to_left: Some(rtl),
+                    },
+                    screenshot: false,
+                });
+            }
+            id if (cmd::LOCALE..cmd::LOCALE + swiftpeek_runtime::locale::ALL.len())
+                .contains(&id) =>
+            {
+                if let Some(l) = swiftpeek_runtime::locale::ALL.get(id - cmd::LOCALE) {
+                    self.post_request(Request {
+                        command: Command::SetEnvironment {
+                            device: None,
+                            appearance: None,
+                            orientation: None,
+                            dynamic_type: None,
+                            locale: Some(l.id.to_owned()),
+                            right_to_left: None,
                         },
                         screenshot: false,
                     });
@@ -840,6 +878,12 @@ impl Ui {
             cmd::HIG => {
                 let on = !self.app.shared.overlay.load(Ordering::Acquire);
                 self.app.shared.overlay.store(on, Ordering::Release);
+                self.app.shared.force.store(true, Ordering::Release);
+                self.app.engine.post(|_: &mut Engine| {});
+            }
+            cmd::INSPECTOR => {
+                let on = !self.app.shared.inspector.load(Ordering::Acquire);
+                self.app.shared.inspector.store(on, Ordering::Release);
                 self.app.shared.force.store(true, Ordering::Release);
                 self.app.engine.post(|_: &mut Engine| {});
             }
@@ -872,6 +916,7 @@ impl Ui {
                             orientation: None,
                             dynamic_type: None,
                             locale: None,
+                            right_to_left: None,
                         },
                         screenshot: false,
                     });
@@ -956,6 +1001,7 @@ impl Ui {
             0x52 => self.command(cmd::RESET),
             0x54 => self.command(cmd::TOPMOST),
             0x48 => self.command(cmd::HIG),
+            0x49 => self.command(cmd::INSPECTOR),
             0x4C => self.command(cmd::ROTATE),
             _ => {
                 // SAFETY: a pure lookup in the active keyboard layout.
@@ -1054,7 +1100,7 @@ impl Ui {
     fn new_frame(&mut self) -> Option<After> {
         let frame = self.app.shared.frame.lock().ok()?.take()?;
         // A frame of an older scale (zoom in progress): wait for the right one.
-        let title = window_title(frame.key.as_deref(), frame.hig);
+        let title = window_title(frame.key.as_deref(), frame.hig, frame.voiceover);
         let t = wide(&title);
         // SAFETY: sets our window's title (shown in the taskbar).
         unsafe { SetWindowTextW(self.hwnd, t.as_ptr()) };
@@ -1081,8 +1127,13 @@ impl Ui {
     }
 }
 
-/// The window title: the file, and the number of HIG findings while the overlay is on.
-pub(crate) fn window_title(key: Option<&str>, hig: Option<usize>) -> String {
+/// The window title: the file, the number of HIG findings while the overlay is on and the
+/// number of VoiceOver stops while the accessibility inspector is.
+pub(crate) fn window_title(
+    key: Option<&str>,
+    hig: Option<usize>,
+    voiceover: Option<usize>,
+) -> String {
     let mut t = match key {
         Some(k) => format!("SwiftPeek — {k}"),
         None => "SwiftPeek".to_owned(),
@@ -1090,6 +1141,12 @@ pub(crate) fn window_title(key: Option<&str>, hig: Option<usize>) -> String {
     if let Some(n) = hig {
         t.push_str(&format!(
             " — HIG: {n} finding{}",
+            if n == 1 { "" } else { "s" }
+        ));
+    }
+    if let Some(n) = voiceover {
+        t.push_str(&format!(
+            " — VoiceOver: {n} stop{}",
             if n == 1 { "" } else { "s" }
         ));
     }
@@ -1254,6 +1311,26 @@ fn run_menu(
                 }
                 add(menu, MF_POPUP, tm as usize, "Text size (Dynamic Type)");
             }
+            // SAFETY: as above.
+            let lm = unsafe { CreatePopupMenu() };
+            if !lm.is_null() {
+                for (i, l) in swiftpeek_runtime::locale::ALL.iter().enumerate() {
+                    let checked = if frame.is_some_and(|f| f.locale.id == l.id) {
+                        MF_CHECKED
+                    } else {
+                        0
+                    };
+                    add(lm, MF_STRING | checked, cmd::LOCALE + i, l.name);
+                }
+                add(menu, MF_POPUP, lm as usize, "Language (locale)");
+            }
+            let rtl = frame.is_some_and(|f| f.right_to_left);
+            add(
+                menu,
+                MF_STRING | if rtl { MF_CHECKED } else { 0 },
+                cmd::RTL,
+                "Right to left",
+            );
             add(menu, MF_SEPARATOR, 0, "");
             let dark = frame.is_some_and(|f| f.scheme == Scheme::Dark);
             add(
@@ -1276,6 +1353,13 @@ fn run_menu(
                 MF_STRING | if hig { MF_CHECKED } else { 0 },
                 cmd::HIG,
                 "HIG overlay\tCtrl+H",
+            );
+            let inspector = frame.is_some_and(|f| f.voiceover.is_some());
+            add(
+                menu,
+                MF_STRING | if inspector { MF_CHECKED } else { 0 },
+                cmd::INSPECTOR,
+                "Accessibility inspector\tCtrl+I",
             );
             add(menu, MF_SEPARATOR, 0, "");
             add(menu, MF_STRING, cmd::ZOOM_IN, "Zoom in\tCtrl++");

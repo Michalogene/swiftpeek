@@ -13,9 +13,10 @@ use swiftpeek_protocol::{
     Target,
 };
 use swiftpeek_runtime::{
-    Assets, DynamicTypeSize, Key, NodeId, RenderOptions, Rendered, Scheme, Session,
+    Assets, DynamicTypeSize, Key, Locale, NodeId, RenderOptions, Rendered, Scheme, Session,
 };
 
+use crate::a11y::{self, AccessibilityItem};
 use crate::ui::{self, Refs, Snapshot};
 
 /// Most render + settle rounds after one action (a program that keeps scheduling work, such
@@ -69,6 +70,8 @@ pub struct Engine {
     device: &'static DeviceProfile,
     scheme: Scheme,
     dynamic_type: DynamicTypeSize,
+    locale: &'static Locale,
+    right_to_left: bool,
     /// Diagnostics already reported (the next action reports only new ones).
     reported: BTreeSet<String>,
 }
@@ -85,6 +88,8 @@ impl Engine {
             device: swiftpeek_devices::default_device(),
             scheme: Scheme::Light,
             dynamic_type: DynamicTypeSize::Large,
+            locale: &swiftpeek_runtime::locale::EN_US,
+            right_to_left: false,
             reported: BTreeSet::new(),
         }
     }
@@ -211,6 +216,7 @@ impl Engine {
                 orientation,
                 dynamic_type,
                 locale,
+                right_to_left,
             } => self.set_environment(
                 device.as_deref(),
                 appearance,
@@ -219,7 +225,8 @@ impl Engine {
                     swiftpeek_protocol::Orientation::Landscape => Orientation::Landscape,
                 }),
                 dynamic_type.as_deref(),
-                locale,
+                locale.as_deref(),
+                right_to_left,
             ),
             Command::ResetState => self.act(None, |a| {
                 a.session.reset_state();
@@ -378,6 +385,8 @@ impl Engine {
             scheme: self.scheme,
             chrome: true,
             dynamic_type: self.dynamic_type,
+            locale: self.locale,
+            right_to_left: self.right_to_left,
         };
         let assets = Assets::scan(index.root());
         let Some(mut session) = Session::open(&index, &preview_key, n, options, assets) else {
@@ -528,6 +537,15 @@ impl Engine {
         );
         m.insert("appearance".into(), Json::from(self.scheme.as_str()));
         m.insert("dynamicType".into(), Json::from(self.dynamic_type.as_str()));
+        m.insert("locale".into(), Json::from(self.locale.id));
+        m.insert(
+            "layoutDirection".into(),
+            Json::from(if self.right_to_left {
+                "rightToLeft"
+            } else {
+                "leftToRight"
+            }),
+        );
         Json::Object(m)
     }
 
@@ -924,7 +942,8 @@ impl Engine {
         appearance: Option<Appearance>,
         orientation: Option<Orientation>,
         dynamic_type: Option<&str>,
-        locale: Option<String>,
+        locale: Option<&str>,
+        right_to_left: Option<bool>,
     ) -> Outcome {
         let orientation = orientation.unwrap_or(self.device.orientation);
         let device = match device {
@@ -956,14 +975,33 @@ impl Engine {
                 }
             },
         };
-        let mut ignored = Vec::new();
-        if let Some(l) = locale.filter(|l| l != "en_US") {
-            ignored.push(format!(
-                "locale `{l}` is not supported yet (Stage 13b); `en_US` is used"
-            ));
-        }
+        let locale = match locale {
+            None => self.locale,
+            Some(id) => match swiftpeek_runtime::locale::by_id(id) {
+                Some(l) => l,
+                None => {
+                    let ids: Vec<&str> = swiftpeek_runtime::locale::ALL
+                        .iter()
+                        .map(|l| l.id)
+                        .collect();
+                    return Outcome::error(
+                        "environment.unknown-locale",
+                        format!("Locale `{id}` is not supported."),
+                        json!({ "locales": ids }),
+                    );
+                }
+            },
+        };
+        // A new locale brings its direction unless one is given.
+        let right_to_left = right_to_left.unwrap_or(if std::ptr::eq(locale, self.locale) {
+            self.right_to_left
+        } else {
+            locale.rtl
+        });
         self.device = device;
         self.dynamic_type = dynamic_type;
+        self.locale = locale;
+        self.right_to_left = right_to_left;
         if let Some(ap) = appearance {
             self.scheme = if ap == Appearance::Dark {
                 Scheme::Dark
@@ -972,22 +1010,30 @@ impl Engine {
             };
         }
         let (dev, scheme) = (self.device, self.scheme);
-        let mut out = self.act(None, move |a| {
+        self.act(None, move |a| {
             let o = a.session.options();
-            let before = (o.device.id, o.device.orientation, o.scheme, o.dynamic_type);
+            let before = (
+                o.device.id,
+                o.device.orientation,
+                o.scheme,
+                o.dynamic_type,
+                o.locale.id,
+                o.right_to_left,
+            );
             a.session.set_device(dev);
             a.session.set_scheme(scheme);
             a.session.set_dynamic_type(dynamic_type);
-            Ok(before != (dev.id, dev.orientation, scheme, dynamic_type))
-        });
-        if !ignored.is_empty()
-            && let Json::Object(m) = &mut out.data
-        {
-            out.summary
-                .push_str(&format!(" Note: {}.", ignored.join("; ")));
-            m.insert("ignored".into(), json!(ignored));
-        }
-        out
+            a.session.set_locale(locale, right_to_left);
+            Ok(before
+                != (
+                    dev.id,
+                    dev.orientation,
+                    scheme,
+                    dynamic_type,
+                    locale.id,
+                    right_to_left,
+                ))
+        })
     }
 
     // ---- observation --------------------------------------------------------------------
@@ -1076,6 +1122,11 @@ impl Engine {
         depth: Option<usize>,
         include: Include,
     ) -> Outcome {
+        let inspector = if include.accessibility {
+            self.accessibility_items()
+        } else {
+            Vec::new()
+        };
         let Some(a) = self.active.as_ref() else {
             return Outcome::error("preview.none", "No preview is open.", json!({}));
         };
@@ -1136,6 +1187,9 @@ impl Engine {
                 m.insert("focused".into(), Json::from(f.r#ref.as_str()));
             }
             m.insert("elements".into(), a.snap.to_json(root_el, depth, include));
+            if include.accessibility {
+                m.insert("accessibility".into(), a11y::to_json(&inspector, &a.snap));
+            }
             if include.nodes {
                 let raw = a.rendered.ui_tree_json(a.session.options());
                 m.insert(
@@ -1215,6 +1269,25 @@ impl Engine {
     /// The HIG findings of the current render, for the window's overlay.
     pub fn hig_findings(&mut self) -> Vec<swiftpeek_lint::Finding> {
         self.hig().to_vec()
+    }
+
+    /// The accessibility inspector's VoiceOver stops of the current render, in order (for
+    /// the window's overlay and `get_ui_tree`).
+    pub fn accessibility_items(&mut self) -> Vec<AccessibilityItem> {
+        let small: Vec<NodeId> = self
+            .hig()
+            .iter()
+            .filter(|f| f.code == swiftpeek_lint::TOUCH_TARGET)
+            .map(|f| f.node)
+            .collect();
+        let Some(a) = self.active.as_ref() else {
+            return Vec::new();
+        };
+        let small: Vec<usize> = small
+            .into_iter()
+            .filter_map(|n| a.snap.element_of(n))
+            .collect();
+        a11y::items(&a.snap, &small)
     }
 
     /// A HIG finding as a diagnostic: its element and the frame concerned are added.
@@ -1370,6 +1443,10 @@ pub struct View {
     pub scheme: Scheme,
     /// Dynamic Type size.
     pub dynamic_type: DynamicTypeSize,
+    /// Locale.
+    pub locale: &'static Locale,
+    /// Right to left.
+    pub right_to_left: bool,
     /// The file (canonical path).
     pub file: Option<PathBuf>,
     /// Its project root.
@@ -1434,6 +1511,8 @@ impl Engine {
             device: self.device,
             scheme: self.scheme,
             dynamic_type: self.dynamic_type,
+            locale: self.locale,
+            right_to_left: self.right_to_left,
             file: a.map(|a| a.path.clone()),
             root: a.map(|a| a.index.root().to_path_buf()),
             key: a.map(|a| a.key.clone()),
@@ -1899,7 +1978,11 @@ fn capabilities() -> Outcome {
         "appearances": ["light", "dark"],
         "orientations": ["portrait", "landscape"],
         "dynamicType": DynamicTypeSize::ALL.iter().map(|d| d.as_str()).collect::<Vec<_>>(),
-        "locales": ["en_US"],
+        "locales": swiftpeek_runtime::locale::ALL
+            .iter()
+            .map(|l| json!({ "id": l.id, "name": l.name, "rightToLeft": l.rtl }))
+            .collect::<Vec<_>>(),
+        "layoutDirections": ["leftToRight", "rightToLeft"],
         "modules": modules,
         "views": views,
         "modifiers": modifiers,

@@ -48,7 +48,8 @@ pub(crate) struct ListMetrics {
 }
 
 impl ListMetrics {
-    /// The layout margin on a screen `width` points wide.
+    /// The layout margin on a screen whose short side is `width` points (UIKit keeps the
+    /// portrait margin in landscape: recorded on the 16e and the SE).
     pub(crate) fn margin(&self, width: f32) -> f32 {
         if width > self.wide_screen {
             self.margin_wide
@@ -195,7 +196,9 @@ pub(crate) const IOS18: Theme = Theme {
         empty_header_footer: 17.5,
         margin_wide: 20.0,
         margin_compact: 16.0,
-        wide_screen: 380.0,
+        // Recorded (Stage 13b): 16 pt on the 390 pt wide iPhone 16e, 20 pt on the 402 pt
+        // iPhone 16 Pro.
+        wide_screen: 395.0,
         card_radius: 10.0,
         row_min_height: 44.0,
         row_vertical: 11.0,
@@ -256,11 +259,12 @@ pub(crate) const IOS18: Theme = Theme {
         sheet_top: 10.0,
         sheet_top_home_button: 20.0,
         sheet_radius: 10.0,
-        // UIKit's compact bars (iOS 17 / 18): 32 pt navigation, tab and tool bars; tab items
-        // put a smaller icon beside the title. **Estimated** until the harness records the
-        // landscape bars.
+        // UIKit's compact bars (iOS 18): recorded in the iOS 18.6 Simulator (Stage 13b,
+        // iPhone 16 Pro, 16e and SE in landscape): the navigation bar keeps 44 pt (inline
+        // title), the tab bar and the toolbar are 32 pt above the bottom inset. Tab items put
+        // a smaller icon beside the title (icon and title sizes still estimated).
         compact: CompactBars {
-            nav_bar_height: 32.0,
+            nav_bar_height: 44.0,
             tab_bar_height: 32.0,
             bottom_bar_height: 32.0,
             tab_icon_size: 18.0,
