@@ -12,6 +12,13 @@ on:
       ios:
         description: iOS runtime major version to run on (the newest installed one if absent)
         default: "18"
+      runner:
+        description: >-
+          macOS runner label (macos-15 is arm64; macos-15-intel when GitHub cannot provide an
+          arm64 runner, as during Stage 12b–12c)
+        default: macos-15
+        type: choice
+        options: [macos-15, macos-15-intel]
   push:
     branches: [main]
     paths:
@@ -37,7 +44,7 @@ env:
 jobs:
   simulator:
     name: SwiftUI frames vs SwiftPeek
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
