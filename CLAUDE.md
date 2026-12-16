@@ -42,7 +42,7 @@ cargo xtask parse-report [dir]                      # parse quality table over f
 cargo xtask symbols [--check]                       # recompile SF Symbol equivalents (crates/symbols/mapping.txt)
 cargo xtask conformance prepare|compare <ref.json>  # differential conformance (run: macOS only, conformance/README.md)
 cargo build --release -p swiftpeek                  # release (LTO); only when measuring
-cargo xtask size-report target/release/swiftpeek.exe --budget-mb 15
+cargo xtask size-report target/release/swiftpeek.exe --budget-mb 20
 ```
 Spikes (`spikes/`, separate workspace, not in CI): see `spikes/README.md`.
 Fuzzing (Stage 2): `cargo build --release -p xtask` then `target/release/xtask fuzz --seconds 600

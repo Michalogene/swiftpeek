@@ -113,8 +113,8 @@ iOS 26, commits the references and replaces the pixel measurements.
   `layout/L39_TextWidths`; re-blessed: the interpreter corpus tree of `10_onboarding_pages`
   (the `.page(backgroundDisplayMode:)` fix). **No existing golden image changed.**
 - Release `swiftpeek.exe`: **15 625 728 bytes (14.90 MiB)**, budget 15 MiB (14.86 MiB in
-  13b: +41 KB of code, no asset). **0.10 MiB of headroom**: Stage 13d must not grow the
-  binary without compensating (compress the embedded font / symbol data first).
+  13b: +41 KB of code, no asset). The budget was then raised to **20 MiB** for v0.3
+  (ADR-0023, maintainer's decision); keep reporting the size and its growth.
 
 ## Pointers for Stage 13d
 1. Push this commit (maintainer's OK) so the harness fix reaches CI, then
@@ -130,4 +130,4 @@ iOS 26, commits the references and replaces the pixel measurements.
    confirmation items.
 4. With the L39 widths from both runs, decide whether a per-size tracking table for Inter
    (in `swiftpeek_text::tracking_for_size`) removes the L36 / L16 accepted rules.
-5. Never commit the screenshots; mind the size budget (see Metrics).
+5. Never commit the screenshots; the size budget is 20 MiB (ADR-0023).

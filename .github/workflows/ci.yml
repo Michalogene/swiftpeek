@@ -54,7 +54,7 @@ jobs:
       - run: rustup show active-toolchain
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release -p swiftpeek
-      - run: cargo xtask size-report target/release/swiftpeek.exe --budget-mb 15
+      - run: cargo xtask size-report target/release/swiftpeek.exe --budget-mb 20
       # Shared runners are slower and noisier than a developer machine: CI gates the startup on
       # the 1 s hard limit and prints the median; the 300 ms budget is checked on the reference
       # machine before a release (docs/release.md, ADR-0014).

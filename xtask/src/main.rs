@@ -3,7 +3,7 @@
 //! - `parse-report [dir]` — parse every `.swift` file under `dir` (default `fixtures/`) and print
 //!   a Markdown table: lines, `ERROR` / `MISSING` nodes, clean-byte ratio, median parse time.
 //! - `size-report <exe> [--budget-mb N]` — print the size of a binary and fail above the budget
-//!   (default 15 MB, ARCHITECTURE §1).
+//!   (default 20 MiB, ARCHITECTURE §1, ADR-0023).
 //! - `budgets <exe> [--runs N] [--startup-ms MS] [--idle-seconds S] [--hidden] …` — the
 //!   ARCHITECTURE §1 budgets of a release build as a gate: size, first preview frame, idle CPU
 //!   and RAM (Windows; see `budgets.rs`).
@@ -35,7 +35,7 @@ fn main() -> ExitCode {
     match args.as_slice() {
         ["parse-report"] => parse_report(&workspace_root().join("fixtures")),
         ["parse-report", dir] => parse_report(Path::new(dir)),
-        ["size-report", exe] => size_report(Path::new(exe), 15.0),
+        ["size-report", exe] => size_report(Path::new(exe), 20.0),
         ["size-report", exe, "--budget-mb", mb] => match mb.parse::<f64>() {
             Ok(mb) => size_report(Path::new(exe), mb),
             Err(_) => usage(),

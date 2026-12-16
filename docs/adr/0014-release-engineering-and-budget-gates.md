@@ -61,7 +61,7 @@ ship unsigned.
 
 ### 5. `cargo xtask budgets`: the ARCHITECTURE §1 budgets as a gate
 `xtask budgets <swiftpeek.exe>` checks, on a release build:
-- **size** ≤ 15 MiB;
+- **size** ≤ 15 MiB (20 MiB since ADR-0023);
 - **startup**: the app is launched `--runs` times (default 5) through the launcher, each run on
   its own instance (`SWIFTPEEK_INSTANCE`) with `SWIFTPEEK_TIMING=<file>` (ADR-0013 §5); the
   median "first preview frame presented" must be under `--startup-ms` (default 300) and every

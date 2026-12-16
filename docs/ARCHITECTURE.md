@@ -15,7 +15,7 @@ Codex) can see, inspect and drive the UI. No Mac, no WSL2, no cloud, no Swift to
 | Property | Budget (v0.1) | How it is enforced |
 |---|---|---|
 | Distribution | One portable `swiftpeek.exe`, no installer, no runtime deps (static CRT) | release CI |
-| Binary size | ≤ 15 MB | `cargo xtask budgets` / `size-report` in CI, fails above budget |
+| Binary size | ≤ 20 MiB (15 MB until v0.2, ADR-0023) | `cargo xtask budgets` / `size-report` in CI, fails above budget |
 | Cold start → first pixel | < 300 ms (hard limit 1 s) | `cargo xtask budgets` (first preview frame from `SWIFTPEEK_TIMING`): 300 ms on the reference machine before a release, 1 s on CI runners (ADR-0014) |
 | Save → updated pixels | < 50 ms p95 for a 300-line screen | criterion bench |
 | Idle CPU | 0 % (event-driven, no render loop) | `cargo xtask budgets`: CPU time of the idle app over 10 s (CI + release) |

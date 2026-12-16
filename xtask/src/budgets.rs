@@ -1,7 +1,7 @@
 //! `cargo xtask budgets <swiftpeek.exe>`: the ARCHITECTURE §1 budgets of a release build as a
 //! gate (Windows only).
 //!
-//! - **size**: the executable is at most `--size-mb` MiB (default 15);
+//! - **size**: the executable is at most `--size-mb` MiB (default 20, ADR-0023);
 //! - **startup**: `swiftpeek <fixture>` is launched `--runs` times (default 5), each on its own
 //!   app instance (`SWIFTPEEK_INSTANCE`) with `SWIFTPEEK_TIMING=<file>`; the app logs "first
 //!   preview frame presented at X ms" from its own process creation. The median must be below
@@ -41,7 +41,7 @@ impl BudgetOptions {
             exe: PathBuf::from(exe),
             fixture: root.join("fixtures/acceptance/01_two_screen_app/ContentView.swift"),
             runs: 5,
-            size_mb: 15.0,
+            size_mb: 20.0,
             startup_ms: 300.0,
             settle_ms: 2000,
             idle_seconds: 10,
