@@ -130,3 +130,204 @@ pub fn check_render(source: &str, twice: bool) -> Result<(), String> {
     }
     Ok(())
 }
+
+/// What a resource input of [`check_assets`] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AssetInput {
+    /// An SVG image set file.
+    Svg,
+    /// A PDF image set file.
+    Pdf,
+    /// A PNG image set file.
+    Png,
+    /// The `Contents.json` of an image set (next to a valid SVG and PNG).
+    ImageSet,
+    /// The `Contents.json` of a color set.
+    ColorSet,
+    /// A font file of the project.
+    Font,
+}
+
+impl AssetInput {
+    /// Every kind.
+    pub const ALL: [Self; 6] = [
+        Self::Svg,
+        Self::Pdf,
+        Self::Png,
+        Self::ImageSet,
+        Self::ColorSet,
+        Self::Font,
+    ];
+
+    /// The kind of a seed file: by extension, and `Contents.json` by the set it is in.
+    #[must_use]
+    pub fn of(path: &std::path::Path) -> Option<Self> {
+        let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+        let parent = path
+            .parent()
+            .and_then(|p| p.extension())
+            .and_then(|e| e.to_str())
+            .unwrap_or("");
+        let name = path.file_name()?.to_str()?;
+        Some(match ext.as_str() {
+            "svg" => Self::Svg,
+            "pdf" => Self::Pdf,
+            "png" => Self::Png,
+            "ttf" | "otf" | "ttc" => Self::Font,
+            "json" if parent == "colorset" || name.ends_with(".colorset.json") => Self::ColorSet,
+            "json" if parent == "imageset" || name.ends_with(".imageset.json") => Self::ImageSet,
+            _ => return None,
+        })
+    }
+
+    /// The extension of a saved input of this kind.
+    #[must_use]
+    pub const fn extension(self) -> &'static str {
+        match self {
+            Self::Svg => "svg",
+            Self::Pdf => "pdf",
+            Self::Png => "png",
+            Self::ImageSet => "imageset.json",
+            Self::ColorSet => "colorset.json",
+            Self::Font => "ttf",
+        }
+    }
+}
+
+const SVG_SEED: &[u8] =
+    br##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="5" fill="#f00"/></svg>"##;
+
+/// Writes `bytes` as a resource of kind `kind` in a one-catalog project under `dir` (emptied
+/// first), scans it and renders a preview that draws it at its own size and stretched, its
+/// colors and the project's fonts, on iPhone SE in light then dark. Checks: no panic, finite
+/// frames, the image size; with `twice`, a second scan and render give the same pixels.
+///
+/// Call it on a large stack ([`swiftpeek_interp::on_large_stack`]).
+///
+/// # Errors
+/// The first violated invariant, or an I/O error preparing `dir`.
+pub fn check_assets(
+    dir: &std::path::Path,
+    kind: AssetInput,
+    bytes: &[u8],
+    twice: bool,
+) -> Result<(), String> {
+    let _ = std::fs::remove_dir_all(dir);
+    let set = dir.join("Assets.xcassets/Pic.imageset");
+    let colors = dir.join("Assets.xcassets/Tint.colorset");
+    let fonts = dir.join("Fonts");
+    for d in [&set, &colors, &fonts] {
+        std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+    }
+    let write = |path: std::path::PathBuf, data: &[u8]| {
+        std::fs::write(&path, data).map_err(|e| format!("{}: {e}", path.display()))
+    };
+    let contents = |file: &str| {
+        format!(
+            r#"{{"images":[{{"filename":"{file}","idiom":"universal"}},{{"filename":"b.png","idiom":"universal","appearances":[{{"appearance":"luminosity","value":"dark"}}]}}],"properties":{{"template-rendering-intent":"template"}}}}"#
+        )
+    };
+    let png = swiftpeek_render::encode_png(&swiftpeek_render::Frame {
+        width: 2,
+        height: 2,
+        rgba: vec![
+            255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 255, 255, 255, 128,
+        ],
+    })
+    .map_err(|e| e.to_string())?;
+    write(set.join("b.png"), &png)?;
+    write(
+        colors.join("Contents.json"),
+        br#"{"colors":[{"color":{"components":{"red":"0.2","green":"0.4","blue":"0.6","alpha":"1"}},"idiom":"universal"}]}"#,
+    )?;
+    match kind {
+        AssetInput::Svg => {
+            write(set.join("a.svg"), bytes)?;
+            write(set.join("Contents.json"), contents("a.svg").as_bytes())?;
+        }
+        AssetInput::Pdf => {
+            write(set.join("a.pdf"), bytes)?;
+            write(set.join("Contents.json"), contents("a.pdf").as_bytes())?;
+        }
+        AssetInput::Png => {
+            write(set.join("a.png"), bytes)?;
+            write(set.join("Contents.json"), contents("a.png").as_bytes())?;
+        }
+        AssetInput::ImageSet => {
+            write(set.join("a.svg"), SVG_SEED)?;
+            write(set.join("a.png"), &png)?;
+            write(set.join("Contents.json"), bytes)?;
+        }
+        AssetInput::ColorSet => write(colors.join("Contents.json"), bytes)?,
+        AssetInput::Font => write(fonts.join("F.ttf"), bytes)?,
+    }
+
+    let render = |scheme: Scheme| -> Result<swiftpeek_render::Frame, String> {
+        let assets = Assets::scan(dir);
+        // The first face by its PostScript name and by its family, kept to safe characters.
+        let safe = |s: &str| -> String {
+            s.chars()
+                .filter(|c| c.is_ascii_alphanumeric() || " -_".contains(*c))
+                .take(64)
+                .collect()
+        };
+        let table = assets.fonts();
+        let (ps, family) = table
+            .faces()
+            .first()
+            .map(|f| (safe(&f.postscript), safe(&f.family)))
+            .unwrap_or_default();
+        let source = format!(
+            r#"import SwiftUI
+#Preview {{
+    VStack {{
+        Image("Pic")
+        Image("Pic").resizable().frame(width: 120, height: 40)
+        Image(.pic).renderingMode(.original).foregroundStyle(Color.tint)
+        Text("Ag é 42").font(.custom("{ps}", size: 17)).foregroundStyle(Color("Tint"))
+        Text("Ag").font(.custom("{family}", size: 30, relativeTo: .title)).bold()
+        Color(.tint).frame(height: 4)
+    }}
+}}
+"#
+        );
+        let mut index = ProjectIndex::new(dir);
+        index.set_file("main.swift", &source);
+        let options = RenderOptions {
+            device: &swiftpeek_devices::IPHONE_SE_3,
+            scheme,
+            chrome: false,
+            ..RenderOptions::default()
+        };
+        let Some(mut session) =
+            Session::open_with(&index, "main.swift", 0, options, assets, fuzz_config())
+        else {
+            return Err("the preview could not be opened".to_owned());
+        };
+        let r = session.render();
+        if let Some(f) = r.frames.iter().find(|f| {
+            !(f.x.is_finite()
+                && f.y.is_finite()
+                && f.width.is_finite()
+                && f.height.is_finite()
+                && f.width >= 0.0
+                && f.height >= 0.0)
+        }) {
+            return Err(format!("{scheme:?}: invalid frame {f:?}"));
+        }
+        if (r.frame.width, r.frame.height) != (750, 1334) {
+            return Err(format!(
+                "{scheme:?}: image is {}×{}",
+                r.frame.width, r.frame.height
+            ));
+        }
+        Ok(r.frame)
+    };
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        let a = render(scheme)?;
+        if twice && render(scheme)? != a {
+            return Err(format!("{scheme:?}: two renders differ"));
+        }
+    }
+    Ok(())
+}

@@ -6,5 +6,9 @@
 *.otf binary
 *.woff2 binary
 *.gif binary
+*.ttc binary
+*.pdf binary
+*.jpg binary
+*.jpeg binary
 # Agent configuration fixtures that must keep their Windows line endings.
 fixtures/setup/*-crlf.* -text

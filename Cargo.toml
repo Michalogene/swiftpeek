@@ -34,6 +34,7 @@ swiftpeek-protocol = { path = "crates/protocol" }
 swiftpeek-mcp = { path = "crates/mcp" }
 swiftpeek-shell-win = { path = "crates/shell-win" }
 swiftpeek-agentconf = { path = "crates/agentconf" }
+swiftpeek-vector = { path = "crates/vector" }
 
 # Third-party crates. Versions are pinned exactly (`=`) after checking the latest releases
 # (Stage 1, 2026-12-10); bumps are deliberate and go through review. See ADR-0002..0005.
@@ -54,6 +55,11 @@ serde_json = "=1.0.157"
 # Stage 9: the reproducible release zip of `cargo xtask dist` (xtask only; both crates were
 # already in the lock file through `png` / `fdeflate` and `flate2`).
 miniz_oxide = "=0.8.9"
+# Stage 14a (ADR-0025): names and metrics of the project's fonts (`Font.custom`), and the
+# FlateDecode streams of PDF assets. Both already in the product tree with these features
+# (read-fonts through parley / fontique, fdeflate through png): no new code is downloaded.
+read-fonts = { version = "=0.47.0", default-features = false, features = ["std"] }
+fdeflate = "=0.3.7"
 crc32fast = "=1.5.6"
 
 [workspace.lints.rust]

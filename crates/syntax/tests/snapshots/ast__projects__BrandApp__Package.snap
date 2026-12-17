@@ -1,0 +1,11 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import PackageDescription @4:1)
+(let @6:1 package =
+  (call Package
+    (name: "BrandApp")
+    (platforms: (array (call .iOS .v17)))
+    (products: (array (call .library (name: "BrandApp") (targets: (array "BrandApp")))))
+    (targets:
+      (array (call .target (name: "BrandApp") (resources: (array (call .process "Resources"))))))))

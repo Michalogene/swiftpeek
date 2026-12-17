@@ -48,7 +48,7 @@ use swiftpeek_syntax::visit::{self, Visitor};
 use swiftpeek_syntax::{ParsedFile, Span};
 
 pub use crate::host::{EnvReads, HostRequest, Job, StateCells};
-pub use crate::interp::{Config, Interp, Limits};
+pub use crate::interp::{AssetSymbols, Config, Interp, Limits};
 pub use crate::port::same_shape;
 pub use crate::program::{FileId, Program};
 pub use crate::value::Value;

@@ -337,7 +337,7 @@ pub(crate) fn open_request(path: &str, n: Option<usize>) -> Request {
     }
 }
 
-/// `true` for a changed path that can change the preview: Swift sources and assets, outside
+/// `true` for a changed path that can change the preview: Swift sources, assets and fonts, outside
 /// hidden and build directories.
 pub(crate) fn relevant(p: &Path) -> bool {
     let skipped = p.components().any(|c| {
@@ -357,7 +357,7 @@ pub(crate) fn relevant(p: &Path) -> bool {
         .unwrap_or_default();
     matches!(
         ext.as_str(),
-        "swift" | "png" | "jpg" | "jpeg" | "pdf" | "svg" | "json" | "heic"
+        "swift" | "png" | "jpg" | "jpeg" | "pdf" | "svg" | "json" | "heic" | "ttf" | "otf" | "ttc"
     ) || p
         .components()
         .any(|c| c.as_os_str().to_string_lossy().ends_with(".xcassets"))

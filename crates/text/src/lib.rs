@@ -20,6 +20,7 @@
 #![forbid(unsafe_code)]
 
 mod dynamic_type;
+mod project;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -34,6 +35,7 @@ pub use crate::dynamic_type::{
     DynamicTypeSize, TextStyle, inter_tracking, scaled_value, style_spec, style_spec_at,
     tracking_for_size,
 };
+pub use crate::project::{FaceId, FontTable, MAX_FACES, MAX_FONT_BYTES, ProjectFace};
 pub use parley::FontData;
 
 /// Name of this crate, used by `swiftpeek --version --verbose` and diagnostics.
@@ -99,6 +101,10 @@ pub struct FontSpec {
     pub line_height: Option<f32>,
     /// Tabular figures (`.monospacedDigit()`).
     pub monospaced_digits: bool,
+    /// A face of the project's fonts ([`TextSystem::set_project_fonts`], `Font.custom`):
+    /// its family replaces the bundled one (which stays the fallback), with no SF
+    /// calibration and the face's own line metrics. `None`: the bundled faces.
+    pub face: Option<FaceId>,
 }
 
 impl Default for FontSpec {
@@ -108,7 +114,7 @@ impl Default for FontSpec {
 }
 
 impl FontSpec {
-    fn key(&self) -> [u32; 6] {
+    fn key(&self) -> [u32; 7] {
         [
             self.size.to_bits(),
             self.weight.to_bits(),
@@ -116,6 +122,7 @@ impl FontSpec {
             self.line_height.map_or(u32::MAX, f32::to_bits),
             self.design as u32,
             u32::from(self.italic) | (u32::from(self.monospaced_digits) << 1),
+            self.face.map_or(u32::MAX, |f| u32::from(f.0)),
         ]
     }
 }
@@ -192,13 +199,15 @@ pub struct TextLayout {
     pub runs: Vec<GlyphRun>,
 }
 
-type CacheKey = (String, [u32; 6], u32, u32, u8);
+type CacheKey = (String, [u32; 7], u32, u32, u8);
 
 /// Fonts and caches for laying out text.
 pub struct TextSystem {
     fcx: FontContext,
     lcx: LayoutContext<()>,
     cache: HashMap<CacheKey, Arc<TextLayout>>,
+    /// The project's fonts and, per face, the family the shaper registered it under.
+    project: Option<(Arc<FontTable>, Vec<String>)>,
 }
 
 impl std::fmt::Debug for TextSystem {
@@ -237,7 +246,52 @@ impl TextSystem {
             fcx,
             lcx: LayoutContext::new(),
             cache: HashMap::new(),
+            project: None,
         }
+    }
+
+    /// Registers the project's fonts (`Font.custom`); a [`FontSpec::face`] indexes `table`.
+    /// Registering the same table again does nothing; another table replaces the faces
+    /// specs can name (the files of the previous one stay loaded).
+    pub fn set_project_fonts(&mut self, table: Arc<FontTable>) {
+        if let Some((current, _)) = &self.project
+            && Arc::ptr_eq(current, &table)
+        {
+            return;
+        }
+        let mut families = vec![String::new(); table.faces().len()];
+        for (file, (_, bytes)) in table.files().iter().enumerate() {
+            let registered = self
+                .fcx
+                .collection
+                .register_fonts(Blob::new(Arc::clone(bytes) as Arc<_>), None);
+            for (family, infos) in registered {
+                let Some(name) = self.fcx.collection.family_name(family).map(str::to_owned) else {
+                    continue;
+                };
+                for info in infos {
+                    for (i, face) in table.faces().iter().enumerate() {
+                        if face.file == file
+                            && face.index == info.index()
+                            && let Some(slot) = families.get_mut(i)
+                        {
+                            slot.clone_from(&name);
+                        }
+                    }
+                }
+            }
+        }
+        self.cache.clear();
+        self.project = Some((table, families));
+    }
+
+    /// The project face of `spec` and the family it was registered under.
+    fn project_face(&self, spec: &FontSpec) -> Option<(&ProjectFace, &str)> {
+        let id = spec.face?;
+        let (table, families) = self.project.as_ref()?;
+        let face = table.face(id)?;
+        let family = families.get(usize::from(id.0))?;
+        (!family.is_empty()).then_some((face, family.as_str()))
     }
 
     /// Lays out `text` (cached).
@@ -332,14 +386,26 @@ impl TextSystem {
         let size = sane(spec.size, 17.0).clamp(1.0, 1000.0);
         let weight = sane(spec.weight, 400.0).clamp(100.0, 900.0);
         let opsz = size.clamp(14.0, 32.0);
-        let variations = format!("\"wght\" {weight}, \"opsz\" {opsz}");
+        let custom = self
+            .project_face(spec)
+            .map(|(_, family)| family.replace('"', ""));
+        let variations = if custom.is_some() {
+            format!("\"wght\" {weight}")
+        } else {
+            format!("\"wght\" {weight}, \"opsz\" {opsz}")
+        };
+        let families = custom
+            .as_ref()
+            .map_or_else(|| FAMILIES.to_owned(), |f| format!("\"{f}\", {FAMILIES}"));
         let features = if spec.monospaced_digits || spec.design == Design::Monospaced {
             "\"tnum\" 1"
         } else {
             ""
         };
         let mut b = self.lcx.ranged_builder(&mut self.fcx, text, 1.0, false);
-        b.push_default(StyleProperty::FontFamily(FontFamily::from(FAMILIES)));
+        b.push_default(StyleProperty::FontFamily(FontFamily::from(
+            families.as_str(),
+        )));
         b.push_default(StyleProperty::FontSize(size));
         b.push_default(StyleProperty::FontWeight(FontWeight::new(weight)));
         b.push_default(StyleProperty::FontVariations(FontVariations::from(
@@ -352,8 +418,8 @@ impl TextSystem {
             b.push_default(StyleProperty::FontStyle(FontStyle::Italic));
         }
         // Inter stands in for SF Pro: its advance widths are corrected towards SF's
-        // (`inter_tracking`); the other designs are not calibrated.
-        let calibration = if spec.design == Design::Default {
+        // (`inter_tracking`); the other designs and the project's fonts are not calibrated.
+        let calibration = if spec.design == Design::Default && custom.is_none() {
             inter_tracking(size, weight)
         } else {
             0.0
@@ -372,12 +438,18 @@ impl TextSystem {
     fn extract(&self, layout: &Layout<()>, spec: &FontSpec, align: TextAlign) -> TextLayout {
         let width = finite(layout.width());
         let size = sane(spec.size, 17.0).clamp(1.0, 1000.0);
-        let line_height = size * SF_LINE_HEIGHT;
+        // SF Pro's metrics, or a project font's own (`UIFont.lineHeight`, ascender).
+        let (line_per_em, ascent_per_em) = self
+            .project_face(spec)
+            .map_or((SF_LINE_HEIGHT, SF_ASCENT), |(face, _)| {
+                (face.line_height(), face.ascent)
+            });
+        let line_height = size * line_per_em;
         let line_pitch = spec
             .line_height
             .filter(|h| h.is_finite() && *h > 0.0)
             .unwrap_or(line_height);
-        let ascent = size * SF_ASCENT;
+        let ascent = size * ascent_per_em;
         let mut out = TextLayout {
             width,
             line_pitch,

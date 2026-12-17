@@ -14,7 +14,12 @@
 //! inputs evaluated twice). With `--target setup` (or `all`, one input in four) agent
 //! configuration files seeded from `fixtures/setup/` are mutated with JSON / TOML tokens and
 //! planned by `swiftpeek_agentconf` (`check::check_config`: no panic, idempotent writes, the
-//! entry reads back, JSON outside the entry untouched). A panic, an
+//! entry reads back, JSON outside the entry untouched). With `--target assets` (or `all`, one
+//! input in eight) project resources seeded from `fixtures/projects/` (SVG, PDF, PNG,
+//! image set and color set `Contents.json`, fonts) are mutated with XML / PDF / JSON tokens,
+//! written into a one-catalog project under `target/fuzz-work/` and rendered by
+//! `swiftpeek_runtime::check::check_assets` (no panic, finite frames, deterministic pixels).
+//! A panic, an
 //! invariant violation or an input that takes more than 10 s is saved under
 //! `target/fuzz-artifacts/` and fails the run.
 //!
@@ -46,6 +51,8 @@ pub(crate) enum Target {
     Render,
     /// Agent configuration planning (`swiftpeek setup`).
     Setup,
+    /// Project resources: asset catalogs, vector images, fonts.
+    Assets,
     /// All of them.
     All,
 }
@@ -57,6 +64,7 @@ impl Target {
             "eval" => Some(Self::Eval),
             "render" => Some(Self::Render),
             "setup" => Some(Self::Setup),
+            "assets" => Some(Self::Assets),
             "all" => Some(Self::All),
             _ => None,
         }
@@ -76,6 +84,10 @@ impl Target {
 
     fn setup(self) -> bool {
         matches!(self, Self::Setup | Self::All)
+    }
+
+    fn assets(self) -> bool {
+        matches!(self, Self::Assets | Self::All)
     }
 }
 
@@ -281,6 +293,68 @@ const SETUP_DICTIONARY: &[&str] = &[
     "𝄞",
 ];
 
+/// Tokens of the resource formats (SVG / XML, PDF, `Contents.json`).
+const ASSET_DICTIONARY: &[&str] = &[
+    "<svg>",
+    "</svg>",
+    "<g>",
+    "</g>",
+    "<path d=\"M0 0L10 10z\"/>",
+    "<use href=\"#a\"/>",
+    " id=\"a\"",
+    " transform=\"rotate(45) scale(-1e9)\"",
+    " viewBox=\"0 0 0 0\"",
+    " width=\"1e38\"",
+    " fill=\"url(#a)\"",
+    " fill-rule=\"evenodd\"",
+    " stroke-width=\"NaN\"",
+    "<linearGradient id=\"a\" href=\"#a\">",
+    "<stop offset=\"2\"/>",
+    "A1 1 0 1 1",
+    "&amp;",
+    "&#x0;",
+    "<![CDATA[",
+    "<!--",
+    "-->",
+    "obj",
+    "endobj",
+    "stream\n",
+    "endstream",
+    "/Length 999999",
+    "/Filter /FlateDecode",
+    "/Kids [1 0 R]",
+    "/MediaBox [0 0 1e30 -5]",
+    "1 0 R",
+    "<<",
+    ">>",
+    "[",
+    "]",
+    " re f",
+    " cm",
+    " q Q",
+    " Do",
+    "xref",
+    "trailer",
+    "\"appearances\"",
+    "\"luminosity\"",
+    "\"dark\"",
+    "\"components\"",
+    "\"0x\"",
+    "\"-1e999\"",
+    "\"display-p3\"",
+    "\"platform\" : \"ios\"",
+    "\"reference\" : \"systemRedColor\"",
+    "\"scale\" : \"0x\"",
+    "\"filename\" : \"../../x.svg\"",
+    "\"idiom\" : \"iphone\"",
+    "{",
+    "}",
+    ",",
+    "null",
+    "\u{0}",
+    "é",
+];
+
 /// xorshift64*: tiny, seeded, good enough for mutation choices.
 struct Rng(u64);
 
@@ -326,6 +400,51 @@ fn seeds(root: &Path) -> Vec<Vec<u8>> {
     }
     out.push(Vec::new());
     out
+}
+
+/// Resource seeds: every recognized resource under `fixtures/projects/`.
+fn asset_seeds(dir: &Path) -> Vec<(swiftpeek_runtime::check::AssetInput, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut entries: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+        entries.sort();
+        for path in entries {
+            if path.is_dir() {
+                stack.push(path);
+            } else if let Some(kind) = swiftpeek_runtime::check::AssetInput::of(&path)
+                && let Ok(bytes) = std::fs::read(&path)
+            {
+                out.push((kind, bytes));
+            }
+        }
+    }
+    for kind in swiftpeek_runtime::check::AssetInput::ALL {
+        out.push((kind, Vec::new()));
+    }
+    out
+}
+
+/// One `assets` input, rendered in the worker's directory.
+fn run_asset(
+    dir: &Path,
+    kind: swiftpeek_runtime::check::AssetInput,
+    bytes: &[u8],
+    twice: bool,
+) -> Result<(), String> {
+    let outcome = catch_unwind(AssertUnwindSafe(|| {
+        swiftpeek_runtime::check::check_assets(dir, kind, bytes, twice)
+    }));
+    match outcome {
+        Ok(result) => result.map_err(|e| format!("assets {kind:?}: {e}")),
+        Err(payload) => Err(format!(
+            "assets {kind:?} panic: {}",
+            panic_message(&*payload)
+        )),
+    }
 }
 
 /// Agent configuration seeds: every `.json` / `.toml` file under `fixtures/setup/`.
@@ -496,6 +615,15 @@ fn save_as(dir: &Path, kind: &str, source: &str, why: &str, ext: &str) -> PathBu
     path
 }
 
+fn save_bytes(dir: &Path, bytes: &[u8], why: &str, ext: &str) -> PathBuf {
+    let _ = std::fs::create_dir_all(dir);
+    let hash = fnv1a(bytes);
+    let path = dir.join(format!("failure-{hash:016x}.{ext}"));
+    let _ = std::fs::write(&path, bytes);
+    let _ = std::fs::write(dir.join(format!("failure-{hash:016x}.txt")), why);
+    path
+}
+
 /// FNV-1a (artifact names only).
 fn fnv1a(bytes: &[u8]) -> u64 {
     bytes.iter().fold(0xcbf2_9ce4_8422_2325, |h: u64, &b| {
@@ -516,6 +644,8 @@ struct Shared {
 pub(crate) fn fuzz(root: &Path, options: &FuzzOptions) -> usize {
     let seeds = Arc::new(seeds(&root.join("fixtures")));
     let config_seeds = Arc::new(setup_seeds(&root.join("fixtures").join("setup")));
+    let asset_seeds = Arc::new(asset_seeds(&root.join("fixtures").join("projects")));
+    let work = root.join("target").join("fuzz-work");
     let artifacts = root.join("target").join("fuzz-artifacts");
     let jobs = options.jobs.max(1);
     let shared = Arc::new(Shared {
@@ -531,11 +661,12 @@ pub(crate) fn fuzz(root: &Path, options: &FuzzOptions) -> usize {
     std::panic::set_hook(Box::new(|_| {}));
 
     eprintln!(
-        "fuzzing {:?} for {} s with {jobs} worker(s), seed {}, {} seed inputs",
+        "fuzzing {:?} for {} s with {jobs} worker(s), seed {}, {} Swift / {} resource seed inputs",
         options.target,
         options.seconds,
         options.seed,
-        seeds.len()
+        seeds.len(),
+        asset_seeds.len()
     );
     let start = Instant::now();
     let deadline = start + Duration::from_secs(options.seconds);
@@ -543,6 +674,8 @@ pub(crate) fn fuzz(root: &Path, options: &FuzzOptions) -> usize {
     for worker in 0..jobs {
         let seeds = Arc::clone(&seeds);
         let config_seeds = Arc::clone(&config_seeds);
+        let asset_seeds = Arc::clone(&asset_seeds);
+        let dir = work.join(format!("worker-{worker}"));
         let shared = Arc::clone(&shared);
         let failures = Arc::clone(&failures);
         let artifacts = artifacts.clone();
@@ -557,7 +690,42 @@ pub(crate) fn fuzz(root: &Path, options: &FuzzOptions) -> usize {
                 let mut rng = Rng::new(seed);
                 let config_bytes: Vec<Vec<u8>> =
                     config_seeds.iter().map(|(_, b)| b.clone()).collect();
+                let asset_bytes: Vec<Vec<u8>> =
+                    asset_seeds.iter().map(|(_, b)| b.clone()).collect();
                 while !shared.stop.load(Ordering::Relaxed) {
+                    let asset_turn =
+                        target == Target::Assets || (target.assets() && rng.below(8) == 0);
+                    if asset_turn {
+                        let (kind, mut bytes) = asset_seeds
+                            .get(rng.below(asset_seeds.len()))
+                            .cloned()
+                            .unwrap_or((swiftpeek_runtime::check::AssetInput::Svg, Vec::new()));
+                        mutate(&mut rng, &asset_bytes, &mut bytes, ASSET_DICTIONARY);
+                        if let Some(slot) = shared.current.get(worker)
+                            && let Ok(mut slot) = slot.lock()
+                        {
+                            *slot = (String::from_utf8_lossy(&bytes).into_owned(), Instant::now());
+                        }
+                        let twice = rng.below(8) == 0;
+                        let result = swiftpeek_interp::on_large_stack(|| {
+                            run_asset(&dir, kind, &bytes, twice)
+                        })
+                        .unwrap_or_else(|| Err("worker failure".to_owned()));
+                        if let Err(why) = result {
+                            let path = save_bytes(&artifacts, &bytes, &why, kind.extension());
+                            eprintln!(
+                                "FAILURE ({}): {}",
+                                path.display(),
+                                why.lines().next().unwrap_or("")
+                            );
+                            shared.failed.store(true, Ordering::Relaxed);
+                            if let Ok(mut f) = failures.lock() {
+                                f.push(path);
+                            }
+                        }
+                        shared.iterations.fetch_add(1, Ordering::Relaxed);
+                        continue;
+                    }
                     let setup_turn =
                         target == Target::Setup || (target.setup() && rng.below(4) == 0);
                     if setup_turn {
@@ -698,6 +866,20 @@ pub(crate) fn replay(files: &[&str], target: Target) -> usize {
             failures += 1;
             continue;
         };
+        if let Some(kind) = swiftpeek_runtime::check::AssetInput::of(Path::new(file)) {
+            let dir = std::env::temp_dir().join("swiftpeek-fuzz-replay");
+            let result =
+                swiftpeek_interp::on_large_stack(move || run_asset(&dir, kind, &bytes, true))
+                    .unwrap_or_else(|| Err("worker failure".to_owned()));
+            match result {
+                Ok(()) => eprintln!("{file}: ok"),
+                Err(why) => {
+                    eprintln!("{file}: {why}");
+                    failures += 1;
+                }
+            }
+            continue;
+        }
         let source = String::from_utf8_lossy(&bytes).into_owned();
         let config = Path::new(file)
             .extension()

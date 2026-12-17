@@ -182,10 +182,13 @@ fn hsb(h: f32, s: f32, b: f32) -> (f32, f32, f32) {
     (r + m, g + m, bl + m)
 }
 
-/// Context for resolving styles: appearance, current foreground and tint.
+/// Context for resolving styles: appearance, current foreground and tint, the project's
+/// color assets.
 #[derive(Debug, Clone)]
-pub(crate) struct StyleCtx {
+pub(crate) struct StyleCtx<'a> {
     pub(crate) scheme: Scheme,
+    /// The project's assets (`Color("Brand")`); `None`: no catalog colors.
+    pub(crate) assets: Option<&'a crate::assets::Assets>,
     /// The iOS major whose palette system colors take.
     pub(crate) ios: u8,
     pub(crate) foreground: Option<Fill>,
@@ -199,10 +202,14 @@ pub(crate) enum StyleIssue {
     MissingColorAsset(String),
     /// Approximated (material, angular gradient…).
     Approximated(String),
+    /// `Font.custom` names a font the project does not ship.
+    MissingFont(String),
+    /// `Font.custom` names an iOS system font SwiftPeek cannot bundle.
+    SystemFont(String),
 }
 
 /// Resolves a `Color` value.
-pub(crate) fn color(v: &Value, cx: &StyleCtx, issues: &mut Vec<StyleIssue>) -> Option<Color> {
+pub(crate) fn color(v: &Value, cx: &StyleCtx<'_>, issues: &mut Vec<StyleIssue>) -> Option<Color> {
     match fill(v, cx, issues)? {
         Fill::Color(c) => Some(c),
         other => Some(other.main_color()),
@@ -214,7 +221,7 @@ pub(crate) fn arg_f(n: &NativeValue, name: &str) -> Option<f32> {
 }
 
 /// Resolves a `ShapeStyle` value: colors, hierarchical styles, gradients, materials.
-pub(crate) fn fill(v: &Value, cx: &StyleCtx, issues: &mut Vec<StyleIssue>) -> Option<Fill> {
+pub(crate) fn fill(v: &Value, cx: &StyleCtx<'_>, issues: &mut Vec<StyleIssue>) -> Option<Fill> {
     let n = native(v)?;
     let ty: &str = &n.ty;
     let member: &str = &n.member;
@@ -271,9 +278,25 @@ pub(crate) fn fill(v: &Value, cx: &StyleCtx, issues: &mut Vec<StyleIssue>) -> Op
     }
     match (ty, member) {
         ("Color" | "UIColor", "init") => {
-            if let Some(Value::Str(name)) = n.arg("name") {
-                issues.push(StyleIssue::MissingColorAsset(name.to_string()));
-                return Some(Fill::Color(hex(0x8E8E93, 1.0)));
+            // `Color("Brand")`, `UIColor(named: "Brand")`: a color set of the catalogs.
+            let named = match n.arg("name").or_else(|| n.arg("named")) {
+                Some(Value::Str(name)) => Some(name),
+                _ => None,
+            };
+            if let Some(name) = named {
+                let found = cx
+                    .assets
+                    .and_then(|a| a.color(name, cx.scheme == Scheme::Dark));
+                return Some(Fill::Color(match found {
+                    Some(crate::assets::AssetColor::Rgba(c)) => c,
+                    Some(crate::assets::AssetColor::System(s)) => {
+                        system_color_for(&s, cx.scheme, cx.ios).unwrap_or(hex(0x8E8E93, 1.0))
+                    }
+                    None => {
+                        issues.push(StyleIssue::MissingColorAsset(name.to_string()));
+                        hex(0x8E8E93, 1.0)
+                    }
+                }));
             }
             if let Some(ui) = n.arg("uiColor") {
                 return fill(ui, cx, issues);
@@ -385,7 +408,7 @@ pub(crate) fn fill(v: &Value, cx: &StyleCtx, issues: &mut Vec<StyleIssue>) -> Op
 /// Stops of a gradient from `colors:`, `stops:` or `gradient:`.
 fn gradient_stops(
     n: &NativeValue,
-    cx: &StyleCtx,
+    cx: &StyleCtx<'_>,
     issues: &mut Vec<StyleIssue>,
 ) -> Vec<(f32, Color)> {
     if let Some(Value::Native(g)) = n.arg("gradient") {
@@ -562,6 +585,81 @@ pub(crate) struct FontDesc {
     pub(crate) italic: bool,
     /// Tabular digits.
     pub(crate) monospaced_digits: bool,
+    /// A face of the project's fonts (`Font.custom`).
+    pub(crate) face: Option<FaceRef>,
+}
+
+/// A project font face chosen by `Font.custom` and its own weight and slant (the defaults
+/// `.bold()` / `.italic()` change).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct FaceRef {
+    pub(crate) id: swiftpeek_text::FaceId,
+    pub(crate) weight: f32,
+    pub(crate) italic: bool,
+}
+
+/// Families installed on iOS that SwiftPeek cannot bundle (Apple's or licensed fonts):
+/// `Font.custom` with one of them falls back to the bundled font, reported as info.
+const IOS_FAMILIES: &[&str] = &[
+    "americantypewriter",
+    "arial",
+    "arialroundedmtbold",
+    "avenir",
+    "avenirnext",
+    "avenirnextcondensed",
+    "baskerville",
+    "bodoni72",
+    "bradleyhand",
+    "chalkboardse",
+    "chalkduster",
+    "charter",
+    "cochin",
+    "copperplate",
+    "courier",
+    "couriernew",
+    "damascus",
+    "didot",
+    "euphemiaucas",
+    "futura",
+    "georgia",
+    "gillsans",
+    "helvetica",
+    "helveticaneue",
+    "hoeflertext",
+    "kailasa",
+    "markerfelt",
+    "menlo",
+    "newyork",
+    "noteworthy",
+    "optima",
+    "palatino",
+    "papyrus",
+    "partylet",
+    "rockwell",
+    "savoyelet",
+    "sfcompact",
+    "sfmono",
+    "sfpro",
+    "sfprodisplay",
+    "sfprorounded",
+    "sfprotext",
+    "snellroundhand",
+    "symbol",
+    "timesnewroman",
+    "trebuchetms",
+    "verdana",
+    "zapfino",
+];
+
+/// `name` is (a face of) a font family that ships with iOS.
+fn ios_font(name: &str) -> bool {
+    let family = name.split('-').next().unwrap_or(name);
+    let key: String = family
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect();
+    key.starts_with('.') || IOS_FAMILIES.contains(&key.as_str())
 }
 
 /// The base of a font.
@@ -639,14 +737,19 @@ pub(crate) fn design(v: &Value) -> Option<Design> {
     })
 }
 
-/// Resolves a `Font` value (`.headline`, `.system(size:weight:design:)`, `.title.bold()`…).
-pub(crate) fn font(v: &Value) -> Option<FontDesc> {
+/// Resolves a `Font` value (`.headline`, `.system(size:weight:design:)`, `.title.bold()`,
+/// `.custom("Avenir-Heavy", size: 17)` with the project's `fonts`…).
+pub(crate) fn font(
+    v: &Value,
+    fonts: &swiftpeek_text::FontTable,
+    issues: &mut Vec<StyleIssue>,
+) -> Option<FontDesc> {
     let n = native(v)?;
     if &*n.ty != "Font" {
         return None;
     }
     if let Some(recv) = n.recv.as_ref() {
-        let mut base = font(recv)?;
+        let mut base = font(recv, fonts, issues)?;
         match &*n.member {
             "weight" => base.weight = n.args.first().and_then(|(_, a)| weight(a)).or(base.weight),
             "bold" => base.weight = Some(700.0),
@@ -692,8 +795,27 @@ pub(crate) fn font(v: &Value) -> Option<FontDesc> {
                     .unwrap_or(TextStyle::Body);
                 FontBase::Scaled(arg_f(n, "size").unwrap_or(17.0), relative)
             };
+            let face = match n.arg("name") {
+                Some(Value::Str(name)) => match fonts.find(name) {
+                    Some(id) => fonts.face(id).map(|f| FaceRef {
+                        id,
+                        weight: f.weight,
+                        italic: f.italic,
+                    }),
+                    None => {
+                        issues.push(if ios_font(name) {
+                            StyleIssue::SystemFont(name.to_string())
+                        } else {
+                            StyleIssue::MissingFont(name.to_string())
+                        });
+                        None
+                    }
+                },
+                _ => None,
+            };
             Some(FontDesc {
                 base: Some(base),
+                face,
                 ..FontDesc::default()
             })
         }
@@ -724,17 +846,30 @@ impl FontDesc {
                     weight: 400.0,
                     design: Design::Default,
                     italic: false,
-                    tracking: tracking_for_size(size),
+                    // SF's optical tracking; a project font has none.
+                    tracking: if self.face.is_some() {
+                        0.0
+                    } else {
+                        tracking_for_size(size)
+                    },
                     line_height: None,
                     monospaced_digits: false,
+                    face: None,
                 }
             }
             None => style_spec_at(TextStyle::Body, dt),
         };
+        if let Some(face) = self.face {
+            spec.face = Some(face.id);
+            spec.weight = face.weight;
+            spec.italic = face.italic;
+        }
         if let Some(w) = self.weight {
             spec.weight = w;
         }
-        if let Some(d) = self.design {
+        if let Some(d) = self.design
+            && self.face.is_none()
+        {
             spec.design = d;
         }
         spec.italic |= self.italic;

@@ -164,8 +164,10 @@ pub enum Shape {
     },
     /// An ellipse inscribed in the rectangle.
     Ellipse(Rect),
-    /// An arbitrary path.
+    /// An arbitrary path (filled with the nonzero rule).
     Path(Vec<PathEl>),
+    /// An arbitrary path filled with the even-odd rule (vector assets, Stage 14a).
+    EvenOdd(Vec<PathEl>),
 }
 
 /// A glyph at an absolute position (points).

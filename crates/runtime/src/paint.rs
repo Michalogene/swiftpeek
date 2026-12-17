@@ -9,6 +9,150 @@ use swiftpeek_text::{TextLayout, TextOptions, TextSystem};
 
 use crate::tree::{Draw, Fill, NodeId, ShapeKind, TextDraw, ViewTree};
 
+/// Draws a vector asset scaled to `f` (stretched like a resizable image), clipped to it;
+/// with `tint`, every path in that style (a template). Strokes are flattened into lines
+/// first: the rasterizer strokes lines without trigonometry (ADR-0008).
+fn vector(
+    items: &mut Vec<Item>,
+    image: &swiftpeek_vector::VectorImage,
+    tint: Option<&Fill>,
+    f: Rect,
+) {
+    if image.width <= 0.0 || image.height <= 0.0 || f.width <= 0.0 || f.height <= 0.0 {
+        return;
+    }
+    let sx = f.width / image.width;
+    let sy = f.height / image.height;
+    let map = |p: Point| Point::new(f.x + p.x * sx, f.y + p.y * sy);
+    let map_el = |e: &PathEl| match *e {
+        PathEl::MoveTo(p) => PathEl::MoveTo(map(p)),
+        PathEl::LineTo(p) => PathEl::LineTo(map(p)),
+        PathEl::QuadTo(a, p) => PathEl::QuadTo(map(a), map(p)),
+        PathEl::CurveTo(a, b, p) => PathEl::CurveTo(map(a), map(b), map(p)),
+        PathEl::Close => PathEl::Close,
+    };
+    let paint = |p: &Paint| -> Paint {
+        if let Some(t) = tint {
+            return paint_of(t, f);
+        }
+        match p {
+            Paint::Solid(c) => Paint::Solid(*c),
+            Paint::Linear { start, end, stops } => Paint::Linear {
+                start: map(*start),
+                end: map(*end),
+                stops: stops.clone(),
+            },
+            Paint::Radial {
+                center,
+                start_radius,
+                end_radius,
+                stops,
+            } => {
+                let k = (sx.abs() * sy.abs()).sqrt();
+                Paint::Radial {
+                    center: map(*center),
+                    start_radius: start_radius * k,
+                    end_radius: end_radius * k,
+                    stops: stops.clone(),
+                }
+            }
+        }
+    };
+    items.push(Item::PushClip(Shape::Rect(f)));
+    for item in &image.items {
+        match item {
+            swiftpeek_vector::Item::Fill {
+                path,
+                paint: p,
+                even_odd,
+            } => {
+                let els: Vec<PathEl> = path.iter().map(map_el).collect();
+                items.push(Item::Fill {
+                    shape: if *even_odd {
+                        Shape::EvenOdd(els)
+                    } else {
+                        Shape::Path(els)
+                    },
+                    paint: paint(p),
+                });
+            }
+            swiftpeek_vector::Item::Stroke {
+                path,
+                paint: p,
+                width,
+            } => {
+                let els: Vec<PathEl> = path.iter().map(map_el).collect();
+                items.push(Item::Stroke {
+                    shape: Shape::Path(flatten(&els)),
+                    paint: paint(p),
+                    width: width * (sx.abs() * sy.abs()).sqrt(),
+                });
+            }
+            swiftpeek_vector::Item::PushOpacity(o) => items.push(Item::PushOpacity(*o)),
+            swiftpeek_vector::Item::Pop => items.push(Item::Pop),
+        }
+    }
+    items.push(Item::Pop);
+}
+
+/// `path` with its curves replaced by lines (segments of about a quarter point).
+fn flatten(path: &[PathEl]) -> Vec<PathEl> {
+    let mut out = Vec::with_capacity(path.len());
+    let mut cur = Point::new(0.0, 0.0);
+    let mut start = cur;
+    let dist = |a: Point, b: Point| ((a.x - b.x).powi(2) + (a.y - b.y).powi(2)).sqrt();
+    let steps = |len: f32| {
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let n = (len * 4.0).ceil().clamp(1.0, 256.0) as usize;
+        n
+    };
+    for e in path {
+        match *e {
+            PathEl::MoveTo(p) => {
+                out.push(PathEl::MoveTo(p));
+                cur = p;
+                start = p;
+            }
+            PathEl::LineTo(p) => {
+                out.push(PathEl::LineTo(p));
+                cur = p;
+            }
+            PathEl::QuadTo(c, p) => {
+                let n = steps(dist(cur, c) + dist(c, p));
+                for i in 1..=n {
+                    #[allow(clippy::cast_precision_loss)]
+                    let t = i as f32 / n as f32;
+                    let u = 1.0 - t;
+                    out.push(PathEl::LineTo(Point::new(
+                        u * u * cur.x + 2.0 * u * t * c.x + t * t * p.x,
+                        u * u * cur.y + 2.0 * u * t * c.y + t * t * p.y,
+                    )));
+                }
+                cur = p;
+            }
+            PathEl::CurveTo(a, b, p) => {
+                let n = steps(dist(cur, a) + dist(a, b) + dist(b, p));
+                for i in 1..=n {
+                    #[allow(clippy::cast_precision_loss)]
+                    let t = i as f32 / n as f32;
+                    let u = 1.0 - t;
+                    let (w0, w1, w2, w3) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+                    out.push(PathEl::LineTo(Point::new(
+                        w0 * cur.x + w1 * a.x + w2 * b.x + w3 * p.x,
+                        w0 * cur.y + w1 * a.y + w2 * b.y + w3 * p.y,
+                    )));
+                }
+                cur = p;
+            }
+            PathEl::Close => {
+                out.push(PathEl::Close);
+                cur = start;
+            }
+        }
+    }
+    out
+}
+
 /// The layout tree mirroring a view tree (same node ids).
 pub(crate) fn layout_tree(tree: &ViewTree) -> Tree {
     let mut t = Tree::new();
@@ -495,14 +639,19 @@ impl Painter<'_> {
                     });
                 }
             }
-            Draw::Image { image } => {
-                if let Some(i) = self.tree.images.get(*image) {
+            Draw::Image { image } => match self.tree.images.get(*image) {
+                Some(crate::tree::ImageDraw::Raster { image, .. }) => {
                     self.items.push(Item::Image {
                         rect: f,
-                        image: Arc::clone(i),
+                        image: Arc::clone(image),
                     });
                 }
-            }
+                Some(crate::tree::ImageDraw::Vector { image, tint }) => {
+                    let (image, tint) = (Arc::clone(image), tint.clone());
+                    vector(&mut self.items, &image, tint.as_ref(), f);
+                }
+                None => {}
+            },
             Draw::Symbol {
                 name, fill, weight, ..
             } => self.symbol(name, fill, *weight, f),
@@ -1170,7 +1319,7 @@ impl ScaleAbout {
                 *rect = self.rect(*rect);
                 *radius *= self.x.abs().min(self.y.abs());
             }
-            Shape::Path(els) => {
+            Shape::Path(els) | Shape::EvenOdd(els) => {
                 for e in els {
                     *e = match *e {
                         PathEl::MoveTo(p) => PathEl::MoveTo(self.point(p)),

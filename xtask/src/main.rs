@@ -9,8 +9,9 @@
 //!   and RAM (Windows; see `budgets.rs`).
 //! - `dist <exe> [--repo owner/name] [--out dir] [--target triple]` — the release zip, its
 //!   SHA-256 and the Scoop / winget manifests (see `dist.rs`).
-//! - `fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|render|setup|all]` — stable mutation
-//!   fuzzer for parse + lower, evaluation, rendering and agent configuration planning (see
+//! - `fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|render|setup|assets|all]` — stable mutation
+//!   fuzzer for parse + lower, evaluation, rendering, agent configuration planning and project
+//!   resources (see
 //!   `fuzz.rs`); `fuzz --replay <file>…` re-checks
 //!   saved inputs.
 //! - `conformance prepare|run|compare …` — differential conformance against SwiftUI in the
@@ -124,8 +125,8 @@ fn usage() -> ExitCode {
          | budgets <exe> [--runs N] [--startup-ms MS] [--idle-seconds S] [--idle-cpu-ms MS]\n       \
            [--ram-mb MB] [--size-mb MB] [--settle-ms MS] [--fixture file.swift] [--hidden]\n       \
          | dist <exe> [--repo owner/name] [--out dir] [--target triple]\n       \
-         | fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|render|setup|all]\n       \
-         | fuzz [--target parse|eval|render|setup|all] --replay <file>...\n       \
+         | fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|render|setup|assets|all]\n       \
+         | fuzz [--target parse|eval|render|setup|assets|all] --replay <file>...\n       \
          | symbols [--check | --import <phosphor-pkg> <lucide-pkg>]\n       \
          | conformance prepare|run|compare ... (see xtask/src/conformance.rs)"
     );

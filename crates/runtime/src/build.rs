@@ -323,8 +323,9 @@ impl Env {
             .unwrap_or_else(|| Fill::Color(self.color("primary")))
     }
 
-    pub(crate) fn style_ctx(&self) -> StyleCtx {
+    pub(crate) fn style_ctx(&self) -> StyleCtx<'static> {
         StyleCtx {
+            assets: None,
             scheme: self.scheme,
             ios: self.ios,
             foreground: self.foreground.clone(),
@@ -620,7 +621,7 @@ impl<'a> Builder<'a> {
                     Severity::Warning,
                     Category::Asset,
                     format!(
-                        "Color asset `{name}` is not supported yet (Stage 14); it renders gray."
+                        "Color asset `{name}` was not found in the project's asset catalogs; it renders gray."
                     ),
                 ),
                 StyleIssue::Approximated(what) => self.diag(
@@ -629,20 +630,44 @@ impl<'a> Builder<'a> {
                     Category::Layout,
                     format!("{what} is approximated."),
                 ),
+                StyleIssue::MissingFont(name) => self.diag(
+                    "font.missing",
+                    Severity::Warning,
+                    Category::Asset,
+                    format!(
+                        "Font `{name}` is not in the project's font files (.ttf, .otf); the text renders in the system font."
+                    ),
+                ),
+                StyleIssue::SystemFont(name) => self.diag(
+                    "font.substituted",
+                    Severity::Info,
+                    Category::Asset,
+                    format!(
+                        "`{name}` is an iOS system font SwiftPeek cannot bundle; the system font (Inter) stands in."
+                    ),
+                ),
             }
         }
     }
 
     pub(crate) fn fill_of(&mut self, v: &Value, env: &Env) -> Option<Fill> {
         let mut issues = Vec::new();
-        let f = style::fill(v, &env.style_ctx(), &mut issues);
+        let cx = StyleCtx {
+            assets: Some(self.assets),
+            ..env.style_ctx()
+        };
+        let f = style::fill(v, &cx, &mut issues);
         self.style_issues(issues);
         f
     }
 
     pub(crate) fn color_of(&mut self, v: &Value, env: &Env) -> Option<Color> {
         let mut issues = Vec::new();
-        let c = style::color(v, &env.style_ctx(), &mut issues);
+        let cx = StyleCtx {
+            assets: Some(self.assets),
+            ..env.style_ctx()
+        };
+        let c = style::color(v, &cx, &mut issues);
         self.style_issues(issues);
         c
     }
@@ -1194,9 +1219,16 @@ impl<'a> Builder<'a> {
         let mut e = env.clone();
         let env_change = match member {
             "font" => {
-                match first.as_ref().and_then(style::font) {
+                let mut issues = Vec::new();
+                let fonts = self.assets.fonts();
+                let resolved = first
+                    .as_ref()
+                    .and_then(|v| style::font(v, &fonts, &mut issues));
+                self.style_issues(issues);
+                match resolved {
                     Some(f) => {
                         e.font.base = f.base;
+                        e.font.face = f.face;
                         if f.weight.is_some() {
                             e.font.weight = f.weight;
                         }
@@ -1596,11 +1628,41 @@ impl<'a> Builder<'a> {
                 }
                 return kids;
             }
-            "renderingMode"
-            | "interpolation"
-            | "antialiased"
-            | "symbolRenderingMode"
-            | "symbolVariant" => return kids,
+            "renderingMode" => {
+                // `.template` draws the image in the foreground style, `.original` in its
+                // own colors (SF Symbols keep their single color either way).
+                let template = match first.as_ref().and_then(native) {
+                    Some(m) if &*m.member == "template" => Some(true),
+                    Some(m) if &*m.member == "original" => Some(false),
+                    _ => None,
+                };
+                if let Some(template) = template {
+                    let fill = env.foreground_fill();
+                    for &k in &kids {
+                        let image = match self.tree.nodes.get(k).map(|n| &n.draw) {
+                            Some(Draw::Image { image }) => *image,
+                            _ => continue,
+                        };
+                        match self.tree.images.get_mut(image) {
+                            Some(crate::tree::ImageDraw::Raster { image, original }) => {
+                                *image = if template {
+                                    crate::views::tinted(original, fill.main_color())
+                                } else {
+                                    std::sync::Arc::clone(original)
+                                };
+                            }
+                            Some(crate::tree::ImageDraw::Vector { tint, .. }) => {
+                                *tint = template.then(|| fill.clone());
+                            }
+                            None => {}
+                        }
+                    }
+                }
+                return kids;
+            }
+            "interpolation" | "antialiased" | "symbolRenderingMode" | "symbolVariant" => {
+                return kids;
+            }
             "trim" => {
                 // Arguments are keyed by parameter name (`trim(from startFraction:…)`).
                 let arg = |names: [&str; 2]| names.iter().find_map(|k| n.arg(k)).and_then(number);

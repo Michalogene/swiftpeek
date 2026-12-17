@@ -46,7 +46,7 @@ cargo xtask size-report target/release/swiftpeek.exe --budget-mb 20
 ```
 Spikes (`spikes/`, separate workspace, not in CI): see `spikes/README.md`.
 Fuzzing (Stage 2): `cargo build --release -p xtask` then `target/release/xtask fuzz --seconds 600
---jobs 2 --target parse|eval|render|all` (stable); coverage-guided `cargo +nightly fuzz run parse_lower|eval` in `fuzz/` (see
+--jobs 2 --target parse|eval|render|setup|assets|all` (stable); coverage-guided `cargo +nightly fuzz run parse_lower|eval` in `fuzz/` (see
 `fuzz/README.md`). Golden images: `fixtures/goldens/` (pixel-exact; failures write the actual image
 to `target/golden-failures/`).
 

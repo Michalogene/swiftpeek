@@ -20,6 +20,8 @@ swiftpeek-text.workspace = true
 swiftpeek-render.workspace = true
 swiftpeek-devices.workspace = true
 swiftpeek-symbols.workspace = true
+swiftpeek-vector.workspace = true
+serde_json.workspace = true
 
 [dev-dependencies]
 insta.workspace = true

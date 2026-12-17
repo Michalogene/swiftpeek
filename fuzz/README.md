@@ -1,4 +1,4 @@
-# Fuzzing the Swift front-end, the interpreter, the renderer and `setup`
+# Fuzzing the Swift front-end, the interpreter, the renderer, `setup` and project resources
 
 Two fuzzers check the same invariants:
 - **parse** (`swiftpeek_syntax::check`): parsing and lowering never panic, every AST span and
@@ -14,6 +14,10 @@ Two fuzzers check the same invariants:
   Code / Cursor JSON or Codex TOML text never panics; a planned write is idempotent, reads back
   as exactly the entry and leaves the rest of a JSON document's value untouched. Seeds:
   `fixtures/setup/`.
+- **assets** (`swiftpeek_runtime::check::check_assets`, stable fuzzer only): an SVG, PDF or
+  PNG image, an image set or color set `Contents.json`, or a font file is written into a
+  one-catalog project (`target/fuzz-work/`), scanned and rendered in light and dark: no panic,
+  finite frames, the same pixels twice. Seeds: `fixtures/projects/`.
 
 ## Stable: `cargo xtask fuzz` (no extra tools)
 
@@ -26,8 +30,9 @@ target/release/xtask fuzz --seconds 600 --jobs 2 --target parse   # the Stage 2 
 target/release/xtask fuzz --seconds 600 --jobs 2 --target eval    # the Stage 3 gate
 target/release/xtask fuzz --seconds 600 --jobs 2 --target render  # the Stage 4 gate (layout, paint, raster)
 target/release/xtask fuzz --seconds 600 --jobs 2 --target setup   # the Stage 9 gate (agent configuration files)
+target/release/xtask fuzz --seconds 600 --jobs 2 --target assets  # the Stage 14a gate (asset catalogs, SVG / PDF, fonts)
 target/release/xtask fuzz --seconds 600 --jobs 2                  # all of them (default `all`)
-target/release/xtask fuzz --replay target/fuzz-artifacts/failure-*.swift   # .json / .toml: setup
+target/release/xtask fuzz --replay target/fuzz-artifacts/failure-*.swift   # .json / .toml: setup; .svg / .pdf / .png / .ttf / .*set.json: assets
 ```
 
 Failures and timeouts (> 10 s for one input) are saved under `target/fuzz-artifacts/`.

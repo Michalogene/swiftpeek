@@ -951,6 +951,7 @@ name = "swiftpeek-runtime"
 version = "0.1.0"
 dependencies = [
  "insta",
+ "serde_json",
  "swiftpeek-devices",
  "swiftpeek-index",
  "swiftpeek-interp",
@@ -959,6 +960,7 @@ dependencies = [
  "swiftpeek-symbols",
  "swiftpeek-syntax",
  "swiftpeek-text",
+ "swiftpeek-vector",
 ]
 
 [[package]]
@@ -995,6 +997,15 @@ name = "swiftpeek-text"
 version = "0.1.0"
 dependencies = [
  "parley",
+ "read-fonts",
+]
+
+[[package]]
+name = "swiftpeek-vector"
+version = "0.1.0"
+dependencies = [
+ "fdeflate",
+ "swiftpeek-render",
 ]
 
 [[package]]

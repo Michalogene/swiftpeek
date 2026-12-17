@@ -15,7 +15,7 @@ use crate::build::{
 };
 use crate::interact::{Action, Dest};
 use crate::style::{self, number};
-use crate::tree::{Draw, Fill, NodeId, ShapeKind, ViewNode, num};
+use crate::tree::{Draw, Fill, ImageDraw, NodeId, ShapeKind, ViewNode, num};
 
 impl Builder<'_> {
     /// A registry value in view position.
@@ -472,9 +472,16 @@ impl Builder<'_> {
         if let Some(Value::Str(name)) = n.arg("systemName") {
             return self.symbol_node(&name.clone(), env, path, None);
         }
+        // `Image(_:)`, `Image(decorative:)`, `Image(uiImage: UIImage(named:))`.
         let name = match n.arg("name") {
             Some(Value::Str(s)) => Some(s.to_string()),
-            _ => None,
+            _ => match n.arg("uiImage") {
+                Some(Value::Native(ui)) if &*ui.ty == "UIImage" => match ui.arg("name") {
+                    Some(Value::Str(s)) => Some(s.to_string()),
+                    _ => None,
+                },
+                _ => None,
+            },
         };
         let Some(name) = name else {
             self.diag(
@@ -485,22 +492,56 @@ impl Builder<'_> {
             );
             return self.placeholder("Image", env, path);
         };
-        match self.assets.image(&name) {
-            Some((image, scale)) => {
-                let size = Size::new(image.width as f32 / scale, image.height as f32 / scale);
+        let dark = env.scheme == style::Scheme::Dark;
+        match self.assets.image(&name, dark) {
+            Ok(Some(asset)) => {
+                let (w, h) = asset.picture.size();
+                let tint = asset.template.then(|| env.foreground_fill());
+                let draw = match asset.picture {
+                    crate::assets::Picture::Raster(image, _) => ImageDraw::Raster {
+                        image: tint.as_ref().map_or_else(
+                            || std::sync::Arc::clone(&image),
+                            |t| tinted(&image, t.main_color()),
+                        ),
+                        original: image,
+                    },
+                    crate::assets::Picture::Vector(image) => {
+                        if !image.notes.is_empty() {
+                            self.diag(
+                                "asset.approximated",
+                                Severity::Info,
+                                Category::Asset,
+                                format!(
+                                    "Image asset `{name}` uses {} which SwiftPeek does not draw yet.",
+                                    image.notes.join(", ")
+                                ),
+                            );
+                        }
+                        ImageDraw::Vector { image, tint }
+                    }
+                };
                 let index = self.tree.images.len();
-                self.tree.images.push(image);
+                self.tree.images.push(draw);
                 let mut node = ViewNode::new(
                     format!("{path}:Image"),
                     "Image",
                     Kind::Leaf,
                     Draw::Image { image: index },
                 );
-                node.intrinsic = Some(size);
+                node.intrinsic = Some(Size::new(w, h));
                 node.props.push((String::new(), quote(&name)));
                 self.push(node)
             }
-            None => {
+            Err(reason) => {
+                self.diag(
+                    "asset.unsupported",
+                    Severity::Warning,
+                    Category::Asset,
+                    format!("Image asset `{name}` cannot be drawn: {reason}; it renders as a placeholder."),
+                );
+                self.placeholder(&name, env, path)
+            }
+            Ok(None) => {
                 self.diag(
                     "asset.missing",
                     Severity::Warning,
@@ -684,4 +725,26 @@ impl Builder<'_> {
         }
         id
     }
+}
+
+/// `image` drawn in `color` keeping its alpha (a template image).
+pub(crate) fn tinted(
+    image: &std::sync::Arc<swiftpeek_render::Image>,
+    color: Color,
+) -> std::sync::Arc<swiftpeek_render::Image> {
+    let c = color.clamped();
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let byte = |v: f32| (v * 255.0 + 0.5) as u8;
+    let (r, g, b) = (byte(c.r), byte(c.g), byte(c.b));
+    let mut out = (**image).clone();
+    for [pr, pg, pb, pa] in out.rgba.as_chunks_mut::<4>().0 {
+        *pr = r;
+        *pg = g;
+        *pb = b;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        {
+            *pa = (f32::from(*pa) * c.a + 0.5) as u8;
+        }
+    }
+    std::sync::Arc::new(out)
 }

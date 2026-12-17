@@ -61,7 +61,11 @@ Since Stage 7, rendering diagnostics carry the file and range of the call that b
 | `view.too-large` | warning | layout | The view tree is deeper than 96 levels or larger than 50 000 nodes; the rest is not rendered. |
 | `view.too-many-rows` | info | layout | A `ForEach` / `List` with more than 500 rows; only the first 500 are rendered. |
 | `view.async-image` | info | asset | `AsyncImage` never loads from the network (rendering is offline and deterministic): it shows its `placeholder`, its content closure called with `AsyncImagePhase.empty`, or a gray fill. Reported once per screen. |
-| `asset.missing` | warning | asset | An image asset that is not in the project's asset catalogs (`*.imageset`), or a color asset (not supported before Stage 14); it renders as a placeholder / gray. |
+| `asset.missing` | warning | asset | An image or color asset that is not in the project's asset catalogs (`*.imageset`, `*.colorset`); the image renders as a placeholder, the color gray. |
+| `asset.unsupported` | warning | asset | An image asset that exists but cannot be drawn: JPEG, HEIC or another format SwiftPeek does not decode, or an unreadable file (ADR-0025); it renders as a placeholder. |
+| `asset.approximated` | info | asset | An SVG or PDF image drawn without some of its features (clip paths, masks, filters, dashes, text, embedded images, shadings…). |
+| `font.missing` | warning | asset | `Font.custom` names a font the project does not ship (`.ttf` / `.otf` / `.ttc` files of the project); Inter stands in. |
+| `font.substituted` | info | asset | `Font.custom` names a font family that ships with iOS (Avenir, Helvetica Neue, Georgia…) and cannot be bundled; Inter stands in. |
 | `symbol.unmapped` | info | asset | An SF Symbol with no open-source equivalent in the mapping and no related mapped name; a neutral glyph is drawn (mapped names: `docs/symbols.md`). |
 | `symbol.approximated` | info | asset | An SF Symbol that is not mapped itself, drawn with the closest mapped name (`.fill` dropped or a shorter dotted prefix, e.g. `bell.badge.waveform` → `bell.badge`). |
 | `runtime.missing-environment-object` | warning | runtime | A view reads an `@EnvironmentObject` / `@Environment(Model.self)` that no ancestor provides with `.environmentObject(_:)` / `.environment(_:)`; the property stays a placeholder. |

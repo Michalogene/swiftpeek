@@ -22,7 +22,9 @@ redistribution of the binary and any bundled assets.
 
 Their transitive dependencies (Linebender `skrifa`, `read-fonts`, `peniko`, `kurbo`, `color`,
 `harfrust`, ICU4X segmentation data, `fdeflate`, `miniz_oxide`, `crc32fast`…) are permissive
-(MIT, Apache-2.0, Zlib, Unicode-3.0); `cargo deny check licenses` is the authority.
+(MIT, Apache-2.0, Zlib, Unicode-3.0); `cargo deny check licenses` is the authority. Since
+Stage 14a `read-fonts` (project fonts) and `fdeflate` (PDF streams) are also direct
+dependencies, with the same versions (ADR-0025).
 
 ## Development-only
 `insta` (Apache-2.0) for snapshot tests; `kurbo` (Apache-2.0 OR MIT, already linked through

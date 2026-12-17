@@ -334,3 +334,113 @@ fn dynamic_type_names_parse() {
     assert!(D::Accessibility1.is_accessibility() && !D::XxxLarge.is_accessibility());
     assert_eq!(D::default(), D::Large);
 }
+
+fn peek_table() -> FontTable {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/projects/BrandApp/Sources/BrandApp/Resources/Fonts");
+    let mut table = FontTable::new();
+    for name in ["PeekTest-Bold.ttf", "PeekTest-Regular.ttf"] {
+        let bytes = std::fs::read(dir.join(name)).unwrap();
+        assert_eq!(table.add(name, bytes), 1, "{name}");
+    }
+    table
+}
+
+#[test]
+fn project_fonts_are_found_by_postscript_full_and_family_name() {
+    let table = peek_table();
+    assert_eq!(table.faces().len(), 2);
+    let bold = &table.faces()[0];
+    assert_eq!(bold.family, "Peek Test");
+    assert_eq!(bold.postscript, "PeekTest-Bold");
+    assert_eq!(bold.full, "Peek Test Bold");
+    assert_eq!(bold.weight, 700.0);
+    assert!(!bold.italic);
+    assert!((bold.ascent - 0.8).abs() < 1e-6 && (bold.descent - 0.2).abs() < 1e-6);
+    assert!((bold.line_height() - 1.1).abs() < 1e-6);
+    assert_eq!(table.find("PeekTest-Bold"), Some(FaceId(0)));
+    assert_eq!(table.find("Peek Test Regular"), Some(FaceId(1)));
+    // A family name selects its upright face closest to regular.
+    assert_eq!(table.find("Peek Test"), Some(FaceId(1)));
+    // Loosely: case, spaces, hyphens.
+    assert_eq!(table.find("peektest-regular"), Some(FaceId(1)));
+    assert_eq!(table.find("PeekTest"), Some(FaceId(1)));
+    assert_eq!(table.find("Avenir"), None);
+    assert_eq!(table.find(""), None);
+}
+
+#[test]
+fn garbage_is_not_a_font() {
+    let mut table = FontTable::new();
+    assert_eq!(table.add("x.ttf", b"not a font at all".to_vec()), 0);
+    assert_eq!(table.add("empty.ttf", Vec::new()), 0);
+    let mut truncated = std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(
+        "../../fixtures/projects/BrandApp/Sources/BrandApp/Resources/Fonts/PeekTest-Regular.ttf",
+    ))
+    .unwrap();
+    truncated.truncate(300);
+    let _ = table.add("cut.ttf", truncated);
+    assert!(table.files().len() <= 1);
+}
+
+#[test]
+fn project_fonts_shape_with_their_own_metrics_and_no_calibration() {
+    let mut ts = TextSystem::new();
+    ts.set_project_fonts(Arc::new(peek_table()));
+    let spec = FontSpec {
+        size: 20.0,
+        weight: 400.0,
+        tracking: 0.0,
+        line_height: None,
+        face: Some(FaceId(1)),
+        ..FontSpec::default()
+    };
+    let l = ts.layout("AB", &spec, TextOptions::default());
+    // A 460 + B 510 units per 1000 em at 20 pt, no Inter tracking.
+    assert!((l.width - 19.4).abs() < 0.01, "{}", l.width);
+    assert!((l.height - 22.0).abs() < 1e-4, "{}", l.height);
+    assert!(
+        (l.first_baseline - 16.0).abs() < 1e-4,
+        "{}",
+        l.first_baseline
+    );
+    // The bold face of the family is picked by weight (wider glyphs: +40 units each).
+    let bold = ts.layout(
+        "AB",
+        &FontSpec {
+            weight: 700.0,
+            ..spec
+        },
+        TextOptions::default(),
+    );
+    assert!((bold.width - 21.0).abs() < 0.01, "{}", bold.width);
+    // Characters the face lacks fall back to the bundled faces.
+    let mixed = ts.layout("A\u{e9}", &spec, TextOptions::default());
+    assert_eq!(mixed.runs.len(), 2);
+    // Two lines are a line height apart.
+    let two = ts.layout(
+        "AB AB",
+        &spec,
+        TextOptions {
+            max_width: Some(25.0),
+            ..TextOptions::default()
+        },
+    );
+    assert_eq!(two.lines, 2);
+    assert!((two.height - 44.0).abs() < 1e-4, "{}", two.height);
+    // An unknown face id is the bundled font.
+    let unknown = ts.layout(
+        "AB",
+        &FontSpec {
+            face: Some(FaceId(9)),
+            ..spec
+        },
+        TextOptions::default(),
+    );
+    let inter = ts.layout(
+        "AB",
+        &FontSpec { face: None, ..spec },
+        TextOptions::default(),
+    );
+    assert_eq!(unknown.width, inter.width);
+}

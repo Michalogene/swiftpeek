@@ -133,6 +133,8 @@ mod windows {
             "C:/p/Sources/App/ContentView.swift",
             "C:/p/Assets.xcassets/Logo.imageset/Contents.json",
             "C:/p/Resources/photo.PNG",
+            "C:/p/Resources/Fonts/Brand-Bold.otf",
+            "C:/p/Assets.xcassets/Brand.colorset/Contents.json",
         ] {
             assert!(crate::is_relevant_change(Path::new(p)), "{p}");
         }

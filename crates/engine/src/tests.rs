@@ -424,7 +424,7 @@ fn degradation_fixture() {
             ("runtime.fuel", 34),
             ("runtime.stubbed", 53),
             ("runtime.stubbed", 57),
-            ("view.unsupported", 58),
+            ("asset.missing", 58),
             ("asset.missing", 59),
             ("runtime.stubbed", 60),
             ("runtime.unknown-symbol", 62),

@@ -64,13 +64,22 @@ enum ChromeViews {
 }
 
 /// Screenshots by the host: the app writes `Documents/shot-<name>.request`; `cargo xtask
-/// conformance run` takes the simulator screenshot and writes `shot-<name>.taken`. Without
-/// a host answer (a manual run) the app goes on after a few seconds.
+/// conformance run` takes the simulator screenshot and writes `shot-<name>.taken`.
+///
+/// A run driven by the host (`SWIFTPEEK_DEVICE` set) waits up to two minutes for the answer:
+/// `simctl io screenshot` takes seconds on CI runners, and an app that moved on early had its
+/// screenshots show the next screen (run 49892977594). A manual run goes on after 8 s. On a
+/// timeout the request is withdrawn before the screen changes, and the host discards an image
+/// whose request is gone, so a late screenshot never shows the wrong screen.
 @MainActor
 enum Screenshot {
     private static var documents: URL? {
         try? FileManager.default.url(
             for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+    }
+
+    private static var hosted: Bool {
+        ProcessInfo.processInfo.environment["SWIFTPEEK_DEVICE"] != nil
     }
 
     static func request(_ name: String, then done: @escaping () -> Void) {
@@ -79,19 +88,39 @@ enum Screenshot {
             return
         }
         let taken = dir.appendingPathComponent("shot-\(name).taken")
+        let request = dir.appendingPathComponent("shot-\(name).request")
         try? FileManager.default.removeItem(at: taken)
-        try? Data(name.utf8).write(
-            to: dir.appendingPathComponent("shot-\(name).request"), options: .atomic)
-        poll(taken, remaining: 40, then: done)
+        // Everything on screen is committed before the host is asked.
+        for scene in UIApplication.shared.connectedScenes {
+            for window in (scene as? UIWindowScene)?.windows ?? [] {
+                window.layoutIfNeeded()
+            }
+        }
+        CATransaction.flush()
+        try? Data(name.utf8).write(to: request, options: .atomic)
+        // Polls every 0.2 s: 600 polls = 120 s hosted, 40 polls = 8 s manual.
+        poll(taken, request: request, name: name, remaining: hosted ? 600 : 40, then: done)
     }
 
-    private static func poll(_ taken: URL, remaining: Int, then done: @escaping () -> Void) {
-        if remaining == 0 || FileManager.default.fileExists(atPath: taken.path) {
+    private static func poll(
+        _ taken: URL, request: URL, name: String, remaining: Int,
+        then done: @escaping () -> Void
+    ) {
+        if FileManager.default.fileExists(atPath: taken.path) {
+            done()
+            return
+        }
+        if remaining == 0 {
+            // Withdraw the request before the screen changes: a late screenshot is discarded.
+            try? FileManager.default.removeItem(at: request)
+            print("[swiftpeek-conformance] screenshot \(name) timed out; request withdrawn")
             done()
             return
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
-            MainActor.assumeIsolated { poll(taken, remaining: remaining - 1, then: done) }
+            MainActor.assumeIsolated {
+                poll(taken, request: request, name: name, remaining: remaining - 1, then: done)
+            }
         }
     }
 }

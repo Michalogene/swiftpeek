@@ -72,7 +72,13 @@ pub fn rasterize(list: &DisplayList, scale: f32) -> Frame {
             Item::Fill { shape, paint } => {
                 if let Some(path) = shape_path(shape) {
                     set_paint(&mut ctx, paint);
-                    ctx.fill_path(&path);
+                    if matches!(shape, Shape::EvenOdd(_)) {
+                        ctx.set_fill_rule(vello_cpu::peniko::Fill::EvenOdd);
+                        ctx.fill_path(&path);
+                        ctx.set_fill_rule(vello_cpu::peniko::Fill::NonZero);
+                    } else {
+                        ctx.fill_path(&path);
+                    }
                 }
             }
             Item::Stroke {
@@ -259,7 +265,7 @@ pub(crate) fn shape_path(shape: &Shape) -> Option<BezPath> {
             }
         }
         Shape::Ellipse(rect) => kurbo_rect(*rect).map(ellipse),
-        Shape::Path(els) => {
+        Shape::Path(els) | Shape::EvenOdd(els) => {
             let mut p = BezPath::new();
             let mut open = false;
             for el in els {
@@ -372,7 +378,7 @@ fn stroke_ring(shape: &Shape, width: f64) -> Option<BezPath> {
             let r = kurbo_rect(*r)?;
             (ellipse(grow(r, half)), inset(r, half).map(ellipse))
         }
-        Shape::Path(_) => return None,
+        Shape::Path(_) | Shape::EvenOdd(_) => return None,
     };
     let mut ring = outer;
     if let Some(inner) = inner {

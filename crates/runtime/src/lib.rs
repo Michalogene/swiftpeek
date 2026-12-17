@@ -41,6 +41,8 @@ mod direction_tests;
 #[cfg(test)]
 mod environment_tests;
 #[cfg(test)]
+mod project_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod theme_tests;
@@ -64,14 +66,14 @@ use crate::interact::{
     TransitionKind, UiState,
 };
 
-pub use crate::assets::Assets;
+pub use crate::assets::{AssetColor, Assets, ImageAsset, Picture, symbol_name};
 pub use crate::build::StateStore;
 pub use crate::interact::Key;
 pub use crate::json::ui_tree;
 pub use crate::style::{Scheme, system_color, system_color_for};
 pub use crate::tree::{
-    ChartDraw, ChartMark, ChartValue, Draw, Fill, MarkKind, MarkSize, NodeId, ShapeKind, SourceLoc,
-    TextDraw, UnitPoint, ViewNode, ViewTree, num,
+    ChartDraw, ChartMark, ChartValue, Draw, Fill, ImageDraw, MarkKind, MarkSize, NodeId, ShapeKind,
+    SourceLoc, TextDraw, UnitPoint, ViewNode, ViewTree, num,
 };
 
 /// Name of this crate, used by `swiftpeek --version --verbose` and diagnostics.
@@ -415,6 +417,9 @@ impl Session {
         };
         let mut interp = Interp::new(program, config);
         sync_environment(&mut interp, &options);
+        interp.set_asset_symbols(assets.symbols());
+        let mut text = TextSystem::new();
+        text.set_project_fonts(assets.fonts());
         let root = interp.eval_preview(file, &preview);
         Some(Self {
             interp,
@@ -424,7 +429,7 @@ impl Session {
             store: StateStore::new(),
             assets,
             options,
-            text: TextSystem::new(),
+            text,
             ui: UiState::default(),
             actions: BTreeMap::new(),
             gestures: BTreeMap::new(),

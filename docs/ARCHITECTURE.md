@@ -199,6 +199,11 @@ returned to every client. A screenshot is always of a settled generation.
   caret and `@FocusState`. Effects (`onAppear`, `task`, `onChange`, `onDisappear`, jobs) run
   after each build on a virtual clock (`Session::advance` / `settle`); push and sheet
   transitions are optional. Partial re-evaluation is still not done (full rebuild per render).
+- **Status (Stage 14a, ADR-0025)**: `Assets::scan` reads the project's asset catalogs (color
+  sets resolved per scheme like the system colors; PNG, SVG and PDF image sets with
+  appearances, scales, namespaces and template rendering) and fonts; the interpreter resolves
+  the generated asset symbols (`Color(.brand)`, `Image(.logo)`, `.foregroundStyle(.brand)`).
+  JPEG / HEIC are reported (`asset.unsupported`).
 
 ### 4.5 Layout (`crates/layout`)
 - Faithful re-implementation of SwiftUI's two-phase protocol: a parent proposes a
@@ -238,6 +243,11 @@ returned to every client. A screenshot is always of a settled generation.
   by the device's iOS major (`DeviceProfile.ios`) or forced (`RenderOptions.ios`,
   `set_environment {theme}`, `--theme`); glass is a flat translucent fill with a rim and a
   shadow (`glass.rs`); iOS 26 colors come from `system_color_for`.
+- **Status (Stage 14a, ADR-0025)**: project fonts (`.ttf` / `.otf` / `.ttc` outside asset
+  catalogs) are read with `read-fonts` into a `FontTable` and registered in the text system;
+  `Font.custom` resolves by PostScript, full or family name to a `FaceId` on `FontSpec`, shaped
+  with the face's own `hhea` metrics and no SF calibration (no tracking table, no
+  `inter_tracking`); the bundled faces are the glyph fallback.
 
 ### 4.7 SF Symbols equivalents (`crates/symbols`)
 - Apple's SF Symbols cannot be redistributed. We ship a **mapping table** from SF Symbol names
@@ -268,6 +278,10 @@ returned to every client. A screenshot is always of a settled generation.
   ellipses and corners are explicit Béziers, closed-shape strokes are even-odd rings, shadows use
   our own closed-form Gaussian. Arcs (gauge rings, Stage 5) use the polynomial
   `swiftpeek_render::sin_cos_turns`, never `f32::sin`.
+- **Vector assets (Stage 14a, ADR-0025)**: `crates/vector` reads SVG files and the first page
+  of PDF files (own total readers, polynomial trigonometry) into fills and strokes; the runtime
+  scales them to the image frame, flattens strokes to lines and fills with `Shape::Path` or
+  `Shape::EvenOdd`.
 
 ### 4.9 Windows shell (`crates/shell-win`) — the only crate allowed `unsafe`
 - Raw Win32 through `windows-sys` (no GUI framework): per-monitor-v2 DPI awareness, layered
@@ -384,6 +398,7 @@ swiftpeek/
 │  ├─ text/      fonts, shaping, Dynamic Type
 │  ├─ symbols/   SF Symbol name → free glyph mapping (build-time compiled)
 │  ├─ render/    display list, rasterizer, PNG
+│  ├─ vector/    SVG and PDF image assets → paths (own readers, ADR-0025)
 │  ├─ devices/   device profiles (size, scale, safe areas, corner radius, island / notch; landscape derived)
 │  ├─ lint/      HIG checks
 │  ├─ conformance/ differential conformance: harness sources, frame comparison, drift report
@@ -394,7 +409,7 @@ swiftpeek/
 │  ├─ agentconf/ agent MCP configuration files: format-preserving JSON / TOML planning (setup, doctor)
 │  └─ swiftpeek/ the binary (CLI dispatch)
 ├─ assets/       fonts/ and symbols/ sources + their licenses
-├─ fixtures/     acceptance/, corpus/ (real & AI-generated screens), layout/, hig/, conformance/
+├─ fixtures/     acceptance/, corpus/ (real & AI-generated screens), layout/, hig/, conformance/, projects/
 ├─ conformance/  iOS Simulator harness app (XcodeGen spec, Swift sources) — macOS CI only
 ├─ tests/        end-to-end MCP sessions
 ├─ fuzz/         cargo-fuzz targets

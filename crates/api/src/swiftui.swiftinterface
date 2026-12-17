@@ -78,6 +78,7 @@ struct Color: View, ShapeStyle, Hashable {
 }
 
 struct UIColor: Hashable {
+    init?(named name: String) {}
     static var systemBackground: UIColor
     static var secondarySystemBackground: UIColor
     static var tertiarySystemBackground: UIColor

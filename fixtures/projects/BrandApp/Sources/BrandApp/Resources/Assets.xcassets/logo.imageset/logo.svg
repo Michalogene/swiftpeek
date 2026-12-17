@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="64" height="64" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5B8CFF"/>
+      <stop offset="1" stop-color="#9B5BFF"/>
+    </linearGradient>
+    <style>.eye { fill: #FFFFFF } .pupil { fill: #1B1B3A }</style>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#sky)"/>
+  <g transform="translate(32 34)">
+    <ellipse class="eye" rx="20" ry="12"/>
+    <circle class="pupil" r="7"/>
+    <circle r="2.5" fill="#FFFFFF" transform="translate(2.5 -2.5)"/>
+  </g>
+  <path d="M10 54 A 22 8 0 0 0 54 54" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-opacity="0.6"/>
+</svg>

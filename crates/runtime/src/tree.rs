@@ -576,8 +576,27 @@ pub struct ViewTree {
     pub grids: Vec<swiftpeek_layout::GridSpec>,
     /// The root.
     pub root: Option<NodeId>,
-    /// Decoded image assets referenced by [`Draw::Image`].
-    pub images: Vec<std::sync::Arc<swiftpeek_render::Image>>,
+    /// Image assets referenced by [`Draw::Image`].
+    pub images: Vec<ImageDraw>,
+}
+
+/// What a [`Draw::Image`] draws.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ImageDraw {
+    /// Pixels stretched to the frame (already tinted when drawn as a template).
+    Raster {
+        /// The pixels drawn.
+        image: std::sync::Arc<swiftpeek_render::Image>,
+        /// The asset's own pixels (`renderingMode(.original)`).
+        original: std::sync::Arc<swiftpeek_render::Image>,
+    },
+    /// A vector asset (SVG / PDF) scaled to the frame.
+    Vector {
+        /// The paths.
+        image: std::sync::Arc<swiftpeek_vector::VectorImage>,
+        /// Drawn in this style instead of its own colors (a template).
+        tint: Option<Fill>,
+    },
 }
 
 impl ViewTree {

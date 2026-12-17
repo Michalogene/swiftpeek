@@ -360,7 +360,8 @@ fn run_device(
 
 /// Answers the harness's screenshot requests (`Documents/shot-<name>.request`, Stage 13b):
 /// takes the simulator screenshot as `<out>/<device>-<name>.png`, then writes
-/// `shot-<name>.taken`. The screenshots are CI artifacts for maintainers (they contain
+/// `shot-<name>.taken`; an image whose request was withdrawn meanwhile (the app stopped
+/// waiting) is discarded. The screenshots are CI artifacts for maintainers (they contain
 /// Apple's fonts and symbols): never commit them.
 fn take_screenshots(udid: &str, docs: &Path, out: &Path, id: &str) {
     let Ok(entries) = std::fs::read_dir(docs) else {
@@ -387,6 +388,7 @@ fn take_screenshots(udid: &str, docs: &Path, out: &Path, id: &str) {
             })
             .collect();
         let png = out.join(format!("{id}-{safe}.png"));
+        let request = docs.join(format!("shot-{name}.request"));
         if let Err(e) = tool(
             "xcrun",
             &["simctl", "io", udid, "screenshot", &png.to_string_lossy()],
@@ -394,7 +396,14 @@ fn take_screenshots(udid: &str, docs: &Path, out: &Path, id: &str) {
         ) {
             eprintln!("warning: screenshot {name}: {e}");
         }
-        let _ = std::fs::remove_file(docs.join(format!("shot-{name}.request")));
+        // The app withdraws a request it stopped waiting for before it changes the screen:
+        // if the request is gone, the image may show the next screen (Stage 14a fix).
+        if !request.is_file() {
+            let _ = std::fs::remove_file(&png);
+            eprintln!("warning: screenshot {name} came too late; discarded");
+            continue;
+        }
+        let _ = std::fs::remove_file(&request);
         let _ = std::fs::write(docs.join(format!("shot-{name}.taken")), b"taken\n");
     }
 }

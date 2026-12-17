@@ -280,7 +280,7 @@ fn turn_item(item: &mut Item, width: f32) {
         Shape::Rect(r) | Shape::Ellipse(r) | Shape::RoundedRect { rect: r, .. } => {
             *r = turn(*r, width);
         }
-        Shape::Path(_) => {}
+        Shape::Path(_) | Shape::EvenOdd(_) => {}
     };
     let turn_paint = |paint: &mut Paint| {
         if let Paint::Linear { start, end, .. } = paint {

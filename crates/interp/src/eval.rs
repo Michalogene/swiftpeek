@@ -964,6 +964,9 @@ impl Interp {
         {
             return Ok(v);
         }
+        if let Some(v) = self.asset_static(None, name) {
+            return Ok(v);
+        }
         let context = exp.map_or_else(|| "no contextual type".to_owned(), |t| format!("`{t}`"));
         Ok(self.opaque(
             ctx.file,
@@ -1020,7 +1023,10 @@ impl Interp {
 
     /// The value of a registry static member, if the registry has it.
     pub(crate) fn native_static(&self, ty: &str, name: &str) -> Option<Value> {
-        Some(match self.api.static_member(ty, name)? {
+        let Some(member) = self.api.static_member(ty, name) else {
+            return self.asset_static(Some(ty), name);
+        };
+        Some(match member {
             StaticMember::Case { owner, case } => {
                 if case.params.is_some() {
                     Value::Func(Rc::new(Func::Native {

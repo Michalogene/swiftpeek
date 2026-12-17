@@ -442,6 +442,7 @@ pub const fn style_spec(style: TextStyle) -> FontSpec {
         tracking,
         line_height: Some(leading),
         monospaced_digits: false,
+        face: None,
     }
 }
 

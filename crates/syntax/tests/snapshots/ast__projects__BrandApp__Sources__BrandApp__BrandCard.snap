@@ -1,0 +1,56 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct BrandCard @5:1
+  (: View)
+  (var @6:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (alignment: .leading)
+            (spacing: 12)
+            (trailing
+              (closure
+                (call HStack
+                  (spacing: 12)
+                  (trailing
+                    (closure
+                      (call (. (call (. (call Image .logo) resizable)) frame) (width: 56) (height: 56))
+                      (call VStack
+                        (alignment: .leading)
+                        (spacing: 4)
+                        (trailing
+                          (closure
+                            (call
+                              (.
+                                (call (. (call Text "PEEK BRAND") font) (call .custom "PeekTest-Bold" (size: 24)))
+                                foregroundStyle)
+                              (call Color "BrandPrimary"))
+                            (call
+                              (.
+                                (call
+                                  (. (call Text "Custom fonts 42") font)
+                                  (call .custom "Peek Test" (size: 15) (relativeTo: .subheadline)))
+                                foregroundStyle)
+                              .brandAccent)))))))
+                (call HStack
+                  (spacing: 12)
+                  (trailing
+                    (closure
+                      (call (. (call Image "Icons/star") foregroundStyle) (call Color .brandPrimary))
+                      (call (. (call Image "Icons/star") renderingMode) .original)
+                      (call Image "badge")
+                      (call Image "hero"))))
+                (call
+                  (.
+                    (call (. (call (. (call Text "Asset colors") padding) 8) background) (call Color .surface))
+                    foregroundStyle)
+                  (. Color highlight))
+                (call (. (call Image "photo") frame) (width: 60) (height: 30))
+                (call (. (call Text "Avenir stands in") font) (call .custom "Avenir-Heavy" (size: 17)))
+                (call (. (call Text "Unknown font") font) (call .custom "NoSuchFont" (size: 17)))
+                (call (. (call Color "NoSuchColor") frame) (height: 8)))))
+          padding)))))
+(#Preview (trailing (closure (call BrandCard))))

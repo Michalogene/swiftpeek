@@ -162,6 +162,19 @@ pub struct Interp {
     pub(crate) task_deadline: Option<f64>,
     /// The running task was cancelled (`Task.isCancelled`).
     pub(crate) cancelled: bool,
+    /// The Swift symbols generated for the project's asset catalogs.
+    pub(crate) asset_symbols: Rc<AssetSymbols>,
+}
+
+/// The Swift symbols Xcode generates for a project's asset catalogs (Stage 14a): static
+/// members `Color.brandPrimary`, `ColorResource.brandPrimary`, `ShapeStyle.brandPrimary`
+/// and `ImageResource.logo`, by symbol, with the asset name each stands for.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AssetSymbols {
+    /// Color symbols → color asset names.
+    pub colors: BTreeMap<String, String>,
+    /// Image symbols → image asset names.
+    pub images: BTreeMap<String, String>,
 }
 
 impl Interp {
@@ -196,7 +209,44 @@ impl Interp {
             layout_run: None,
             task_deadline: None,
             cancelled: false,
+            asset_symbols: Rc::new(AssetSymbols::default()),
         }
+    }
+
+    /// Declares the symbols generated for the project's assets (`Color(.brandPrimary)`,
+    /// `Image(.logo)`); a project declaration of the same name still wins.
+    pub fn set_asset_symbols(&mut self, symbols: AssetSymbols) {
+        self.asset_symbols = Rc::new(symbols);
+    }
+
+    /// The value of a generated asset symbol `name` looked up on type `ty` (`None`: any
+    /// type): a `Color("asset")` for color symbols on color-like types, the asset name for
+    /// image symbols on image-like types (what `Image(_ name:)` takes).
+    pub(crate) fn asset_static(&self, ty: Option<&str>, name: &str) -> Option<Value> {
+        let color_type = ty.is_none_or(|t| {
+            matches!(
+                t,
+                "Color" | "UIColor" | "ColorResource" | "ShapeStyle" | "CGColor" | "NSColor"
+            )
+        });
+        let image_type = ty.is_none_or(|t| {
+            matches!(
+                t,
+                "String" | "ImageResource" | "UIImage" | "Image" | "NSImage"
+            )
+        });
+        if color_type && let Some(asset) = self.asset_symbols.colors.get(name) {
+            return Some(Value::native(
+                "Color",
+                "init",
+                None,
+                vec![(Rc::from("name"), Value::Str(Rc::from(asset.as_str())))],
+            ));
+        }
+        if image_type && let Some(asset) = self.asset_symbols.images.get(name) {
+            return Some(Value::Str(Rc::from(asset.as_str())));
+        }
+        None
     }
 
     /// The program.
