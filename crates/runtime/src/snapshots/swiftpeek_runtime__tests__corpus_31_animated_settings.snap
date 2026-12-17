@@ -13,8 +13,8 @@ AnimatedSettingsView @ 0 62 402×778
               Spacer @ 16 78.33 370×0
               HStack @ 386 78.33 0×0
         LargeTitle @ 0 100.33 402×51.67
-          .padding @ 0 100.33 102.33×51.67
-            Text("Plan") @ 16 103.33 70.33×40.67
+          .padding @ 0 100.33 101×51.67
+            Text("Plan") @ 16 103.33 69×40.67
         Content @ 0 152 402×688
           ScrollView @ 0 152 402×688
             VStack @ 0 152 402×326.33
@@ -27,12 +27,12 @@ AnimatedSettingsView @ 0 62 402×778
                           .background @ 20 172 120.67×38
                             .padding(10, 0, 10, 0) @ 20 172 120.67×38
                               .frame(maxWidth: infinity) @ 20 182 120.67×18
-                                Text("Free") @ 64.67 182 31.33×18
+                                Text("Free") @ 64.67 182 31.67×18
                         .onTapGesture #plan-Plus @ 140.67 172 120.67×38
                           .background @ 140.67 172 120.67×38
                             .padding(10, 0, 10, 0) @ 140.67 172 120.67×38
                               .frame(maxWidth: infinity) @ 140.67 182 120.67×18
-                                Text("Plus") @ 186 182 30×18
+                                Text("Plus") @ 185.67 182 31×18
                             .matchedGeometryOffset @ 140.67 172 120.67×38
                               .matchedGeometryEffect(id: "pill") @ 140.67 172 120.67×38
                                 Capsule(fill: #0a84ffff) @ 140.67 172 120.67×38
@@ -40,7 +40,7 @@ AnimatedSettingsView @ 0 62 402×778
                           .background @ 261.33 172 120.67×38
                             .padding(10, 0, 10, 0) @ 261.33 172 120.67×38
                               .frame(maxWidth: infinity) @ 261.33 182 120.67×18
-                                Text("Pro") @ 310 182 23.67×18
+                                Text("Pro") @ 309.67 182 24.33×18
                     Fill @ 16 168 370×46
                   Button #details @ 16 238 113×20.33
                     Label("Hide details") @ 16 238 113×20.33
@@ -64,9 +64,9 @@ AnimatedSettingsView @ 0 62 402×778
                       HStack @ 262.33 385 123.67×31
                         Spacer @ 262.33 400.67 64.67×0
                         Switch @ 335 385 51×31
-                  .background @ 16 440 45×22.33
-                    .padding(4, 0, 4, 0) @ 16 440 45×22.33
-                      .padding(0, 8, 0, 8) @ 16 444 45×14.33
-                        Text("NEW") @ 24 444 29×14.33
-                    Fill @ 16 440 45×22.33
+                  .background @ 16 440 45.67×22.33
+                    .padding(4, 0, 4, 0) @ 16 440 45.67×22.33
+                      .padding(0, 8, 0, 8) @ 16 444 45.67×14.33
+                        Text("NEW") @ 24 444 29.67×14.33
+                    Fill @ 16 440 45.67×22.33
     NavigationBackground @ 0 0 402×874

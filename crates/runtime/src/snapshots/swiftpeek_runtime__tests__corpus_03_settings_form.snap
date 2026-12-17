@@ -13,8 +13,8 @@ SettingsView @ 0 62 402×778
               Spacer @ 16 78.33 370×0
               HStack @ 386 78.33 0×0
         LargeTitle @ 0 100.33 402×51.67
-          .padding @ 0 100.33 166.67×51.67
-            Text("Settings") @ 16 103.33 134.67×40.67
+          .padding @ 0 100.33 164×51.67
+            Text("Settings") @ 16 103.33 132×40.67
         Content @ 0 152 402×688
           .background @ 0 152 402×688
             Form(style: insetGrouped) @ 0 152 402×688
@@ -31,7 +31,7 @@ SettingsView @ 0 62 402×778
                                   HStack(spacing: 14) @ 40 180 271.67×59.33
                                     Image(systemName: "person.crop.circle.fill") @ 40 180 61×59.33
                                     VStack(spacing: 2) @ 115 189 196.67×41.67
-                                      Text("Taylor") @ 115 189 55.67×24
+                                      Text("Taylor") @ 115 189 56.67×24
                                       Text("Apple Account, iCloud and more") @ 115 215 196.67×15.67
                           SectionBackground(cornerRadius: 10) @ 20 172 362×75.33
                   .padding @ 0 265 402×144.33

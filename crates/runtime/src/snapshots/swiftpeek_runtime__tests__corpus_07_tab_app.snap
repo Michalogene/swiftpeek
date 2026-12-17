@@ -15,8 +15,8 @@ MainTabView @ 0 62 402×778
                   Spacer @ 16 78.33 370×0
                   HStack @ 386 78.33 0×0
             LargeTitle @ 0 100.33 402×51.67
-              .padding @ 0 100.33 127×51.67
-                Text("Home") @ 16 103.33 95×40.67
+              .padding @ 0 100.33 126×51.67
+                Text("Home") @ 16 103.33 94×40.67
             Content @ 0 152 402×639
               .background @ 0 152 402×639
                 List(style: insetGrouped) @ 0 152 402×639
@@ -160,10 +160,10 @@ MainTabView @ 0 62 402×778
                     Text("Home") @ 35.67 824.33 29×12
               TabItem("Search") @ 100.67 797 100.33×39.33
                 .frame @ 100.67 797 100.33×39.33
-                  VStack @ 133.67 797 34.33×39.33
+                  VStack @ 133.33 797 35×39.33
                     .frame @ 138 797 25.33×25.33
                       Image(systemName: "magnifyingglass.fill") @ 138 797 25.33×25.33
-                    Text("Search") @ 133.67 824.33 34.33×12
+                    Text("Search") @ 133.33 824.33 35×12
               TabItem("Inbox") @ 201 797 100.67×39.33
                 .frame @ 201 797 100.67×39.33
                   VStack @ 235 797 32.33×39.33
@@ -176,12 +176,12 @@ MainTabView @ 0 62 402×778
                             .padding @ 259 793 20.33×17.67
                               Text("3") @ 265 794 8.33×15.67
                           Badge @ 259 793 20.33×17.67
-                    Text("Inbox") @ 237.67 824.33 27×12
+                    Text("Inbox") @ 237.67 824.33 27.33×12
               TabItem("Profile") @ 301.67 797 100.33×39.33
                 .frame @ 301.67 797 100.33×39.33
-                  VStack @ 335.67 797 32×39.33
+                  VStack @ 335.67 797 32.33×39.33
                     .frame @ 338.33 797 27×25.33
                       Image(systemName: "person.crop.circle.fill") @ 338.33 796.67 27×26.33
-                    Text("Profile") @ 335.67 824.33 32×12
+                    Text("Profile") @ 335.67 824.33 32.33×12
         BarBackground @ 0 791 402×83
       Divider @ 0 791 402×0.33

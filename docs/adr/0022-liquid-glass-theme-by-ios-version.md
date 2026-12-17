@@ -1,6 +1,6 @@
 # ADR-0022 — An iOS 26 (Liquid Glass) theme chosen by iOS version, glass as flat paint
 
-- Status: accepted (Stage 13c)
+- Status: accepted (Stage 13c); the `IOS26` values of §2 amended by ADR-0024 (recorded frames)
 - Date: 2026-12-16
 
 ## Context

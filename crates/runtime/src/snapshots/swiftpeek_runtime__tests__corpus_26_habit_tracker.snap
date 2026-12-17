@@ -13,8 +13,8 @@ HabitTrackerView @ 0 62 402×778
               Spacer @ 16 78.33 370×0
               HStack @ 386 78.33 0×0
         LargeTitle @ 0 100.33 402×51.67
-          .padding @ 0 100.33 199.33×51.67
-            Text("This Week") @ 16 103.33 167.33×40.67
+          .padding @ 0 100.33 196.67×51.67
+            Text("This Week") @ 16 103.33 164.67×40.67
         Content @ 0 152 402×688
           .background @ 0 152 402×688
             ScrollView @ 0 152 402×688
@@ -27,20 +27,20 @@ HabitTrackerView @ 0 62 402×778
                           ZStack @ 141 168 120×120
                             Circle(stroke: #00c7be33) @ 141 168 120×120
                             Circle(stroke: #00c7beff) @ 141 168 120×120
-                            Text("57%") @ 180 216 42.33×24
+                            Text("57%") @ 179.33 216 43.33×24
                     .shadow(radius: 6) @ 16 312 370×96.33
                       .background @ 16 312 370×96.33
                         .frame(maxWidth: infinity) @ 16 312 370×96.33
                           .padding(16) @ 16 312 318×96.33
                             VStack(spacing: 10) @ 32 328 286×64.33
-                              Label("Read 20 pages") @ 32 328 145.67×20.33
+                              Label("Read 20 pages") @ 32 328 149.33×20.33
                                 Image(systemName: "book.fill") @ 32 329 24×18.67
-                                Text("Read 20 pages") @ 62 328 115.67×20.33
+                                Text("Read 20 pages") @ 62 328 119.33×20.33
                               HStack(spacing: 8) @ 32 358.33 286×34
                                 Button @ 32 358.33 34×34
                                   .background @ 32 358.33 34×34
                                     .frame(width: 34, height: 34) @ 32 358.33 34×34
-                                      Text("M") @ 43.33 368.33 11.33×14.33
+                                      Text("M") @ 43.33 368.33 11.67×14.33
                                     Circle(fill: #00c7beff) @ 32 358.33 34×34
                                 Button @ 74 358.33 34×34
                                   .background @ 74 358.33 34×34
@@ -50,7 +50,7 @@ HabitTrackerView @ 0 62 402×778
                                 Button @ 116 358.33 34×34
                                   .background @ 116 358.33 34×34
                                     .frame(width: 34, height: 34) @ 116 358.33 34×34
-                                      Text("W") @ 126.67 368.33 12.67×14.33
+                                      Text("W") @ 126.67 368.33 13×14.33
                                     Circle(fill: #8e8e9326) @ 116 358.33 34×34
                                 Button @ 158 358.33 34×34
                                   .background @ 158 358.33 34×34
@@ -65,12 +65,12 @@ HabitTrackerView @ 0 62 402×778
                                 Button @ 242 358.33 34×34
                                   .background @ 242 358.33 34×34
                                     .frame(width: 34, height: 34) @ 242 358.33 34×34
-                                      Text("S") @ 255 368.33 8×14.33
+                                      Text("S") @ 255 368.33 8.33×14.33
                                     Circle(fill: #8e8e9326) @ 242 358.33 34×34
                                 Button @ 284 358.33 34×34
                                   .background @ 284 358.33 34×34
                                     .frame(width: 34, height: 34) @ 284 358.33 34×34
-                                      Text("S") @ 297 368.33 8×14.33
+                                      Text("S") @ 297 368.33 8.33×14.33
                                     Circle(fill: #8e8e9326) @ 284 358.33 34×34
                         Fill(cornerRadius: 14) @ 16 312 370×96.33
                     .shadow(radius: 6) @ 16 432.33 370×99.33
@@ -78,14 +78,14 @@ HabitTrackerView @ 0 62 402×778
                         .frame(maxWidth: infinity) @ 16 432.33 370×99.33
                           .padding(16) @ 16 432.33 318×99.33
                             VStack(spacing: 10) @ 32 448.33 286×67.33
-                              Label("Walk 8k steps") @ 32 448.33 130.67×23.33
+                              Label("Walk 8k steps") @ 32 448.33 134.33×23.33
                                 Image(systemName: "figure.walk") @ 32 448.33 16.67×23.33
-                                Text("Walk 8k steps") @ 54.67 450 108×20.33
+                                Text("Walk 8k steps") @ 54.67 450 111.67×20.33
                               HStack(spacing: 8) @ 32 481.67 286×34
                                 Button @ 32 481.67 34×34
                                   .background @ 32 481.67 34×34
                                     .frame(width: 34, height: 34) @ 32 481.67 34×34
-                                      Text("M") @ 43.33 491.67 11.33×14.33
+                                      Text("M") @ 43.33 491.67 11.67×14.33
                                     Circle(fill: #00c7beff) @ 32 481.67 34×34
                                 Button @ 74 481.67 34×34
                                   .background @ 74 481.67 34×34
@@ -95,7 +95,7 @@ HabitTrackerView @ 0 62 402×778
                                 Button @ 116 481.67 34×34
                                   .background @ 116 481.67 34×34
                                     .frame(width: 34, height: 34) @ 116 481.67 34×34
-                                      Text("W") @ 126.67 491.67 12.67×14.33
+                                      Text("W") @ 126.67 491.67 13×14.33
                                     Circle(fill: #00c7beff) @ 116 481.67 34×34
                                 Button @ 158 481.67 34×34
                                   .background @ 158 481.67 34×34
@@ -110,12 +110,12 @@ HabitTrackerView @ 0 62 402×778
                                 Button @ 242 481.67 34×34
                                   .background @ 242 481.67 34×34
                                     .frame(width: 34, height: 34) @ 242 481.67 34×34
-                                      Text("S") @ 255 491.67 8×14.33
+                                      Text("S") @ 255 491.67 8.33×14.33
                                     Circle(fill: #00c7beff) @ 242 481.67 34×34
                                 Button @ 284 481.67 34×34
                                   .background @ 284 481.67 34×34
                                     .frame(width: 34, height: 34) @ 284 481.67 34×34
-                                      Text("S") @ 297 491.67 8×14.33
+                                      Text("S") @ 297 491.67 8.33×14.33
                                     Circle(fill: #8e8e9326) @ 284 481.67 34×34
                         Fill(cornerRadius: 14) @ 16 432.33 370×99.33
                     .shadow(radius: 6) @ 16 555.67 370×96.33
@@ -123,14 +123,14 @@ HabitTrackerView @ 0 62 402×778
                         .frame(maxWidth: infinity) @ 16 555.67 370×96.33
                           .padding(16) @ 16 555.67 318×96.33
                             VStack(spacing: 10) @ 32 571.67 286×64.33
-                              Label("No sugar") @ 32 571.67 98×20.33
+                              Label("No sugar") @ 32 571.67 100×20.33
                                 Image(systemName: "leaf.fill") @ 32 572.33 21.67×19
-                                Text("No sugar") @ 59.67 571.67 70.33×20.33
+                                Text("No sugar") @ 59.67 571.67 72.33×20.33
                               HStack(spacing: 8) @ 32 602 286×34
                                 Button @ 32 602 34×34
                                   .background @ 32 602 34×34
                                     .frame(width: 34, height: 34) @ 32 602 34×34
-                                      Text("M") @ 43.33 612 11.33×14
+                                      Text("M") @ 43.33 612 11.67×14
                                     Circle(fill: #8e8e9326) @ 32 602 34×34
                                 Button @ 74 602 34×34
                                   .background @ 74 602 34×34
@@ -140,7 +140,7 @@ HabitTrackerView @ 0 62 402×778
                                 Button @ 116 602 34×34
                                   .background @ 116 602 34×34
                                     .frame(width: 34, height: 34) @ 116 602 34×34
-                                      Text("W") @ 126.67 612 12.67×14
+                                      Text("W") @ 126.67 612 13×14
                                     Circle(fill: #00c7beff) @ 116 602 34×34
                                 Button @ 158 602 34×34
                                   .background @ 158 602 34×34
@@ -155,12 +155,12 @@ HabitTrackerView @ 0 62 402×778
                                 Button @ 242 602 34×34
                                   .background @ 242 602 34×34
                                     .frame(width: 34, height: 34) @ 242 602 34×34
-                                      Text("S") @ 255 612 8×14
+                                      Text("S") @ 255 612 8.33×14
                                     Circle(fill: #00c7beff) @ 242 602 34×34
                                 Button @ 284 602 34×34
                                   .background @ 284 602 34×34
                                     .frame(width: 34, height: 34) @ 284 602 34×34
-                                      Text("S") @ 297 612 8×14
+                                      Text("S") @ 297 612 8.33×14
                                     Circle(fill: #8e8e9326) @ 284 602 34×34
                         Fill(cornerRadius: 14) @ 16 555.67 370×96.33
             Fill @ 0 152 402×722

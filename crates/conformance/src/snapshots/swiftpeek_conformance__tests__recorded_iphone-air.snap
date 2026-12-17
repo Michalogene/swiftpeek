@@ -1,0 +1,474 @@
+---
+source: crates/conformance/src/tests.rs
+expression: "markdown(&[report])"
+---
+# Differential conformance report
+
+Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` and `fixtures/hig`, laid out by SwiftPeek and by SwiftUI in the iOS Simulator (`conformance/harness`). Δ = SwiftPeek − simulator. Tolerance: 0.5 pt; views that draw text or symbols: x and width within max(3 pt, 6 %), y and height 0.5 pt.
+
+| device | system | previews | views | exact | text | drift | accepted | missing-swiftpeek | missing-simulator | offscreen |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `iphone-air` | iOS 26.2 · SwiftPeek conformance iphone-air · Xcode 26.3 | 59 | 383 | 226 | 130 | 0 | 27 | 0 | 0 | 0 |
+
+## iPhone Air (`iphone-air`)
+
+### Device
+
+| property | SwiftPeek | simulator |
+|---|---|---|
+| screen | 420×912 @3x | 420×912 @3x |
+| safe area (top, left, bottom, right) | 68, 0, 34, 0 | 68, 0, 34, 0 |
+| status bar height | 54 | 54 |
+| display corner radius | 62 (Measured) | 62 |
+| navigationBar | — | 0 68 420×54 |
+| navigationBarLarge | — | 0 68 420×106 |
+| tabBar | — | 0 829 420×83 |
+| toolbar | — | 0 0 420×912 |
+
+### Landscape
+
+| property | SwiftPeek | simulator |
+|---|---|---|
+| screen | 912×420 | 912×420 |
+| safe area (top, left, bottom, right) | 0, 68, 20, 68 | 0, 68, 20, 68 |
+| status bar height | 0 | 0 |
+| navigationBar | — | 0 24 912×54 |
+| navigationBarLarge | — | 0 24 912×54 |
+| tabBar | — | 0 356 912×64 |
+| toolbar | — | 0 0 912×420 |
+
+### Text styles
+
+| style | size | SwiftPeek line height | simulator line height | SwiftPeek line pitch | ascender | descender | leading |
+|---|---|---|---|---|---|---|---|
+| largeTitle | 34 | 40.57 | 40.57 | 41 | 32.37 | -8.2 | 0.43 |
+| title | 28 | 33.41 | 33.41 | 34 | 26.66 | -6.75 | 0.59 |
+| title2 | 22 | 26.25 | 26.25 | 28 | 20.95 | -5.31 | 1.75 |
+| title3 | 20 | 23.87 | 23.87 | 25 | 19.04 | -4.82 | 1.13 |
+| headline | 17 | 20.29 | 20.29 | 22 | 16.19 | -4.1 | 1.71 |
+| body | 17 | 20.29 | 20.29 | 22 | 16.19 | -4.1 | 1.71 |
+| callout | 16 | 19.09 | 19.09 | 21 | 15.23 | -3.86 | 1.91 |
+| subheadline | 15 | 17.9 | 17.9 | 20 | 14.28 | -3.62 | 2.1 |
+| footnote | 13 | 15.51 | 15.51 | 18 | 12.38 | -3.14 | 2.49 |
+| caption | 12 | 14.32 | 14.32 | 16 | 11.43 | -2.89 | 1.68 |
+| caption2 | 11 | 13.13 | 13.13 | 13 | 10.47 | -2.65 | -0.13 |
+
+### Dynamic Type
+
+| size | point sizes as SwiftPeek | differences (SwiftPeek / simulator) |
+|---|---|---|
+| xSmall | 11/11 | — |
+| small | 11/11 | — |
+| medium | 11/11 | — |
+| large | 11/11 | — |
+| xLarge | 11/11 | — |
+| xxLarge | 11/11 | — |
+| xxxLarge | 11/11 | — |
+| accessibility1 | 11/11 | — |
+| accessibility2 | 11/11 | — |
+| accessibility3 | 11/11 | — |
+| accessibility4 | 11/11 | — |
+| accessibility5 | 11/11 | — |
+
+### Views
+
+#### hig/Clean.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `sign-out` | text | 40 421.67 65×20.33 | 40 421.17 66×20.33 | 0 | 0.5 | -1 | 0 |
+| `footer` | text | 40 465.67 202.67×15.67 | 40 465.33 201.33×15.67 | 0 | 0.33 | 1.33 | 0 |
+
+#### hig/Contrast.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `readable` | text | 175 358.33 70.33×20.33 | 174.5 358.17 71×20.33 | 0.5 | 0.17 | -0.67 | 0 |
+| `white-on-blue` | text | 142.33 431 135.33×52.33 | 141.5 430.83 137×52.33 | 0.83 | 0.17 | -1.67 | 0 |
+| `gray-on-gradient` | text | 131.33 499.33 157.33×52.33 | 130.5 499.17 159×52.33 | 0.83 | 0.17 | -1.67 | 0 |
+
+#### hig/Offscreen.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `scrollable-0` | text | 16 403.67 120.33×52.33 | 16 403.67 121.67×52.33 | 0 | 0 | -1.33 | 0 |
+| `scrollable-1` | text | 144.33 403.67 116.33×52.33 | 145.67 403.67 118.67×52.33 | -1.33 | 0 | -2.33 | 0 |
+| `scrollable-2` | text | 268.67 403.67 120×52.33 | 272.33 403.67 121×52.33 | -3.67 | 0 | -1 | 0 |
+| `scrollable-3` | text | 396.67 403.67 120×52.33 | 401.33 403.67 121.33×52.33 | -4.67 | 0 | -1.33 | 0 |
+| `scrollable-4` | text | 524.67 403.67 120.67×52.33 | 530.67 403.67 121.67×52.33 | -6 | 0 | -1 | 0 |
+| `scrollable-5` | text | 653.33 403.67 119.67×52.33 | 660.33 403.67 121.33×52.33 | -7 | 0 | -1.67 | 0 |
+| `scrollable-6` | accepted · text | 781 403.67 120×52.33 | 789.67 403.67 121.67×52.33 | -8.67 | 0 | -1.67 | 0 |
+| `scrollable-7` | accepted · text | 909 403.67 119×52.33 | 919.33 403.67 120.33×52.33 | -10.33 | 0 | -1.33 | 0 |
+| `scrollable-8` | accepted · text | 1036 403.67 120×52.33 | 1047.67 403.67 121.67×52.33 | -11.67 | 0 | -1.67 | 0 |
+| `scrollable-9` | accepted · text | 1164 403.67 120×52.33 | 1177.33 403.67 121.67×52.33 | -13.33 | 0 | -1.67 | 0 |
+| `scrollable-10` | accepted · text | 1292 403.67 126.67×52.33 | 1307 403.67 129×52.33 | -15 | 0 | -2.33 | 0 |
+| `scrollable-11` | accepted · text | 1426.67 403.67 122.67×52.33 | 1444 403.67 126×52.33 | -17.33 | 0 | -3.33 | 0 |
+
+- Accepted (`scrollable-6`, `scrollable-7`, `scrollable-8`, `scrollable-9`, `scrollable-10`, `scrollable-11`): x accumulates the Inter width differences of the preceding cards of the horizontal scroll
+
+#### hig/Overlap.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `title` | text | 194 390.67 32.33×20.33 | 193.5 390.67 33×20.33 | 0.5 | 0 | -0.67 | 0 |
+| `subtitle` | text | 181.67 390.67 56.67×20.33 | 180.83 390.67 58.33×20.33 | 0.83 | 0 | -1.67 | 0 |
+
+#### hig/SafeArea.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `under-home-indicator` | text | 114.33 857.67 191.33×20.33 | 113 857.67 194×20.33 | 1.33 | 0 | -2.67 | 0 |
+
+#### hig/TouchTargets.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `edit` | text | 196 304.67 28.33×20.33 | 195.33 304.83 29.33×20.33 | 0.67 | -0.17 | -1 | 0 |
+| `bordered` | text | 163 509 94×34.33 | 162.67 508.5 94.67×34.33 | 0.33 | 0.5 | -0.67 | 0 |
+
+#### hig/Truncated.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `line-limit` | text | 19.33 422.67 381.67×20.33 | 16.67 422.67 386.67×20.33 | 2.67 | 0 | -5 | 0 |
+| `short-frame` | text | 19.33 463 160×20 | 16.67 463 160×20 | 2.67 | 0 | 0 | 0 |
+| `clipped` | text | 19.33 503 50×20.33 | 16.67 503 50×20.33 | 2.67 | 0 | 0 | 0 |
+
+#### layout/L01_VStackAlignment.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `leading-stack` | text | 137.33 369 145.33×77 | 136.33 368.83 147.33×77 | 1 | 0.17 | -2 | 0 |
+| `leading-1` | text | 137.33 369 60.67×20.33 | 136.33 368.83 60.33×20.33 | 1 | 0.17 | 0.33 | 0 |
+| `leading-2` | text | 137.33 397.33 145.33×20.33 | 136.33 397.17 147.33×20.33 | 1 | 0.17 | -2 | 0 |
+| `leading-3` | text | 137.33 425.33 41×20.67 | 136.33 425.5 41.67×20.33 | 1 | -0.17 | -0.67 | 0.33 |
+| `trailing-stack` | text | 113 470 194.33×40.33 | 112.5 469.83 195×40.67 | 0.5 | 0.17 | -0.67 | -0.33 |
+| `trailing-1` | text | 253 470 54.33×20.33 | 252.5 469.83 55×20.33 | 0.5 | 0.17 | -0.67 | 0 |
+| `trailing-2` | text | 113 490.33 194.33×20.33 | 112.5 490.17 195×20.33 | 0.5 | 0.17 | -0.67 | 0 |
+| `center-stack` | text | 151.33 534.67 117.67×42.67 | 150.5 534.5 119×42.67 | 0.83 | 0.17 | -1.33 | 0 |
+| `center-1` | text | 175 534.67 70×20.33 | 174.67 534.5 70.67×20.33 | 0.33 | 0.17 | -0.67 | 0 |
+| `center-2` | text | 151.33 557 117.67×20 | 150.5 556.83 119×20.33 | 0.83 | 0.17 | -1.33 | -0.33 |
+
+#### layout/L02_HStackSpacer.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `left` | text | 16 84 28.67×20.33 | 16 84 29.67×20.33 | 0 | 0 | -1 | 0 |
+| `right` | text | 365.33 84 38.67×20.33 | 364 84 40×20.33 | 1.33 | 0 | -1.33 | 0 |
+| `centered` | text | 115.33 120.33 189.33×20.33 | 115 120.33 190×20.33 | 0.33 | 0 | -0.67 | 0 |
+| `bottom` | text | 129 841.67 161.67×20.33 | 127.33 841.67 165.33×20.33 | 1.67 | 0 | -3.67 | 0 |
+
+#### layout/L04_Padding.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `default` | text | 134 336.33 152×52.33 | 133.33 336.17 153.33×52.33 | 0.67 | 0.17 | -1.33 | 0 |
+| `horizontal` | text | 127.67 400.67 165×20.33 | 126.83 400.5 166.33×20.33 | 0.83 | 0.17 | -1.33 | 0 |
+| `top-leading` | text | 140.67 433 138.67×60.33 | 140 432.83 140×60.33 | 0.67 | 0.17 | -1.33 | 0 |
+| `edge-insets` | text | 153.33 505.33 113.33×40.33 | 152.83 505.17 114.33×40.33 | 0.5 | 0.17 | -1 | 0 |
+| `nested` | text | 167 557.67 86.33×52.33 | 166.5 557.5 87×52.33 | 0.5 | 0.17 | -0.67 | 0 |
+
+#### layout/L06_FlexibleFrames.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `min-height` | text | 158.33 148.67 103.67×80 | 157.5 148.67 105×80 | 0.83 | 0 | -1.33 | 0 |
+
+#### layout/L07_FixedSize.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `fixed` | text | 106.67 542 40.67×20.33 | 104.17 542 40.67×20.33 | 2.5 | 0 | 0 | 0 |
+
+#### layout/L08_BackgroundOverlay.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `bordered` | text | 163 448 94×44.33 | 162.67 448 94.67×44.33 | 0.33 | 0 | -0.67 | 0 |
+
+#### layout/L12_SafeArea.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `background` | accepted | 0 0 420×912 | 0 68 420×810 | 0 | -68 | 0 | 102 |
+| `top` | text | 135 68 150×20.33 | 134.67 68 150.67×20.33 | 0.33 | 0 | -0.67 | 0 |
+| `bottom` | text | 122.33 857.67 175.67×20.33 | 120.83 857.67 178.33×20.33 | 1.5 | 0 | -2.67 | 0 |
+
+- Accepted (`background`): SwiftUI's geometry keeps the safe-area layout frame of a leaf that ignores the safe area; SwiftPeek's UI tree reports the drawn (extended) frame on purpose (ADR-0016 §8)
+
+#### layout/L13_TextWrapping.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `leading` | text | 17.33 285.67 375.33×64.33 | 16.17 285.5 386.33×64.33 | 1.17 | 0.17 | -11 | 0 |
+| `center` | text | 17.33 370 375.33×64.33 | 16.17 369.83 386.33×64.33 | 1.17 | 0.17 | -11 | 0 |
+| `trailing-220` | text | 17.33 454.33 220×108.33 | 16.17 454.17 220×108.33 | 1.17 | 0.17 | 0 | 0 |
+| `line-limit-2` | text | 17.33 582.67 385.67×42.33 | 16.17 582.5 387.33×42.33 | 1.17 | 0.17 | -1.67 | 0 |
+| `line-limit-1` | text | 17.33 645 380.67×15.67 | 16.17 644.83 387.67×15.67 | 1.17 | 0.17 | -7 | 0 |
+
+#### layout/L14_TextStyles.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `title2` | text | 100.33 345.33 58×26.33 | 100.67 345.17 58.67×26.33 | -0.33 | 0.17 | -0.67 | 0 |
+| `callout` | text | 100.33 460 50.33×19.33 | 100.67 460.17 51×19.33 | -0.33 | -0.17 | -0.67 | 0 |
+| `subheadline` | text | 100.33 485.33 85.33×18 | 100.67 485.5 84.67×18 | -0.33 | -0.17 | 0.67 | 0 |
+| `footnote` | text | 100.33 509.33 53.67×15.67 | 100.67 509.5 54.33×15.67 | -0.33 | -0.17 | -0.67 | 0 |
+| `bold-italic-20` | text | 100.33 571 122.33×24 | 100.67 570.83 123×24 | -0.33 | 0.17 | -0.67 | 0 |
+| `ultralight-28` | text | 100.33 601 130×33.67 | 100.67 600.83 136.33×33.67 | -0.33 | 0.17 | -6.33 | 0 |
+| `tracking` | text | 100.33 667 219.33×20.33 | 100.67 666.83 218.67×20.33 | -0.33 | 0.17 | 0.67 | 0 |
+
+#### layout/L15_Baselines.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `first-baseline` | text | 124.33 329 171.33×67 | 123.83 329 172.33×67 | 0.5 | 0 | -1 | 0 |
+| `first-42` | text | 124.33 329 70×67 | 123.83 329 70.67×67 | 0.5 | 0 | -0.67 | 0 |
+| `bottom-aligned` | text | 131 484.67 157.67×40.67 | 130.67 484.67 158.67×40.67 | 0.33 | 0 | -1 | 0 |
+| `bottom-big` | text | 131 484.67 105.67×40.67 | 130.67 484.67 106.33×40.67 | 0.33 | 0 | -0.67 | 0 |
+| `last-baseline` | text | 140.67 549.33 139×67.67 | 140.17 549.33 139.67×67.67 | 0.5 | 0 | -0.67 | 0 |
+
+#### layout/L16_LayoutPriority.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `second-equal` | accepted · text | 221 400.67 182.33×42.33 | 240.5 400.5 151×42.33 | -19.5 | 0.17 | 31.33 | 0 |
+| `second-priority` | text | 185 474 217.67×20.33 | 183.67 473.83 219.33×20.33 | 1.33 | 0.17 | -1.67 | 0 |
+| `truncated-row` | text | 67.33 525.33 285.33×20.33 | 65.5 525.17 289×20.33 | 1.83 | 0.17 | -3.67 | 0 |
+| `kept` | text | 318 525.33 34.67×20.33 | 319.17 525.17 35.33×20.33 | -1.17 | 0.17 | -0.67 | 0 |
+
+- Accepted (`second-equal`): the two 17 pt texts' ideal widths differ in Inter and SF Pro, so the HStack offers its 400 pt (Pro Max) or 380 pt (Air) to them in another order and they wrap at other widths
+
+#### layout/L18_Effects.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `hidden` | text | 183 664.67 54.33×20.33 | 182.5 664.67 55×20.33 | 0.5 | 0 | -0.67 | 0 |
+| `offset` | text | 187 713 46×20.33 | 186.33 713 47.33×20.33 | 0.67 | 0 | -1.33 | 0 |
+
+#### layout/L19_DarkCard.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `subtitle` | text | 32 461.67 311.67×20.33 | 32 461.67 315.67×20.33 | 0 | 0 | -4 | 0 |
+
+#### layout/L20_Placeholder.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `headline` | text | 16 297 318.67×20.33 | 16 296.83 316.67×20.33 | 0 | 0.17 | 2 | 0 |
+
+#### layout/L21_Dividers.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `hstack` | text | 164 485.33 92×40 | 163 485.33 94×40 | 1 | 0 | -2 | 0 |
+| `left` | text | 164 495.33 29×20.33 | 163 495.17 29.67×20.33 | 1 | 0.17 | -0.67 | 0 |
+| `right` | text | 217.33 495.33 38.67×20.33 | 217 495.17 40×20.33 | 0.33 | 0.17 | -1.33 | 0 |
+
+#### layout/L23_Controls.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `bordered` | text | 172.33 577 94×34 | 171.83 576.83 94.67×34.33 | 0.5 | 0.17 | -0.67 | -0.33 |
+
+#### layout/L24_PlainList.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `inbox` | accepted · text | 20 146 81.67×20.33 | 20 146.17 380×20.33 | 0 | -0.17 | -298.33 | 0 |
+| `drafts` | text | 20 198.33 85×20 | 20 198.17 87×20.33 | 0 | 0.17 | -2 | -0.33 |
+| `hidden-separator` | text | 20 250.33 180×20.33 | 20 250.17 181.67×20.33 | 0 | 0.17 | -1.67 | 0 |
+| `custom-background` | text | 20 302.33 153.67×20.33 | 20 302.17 154.33×20.33 | 0 | 0.17 | -0.67 | 0 |
+
+- Accepted (`inbox`): a badged list row's identifier covers the whole row content (362 pt wide, 22 pt high) in SwiftUI; SwiftPeek identifies the label inside it
+
+#### layout/L26_Symbols.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `heart-bold` | accepted · text | 16 544.67 35.33×31.33 | 16 543.83 35.33×31.33 | 0 | 0.83 | 0 | 0 |
+| `seal` | accepted · text | 116.33 538.33 44×43.67 | 115.67 537.67 43.67×43.67 | 0.67 | 0.67 | 0.33 | 0 |
+| `star-large` | accepted · text | 176.33 547 28×26.67 | 175.33 546.17 28×26.67 | 1 | 0.83 | 0 | 0 |
+
+- Accepted (`heart-bold`, `star-large`): centred content off the pixel grid in the simulator (0.83 pt), as on the 16e
+- Accepted (`seal`): centred content off the pixel grid in the simulator (0.67 pt), as on the 16e
+
+#### layout/L27_ToolbarInline.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `done` | text | 329.67 72 66.33×36 | 330.33 72 65.67×36 | -0.67 | 0 | 0.67 | 0 |
+| `paragraph-1` | text | 16 198 88.67×20.33 | 16 198 90.33×20.33 | 0 | 0 | -1.67 | 0 |
+| `paragraph-3` | text | 16 262.67 92.33×20.33 | 16 262.67 93×20.33 | 0 | 0 | -0.67 | 0 |
+| `paragraph-5` | text | 16 327.33 92×20.33 | 16 327.33 93×20.33 | 0 | 0 | -1 | 0 |
+| `paragraph-6` | text | 16 359.67 92.33×20.33 | 16 359.67 93.33×20.33 | 0 | 0 | -1 | 0 |
+| `paragraph-7` | text | 16 392 91.33×20.33 | 16 392 92.33×20.33 | 0 | 0 | -1 | 0 |
+| `paragraph-8` | text | 16 424.33 92.33×20.33 | 16 424.33 93.33×20.33 | 0 | 0 | -1 | 0 |
+| `paragraph-9` | text | 16 456.67 92.33×20.33 | 16 456.67 93.33×20.33 | 0 | 0 | -1 | 0 |
+| `paragraph-10` | text | 16 489 99×20.33 | 16 489 100.67×20.33 | 0 | 0 | -1.67 | 0 |
+| `paragraph-11` | text | 16 521.33 95×20.33 | 16 521.33 98×20.33 | 0 | 0 | -3 | 0 |
+
+#### layout/L28_TabsDark.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `unavailable` | accepted · text | 16 84 388×646.67 | 16 84 388×646.02 | 0 | 0 | 0 | 0.64 |
+| `group-box` | accepted · text | 16 746.67 388×66.33 | 16 746.02 388×66.98 | 0 | 0.64 | 0 | -0.64 |
+
+- Accepted (`unavailable`): SwiftUI leaves ContentUnavailableView off the pixel grid (614.02 pt high); SwiftPeek rounds to pixels
+- Accepted (`group-box`): follows the unrounded height of the ContentUnavailableView above it
+
+#### layout/L29_IgnoresSafeAreaContent.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `top` | text | 133 0 154×20.33 | 131.67 0 156.67×20.33 | 1.33 | 0 | -2.67 | 0 |
+| `bottom` | text | 137.67 891.67 144.67×20.33 | 136.17 891.67 147.67×20.33 | 1.5 | 0 | -3 | 0 |
+
+#### layout/L30_InsetGroupedList.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `wrapped` | text | 40 401.33 285.33×42.33 | 40 401.33 292.33×42.33 | 0 | 0 | -7 | 0 |
+
+#### layout/L31_LazyContainers.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `footer` | text | 186 650 48.33×20 | 185.17 649.83 49.67×20.33 | 0.83 | 0.17 | -1.33 | -0.33 |
+
+#### layout/L31_LazyContainers.swift #1
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `title` | text | 194 309.67 32.33×20.33 | 193.5 309.67 33×20.33 | 0.5 | 0 | -0.67 | 0 |
+| `footer` | text | 186 616 48.33×20.33 | 185.17 616 49.67×20.33 | 0.83 | 0 | -1.33 | 0 |
+
+#### layout/L31_LazyContainers.swift #2
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `last` | text | 194.33 733 31.67×20.33 | 193.83 732.83 32.33×20.33 | 0.5 | 0.17 | -0.67 | 0 |
+
+#### layout/L32_Grid.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `price-0` | text | 269.67 361 41.33×20.33 | 268.83 360.83 42×20.33 | 0.83 | 0.17 | -0.67 | 0 |
+| `name-1` | text | 109.33 387.33 91.33×20.33 | 109.17 387.17 92×20.33 | 0.17 | 0.17 | -0.67 | 0 |
+| `qty-1` | text | 225.33 387.33 16×20.33 | 224.5 387.17 17.33×20.33 | 0.83 | 0.17 | -1.33 | 0 |
+
+#### layout/L33_ViewThatFits.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `narrow` | text | 121 381.33 178×42.67 | 119.83 381.33 180.33×42.67 | 1.17 | 0 | -2.33 | 0 |
+| `short` | text | 189.67 444 41×20.33 | 189.17 444 41.67×20.33 | 0.5 | 0 | -0.67 | 0 |
+| `fits` | text | 196.67 544.33 26.67×20.33 | 196.33 544.33 27.33×20.33 | 0.33 | 0 | -0.67 | 0 |
+
+#### layout/L34_GeometryReader.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `global-text` | text | 16 546 103.33×20.33 | 16 545.83 104.67×20.33 | 0 | 0.17 | -1.33 | 0 |
+
+#### layout/L35_CustomLayout.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `tag-Swift` | text | 16 397.33 57.67×28.33 | 16 397.33 58.67×28.33 | 0 | 0 | -1 | 0 |
+| `tag-SwiftUI` | text | 79.67 397.33 73.67×28.33 | 80.67 397.33 74.67×28.33 | -1 | 0 | -1 | 0 |
+| `tag-Rust` | text | 159.33 397.33 53.67×28.33 | 161.33 397.33 54.33×28.33 | -2 | 0 | -0.67 | 0 |
+| `tag-Windows` | text | 219 397.33 90.33×28.33 | 221.67 397.33 89.67×28.33 | -2.67 | 0 | 0.67 | 0 |
+| `tag-Layout` | text | 315.33 397.33 71×28.33 | 317.33 397.33 71.33×28.33 | -2 | 0 | -0.33 | 0 |
+| `tag-MCP` | text | 102 431.67 57.33×28.33 | 102 431.67 56.67×28.33 | 0 | 0 | 0.67 | 0 |
+| `equal` | text | 79.67 484 261×20.33 | 79 484 262×20.33 | 0.67 | 0 | -1 | 0 |
+| `equal-0` | text | 79.67 484 80.33×20.33 | 79 484 80.67×20.33 | 0.67 | 0 | -0.33 | 0 |
+| `any-0` | text | 163.67 528.33 29.67×20.33 | 163.83 528.33 29×20.33 | -0.17 | 0 | 0.67 | 0 |
+
+#### layout/L36_DynamicType.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `large-title` | text | 31.67 250.67 231×62.33 | 28 250.67 230.33×62.33 | 3.67 | 0 | 0.67 | 0 |
+| `headline` | text | 31.67 321 158.67×48 | 28 321 160×48 | 3.67 | 0 | -1.33 | 0 |
+| `body` | text | 31.67 377 356.67×192 | 28 377 364×192 | 3.67 | 0 | -7.33 | 0 |
+| `symbol` | accepted · text | 31.67 577 52×47.33 | 28 577 51.33×47.33 | 3.67 | 0 | 0.67 | 0 |
+| `footnote` | text | 91.67 581 125.67×39.67 | 87.33 580.83 126.33×39.67 | 4.33 | 0.17 | -0.67 | 0 |
+| `caption2` | text | 31.67 632.33 121×34.67 | 28 632.33 121.67×34.67 | 3.67 | 0 | -0.67 | 0 |
+| `fixed` | text | 31.67 675 79.67×20.33 | 28 675 81.67×20.33 | 3.67 | 0 | -2 | 0 |
+
+- Accepted (`symbol`): placed in a stack centred on its Inter text widths (see large-title)
+
+#### layout/L36_DynamicType.swift #1
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `large-title` | text | 24.33 383 139.33×37 | 22.5 382.83 139.67×37 | 1.83 | 0.17 | -0.33 | 0 |
+| `headline` | text | 24.33 428 60×17 | 22.5 427.83 59.67×17 | 1.83 | 0.17 | 0.33 | 0 |
+| `body` | text | 24.33 453 371.67×36 | 22.5 452.83 375×36 | 1.83 | 0.17 | -3.33 | 0 |
+| `symbol` | text | 24.33 497 18×16.67 | 22.5 496.83 18.33×16.67 | 1.83 | 0.17 | -0.33 | 0 |
+| `footnote` | text | 50.33 498 50.33×14.33 | 48.83 498 50.67×14.33 | 1.5 | 0 | -0.33 | 0 |
+| `caption2` | text | 24.33 521.67 50.67×13.33 | 22.5 521.5 50.67×13.33 | 1.83 | 0.17 | 0 | 0 |
+| `fixed` | text | 24.33 543 79.67×20.33 | 22.5 542.83 81.67×20.33 | 1.83 | 0.17 | -2 | 0 |
+
+#### layout/L36_DynamicType.swift #2
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `large-title` | text | 27 353 179.33×48 | 24 352.83 178.67×48 | 3 | 0.17 | 0.67 | 0 |
+| `headline` | text | 27 409 92.33×27.67 | 24 408.83 92.67×27.67 | 3 | 0.17 | -0.33 | 0 |
+| `body` | text | 27 444.67 366×56.67 | 24 444.5 372×56.67 | 3 | 0.17 | -6 | 0 |
+| `symbol` | text | 27 509.33 29.67×27.33 | 24 509.17 29.33×27.33 | 3 | 0.17 | 0.33 | 0 |
+| `footnote` | text | 64.67 511.33 74.33×23 | 61.33 511.33 76×23 | 3.33 | 0 | -1.67 | 0 |
+| `caption2` | text | 27 544.67 72.67×20.33 | 24 544.5 73.67×20.33 | 3 | 0.17 | -1 | 0 |
+| `fixed` | text | 27 573 79.67×20.33 | 24 572.83 81.67×20.33 | 3 | 0.17 | -2 | 0 |
+
+#### layout/L36_DynamicType.swift #3
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `label-row` | accepted · text | 40 183.67 128.67×25.33 | 40 184.67 132.67×25.33 | 0 | -1 | -4 | 0 |
+
+- Accepted (`label-row`): at xxLarge an iOS 26 Label row grows to its icon (60 pt) while the label keeps its title's height; SwiftPeek centres the icon on the title without growing the row (1 pt)
+
+#### layout/L37_Landscape.swift #1
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `bar` | accepted | 68 360 713.67×40 | 68 360 713×40 | 0 | 0 | 0.67 | 0 |
+| `trailing` | text | 789.67 370 54.33×20.33 | 789 369.83 55×20.33 | 0.67 | 0.17 | -0.67 | 0 |
+
+- Accepted (`bar`): a flexible Color beside a text takes the width the text leaves; "Trailing" is 0.67 pt narrower in Inter
+
+#### layout/L38_RightToLeft.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `star` | accepted · text | 358 230.33 22×20.33 | 358 236 22×20 | 0 | -5.67 | 0 | 0.33 |
+| `hello` | accepted · text | 314 230.33 36×20.33 | 313 235.83 37×20.33 | 1 | -5.5 | -1 | 0 |
+| `number` | accepted · text | 40 230.33 57×20.33 | 40 235.83 55.67×20.33 | 0 | -5.5 | 1.33 | 0 |
+| `toggle` | accepted · text | 40 282.33 340×20.33 | 40 287.83 340×20.33 | 0 | -5.5 | 0 | 0 |
+| `slider` | accepted | 40 333.33 340×22 | 40 339 340×22 | 0 | -5.67 | 0 | 0 |
+| `progress` | accepted | 40 394.33 340×4 | 40 400 340×4 | 0 | -5.67 | 0 | 0 |
+| `link` | accepted · text | 40 438.33 340×20.33 | 40 443.83 340×20.33 | 0 | -5.5 | 0 | 0 |
+| `ltr-a` | accepted · text | 350 525.67 11.33×20.33 | 349.67 530.83 11.33×20.33 | 0.33 | -5.17 | 0 | 0 |
+| `ltr-b` | accepted · text | 369.33 525.67 10.67×20.33 | 369 530.83 11×20.33 | 0.33 | -5.17 | -0.33 | 0 |
+| `padded` | accepted · text | 289.33 577.33 90.67×20.33 | 289.67 582.83 90.33×20.33 | -0.33 | -5.5 | 0.33 | 0 |
+
+- Accepted (`star`, `hello`, `number`, `toggle`, `slider`, `progress`, `link`, `ltr-a`, `ltr-b`, `padded`): y follows the Arabic large title and section header, 5.5 pt taller in UIKit (SF Arabic line metrics) than with the Noto Sans Arabic fallback; x and sizes match
+
+#### layout/L38_RightToLeft.swift #1
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `leading` | text | 311.33 458.67 92.67×20.33 | 310.33 458.67 93.67×20.33 | 1 | 0 | -1 | 0 |
+
+#### layout/L39_TextWidths.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `r17` | text | 16 330.67 95×20.33 | 16 330.67 95.67×20.33 | 0 | 0 | -0.67 | 0 |
+
+15 of 59 previews have every view within the strict tolerance.

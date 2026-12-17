@@ -5,7 +5,7 @@ expression: r.layout_dump()
 PlaceholderView @ 0 151.5 375×384.5
   .padding(16) @ 0 151.5 375×384.5
     VStack(spacing: 16) @ 16 167.5 343×352.5
-      Text("Unsupported views keep their modifiers") #headline @ 16 167.5 308.5×20.5
+      Text("Unsupported views keep their modifiers") #headline @ 16 167.5 319×20.5
       .clipShape(RoundedRectangle(12, continuous)) #map @ 16 204 343×220
         .frame(height: 220) @ 16 204 343×220
           Placeholder(label: "Map") @ 16 204 343×220

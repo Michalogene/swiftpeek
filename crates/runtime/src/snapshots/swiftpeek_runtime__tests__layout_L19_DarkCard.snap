@@ -7,7 +7,7 @@ DarkCardView @ 0 254.5 375×178
     .background #card @ 16 270.5 343×146
       .padding(16) @ 16 270.5 343×146
         VStack(spacing: 8) @ 32 286.5 311×114
-          Text("Dark mode") #title @ 32 286.5 111.5×26.5
+          Text("Dark mode") #title @ 32 286.5 112×26.5
           Text("System colors adapt to the color scheme.") #subtitle @ 32 321 243×42.5
           Divider @ 32 371.5 311×0.5
           HStack @ 32 380 311×20.5

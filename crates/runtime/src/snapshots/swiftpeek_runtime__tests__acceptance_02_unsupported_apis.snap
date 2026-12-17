@@ -12,7 +12,7 @@ StoreView @ 0 62 402×778
               .frame(height: 200) @ 16 78 370×200
                 .scaledToFill @ 16 -7 370×370
                   Placeholder(label: "storefront") @ 16 -7 370×370
-            Text("Corner Café") @ 16 294 163.67×33.67
+            Text("Corner Café") @ 16 294 159.33×33.67
             Text("12 Harbour Street, Portsmouth") @ 16 343.67 227.33×20.33
             .clipShape(RoundedRectangle(12, continuous)) @ 16 380 370×220
               .frame(height: 220) @ 16 380 370×220

@@ -173,6 +173,49 @@ fn italic_is_synthesized_and_digits_can_be_tabular() {
 }
 
 #[test]
+fn inter_tracking_follows_the_recorded_widths() {
+    // Rows measured on L39_TextWidths (Stage 13d).
+    assert_eq!(inter_tracking(17.0, 400.0), 0.0);
+    assert_eq!(inter_tracking(28.0, 400.0), -0.83);
+    assert_eq!(inter_tracking(17.0, 600.0), 0.27);
+    assert_eq!(inter_tracking(17.0, 700.0), 0.4);
+    // Interpolated between sizes and weights, clamped outside the rows.
+    let t = inter_tracking(31.0, 400.0);
+    assert!(t < -0.73 && t > -0.83, "{t}");
+    let w = inter_tracking(17.0, 500.0);
+    assert!((w - 0.135).abs() < 1e-4, "{w}");
+    assert_eq!(inter_tracking(8.0, 900.0), inter_tracking(11.0, 700.0));
+    assert!((inter_tracking(112.0, 400.0) - 2.0 * -1.2).abs() < 1e-4);
+    assert_eq!(inter_tracking(f32::NAN, 400.0), 0.0);
+    assert_eq!(inter_tracking(17.0, f32::INFINITY), 0.0);
+    assert_eq!(inter_tracking(-3.0, 400.0), 0.0);
+}
+
+#[test]
+fn inter_tracking_applies_to_the_default_design_only() {
+    let mut ts = TextSystem::new();
+    let spec = FontSpec {
+        size: 34.0,
+        weight: 400.0,
+        tracking: 0.0,
+        ..FontSpec::default()
+    };
+    let wide = ts.layout("Hamburg 42", &spec, TextOptions::default()).width;
+    let rounded = ts
+        .layout(
+            "Hamburg 42",
+            &FontSpec {
+                design: Design::Rounded,
+                ..spec
+            },
+            TextOptions::default(),
+        )
+        .width;
+    // 10 characters, 0.73 pt each narrower than the uncalibrated (rounded) Inter.
+    assert!((rounded - wide - 7.3).abs() < 0.5, "{wide} {rounded}");
+}
+
+#[test]
 fn tracking_table_interpolates() {
     assert_eq!(tracking_for_size(17.0), -0.43);
     assert_eq!(tracking_for_size(2.0), 0.24);

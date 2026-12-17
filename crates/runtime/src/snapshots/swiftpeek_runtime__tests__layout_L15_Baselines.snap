@@ -2,26 +2,26 @@
 source: crates/runtime/src/tests.rs
 expression: r.layout_dump()
 ---
-BaselinesView @ 101.5 199.5 172.5×288.5
-  VStack(spacing: 24) @ 101.5 199.5 172.5×288.5
-    .background #first-baseline @ 101.5 199.5 172.5×67
-      HStack @ 101.5 199.5 172.5×67
-        Text("42") #first-42 @ 101.5 199.5 71×67
-        Text("points") #first-points @ 180.5 233.5 53.5×24
-        Text("today") #first-today @ 242 241 32×14.5
-      Fill @ 101.5 199.5 172.5×67
-    .background #top-aligned @ 133.5 290.5 108.5×41
-      HStack @ 133.5 290.5 108.5×41
-        Text("Top") #top-big @ 133.5 290.5 56×41
-        Text("aligned") @ 197.5 290.5 44.5×16
-      Fill @ 133.5 290.5 108.5×41
-    .background #bottom-aligned @ 106.5 355.5 162.5×41
-      HStack @ 106.5 355.5 162.5×41
-        Text("Bottom") #bottom-big @ 106.5 355.5 110×41
-        Text("aligned") @ 224.5 380.5 44.5×16
-      Fill @ 106.5 355.5 162.5×41
-    .background #last-baseline @ 114.5 420.5 146.5×67.5
-      HStack @ 114.5 420.5 146.5×67.5
-        Text("Two lines\nof text") #last-two-lines @ 114.5 420.5 118.5×67.5
-        Text("last") #last-small @ 241 469.5 20×14.5
-      Fill @ 114.5 420.5 146.5×67.5
+BaselinesView @ 102 199.5 171.5×288.5
+  VStack(spacing: 24) @ 102 199.5 171.5×288.5
+    .background #first-baseline @ 102 199.5 171.5×67
+      HStack @ 102 199.5 171.5×67
+        Text("42") #first-42 @ 102 199.5 70×67
+        Text("points") #first-points @ 180 233.5 53.5×24
+        Text("today") #first-today @ 241.5 241 32×14.5
+      Fill @ 102 199.5 171.5×67
+    .background #top-aligned @ 134.5 290.5 106.5×41
+      HStack @ 134.5 290.5 106.5×41
+        Text("Top") #top-big @ 134.5 290.5 54×41
+        Text("aligned") @ 196.5 290.5 44.5×16
+      Fill @ 134.5 290.5 106.5×41
+    .background #bottom-aligned @ 108.5 355.5 158×41
+      HStack @ 108.5 355.5 158×41
+        Text("Bottom") #bottom-big @ 108.5 355.5 105.5×41
+        Text("aligned") @ 222 380.5 44.5×16
+      Fill @ 108.5 355.5 158×41
+    .background #last-baseline @ 118 420.5 139×67.5
+      HStack @ 118 420.5 139×67.5
+        Text("Two lines\nof text") #last-two-lines @ 118 420.5 111×67.5
+        Text("last") #last-small @ 237 469.5 20×14.5
+      Fill @ 118 420.5 139×67.5

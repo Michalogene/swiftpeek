@@ -1,5 +1,6 @@
 //! Stage 13c: the iOS 26 (Liquid Glass) theme, chosen by the device's iOS major or by the
-//! `ios` option, and the glass styles.
+//! `ios` option, and the glass styles. Stage 13d: the recorded iOS 26 frames, the landscape
+//! glass bars and grouped toolbar items.
 
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
@@ -270,10 +271,12 @@ fn ios26_bars_float_on_glass() {
     );
     assert_eq!((edit.max_x(), edit.y, edit.height), (420.0, 62.0, 44.0));
     assert!(edit.width > 44.0);
-    // The tab bar: a 62 pt capsule, 88 pt per tab and 4 pt insets, centred, 21 pt above the
-    // screen bottom (iPhone 17 Pro Max screenshots, iOS 26.2).
+    // The tab bar: a 62 pt capsule, 94 pt buttons 86 pt apart and 4 pt insets, centred,
+    // 21 pt above the screen bottom (recorded: 188 pt for two tabs, iOS 26.2).
     assert_eq!(tab_bar.height, 62.0);
-    assert_eq!(tab_bar.width, 3.0 * 88.0 + 8.0);
+    assert_eq!(tab_bar.width, 3.0 * 86.0 + 16.0);
+    let pill = frames(&r, "TabSelection")[0];
+    assert_eq!((pill.width, pill.height), (94.0, 54.0));
     assert_eq!(tab_bar.x, (440.0 - tab_bar.width) / 2.0);
     assert_eq!(956.0 - tab_bar.max_y(), 21.0);
     // The selected tab sits in a pill; the content's safe area is unchanged.
@@ -284,6 +287,107 @@ fn ios26_bars_float_on_glass() {
     let old = render(TABS, on("iphone-16-pro"));
     assert!(frames(&old, "Glass").is_empty());
     assert_eq!(frames(&old, "BarBackground").len(), 1);
+}
+
+#[test]
+fn ios26_bars_follow_the_recorded_frames() {
+    // iPhone 17 Pro (402 pt): the layout margin is 16 pt (recorded: the icon platter at
+    // 342…386, the large title at x 16, the large bar 62…168).
+    let r = render(TABS, on("iphone-17-pro"));
+    let glass = frames(&r, "Glass");
+    let (plus, edit) = (glass[0], glass[1]);
+    assert_eq!((plus.x, plus.y, plus.width), (16.0, 62.0, 44.0));
+    assert_eq!(edit.max_x(), 386.0);
+    let title = text(&r, "Title");
+    assert_eq!(title.x, 16.0);
+    assert_eq!(title.y, 62.0 + 54.0 + 11.0 / 3.0);
+    // The bar button's frame is its glass less 4 pt: 36 pt high, the label 12 pt inside.
+    let button = frames(&r, "Button")
+        .into_iter()
+        .find(|f| f.height == 36.0 && f.width > 44.0)
+        .unwrap();
+    assert_eq!((button.y, button.max_x()), (66.0, 382.0));
+    assert_eq!(text(&r, "Edit").x, button.x + 12.0);
+    // An inline bar is 54 pt high: the content starts at 116.
+    let inline = r#"
+import SwiftUI
+struct V: View {
+    var body: some View {
+        NavigationStack {
+            Color.red.navigationTitle("Inline").navigationBarTitleDisplayMode(.inline)
+        }
+    }
+}
+#Preview { V() }
+"#;
+    let r = render(inline, on("iphone-17-pro"));
+    let t = text(&r, "Inline");
+    // Centred on the 44 pt row (recorded: the label's centre at 84), to the pixel.
+    assert!((t.y + t.height / 2.0 - (62.0 + 22.0)).abs() < 0.5, "{t:?}");
+    let content = frames(&r, "Color")[0];
+    assert_eq!(content.y, 116.0);
+}
+
+#[test]
+fn ios26_landscape_bars_are_compact_glass() {
+    let options = RenderOptions {
+        device: swiftpeek_devices::by_id("iphone-17-pro")
+            .unwrap()
+            .oriented(swiftpeek_devices::Orientation::Landscape),
+        ..RenderOptions::default()
+    };
+    let r = render(TABS, options);
+    assert!(r.diagnostics.is_empty(), "{:?}", r.diagnostics);
+    let glass = frames(&r, "Glass");
+    assert_eq!(glass.len(), 3, "{glass:?}");
+    let (plus, edit, tab_bar) = (glass[0], glass[1], glass[2]);
+    // The bar starts 24 pt below the top (no top inset), its items 38 pt from the screen
+    // edges, inside the 62 pt side insets.
+    assert_eq!((plus.x, plus.y, plus.height), (38.0, 24.0, 44.0));
+    assert_eq!(edit.max_x(), 874.0 - 38.0);
+    // The tab bar: a 44 pt capsule at the top of a 44 pt bar above the 20 pt inset, centred,
+    // buttons 36 pt high with the title beside the icon; the content stops at the bar.
+    assert_eq!((tab_bar.y, tab_bar.height), (338.0, 44.0));
+    assert!((tab_bar.x + tab_bar.width / 2.0 - 437.0).abs() < 0.5);
+    let pill = frames(&r, "TabSelection")[0];
+    assert_eq!((pill.y, pill.height), (342.0, 36.0));
+    let home = text(&r, "Home");
+    assert!(home.x > pill.x + 20.0, "the title sits beside the icon");
+    assert_eq!(frames(&r, "TabContent")[0].max_y(), 338.0);
+}
+
+#[test]
+fn ios26_grouped_toolbar_items_share_one_capsule() {
+    let source = r#"
+import SwiftUI
+struct V: View {
+    var body: some View {
+        NavigationStack {
+            Text("Body")
+                .toolbar {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button("Add", systemImage: "plus") {}
+                        Button("Share", systemImage: "square.and.arrow.up") {}
+                    }
+                    ToolbarItemGroup(placement: .bottomBar) {
+                        Button("Share", systemImage: "square.and.arrow.up") {}
+                        Button("Delete", systemImage: "trash") {}
+                    }
+                }
+        }
+    }
+}
+#Preview { V() }
+"#;
+    let r = render(source, on("iphone-17-pro"));
+    let glass = frames(&r, "Glass");
+    assert_eq!(glass.len(), 2, "one capsule per group: {glass:?}");
+    let (top, bottom) = (glass[0], glass[1]);
+    assert_eq!((top.max_x(), top.y, top.height), (386.0, 62.0, 44.0));
+    assert!(top.width > 2.0 * 36.0);
+    // The bottom group sits at the leading margin, its glass hanging 7 pt below the top of
+    // the 49 pt bar (recorded: the bottom item's frame at 804…840).
+    assert_eq!((bottom.x, bottom.y, bottom.height), (16.0, 798.0, 48.0));
 }
 
 #[test]

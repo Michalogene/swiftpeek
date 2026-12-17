@@ -2,14 +2,14 @@
 source: crates/runtime/src/tests.rs
 expression: r.layout_dump()
 ---
-DynamicTypeSample @ 9 105 357×477.5
-  .padding(16) @ 9 105 357×477.5
-    VStack(spacing: 8) @ 25 121 325×445.5
-      Text("Large Title") #large-title @ 25 121 243×62.5
-      Text("Headline") #headline @ 25 191.5 163×48
-      Text("Body text that is long enough to wrap onto more than one line here.") #body @ 25 247.5 325×192
-      HStack @ 25 447.5 191×47.5
-        Image(systemName: "star.fill") #symbol @ 25 447.5 51.5×47.5
-        Text("Footnote") #footnote @ 84.5 451.5 131.5×39.5
-      Text("Caption 2") #caption2 @ 25 503 128×35
-      Text("Fixed 17 pt") #fixed @ 25 546 79.5×20.5
+DynamicTypeSample @ 16.5 105 342×477.5
+  .padding(16) @ 16.5 105 342×477.5
+    VStack(spacing: 8) @ 32.5 121 310×445.5
+      Text("Large Title") #large-title @ 32.5 121 231×62.5
+      Text("Headline") #headline @ 32.5 191.5 158.5×48
+      Text("Body text that is long enough to wrap onto more than one line here.") #body @ 32.5 247.5 310×192
+      HStack @ 32.5 447.5 185×47.5
+        Image(systemName: "star.fill") #symbol @ 32.5 447.5 51.5×47.5
+        Text("Footnote") #footnote @ 92 451.5 125.5×39.5
+      Text("Caption 2") #caption2 @ 32.5 503 120.5×35
+      Text("Fixed 17 pt") #fixed @ 32.5 546 79.5×20.5

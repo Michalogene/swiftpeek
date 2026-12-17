@@ -13,20 +13,20 @@ SalesChartsView @ 0 62 402×778
               Spacer @ 16 78.33 370×0
               HStack @ 386 78.33 0×0
         LargeTitle @ 0 100.33 402×51.67
-          .padding @ 0 100.33 120.33×51.67
-            Text("Sales") @ 16 103.33 88.33×40.67
+          .padding @ 0 100.33 118.67×51.67
+            Text("Sales") @ 16 103.33 86.67×40.67
         Content @ 0 152 402×688
           ScrollView @ 0 152 402×688
             VStack @ 0 152 402×917
               .padding(16) @ 0 152 402×917
                 VStack(spacing: 24) @ 16 168 370×885
-                  Text("Revenue (k€)") @ 16 168 103.33×20.33
+                  Text("Revenue (k€)") @ 16 168 106.67×20.33
                   .frame(height: 200) @ 16 212.33 370×200
                     Chart(marks: 24) @ 16 212.33 370×200
-                  Text("Units by category") @ 16 436.33 136.33×20.33
+                  Text("Units by category") @ 16 436.33 141×20.33
                   .frame(height: 160) @ 16 480.67 370×160
                     Chart(marks: 5) @ 16 480.67 370×160
-                  Text("Share") @ 16 664.67 45.33×20.33
+                  Text("Share") @ 16 664.67 46.67×20.33
                   .frame(height: 180) @ 16 709 370×180
                     Chart(marks: 4) @ 16 709 370×180
                   .frame(height: 140) @ 16 913 370×140

@@ -443,6 +443,13 @@ const USE_YOUR_LOAF_17: Source = Source {
     url: "https://useyourloaf.com/blog/iphone-17-screen-sizes/",
 };
 
+const RECORDED_26: Source = Source {
+    covers: "corner radius 62 pt, safe areas (portrait and landscape) and status bar measured in \
+             the iOS 26.2 Simulator (fixtures/conformance/iphone-17-pro.json, \
+             iphone-17-pro-max.json, iphone-air.json)",
+    url: "https://github.com/Michalogene/swiftpeek/tree/main/fixtures/conformance",
+};
+
 const CORNER_NOT_PUBLISHED: Source = Source {
     covers: "corner radius is not published by Apple",
     url: "https://developer.apple.com/forums/thread/762419",
@@ -450,9 +457,9 @@ const CORNER_NOT_PUBLISHED: Source = Source {
 
 /// A Dynamic Island phone of the 2024–2025 Pro design (iPhone 16 Pro geometry scaled to its
 /// screen): 126 × 37 pt capsule centred 14 pt below the top edge (`island_y`), home
-/// indicator 134 × 5 pt 8 pt above the bottom edge. Only the screen, scale and safe areas are
-/// published or measured by the community; the rest is **estimated** until the harness
-/// records the device.
+/// indicator 134 × 5 pt 8 pt above the bottom edge. The screen, scale, safe areas and display
+/// corner radius are recorded by the conformance harness (iOS 26.2, Stage 13d); the cutout and
+/// the home indicator are **estimated**.
 #[allow(clippy::too_many_arguments)]
 const fn island_phone(
     id: &'static str,
@@ -479,7 +486,7 @@ const fn island_phone(
         navigation_bar_top: safe_area_portrait.top - 17.0 / 3.0,
         navigation_bar_top_confidence: Confidence::Estimated,
         display_corner_radius: 62.0,
-        display_corner_radius_confidence: Confidence::Estimated,
+        display_corner_radius_confidence: Confidence::Measured,
         top_cutout: TopCutout::DynamicIsland {
             frame: Rect {
                 x: (screen.width - 126.0) / 2.0,
@@ -514,10 +521,10 @@ pub const IPHONE_17_PRO: DeviceProfile = island_phone(
     },
     (1206, 2622),
     Insets::new(62.0, 0.0, 34.0, 0.0),
-    // iOS 26 adds a 20 pt top inset in landscape (status bar area).
-    Insets::new(20.0, 62.0, 20.0, 62.0),
+    // Recorded (iOS 26.2): no top inset in landscape, 20 pt at the bottom.
+    Insets::new(0.0, 62.0, 20.0, 62.0),
     14.0,
-    &[USE_YOUR_LOAF_17, CORNER_NOT_PUBLISHED],
+    &[USE_YOUR_LOAF_17, CORNER_NOT_PUBLISHED, RECORDED_26],
 );
 
 /// iPhone 17 Pro Max (6.9", 2025).
@@ -530,10 +537,10 @@ pub const IPHONE_17_PRO_MAX: DeviceProfile = island_phone(
     },
     (1320, 2868),
     Insets::new(62.0, 0.0, 34.0, 0.0),
-    // iOS 26 adds a 20 pt top inset in landscape (status bar area).
-    Insets::new(20.0, 62.0, 20.0, 62.0),
+    // Recorded (iOS 26.2): no top inset in landscape, 20 pt at the bottom.
+    Insets::new(0.0, 62.0, 20.0, 62.0),
     14.0,
-    &[USE_YOUR_LOAF_17, CORNER_NOT_PUBLISHED],
+    &[USE_YOUR_LOAF_17, CORNER_NOT_PUBLISHED, RECORDED_26],
 );
 
 /// iPhone Air (6.5", 2025): a taller top inset (68 pt) for its lower-set camera; the island
@@ -547,9 +554,10 @@ pub const IPHONE_AIR: DeviceProfile = island_phone(
     },
     (1260, 2736),
     Insets::new(68.0, 0.0, 34.0, 0.0),
-    Insets::new(20.0, 68.0, 29.0, 68.0),
+    // Recorded (iOS 26.2): no top inset in landscape, 20 pt at the bottom.
+    Insets::new(0.0, 68.0, 20.0, 68.0),
     20.0,
-    &[USE_YOUR_LOAF_17, CORNER_NOT_PUBLISHED],
+    &[USE_YOUR_LOAF_17, CORNER_NOT_PUBLISHED, RECORDED_26],
 );
 
 /// iPhone 16e (6.1", 2025): the iPhone 14's 390 × 844 pt screen with a notch.
@@ -781,14 +789,14 @@ mod tests {
         assert_eq!(screen("iphone-17-pro"), (402.0, 874.0, 3, 62.0));
         assert_eq!(screen("iphone-17-pro-max"), (440.0, 956.0, 3, 62.0));
         assert_eq!(screen("iphone-air"), (420.0, 912.0, 3, 68.0));
-        // iOS 26 landscape insets (published), top-left-bottom-right.
+        // iOS 26 landscape insets (recorded in the iOS 26.2 Simulator), top-left-bottom-right.
         assert_eq!(
             by_id("iphone-17-pro").unwrap().safe_area_landscape,
-            Insets::new(20.0, 62.0, 20.0, 62.0)
+            Insets::new(0.0, 62.0, 20.0, 62.0)
         );
         assert_eq!(
             by_id("iphone-air").unwrap().safe_area_landscape,
-            Insets::new(20.0, 68.0, 29.0, 68.0)
+            Insets::new(0.0, 68.0, 20.0, 68.0)
         );
         assert!(matches!(
             by_id("iphone-16e").unwrap().top_cutout,

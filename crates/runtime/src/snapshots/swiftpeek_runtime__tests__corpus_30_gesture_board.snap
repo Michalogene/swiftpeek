@@ -13,8 +13,8 @@ GestureBoardView @ 0 62 402×778
               Spacer @ 16 78.33 370×0
               HStack @ 386 78.33 0×0
         LargeTitle @ 0 100.33 402×51.67
-          .padding @ 0 100.33 127.67×51.67
-            Text("Board") @ 16 103.33 95.67×40.67
+          .padding @ 0 100.33 126.33×51.67
+            Text("Board") @ 16 103.33 94.33×40.67
         Content @ 0 152 402×688
           .padding(32, 0, 0, 0) @ 77 152 248×688
             VStack(spacing: 24) @ 77 184 248×656
@@ -23,7 +23,7 @@ GestureBoardView @ 0 62 402×778
                   .overlay @ 91 184 220×140
                     .frame(width: 220, height: 140) @ 91 184 220×140
                       RoundedRectangle(cornerRadius: 20, fill: #5856d6ff) @ 91 184 220×140
-                    Text("Drag me") @ 158 241 86×26.33
+                    Text("Drag me") @ 158 241 86.33×26.33
               HStack(spacing: 16) @ 77 348 248×72
                 .onLongPressGesture(gestures: longPress) #sticker-1 @ 77 348 72×72
                   .onTapGesture(gestures: tap×2) @ 77 348 72×72

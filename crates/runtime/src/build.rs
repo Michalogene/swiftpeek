@@ -213,6 +213,9 @@ pub(crate) struct Env {
     /// `controlSize`: 0 mini, 1 small, 2 regular, 3 large, 4 extra large.
     pub(crate) control_size: usize,
     pub(crate) page_tabs: bool,
+    /// Inside the selected tab of a `TabView` with a tab bar (a bottom toolbar then sits
+    /// above the tab bar instead of hanging into the bottom inset).
+    pub(crate) above_tab_bar: bool,
     pub(crate) page_dots_background: bool,
     pub(crate) hide_list_background: bool,
     /// A custom `ButtonStyle` value (`makeBody(configuration:)`).
@@ -269,6 +272,7 @@ impl Env {
             label_style: LabelStyle::Automatic,
             control_size: 2,
             page_tabs: false,
+            above_tab_bar: false,
             page_dots_background: false,
             hide_list_background: false,
             custom_button: None,
@@ -469,13 +473,37 @@ pub(crate) struct Builder<'a> {
 }
 
 impl<'a> Builder<'a> {
+    /// The layout margin of lists (and of the iOS 26 bars) on this screen.
+    pub(crate) fn list_margin(&self) -> f32 {
+        let size = self.screen.size;
+        self.theme
+            .list
+            .margin(size.width.min(size.height), self.compact_height)
+    }
+
     /// The bar metrics of the theme in the current size class.
     pub(crate) fn bar(&self) -> crate::theme::BarMetrics {
-        if self.compact_height {
+        let mut b = if self.compact_height {
             self.theme.bar.compacted()
         } else {
             self.theme.bar
+        };
+        if let Some(g) = b.glass {
+            // iOS 26 aligns the bar items, the large title and the search field on the list's
+            // layout margin (16 pt on the 17 Pro, 20 pt on the Air and Pro Max); in landscape
+            // the items sit a fixed distance from the screen edges, in the side insets.
+            let margin = self.list_margin();
+            b.bar_item_margin = if self.compact_height {
+                g.compact.item_edge - self.screen.safe_area.x
+            } else {
+                margin
+            };
+            b.large_title_insets.leading = margin;
+            b.large_title_insets.trailing = margin;
+            b.search.insets.leading = margin;
+            b.search.insets.trailing = margin;
         }
+        b
     }
 
     pub(crate) fn new(

@@ -467,9 +467,9 @@ impl Builder<'_> {
             }
             let mut kids = self.build_arg(&it.content, &e, &it.path);
             if let Some(g) = b.glass {
-                for k in &mut kids {
-                    *k = self.glass_bar_item(*k, g.item_height, g.item_padding, &e);
-                }
+                // iOS 26: the views of one group share a capsule.
+                let path = format!("{}/glassGroup", it.path);
+                kids = vec![self.glass_bar_group(kids, g.item_height, g.item_inset, &e, &path)];
             }
             match it.placement.as_str() {
                 "topBarLeading" | "navigationBarLeading" | "cancellationAction" | "navigation" => {
@@ -502,13 +502,20 @@ impl Builder<'_> {
             row,
             Insets::new(0.0, b.bar_item_margin, 0.0, b.bar_item_margin),
         );
+        // iOS 26: a 44 pt item row with space below it (and above it in landscape, where
+        // the bar starts below the screen top although the safe area does not).
+        let (row_height, above, below) = match b.glass {
+            Some(g) if self.compact_height => (g.item_height, g.compact.nav_top, g.bar_bottom),
+            Some(g) => (g.item_height, 0.0, g.bar_bottom),
+            None => (b.nav_bar_height, 0.0, 0.0),
+        };
         let row = self.wrap(
             row,
             "NavigationBar",
             Kind::FlexFrame(FlexFrame {
                 max_width: Some(f32::INFINITY),
-                min_height: Some(b.nav_bar_height),
-                max_height: Some(b.nav_bar_height),
+                min_height: Some(row_height),
+                max_height: Some(row_height),
                 alignment: Alignment::CENTER,
                 ..FlexFrame::default()
             }),
@@ -533,12 +540,17 @@ impl Builder<'_> {
                 .first()
                 .copied()
         };
-        match center {
+        let row = match center {
             Some(c) => {
                 let c = self.padded(c, Insets::new(0.0, 80.0, 0.0, 80.0));
                 self.overlaid(row, c, Alignment::CENTER)
             }
             None => row,
+        };
+        if above > 0.0 || below > 0.0 {
+            self.padded(row, Insets::new(above, 0.0, below, 0.0))
+        } else {
+            row
         }
     }
 
@@ -558,7 +570,7 @@ impl Builder<'_> {
         );
         let row = if let Some(g) = glass {
             // iOS 26: a chevron alone in a glass circle (the title is in the tree only).
-            self.glass_bar_item(chevron, g.item_height, g.item_padding, env)
+            self.glass_bar_item(chevron, g.item_height, g.item_inset, env)
         } else {
             let mut te = env.clone();
             te.line_limit = Some(1);
@@ -695,9 +707,11 @@ impl Builder<'_> {
             }
             let mut built = self.build_arg(&it.content, &e, &it.path);
             if let Some(g) = b.glass {
-                for k in &mut built {
-                    *k = self.glass_bar_item(*k, g.bottom_item_height, g.item_padding, &e);
-                }
+                // The bar button's frame is centred on taller glass than in the top bar.
+                let frame = g.item_height - 2.0 * g.item_inset;
+                let inset = ((g.bottom_item_height - frame) / 2.0).max(0.0);
+                let path = format!("{}/glassGroup", it.path);
+                built = vec![self.glass_bar_group(built, g.bottom_item_height, inset, &e, &path)];
             }
             if built.len() > 1 {
                 let group = self.hstack(
@@ -721,7 +735,9 @@ impl Builder<'_> {
                 .first()
                 .and_then(|&k| self.tree.get(k))
                 .is_some_and(|n| {
-                    n.id.ends_with("/group") && !n.children.iter().any(|c| has_spacer(self, c))
+                    // A group (on one glass capsule in iOS 26) sits at the leading edge.
+                    (n.id.ends_with("/group") || n.id.contains("/glassGroup"))
+                        && !n.children.iter().any(|c| has_spacer(self, c))
                 });
             let last = self.spacer(&format!("{p}/bottom/trail"));
             if single_group {
@@ -733,9 +749,16 @@ impl Builder<'_> {
             }
         }
         let row = self.hstack(&format!("{p}/bottom"), kids, Some(0.0), VAlign::Center);
+        // iOS 26 (portrait): the glass hangs from near the bar's top into the bottom inset.
+        let (top, valign) = match b.glass {
+            Some(g) if !self.compact_height && !env.above_tab_bar => {
+                (g.bottom_item_top, VAlign::Top)
+            }
+            _ => (0.0, VAlign::Center),
+        };
         let row = self.padded(
             row,
-            Insets::new(0.0, b.bar_item_margin, 0.0, b.bar_item_margin),
+            Insets::new(top, b.bar_item_margin, 0.0, b.bar_item_margin),
         );
         let row = self.wrap(
             row,
@@ -744,7 +767,7 @@ impl Builder<'_> {
                 max_width: Some(f32::INFINITY),
                 min_height: Some(b.bottom_bar_height),
                 max_height: Some(b.bottom_bar_height),
-                alignment: Alignment::CENTER,
+                alignment: Alignment::new(HAlign::Center, valign),
                 ..FlexFrame::default()
             }),
             Draw::None,
@@ -943,16 +966,18 @@ impl Builder<'_> {
         // Every tab is built so that its state lives on; only the selected one is shown, and
         // the others present nothing and run no `onAppear`.
         let mut content = Vec::new();
+        let mut tab_env = env.clone();
+        tab_env.above_tab_bar = !env.page_tabs;
         for (i, it) in items.iter().enumerate() {
             let c = it.content.clone();
             let path = it.path.clone();
             if i == index {
-                content = self.build_arg(&c, env, &path);
+                content = self.build_arg(&c, &tab_env, &path);
             } else {
                 // Its nodes are dropped: only its state matters.
                 let mark = self.tree.nodes.len();
                 self.hidden_tab += 1;
-                let _ = self.build_arg(&c, env, &path);
+                let _ = self.build_arg(&c, &tab_env, &path);
                 self.hidden_tab -= 1;
                 self.tree.nodes.truncate(mark);
                 self.deferred.retain(|d| d.node < mark);
@@ -985,7 +1010,7 @@ impl Builder<'_> {
             self.overlaid(filled, dots, Alignment::new(HAlign::Center, VAlign::Bottom))
         } else {
             let mut bar = self.tab_bar(&items, index, binding.as_ref(), env, p);
-            if self.bar().glass.is_some() && !self.compact_height {
+            if self.bar().glass.is_some() {
                 // The floating tab bar shows the screen's background around it.
                 let fill = self
                     .screen_fill(filled)
@@ -1034,8 +1059,8 @@ impl Builder<'_> {
         p: &str,
     ) -> NodeId {
         let b = self.bar();
-        // iOS 26: a floating glass capsule (the compact landscape bar keeps the iOS 18 look).
-        let floating = b.glass.filter(|_| !self.compact_height);
+        // iOS 26: a floating glass capsule (in landscape too, fitted to its buttons).
+        let floating = b.glass;
         let mut cells = Vec::new();
         for (i, it) in items.iter().enumerate() {
             let color = if i == selected {
@@ -1114,10 +1139,14 @@ impl Builder<'_> {
             kids.push(self.text_node(&it.title, &te, &format!("{}/tabTitle", it.path)));
             // Compact tab bars (landscape) put the title beside the icon.
             let cell = if self.compact_height {
+                let spacing = match floating {
+                    Some(g) => g.compact.tab_item_spacing,
+                    None => b.compact.tab_item_spacing,
+                };
                 self.hstack(
                     &format!("{}/tab", it.path),
                     kids,
-                    Some(b.compact.tab_item_spacing),
+                    Some(spacing),
                     VAlign::Center,
                 )
             } else {
@@ -1125,11 +1154,17 @@ impl Builder<'_> {
             };
             let cell = match floating {
                 Some(g) => {
+                    // Portrait: buttons of one width; landscape: fitted to the icon and title.
+                    let (width, cell) = if self.compact_height {
+                        (None, self.padded(cell, g.compact.tab_padding))
+                    } else {
+                        (Some(g.tab_width), cell)
+                    };
                     let framed = self.wrap(
                         cell,
                         ".frame",
                         Kind::Frame {
-                            width: Some(g.tab_width),
+                            width,
                             height: Some(g.tab_bar_height - 2.0 * g.tab_inset),
                             alignment: Alignment::CENTER,
                         },
@@ -1172,7 +1207,14 @@ impl Builder<'_> {
             cells.push(cell);
         }
         if let Some(g) = floating {
-            let row = self.hstack(&format!("{p}/tabBar"), cells, Some(0.0), VAlign::Center);
+            // Portrait buttons overlap (94 pt wide, 86 pt apart in the iOS 26.2 Simulator);
+            // landscape ones are 4 pt apart.
+            let spacing = if self.compact_height {
+                g.compact.tab_spacing
+            } else {
+                -g.tab_overlap
+            };
+            let row = self.hstack(&format!("{p}/tabBar"), cells, Some(spacing), VAlign::Center);
             let i = g.tab_inset;
             let row = self.padded(row, Insets::new(i, i, i, i));
             let capsule = self.on_glass(
@@ -1182,8 +1224,9 @@ impl Builder<'_> {
                 None,
                 env,
             );
-            // The capsule hangs from the top of the bar into the bottom inset (21 pt above
-            // the screen bottom on the 17 Pro Max), so the content's safe area is unchanged.
+            // Portrait: the capsule hangs from the top of the 49 pt bar into the bottom inset
+            // (21 pt above the screen bottom), so the content's safe area is unchanged.
+            // Landscape: a 44 pt capsule fills the 44 pt bar above the 20 pt inset.
             return self.wrap(
                 capsule,
                 "TabBar",

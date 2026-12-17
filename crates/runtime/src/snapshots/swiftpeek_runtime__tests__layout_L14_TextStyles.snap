@@ -4,18 +4,18 @@ expression: r.layout_dump()
 ---
 TextStylesView @ 78 128.5 219.5×430
   VStack(spacing: 6) @ 78 128.5 219.5×430
-    Text("Large Title") #largeTitle @ 78 128.5 161×41
-    Text("Title") #title @ 78 175.5 56×33.5
-    Text("Title 2") #title2 @ 78 215 60.5×26.5
+    Text("Large Title") #largeTitle @ 78 128.5 153×41
+    Text("Title") #title @ 78 175.5 51.5×33.5
+    Text("Title 2") #title2 @ 78 215 58×26.5
     Text("Title 3") #title3 @ 78 247.5 54.5×24
-    Text("Headline") #headline @ 78 277.5 68.5×20.5
+    Text("Headline") #headline @ 78 277.5 71×20.5
     Text("Body") #body @ 78 304 39.5×20.5
     Text("Callout") #callout @ 78 330.5 50.5×19.5
     Text("Subheadline") #subheadline @ 78 356 85.5×18
     Text("Footnote") #footnote @ 78 380 54×16
     Text("Caption") #caption @ 78 402 44×14.5
     Text("Caption 2") #caption2 @ 78 422.5 51×13.5
-    Text("Bold italic 20") #bold-italic-20 @ 78 442 118×24
-    Text("Ultralight 28") #ultralight-28 @ 78 472 141×33.5
+    Text("Bold italic 20") #bold-italic-20 @ 78 442 122.5×24
+    Text("Ultralight 28") #ultralight-28 @ 78 472 130×33.5
     Text("Underlined and struck") @ 78 511.5 166.5×20.5
     Text("UPPERCASE TRACKING") #tracking @ 78 538 219.5×20.5

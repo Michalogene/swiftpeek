@@ -63,13 +63,13 @@ hig.touch-target warning [41.33×25] PlayerView.swift:66:21 | Button “backward
 hig.touch-target warning [38.67×42.67] PlayerView.swift:67:21 | Button “play.fill” is 38.67×42.67 pt; touch targets should be at least 44×44 pt.
 hig.touch-target warning [41.33×25] PlayerView.swift:76:21 | Button “forward.fill” is 41.33×25 pt; touch targets should be at least 44×44 pt.
 ## corpus/17_custom_components/Components.swift #0 light
-hig.touch-target warning [108×34] Components.swift:88:25 | Button “Tapped 0×” is 108×34 pt; touch targets should be at least 44×44 pt.
-hig.touch-target warning [71.67×34] Components.swift:90:25 | Button “Reset” is 71.67×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [109.33×34] Components.swift:88:25 | Button “Tapped 0×” is 109.33×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [72.67×34] Components.swift:90:25 | Button “Reset” is 72.67×34 pt; touch targets should be at least 44×44 pt.
 hig.contrast warning [2.2:1] Components.swift:61:13 | Text “7” has a contrast ratio of 2.2:1 against what is drawn behind it; large text needs at least 3:1.
 hig.contrast warning [2.22:1] Components.swift:61:13 | Text “42” has a contrast ratio of 2.22:1 against what is drawn behind it; large text needs at least 3:1.
 ## corpus/17_custom_components/Components.swift #0 dark
-hig.touch-target warning [108×34] Components.swift:88:25 | Button “Tapped 0×” is 108×34 pt; touch targets should be at least 44×44 pt.
-hig.touch-target warning [71.67×34] Components.swift:90:25 | Button “Reset” is 71.67×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [109.33×34] Components.swift:88:25 | Button “Tapped 0×” is 109.33×34 pt; touch targets should be at least 44×44 pt.
+hig.touch-target warning [72.67×34] Components.swift:90:25 | Button “Reset” is 72.67×34 pt; touch targets should be at least 44×44 pt.
 ## corpus/18_half_typed/HalfTypedView.swift #0 light
 hig.touch-target warning [64.67×20.33] HalfTypedView.swift:17:13 | Button “Count: 0” is 64.67×20.33 pt; touch targets should be at least 44×44 pt.
 ## corpus/18_half_typed/HalfTypedView.swift #0 dark
@@ -91,7 +91,7 @@ hig.touch-target warning [18.33×15.33] RecipeDetailView.swift:52:21 | Button �
 hig.contrast warning [1.61:1] RecipeDetailView.swift:41:21 | Text “Lemon Ricotta Pancakes” has a contrast ratio of 1.61:1 against what is drawn behind it; large text needs at least 3:1.
 ## corpus/22_recipe_detail/RecipeDetailView.swift #0 dark
 hig.touch-target warning [18.33×15.33] RecipeDetailView.swift:52:21 | Button “heart” is 18.33×15.33 pt; touch targets should be at least 44×44 pt.
-hig.contrast warning [2.09:1] RecipeDetailView.swift:41:21 | Text “Lemon Ricotta Pancakes” has a contrast ratio of 2.09:1 against what is drawn behind it; large text needs at least 3:1.
+hig.contrast warning [2.1:1] RecipeDetailView.swift:41:21 | Text “Lemon Ricotta Pancakes” has a contrast ratio of 2.1:1 against what is drawn behind it; large text needs at least 3:1.
 ## corpus/26_habit_tracker/HabitTrackerView.swift #0 light
 hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “M” is 34×34 pt; touch targets should be at least 44×44 pt.
 hig.touch-target warning [34×34] HabitTrackerView.swift:56:37 | Button “T” is 34×34 pt; touch targets should be at least 44×44 pt.

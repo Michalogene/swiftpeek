@@ -7,132 +7,137 @@ NavigationGallery @ 0 62 402×778
     TabContent @ 0 62 402×729
       .background @ 0 62 402×729
         NavigationStack(title: "Title") @ 0 62 402×729
-          NavigationBar @ 0 62 402×44
-            .padding @ 0 62 402×44
-              HStack @ 20 62 362×44
-                HStack @ 20 62 44×44
-                  .glassEffect @ 20 62 44×44
-                    .frame @ 20 62 44×44
-                      Button #n.plus @ 29 72 26×24.33
-                        .padding @ 29 72 26×24.33
-                          Image(systemName: "plus") @ 33 76 18×16.33
-                    .shadow @ 20 62 44×44
-                      Glass @ 20 62 44×44
-                Spacer @ 64 84 253.67×0
-                HStack @ 317.67 62 64.33×44
-                  .glassEffect @ 317.67 62 64.33×44
-                    .frame @ 317.67 62 64.33×44
-                      .padding @ 317.67 70 64.33×28.33
-                        Button #n.edit @ 331.67 70 36.33×28.33
-                          .padding @ 331.67 70 36.33×28.33
-                            Text("Edit") @ 335.67 74 28.33×20.33
-                    .shadow @ 317.67 62 64.33×44
-                      Glass @ 317.67 62 64.33×44
-          LargeTitle @ 0 106 402×62.33
-            .padding @ 0 106 112.33×62.33
-              Text("Title") @ 20 119.67 72.33×40.67
-          SearchField(text: "") @ 0 168.33 402×52
-            .padding @ 0 168.33 402×52
-              .background(prompt: "Search") @ 20 168.33 362×44
-                SearchField @ 20 168.33 362×44
-                  .padding @ 20 180.33 108×20.33
-                    HStack @ 34 180.33 80×20.33
-                      Image(systemName: "magnifyingglass") @ 34 180.67 20.67×19.67
-                      Text("Search") @ 60.67 180.33 53.33×20.33
-                SearchFieldBackground(cornerRadius: 22) @ 20 168.33 362×44
-          Content @ 0 220.33 402×521.67
-            .background @ 0 220.33 402×521.67
-              List(style: insetGrouped) @ 0 220.33 402×521.67
-                .padding @ 0 220.33 402×362.67
-                  VStack @ 0 220.33 402×342.67
-                    .padding @ 0 220.33 402×221
-                      Section @ 20 220.33 362×203.33
-                        .padding @ 20 220.33 98.67×47.33
-                          Text("Section") @ 40 237.33 58.67×20.33
-                        .clipShape @ 20 267.67 362×156
-                          .background @ 20 267.67 362×156
-                            VStack @ 20 267.67 362×156
-                              .overlay @ 20 267.67 362×52
-                                Row @ 20 267.67 362×52
-                                  .padding @ 20 268.67 105.67×50.33
-                                    Text("Row one") #n.row1 @ 40 283.67 65.67×20.33
-                                .padding @ 20 319.33 362×0.33
-                                  Divider @ 40 319.33 322×0.33
-                              .overlay @ 20 319.67 362×52
-                                Row @ 20 319.67 362×52
-                                  .padding @ 20 320.67 105.33×50.33
-                                    Text("Row two") @ 40 335.67 65.33×20.33
-                                .padding @ 20 371.33 362×0.33
-                                  Divider @ 40 371.33 322×0.33
-                              Row @ 20 371.67 362×52
-                                .padding @ 20 372.67 362×50.33
-                                  Toggle(isOn: true) @ 40 383.67 322×28
-                                    HStack @ 40 383.67 322×28
-                                      Text("Switch") @ 40 387.67 51×20.33
-                                      Spacer @ 99 397.67 192×0
-                                      Switch @ 299 383.67 63×28
-                            SectionBackground(cornerRadius: 26) @ 20 267.67 362×156
-                    .padding @ 0 441.33 402×121.67
-                      Section @ 20 459 362×104
-                        .clipShape @ 20 459 362×104
-                          .background @ 20 459 362×104
-                            VStack @ 20 459 362×104
-                              .overlay @ 20 459 362×52
-                                Row @ 20 459 362×52
-                                  .padding @ 20 460 121×50.33
-                                    Label("Label") @ 40 471.67 81×26.67
-                                      .frame @ 40 471.67 28×26.67
-                                        Image(systemName: "star") @ 40 471.67 28×26.67
-                                      Text("Label") @ 80 475 41×20.33
-                                .padding @ 20 510.67 362×0.33
-                                  Divider @ 80 510.67 282×0.33
-                              Row @ 20 511 362×52
-                                .padding @ 20 512 362×50.33
-                                  NavigationLink @ 40 527 322×20.33
-                                    .frame @ 40 527 304×20.33
-                                      Text("Link") @ 40 527 31×20.33
-                                    Image(systemName: "chevron.right") @ 352 530.33 10×13.67
-                            SectionBackground(cornerRadius: 26) @ 20 459 362×104
-              ListBackground @ 0 220.33 402×521.67
+          .padding @ 0 62 402×54
+            NavigationBar @ 0 62 402×44
+              .padding @ 0 62 402×44
+                HStack @ 16 62 370×44
+                  HStack @ 16 62 44×44
+                    .glassEffect @ 16 62 44×44
+                      .frame @ 16 62 44×44
+                        Button #n.plus @ 25 66 26×36
+                          .frame @ 25 66 26×36
+                            .padding @ 25 76 26×16.33
+                              Image(systemName: "plus") @ 29 76 18×16.33
+                      .shadow @ 16 62 44×44
+                        Glass @ 16 62 44×44
+                  Spacer @ 60 84 265.67×0
+                  HStack @ 325.67 62 60.33×44
+                    .glassEffect @ 325.67 62 60.33×44
+                      .frame @ 325.67 62 60.33×44
+                        .padding @ 325.67 66 60.33×36
+                          Button #n.edit @ 329.67 66 52.33×36
+                            .frame @ 329.67 66 52.33×36
+                              .padding @ 329.67 74 52.33×20.33
+                                Text("Edit") @ 341.67 74 28.33×20.33
+                      .shadow @ 325.67 62 60.33×44
+                        Glass @ 325.67 62 60.33×44
+          LargeTitle @ 0 116 402×52
+            .padding @ 0 116 103×52
+              Text("Title") @ 16 119.67 71×40.67
+          SearchField(text: "") @ 0 168 402×60
+            .padding @ 0 168 402×60
+              .background(prompt: "Search") @ 16 169 370×44
+                SearchField @ 16 169 370×44
+                  .padding @ 16 181 108×20.33
+                    HStack @ 30 181 80×20.33
+                      Image(systemName: "magnifyingglass") @ 30 181.33 20.67×19.67
+                      Text("Search") @ 56.67 181 53.33×20.33
+                SearchFieldBackground(cornerRadius: 22) @ 16 169 370×44
+          Content @ 0 228 402×514
+            .background @ 0 228 402×514
+              List(style: insetGrouped) @ 0 228 402×514
+                .padding @ 0 228 402×355.67
+                  VStack @ 0 228 402×335.67
+                    .padding @ 0 228 402×214
+                      Section @ 16 228 370×196.33
+                        .padding @ 16 228 92.67×40.33
+                          Text("Section") @ 32 238 60.67×20.33
+                        .clipShape @ 16 268.33 370×156
+                          .background @ 16 268.33 370×156
+                            VStack @ 16 268.33 370×156
+                              .overlay @ 16 268.33 370×52
+                                Row @ 16 268.33 370×52
+                                  .padding @ 16 269.33 97.67×50.33
+                                    Text("Row one") #n.row1 @ 32 284.33 65.67×20.33
+                                .padding @ 16 320 370×0.33
+                                  Divider @ 32 320 338×0.33
+                              .overlay @ 16 320.33 370×52
+                                Row @ 16 320.33 370×52
+                                  .padding @ 16 321.33 97.33×50.33
+                                    Text("Row two") @ 32 336.33 65.33×20.33
+                                .padding @ 16 372 370×0.33
+                                  Divider @ 32 372 338×0.33
+                              Row @ 16 372.33 370×52
+                                .padding @ 16 373.33 370×50.33
+                                  Toggle(isOn: true) @ 32 388.33 338×20.33
+                                    HStack @ 32 388.33 338×20.33
+                                      Text("Switch") @ 32 388.33 51×20.33
+                                      Spacer @ 91 398.33 208×0
+                                      .frame @ 307 398.33 63×0
+                                        Switch @ 307 384.33 63×28
+                            SectionBackground(cornerRadius: 26) @ 16 268.33 370×156
+                    .padding @ 0 442 402×121.67
+                      Section @ 16 459.67 370×104
+                        .clipShape @ 16 459.67 370×104
+                          .background @ 16 459.67 370×104
+                            VStack @ 16 459.67 370×104
+                              .overlay @ 16 459.67 370×52
+                                Row @ 16 459.67 370×52
+                                  .padding @ 16 460.67 113×50.33
+                                    Label("Label") @ 32 475.67 81×20.33
+                                      .frame @ 32 485.67 28×0
+                                        Image(systemName: "star") @ 32 472.33 28×26.67
+                                      Text("Label") @ 72 475.67 41×20.33
+                                .padding @ 16 511.33 370×0.33
+                                  Divider @ 72 511.33 298×0.33
+                              Row @ 16 511.67 370×52
+                                .padding @ 16 512.67 370×50.33
+                                  NavigationLink @ 32 527.67 338×20.33
+                                    .frame @ 32 527.67 320×20.33
+                                      Text("Link") @ 32 527.67 31×20.33
+                                    Image(systemName: "chevron.right") @ 360 531 10×13.67
+                            SectionBackground(cornerRadius: 26) @ 16 459.67 370×104
+              ListBackground @ 0 228 402×514
           BottomBar @ 0 742 402×49
             .padding @ 0 742.67 402×48
-              HStack @ 20 742.67 362×48
-                Spacer @ 20 766.67 136×0
+              HStack @ 16 742.67 370×48
+                Spacer @ 16 766.67 140×0
                 .glassEffect @ 156 742.67 90.33×48
                   .frame @ 156 742.67 90.33×48
-                    .padding @ 156 752.33 90.33×28.33
-                      Button #n.bottom @ 170 752.33 62.33×28.33
-                        .padding @ 170 752.33 62.33×28.33
-                          Text("Bottom") @ 174 756.33 54.33×20.33
+                    .padding @ 156 748.67 90.33×36
+                      Button #n.bottom @ 162 748.67 78.33×36
+                        .frame @ 162 748.67 78.33×36
+                          .padding @ 162 756.33 78.33×20.33
+                            Text("Bottom") @ 174 756.33 54.33×20.33
                   .shadow @ 156 742.67 90.33×48
                     Glass @ 156 742.67 90.33×48
-                Spacer @ 246.33 766.67 135.67×0
+                Spacer @ 246.33 766.67 139.67×0
         NavigationBackground @ 0 0 402×791
     .background @ 0 791 402×49
       TabBar @ 0 791 402×49
-        .glassEffect @ 65 791 272×62
-          .padding @ 65 791 272×62
-            HStack @ 69 795 264×54
-              TabItem("Home", selected: true) @ 69 795 88×54
-                .background @ 69 795 88×54
-                  .frame @ 69 795 88×54
-                    VStack @ 96.67 802.33 32.67×39.33
-                      .frame @ 96.67 802.33 32.67×25.33
-                        Image(systemName: "house.fill") @ 96.67 801.67 32.67×27
-                      Text("Home") @ 98.67 829.67 29×12
-                  TabSelection @ 69 795 88×54
-              TabItem("Settings") @ 157 795 88×54
-                .frame @ 157 795 88×54
-                  VStack @ 181 802.33 40.33×39.33
+        .glassEffect @ 64 791 274×62
+          .padding @ 64 791 274×62
+            HStack @ 68 795 266×54
+              TabItem("Home", selected: true) @ 68 795 94×54
+                .background @ 68 795 94×54
+                  .frame @ 68 795 94×54
+                    VStack @ 98.67 802.33 32.67×39.33
+                      .frame @ 98.67 802.33 32.67×25.33
+                        Image(systemName: "house.fill") @ 98.67 801.67 32.67×27
+                      Text("Home") @ 100.67 829.67 29×12
+                  TabSelection @ 68 795 94×54
+              TabItem("Settings") @ 154 795 94×54
+                .frame @ 154 795 94×54
+                  VStack @ 180.67 802.33 41×39.33
                     .frame @ 187.33 802.33 27.67×25.33
                       Image(systemName: "gearshape.fill") @ 187.33 801.67 27.67×27
-                    Text("Settings") @ 181 829.67 40.33×12
-              TabItem("Profile") @ 245 795 88×54
-                .frame @ 245 795 88×54
-                  VStack @ 273 802.33 32×39.33
-                    .frame @ 276.67 802.33 24.67×25.33
-                      Image(systemName: "person.fill") @ 276.67 803.33 24.67×23.67
-                    Text("Profile") @ 273 829.67 32×12
-          .shadow @ 65 791 272×62
-            Glass @ 65 791 272×62
+                    Text("Settings") @ 180.67 829.67 41×12
+              TabItem("Profile") @ 240 795 94×54
+                .frame @ 240 795 94×54
+                  VStack @ 271 802.33 32.33×39.33
+                    .frame @ 274.67 802.33 24.67×25.33
+                      Image(systemName: "person.fill") @ 274.67 803.33 24.67×23.67
+                    Text("Profile") @ 271 829.67 32.33×12
+          .shadow @ 64 791 274×62
+            Glass @ 64 791 274×62
       TabBarBackdrop @ 0 791 402×83

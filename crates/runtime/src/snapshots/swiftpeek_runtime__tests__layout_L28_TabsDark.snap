@@ -11,14 +11,14 @@ TabsView @ 0 20 375×647
             .padding @ 80.5 219 214×118
               VStack @ 112.5 219 150×118
                 Image(systemName: "magnifyingglass") @ 159 219 57×53.5
-                Text("No Results") @ 132.5 282.5 110×26.5
+                Text("No Results") @ 132.5 282.5 110.5×26.5
                 Text("Try a different search.") @ 112.5 319 150×18
           GroupBox #group-box @ 16 535.5 343×66.5
             .background @ 16 535.5 343×66.5
               .padding @ 16 535.5 343×66.5
                 .frame @ 32 551.5 311×34.5
                   VStack @ 32 551.5 311×34.5
-                    Text("Storage") @ 32 551.5 61×20.5
+                    Text("Storage") @ 32 551.5 63×20.5
                     ProgressView(value: 0.8) @ 32 582 311×4
                       .frame @ 32 582 311×4
                         VStack @ 32 582 311×4
@@ -38,13 +38,13 @@ TabsView @ 0 20 375×647
                     Text("Home") @ 48 651.5 29×12
               TabItem("Search", selected: true) @ 125 624 125×39.5
                 .frame @ 125 624 125×39.5
-                  VStack @ 170.5 624 34.5×39.5
+                  VStack @ 170 624 35×39.5
                     .frame @ 175 624 25.5×25.5
                       Image(systemName: "magnifyingglass.fill") @ 175 624 25.5×25.5
-                    Text("Search") @ 170.5 651.5 34.5×12
+                    Text("Search") @ 170 651.5 35×12
               TabItem("Profile") @ 250 624 125×39.5
                 .frame @ 250 624 125×39.5
-                  VStack @ 296.5 624 32×39.5
+                  VStack @ 296.5 624 32.5×39.5
                     .overlay @ 299 624 27×25.5
                       .frame @ 299 624 27×25.5
                         Image(systemName: "person.crop.circle.fill") @ 299 623.5 27×26.5
@@ -54,6 +54,6 @@ TabsView @ 0 20 375×647
                             .padding @ 318 620 20×18
                               Text("2") @ 324 621 8×16
                           Badge @ 318 620 20×18
-                    Text("Profile") @ 296.5 651.5 32×12
+                    Text("Profile") @ 296.5 651.5 32.5×12
         BarBackground @ 0 618 375×49
       Divider @ 0 618 375×0.5

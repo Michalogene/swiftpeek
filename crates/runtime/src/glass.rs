@@ -10,7 +10,7 @@ use swiftpeek_interp::Value;
 use crate::build::{Builder, Env};
 use crate::style::Scheme;
 use crate::tree::{Draw, Fill, NodeId, ShapeKind, ViewNode};
-use swiftpeek_layout::{Alignment, FlexFrame, Insets, Kind};
+use swiftpeek_layout::{Alignment, FlexFrame, Insets, Kind, VAlign};
 
 /// The kind of glass (`Glass.regular`, `.clear`, `.identity`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -139,7 +139,7 @@ impl Builder<'_> {
 impl Builder<'_> {
     /// Whether the subtree of `id` draws symbols and no text (an icon-only bar item gets a
     /// glass circle, a titled one a capsule).
-    fn is_symbol_only(&self, id: NodeId) -> bool {
+    pub(crate) fn is_symbol_only(&self, id: NodeId) -> bool {
         let mut stack = vec![id];
         let mut symbol = false;
         let mut steps = 0;
@@ -162,12 +162,13 @@ impl Builder<'_> {
     }
 
     /// An iOS 26 bar item on glass: a `height` circle around an icon, else a capsule
-    /// `height` high with `padding` on each side.
+    /// `height` high, `inset` larger than the item on each side (a bar button's frame is
+    /// already padded around its label).
     pub(crate) fn glass_bar_item(
         &mut self,
         item: NodeId,
         height: f32,
-        padding: f32,
+        inset: f32,
         env: &Env,
     ) -> NodeId {
         let (content, shape) = if self.is_symbol_only(item) {
@@ -183,7 +184,7 @@ impl Builder<'_> {
             );
             (framed, ShapeKind::Circle)
         } else {
-            let padded = self.padded(item, Insets::new(0.0, padding, 0.0, padding));
+            let padded = self.padded(item, Insets::new(0.0, inset, 0.0, inset));
             let framed = self.wrap(
                 padded,
                 ".frame",
@@ -199,5 +200,48 @@ impl Builder<'_> {
             (framed, ShapeKind::Capsule)
         };
         self.on_glass(content, shape, GlassKind::Regular, None, env)
+    }
+
+    /// The views of one `ToolbarItemGroup` on a single iOS 26 glass capsule, `height` high:
+    /// icons in square cells as high as a button frame, titled items side by side, the
+    /// group `inset` from the capsule's ends. A single view gets its own glass
+    /// ([`Self::glass_bar_item`]).
+    pub(crate) fn glass_bar_group(
+        &mut self,
+        items: Vec<NodeId>,
+        height: f32,
+        inset: f32,
+        env: &Env,
+        path: &str,
+    ) -> NodeId {
+        if items.len() == 1
+            && let Some(&only) = items.first()
+        {
+            return self.glass_bar_item(only, height, inset, env);
+        }
+        let cell = (height - 2.0 * inset).max(0.0);
+        let mut cells = Vec::with_capacity(items.len());
+        for item in items {
+            cells.push(if self.is_symbol_only(item) {
+                self.sized(item, Some(cell + inset), Some(cell))
+            } else {
+                item
+            });
+        }
+        let row = self.hstack(path, cells, Some(0.0), VAlign::Center);
+        let padded = self.padded(row, Insets::new(0.0, inset, 0.0, inset));
+        let framed = self.wrap(
+            padded,
+            ".frame",
+            Kind::FlexFrame(FlexFrame {
+                min_width: Some(height),
+                min_height: Some(height),
+                max_height: Some(height),
+                alignment: Alignment::CENTER,
+                ..FlexFrame::default()
+            }),
+            Draw::None,
+        );
+        self.on_glass(framed, ShapeKind::Capsule, GlassKind::Regular, None, env)
     }
 }

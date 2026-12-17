@@ -6,19 +6,15 @@
 # Format: <fixture> <identifier, or prefix*> [<device id>] <reason>
 
 # Text widths: the bundled Inter is not SF Pro (widths differ by a few percent; heights match).
-layout/L14_TextStyles.swift title Inter is wider than SF Pro at the title size (3.67 pt over the text tolerance)
-layout/L15_Baselines.swift last-small placed after a two-line title that is 7 pt wider in Inter; its baseline (y) is exact
-layout/L08_BackgroundOverlay.swift badge-dot overlay on a badge whose Inter text is 1.67 pt wider; the dot follows its trailing edge
 layout/L19_DarkCard.swift subtitle [iphone-se-3] Inter breaks the line after another word than SF Pro, so the paragraph is wider
 hig/Offscreen.swift scrollable-* x accumulates the Inter width differences of the preceding cards of the horizontal scroll
-layout/L32_Grid.swift divider an unsized divider spans the grid, whose columns are 2 pt narrower with Inter's header widths
 
-# Text width cascades (Stage 13c): Inter is ~1-3 % narrower than SF Pro at 17 pt and 3-5 %
-# wider above 20 pt (regular weight). Measured over the iOS 18.6 references; the
-# `L39_TextWidths` fixture records the per-size table for a tracking calibration.
-layout/L36_DynamicType.swift large-title the stack is centred and as wide as its widest text; Inter's large sizes are 3-5 % wider than SF Pro's, so the wrapped body and the stack differ
-layout/L36_DynamicType.swift headline placed in a stack centred on its Inter text widths (see large-title); y follows a body that wraps onto one more line in Inter
-layout/L36_DynamicType.swift body Inter breaks the lines of the body after other words than SF Pro at the large sizes (one more line at xxxLarge on the 16e and SE)
+# Text width cascades (Stage 13c): Inter's advance widths differ from SF Pro's. Since Stage 13d
+# a per-size and per-weight tracking table measured on `L39_TextWidths` (ADR-0024) brings
+# "Hamburg 42" to SF's widths; other strings keep differences of about 1 % per glyph shape,
+# which still move these centred or wrapped views.
+layout/L36_DynamicType.swift large-title the stack is centred and as wide as its widest text; the calibrated Inter widths of its texts still differ from SF Pro's by 1-2 %, so the stack's width and position differ
+layout/L36_DynamicType.swift headline placed in a stack centred on its Inter text widths (see large-title)
 layout/L36_DynamicType.swift symbol placed in a stack centred on its Inter text widths (see large-title)
 layout/L36_DynamicType.swift footnote placed in a stack centred on its Inter text widths (see large-title)
 layout/L36_DynamicType.swift caption2 placed in a stack centred on its Inter text widths (see large-title)
@@ -39,3 +35,19 @@ layout/L12_SafeArea.swift background SwiftUI's geometry keeps the safe-area layo
 layout/L24_PlainList.swift inbox a badged list row's identifier covers the whole row content (362 pt wide, 22 pt high) in SwiftUI; SwiftPeek identifies the label inside it
 layout/L28_TabsDark.swift unavailable SwiftUI leaves ContentUnavailableView off the pixel grid (614.02 pt high); SwiftPeek rounds to pixels
 layout/L28_TabsDark.swift group-box follows the unrounded height of the ContentUnavailableView above it
+
+# iOS 26.2 references (Stage 13d): the 17 Pro, 17 Pro Max and Air under the IOS26 theme.
+layout/L38_RightToLeft.swift * [iphone-17-pro] y follows the Arabic large title and section header, 5.5 pt taller in UIKit (SF Arabic line metrics) than with the Noto Sans Arabic fallback; x and sizes match
+layout/L38_RightToLeft.swift * [iphone-17-pro-max] y follows the Arabic large title and section header, 5.5 pt taller in UIKit (SF Arabic line metrics) than with the Noto Sans Arabic fallback; x and sizes match
+layout/L38_RightToLeft.swift * [iphone-air] y follows the Arabic large title and section header, 5.5 pt taller in UIKit (SF Arabic line metrics) than with the Noto Sans Arabic fallback; x and sizes match
+layout/L36_DynamicType.swift label-row [iphone-17-pro] at xxLarge an iOS 26 Label row grows to its icon (60 pt) while the label keeps its title's height; SwiftPeek centres the icon on the title without growing the row (1 pt)
+layout/L36_DynamicType.swift label-row [iphone-17-pro-max] at xxLarge an iOS 26 Label row grows to its icon (60 pt) while the label keeps its title's height; SwiftPeek centres the icon on the title without growing the row (1 pt)
+layout/L36_DynamicType.swift label-row [iphone-air] at xxLarge an iOS 26 Label row grows to its icon (60 pt) while the label keeps its title's height; SwiftPeek centres the icon on the title without growing the row (1 pt)
+layout/L16_LayoutPriority.swift second-equal [iphone-17-pro-max] the two 17 pt texts' ideal widths differ in Inter and SF Pro, so the HStack offers its 400 pt (Pro Max) or 380 pt (Air) to them in another order and they wrap at other widths
+layout/L16_LayoutPriority.swift second-equal [iphone-air] the two 17 pt texts' ideal widths differ in Inter and SF Pro, so the HStack offers its 400 pt (Pro Max) or 380 pt (Air) to them in another order and they wrap at other widths
+layout/L26_Symbols.swift heart-bold [iphone-17-pro-max] centred content off the pixel grid in the simulator (0.83 pt), as on the 16e
+layout/L26_Symbols.swift seal [iphone-17-pro-max] centred content off the pixel grid in the simulator (0.67 pt), as on the 16e
+layout/L26_Symbols.swift star-large [iphone-17-pro-max] centred content off the pixel grid in the simulator (0.83 pt), as on the 16e
+layout/L26_Symbols.swift heart-bold [iphone-air] centred content off the pixel grid in the simulator (0.83 pt), as on the 16e
+layout/L26_Symbols.swift seal [iphone-air] centred content off the pixel grid in the simulator (0.67 pt), as on the 16e
+layout/L26_Symbols.swift star-large [iphone-air] centred content off the pixel grid in the simulator (0.83 pt), as on the 16e

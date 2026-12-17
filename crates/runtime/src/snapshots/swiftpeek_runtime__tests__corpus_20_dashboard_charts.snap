@@ -13,21 +13,21 @@ DashboardView @ 0 62 402×778
               Spacer @ 16 78.33 370×0
               HStack @ 386 78.33 0×0
         LargeTitle @ 0 100.33 402×51.67
-          .padding @ 0 100.33 208×51.67
-            Text("Dashboard") @ 16 103.33 176×40.67
+          .padding @ 0 100.33 205.33×51.67
+            Text("Dashboard") @ 16 103.33 173.33×40.67
         Content @ 0 152 402×688
           ScrollView @ 0 152 402×688
             VStack @ 0 152 402×404.67
               .padding(16) @ 0 152 402×404.67
                 VStack(spacing: 20) @ 16 168 370×372.67
-                  HStack(spacing: 16) @ 16 168 198.33×60.67
+                  HStack(spacing: 16) @ 16 168 196.33×60.67
                     Gauge(value: 0.94) @ 16 169.33 58×58
                       ZStack @ 16 169.33 58×58
                         GaugeRing @ 16 169.33 58×58
-                        Text("94%") @ 28 189.33 34×18
-                    VStack @ 90 168 124.33×60.67
+                        Text("94%") @ 27.67 189.33 34.67×18
+                    VStack @ 90 168 122.33×60.67
                       Text("This week") @ 90 168 69.67×18
-                      Text("$11,240") @ 90 188 124.33×40.67
+                      Text("$11,240") @ 90 188 122.33×40.67
                   .frame(height: 220) @ 16 248.67 370×220
                     Chart(marks: 7) @ 16 248.67 370×220
                   ProgressView(value: 0.72) @ 16 488.67 370×52

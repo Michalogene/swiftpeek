@@ -16,14 +16,14 @@ ControlsView @ 0 176 375×335
               SegmentButton @ 131 194 113×27
                 .background @ 131 194 113×27
                   Segment @ 131 194 113×27
-                    .padding @ 164 199.5 47.5×16
-                      Text("Week") @ 170 199.5 35.5×16
+                    .padding @ 163.5 199.5 48×16
+                      Text("Week") @ 169.5 199.5 36×16
                   .shadow @ 131 194 113×27
                     SelectedSegment(cornerRadius: 7) @ 131 194 113×27
               SegmentButton @ 244 194 113×27
                 Segment @ 244 194 113×27
-                  .padding @ 275 199.5 51.5×16
-                    Text("Month") @ 281 199.5 39.5×16
+                  .padding @ 274.5 199.5 52×16
+                    Text("Month") @ 280.5 199.5 40×16
           SegmentedBackground(cornerRadius: 9) @ 16 192 343×31
       Slider(value: 0.6) #slider @ 16 239 343×31
         HStack @ 16 239 343×31
@@ -58,7 +58,7 @@ ControlsView @ 0 176 375×335
         Gauge(value: 0.7) #gauge @ 67.5 437 58×58
           ZStack @ 67.5 437 58×58
             GaugeRing @ 67.5 437 58×58
-            Text("70") @ 87.5 457 18×18
+            Text("70") @ 87.5 457 18.5×18
         Button #bordered @ 149.5 449 94×34.5
           .background @ 149.5 449 94×34.5
             .padding @ 149.5 449 94×34.5

@@ -16,8 +16,8 @@ ExpenseListView @ 0 62 402×778
                   .padding @ 354.67 64 31.33×29
                     Image(systemName: "plus") @ 358.67 67.67 23.33×21.33
         LargeTitle @ 0 100.33 402×51.67
-          .padding @ 0 100.33 188×51.67
-            Text("Expenses") @ 16 103.33 156×40.67
+          .padding @ 0 100.33 185.67×51.67
+            Text("Expenses") @ 16 103.33 153.67×40.67
         Content @ 0 152 402×688
           .background @ 0 152 402×688
             List(style: insetGrouped) @ 0 152 402×688
@@ -32,8 +32,8 @@ ExpenseListView @ 0 62 402×778
                               .padding @ 20 172 362×48.33
                                 HStack @ 40 183 322×26.33
                                   Text("This month") @ 40 186 84.33×20.33
-                                  Spacer @ 132.33 196.33 139.67×0
-                                  Text("$145.99") @ 280 183 82×26.33
+                                  Spacer @ 132.33 196.33 140.33×0
+                                  Text("$145.99") @ 280.67 183 81.33×26.33
                           SectionBackground(cornerRadius: 10) @ 20 172 362×48.33
                   .padding @ 0 238 402×144.33
                     Section @ 20 238 362×126.67

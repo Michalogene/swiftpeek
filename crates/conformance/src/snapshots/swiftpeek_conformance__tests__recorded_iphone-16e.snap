@@ -8,7 +8,7 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | device | system | previews | views | exact | text | drift | accepted | missing-swiftpeek | missing-simulator | offscreen |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `iphone-16e` | iOS 18.6 · SwiftPeek conformance iphone-16e · Xcode 16.4 | 54 | 329 | 166 | 130 | 0 | 33 | 0 | 0 | 0 |
+| `iphone-16e` | iOS 18.6 · SwiftPeek conformance iphone-16e · Xcode 16.4 | 54 | 329 | 187 | 127 | 0 | 15 | 0 | 0 | 0 |
 
 ## iPhone 16e (`iphone-16e`)
 
@@ -117,7 +117,6 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `under-island` | text | 132 47 126.33×20.33 | 129.83 47 130.33×20.33 | 2.17 | 0 | -4 | 0 |
 | `under-home-indicator` | text | 99.33 789.67 191.33×20.33 | 98 789.67 194×20.33 | 1.33 | 0 | -2.67 | 0 |
 
 #### hig/TouchTargets.swift #0
@@ -159,12 +158,6 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 | `centered` | text | 100.33 99.33 189.33×20.33 | 100 99.33 190×20.33 | 0.33 | 0 | -0.67 | 0 |
 | `bottom` | text | 114.33 773.67 161.67×20.33 | 112.33 773.67 165.33×20.33 | 2 | 0 | -3.67 | 0 |
 
-#### layout/L03_ZStackAlignment.swift #0
-
-| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
-|---|---|---|---|---|---|---|---|
-| `center` | text | 168.67 570.33 52.67×20.33 | 168 570.33 54×20.33 | 0.67 | 0 | -1.33 | 0 |
-
 #### layout/L04_Padding.swift #0
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
@@ -191,17 +184,7 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `badge` | text | 139.33 297.33 111.33×74.33 | 140.17 297.17 109.67×74.33 | -0.83 | 0.17 | 1.67 | 0 |
-| `badge-dot` | accepted | 226.67 297.33 24×24 | 225.83 297.17 24×24 | 0.83 | 0.17 | 0 | 0 |
 | `bordered` | text | 148 403.67 94×44.33 | 147.67 403.5 94.67×44.33 | 0.33 | 0.17 | -0.67 | 0 |
-
-- Accepted (`badge-dot`): overlay on a badge whose Inter text is 1.67 pt wider; the dot follows its trailing edge
-
-#### layout/L11_Gradients.swift #0
-
-| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
-|---|---|---|---|---|---|---|---|
-| `gradient-text` | text | 89.67 612.33 211×40.67 | 91.67 612.17 206.67×40.67 | -2 | 0.17 | 4.33 | 0 |
 
 #### layout/L12_SafeArea.swift #0
 
@@ -227,32 +210,23 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `largeTitle` | text | 85.33 214.33 161×40.67 | 85.67 214.33 152.33×40.67 | -0.33 | 0 | 8.67 | 0 |
-| `title` | accepted · text | 85.33 261 55.67×33.67 | 85.67 261 52×33.67 | -0.33 | 0 | 3.67 | 0 |
-| `title2` | text | 85.33 300.67 60.33×26.33 | 85.67 300.67 58.67×26.33 | -0.33 | 0 | 1.67 | 0 |
-| `headline` | text | 85.33 363 68.67×20.33 | 85.67 363 70.33×20.33 | -0.33 | 0 | -1.67 | 0 |
+| `title2` | text | 85.33 300.67 58×26.33 | 85.67 300.67 58.67×26.33 | -0.33 | 0 | -0.67 | 0 |
 | `callout` | text | 85.33 415.67 50.33×19.33 | 85.67 415.67 51×19.33 | -0.33 | 0 | -0.67 | 0 |
 | `subheadline` | text | 85.33 441 85.33×18 | 85.67 441 84.67×18 | -0.33 | 0 | 0.67 | 0 |
 | `footnote` | text | 85.33 465 53.67×15.67 | 85.67 465 54.33×15.67 | -0.33 | 0 | -0.67 | 0 |
-| `bold-italic-20` | text | 85.33 526.33 117.67×24 | 85.67 526.33 123×24 | -0.33 | 0 | -5.33 | 0 |
-| `ultralight-28` | text | 85.33 556.33 140.67×33.67 | 85.67 556.33 136.33×33.67 | -0.33 | 0 | 4.33 | 0 |
+| `bold-italic-20` | text | 85.33 526.33 122.33×24 | 85.67 526.33 123×24 | -0.33 | 0 | -0.67 | 0 |
+| `ultralight-28` | text | 85.33 556.33 130×33.67 | 85.67 556.33 136.33×33.67 | -0.33 | 0 | -6.33 | 0 |
 | `tracking` | text | 85.33 622.33 219.33×20.33 | 85.67 622.33 218.67×20.33 | -0.33 | 0 | 0.67 | 0 |
-
-- Accepted (`title`): Inter is wider than SF Pro at the title size (3.67 pt over the text tolerance)
 
 #### layout/L15_Baselines.swift #0
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `top-aligned` | text | 141 375.67 108.33×40.67 | 142.17 375.5 105.67×40.67 | -1.17 | 0.17 | 2.67 | 0 |
-| `top-big` | text | 141 375.67 56×40.67 | 142.17 375.5 53.33×40.67 | -1.17 | 0.17 | 2.67 | 0 |
-| `bottom-aligned` | text | 114 440.33 162×40.67 | 115.67 440.17 158.67×40.67 | -1.67 | 0.17 | 3.33 | 0 |
-| `bottom-big` | text | 114 440.33 109.67×40.67 | 115.67 440.17 106.33×40.67 | -1.67 | 0.17 | 3.33 | 0 |
-| `last-baseline` | text | 122 505 146.33×67.67 | 125.17 504.83 139.67×67.67 | -3.17 | 0.17 | 6.67 | 0 |
-| `last-two-lines` | text | 122 505 118.33×67.67 | 125.17 504.83 111.33×67.67 | -3.17 | 0.17 | 7 | 0 |
-| `last-small` | accepted · text | 248.33 554 20×14.33 | 244.5 554.17 20.33×14.33 | 3.83 | -0.17 | -0.33 | 0 |
-
-- Accepted (`last-small`): placed after a two-line title that is 7 pt wider in Inter; its baseline (y) is exact
+| `first-baseline` | text | 109.33 284.67 171.33×67 | 108.83 284.5 172.33×67 | 0.5 | 0.17 | -1 | 0 |
+| `first-42` | text | 109.33 284.67 70×67 | 108.83 284.5 70.67×67 | 0.5 | 0.17 | -0.67 | 0 |
+| `bottom-aligned` | text | 116.33 440.33 157.67×40.67 | 115.67 440.17 158.67×40.67 | 0.67 | 0.17 | -1 | 0 |
+| `bottom-big` | text | 116.33 440.33 105.33×40.67 | 115.67 440.17 106.33×40.67 | 0.67 | 0.17 | -1 | 0 |
+| `last-baseline` | text | 125.67 505 139×67.67 | 125.17 504.83 139.67×67.67 | 0.5 | 0.17 | -0.67 | 0 |
 
 #### layout/L16_LayoutPriority.swift #0
 
@@ -282,7 +256,7 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `headline` | text | 16 252.33 308.67×20.33 | 16 252.33 316.67×20.33 | 0 | 0 | -8 | 0 |
+| `headline` | text | 16 252.33 318.67×20.33 | 16 252.33 316.67×20.33 | 0 | 0 | 2 | 0 |
 
 #### layout/L21_Dividers.swift #0
 
@@ -324,7 +298,7 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `done` | text | 325 55 49×28.33 | 324.33 55 49.67×28.33 | 0.67 | 0 | -0.67 | 0 |
+| `done` | text | 323.67 55 50.33×28.33 | 324.33 55 49.67×28.33 | -0.67 | 0 | 0.67 | 0 |
 | `paragraph-1` | text | 16 159 88.67×20.33 | 16 159 90.33×20.33 | 0 | 0 | -1.67 | 0 |
 | `paragraph-3` | text | 16 223.67 92.33×20.33 | 16 223.67 93×20.33 | 0 | 0 | -0.67 | 0 |
 | `paragraph-5` | text | 16 288.33 92×20.33 | 16 288.33 93×20.33 | 0 | 0 | -1 | 0 |
@@ -381,19 +355,9 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `table` | text | 95.33 283.67 199.67×105.67 | 94.17 283.67 201.67×105.67 | 1.17 | 0 | -2 | 0 |
-| `head-name` | text | 95.33 283.67 45.67×20.33 | 94.17 283.67 46.67×20.33 | 1.17 | 0 | -1 | 0 |
-| `head-price` | text | 255.33 283.67 39.33×20.33 | 255.17 283.67 40.67×20.33 | 0.17 | 0 | -1.33 | 0 |
-| `divider` | accepted | 95.33 310 199.67×0.33 | 94.17 310 201.67×0.33 | 1.17 | 0 | -2 | 0 |
-| `name-0` | text | 95.33 316.33 52.33×20.33 | 94.17 316.33 52.67×20.33 | 1.17 | 0 | -0.33 | 0 |
-| `price-0` | text | 253.67 316.33 41.33×20.33 | 253.83 316.33 42×20.33 | -0.17 | 0 | -0.67 | 0 |
-| `name-1` | text | 95.33 342.67 91.33×20.33 | 94.17 342.67 92×20.33 | 1.17 | 0 | -0.67 | 0 |
-| `qty-1` | text | 210.67 342.67 16.33×20.33 | 209.5 342.67 17.33×20.33 | 1.17 | 0 | -1 | 0 |
-| `price-1` | text | 240.67 342.67 54.33×20.33 | 241.5 342.67 54.33×20.33 | -0.83 | 0 | 0 | 0 |
-| `total-label` | text | 95.33 369 37.67×20.33 | 94.17 369 39×20.33 | 1.17 | 0 | -1.33 | 0 |
-| `total` | text | 239 369 56×20.33 | 238.83 369 57×20.33 | 0.17 | 0 | -1 | 0 |
-
-- Accepted (`divider`): an unsized divider spans the grid, whose columns are 2 pt narrower with Inter's header widths
+| `price-0` | text | 254.67 316.33 41.33×20.33 | 253.83 316.33 42×20.33 | 0.83 | 0 | -0.67 | 0 |
+| `name-1` | text | 94.33 342.67 91.33×20.33 | 94.17 342.67 92×20.33 | 0.17 | 0 | -0.67 | 0 |
+| `qty-1` | text | 210.33 342.67 16×20.33 | 209.5 342.67 17.33×20.33 | 0.83 | 0 | -1.33 | 0 |
 
 #### layout/L33_ViewThatFits.swift #0
 
@@ -426,25 +390,20 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `large-title` | accepted · text | 32.67 206.33 243×62.33 | 16 206.17 230.33×62.33 | 16.67 | 0.17 | 12.67 | 0 |
-| `headline` | accepted · text | 32.67 276.67 162.67×48 | 16 276.5 160×48 | 16.67 | 0.17 | 2.67 | 0 |
-| `body` | accepted · text | 32.67 332.67 325×192 | 16 332.5 358×192 | 16.67 | 0.17 | -33 | 0 |
-| `symbol` | accepted · text | 32.67 532.67 51.67×47.33 | 16 532.5 51.33×47.33 | 16.67 | 0.17 | 0.33 | 0 |
-| `footnote` | accepted · text | 92.33 536.33 131.67×39.67 | 75.33 536.33 126.33×39.67 | 17 | 0 | 5.33 | 0 |
-| `caption2` | accepted · text | 32.67 588 128×34.67 | 16 587.83 121.67×34.67 | 16.67 | 0.17 | 6.33 | 0 |
-| `fixed` | accepted · text | 32.67 630.67 79.67×20.33 | 16 630.5 81.67×20.33 | 16.67 | 0.17 | -2 | 0 |
-
-- Accepted (`large-title`): the stack is centred and as wide as its widest text; Inter's large sizes are 3-5 % wider than SF Pro's, so the wrapped body and the stack differ
-- Accepted (`headline`): placed in a stack centred on its Inter text widths (see large-title); y follows a body that wraps onto one more line in Inter
-- Accepted (`body`): Inter breaks the lines of the body after other words than SF Pro at the large sizes (one more line at xxxLarge on the 16e and SE)
-- Accepted (`symbol`, `footnote`, `caption2`, `fixed`): placed in a stack centred on its Inter text widths (see large-title)
+| `large-title` | text | 16.67 206.33 231.33×62.33 | 16 206.17 230.33×62.33 | 0.67 | 0.17 | 1 | 0 |
+| `headline` | text | 16.67 276.67 158.67×48 | 16 276.5 160×48 | 0.67 | 0.17 | -1.33 | 0 |
+| `body` | text | 16.67 332.67 356.67×192 | 16 332.5 358×192 | 0.67 | 0.17 | -1.33 | 0 |
+| `symbol` | text | 16.67 532.67 52×47.33 | 16 532.5 51.33×47.33 | 0.67 | 0.17 | 0.67 | 0 |
+| `footnote` | text | 76.67 536.33 125.67×39.67 | 75.33 536.33 126.33×39.67 | 1.33 | 0 | -0.67 | 0 |
+| `caption2` | text | 16.67 588 121×34.67 | 16 587.83 121.67×34.67 | 0.67 | 0.17 | -0.67 | 0 |
+| `fixed` | text | 16.67 630.67 79.67×20.33 | 16 630.5 81.67×20.33 | 0.67 | 0.17 | -2 | 0 |
 
 #### layout/L36_DynamicType.swift #1
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `large-title` | text | 23.33 338.33 147.67×37 | 21.33 338.33 139.67×37 | 2 | 0 | 8 | 0 |
-| `headline` | text | 23.33 383.33 58.67×17 | 21.33 383.33 59.67×17 | 2 | 0 | -1 | 0 |
+| `large-title` | text | 23.33 338.33 139.33×37 | 21.33 338.33 139.67×37 | 2 | 0 | -0.33 | 0 |
+| `headline` | text | 23.33 383.33 60×17 | 21.33 383.33 59.67×17 | 2 | 0 | 0.33 | 0 |
 | `body` | text | 23.33 408.33 343.67×36 | 21.33 408.33 347.33×36 | 2 | 0 | -3.67 | 0 |
 | `symbol` | text | 23.33 452.33 18×16.67 | 21.33 452.33 18.33×16.67 | 2 | 0 | -0.33 | 0 |
 | `footnote` | text | 49.33 453.67 50.33×14.33 | 47.67 453.5 50.67×14.33 | 1.67 | 0.17 | -0.33 | 0 |
@@ -455,25 +414,17 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `large-title` | accepted · text | 30.67 294 188.33×48 | 24.67 308.33 178.67×48 | 6 | -14.33 | 9.67 | 0 |
-| `headline` | accepted · text | 30.67 350 94.67×27.67 | 24.67 364.33 92.67×27.67 | 6 | -14.33 | 2 | 0 |
-| `body` | accepted · text | 30.67 385.67 328.67×85.67 | 24.67 400 340.67×56.67 | 6 | -14.33 | -12 | 29 |
-| `symbol` | accepted · text | 30.67 479.33 29.67×27.33 | 24.67 464.67 29.33×27.33 | 6 | 14.67 | 0.33 | 0 |
-| `footnote` | accepted · text | 68.33 481.33 74.67×23 | 62 466.83 76×23 | 6.33 | 14.5 | -1.33 | 0 |
-| `caption2` | accepted · text | 30.67 514.67 72.67×20.33 | 24.67 500 73.67×20.33 | 6 | 14.67 | -1 | 0 |
-| `fixed` | accepted · text | 30.67 543 79.67×20 | 24.67 528.33 81.67×20.33 | 6 | 14.67 | -2 | -0.33 |
-
-- Accepted (`large-title`): the stack is centred and as wide as its widest text; Inter's large sizes are 3-5 % wider than SF Pro's, so the wrapped body and the stack differ
-- Accepted (`headline`): placed in a stack centred on its Inter text widths (see large-title); y follows a body that wraps onto one more line in Inter
-- Accepted (`body`): Inter breaks the lines of the body after other words than SF Pro at the large sizes (one more line at xxxLarge on the 16e and SE)
-- Accepted (`symbol`, `footnote`, `caption2`, `fixed`): placed in a stack centred on its Inter text widths (see large-title)
+| `large-title` | text | 24.33 308.33 179.33×48 | 24.67 308.33 178.67×48 | -0.33 | 0 | 0.67 | 0 |
+| `body` | text | 24.33 400 341.33×56.67 | 24.67 400 340.67×56.67 | -0.33 | 0 | 0.67 | 0 |
+| `footnote` | text | 62 467 74.33×23 | 62 466.83 76×23 | 0 | 0.17 | -1.67 | 0 |
+| `caption2` | text | 24.33 500 72.67×20.33 | 24.67 500 73.67×20.33 | -0.33 | 0 | -1 | 0 |
+| `fixed` | text | 24.33 528.33 79.67×20.33 | 24.67 528.33 81.67×20.33 | -0.33 | 0 | -2 | 0 |
 
 #### layout/L36_DynamicType.swift #3
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `row` | text | 32 99.67 84.33×25.33 | 32 99.67 82.33×25.33 | 0 | 0 | 2 | 0 |
-| `label-row` | text | 32 140 134.33×33 | 32 140 137.33×32.67 | 0 | 0 | -3 | 0.33 |
+| `label-row` | text | 32 140 132.67×33 | 32 140 137.33×32.67 | 0 | 0 | -4.67 | 0.33 |
 
 #### layout/L37_Landscape.swift #1
 
@@ -484,4 +435,4 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 - Accepted (`bar`): a flexible Color beside a text takes the width the text leaves; "Trailing" is 0.67 pt narrower in Inter
 
-11 of 54 previews have every view within the strict tolerance.
+13 of 54 previews have every view within the strict tolerance.

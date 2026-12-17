@@ -13,4 +13,4 @@ GradientsView @ 0 103 375×481
       .clipShape(Circle) #radial @ 107.5 351 160×160
         .frame(width: 160, height: 160) @ 107.5 351 160×160
           RadialGradient(radial(#ffcc00ff #ff9500ff)) @ 107.5 351 160×160
-      Text("Gradient text") #gradient-text @ 82 527 211×41
+      Text("Gradient text") #gradient-text @ 84 527 207×41

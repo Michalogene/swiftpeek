@@ -13,8 +13,8 @@ CartView @ 0 62 402×778
               Spacer @ 16 78.33 370×0
               HStack @ 386 78.33 0×0
         LargeTitle @ 0 100.33 402×51.67
-          .padding @ 0 100.33 103×51.67
-            Text("Cart") @ 16 103.33 71×40.67
+          .padding @ 0 100.33 102×51.67
+            Text("Cart") @ 16 103.33 70×40.67
         Content @ 0 152 402×688
           .background @ 0 152 402×688
             List(style: insetGrouped) @ 0 152 402×688
@@ -151,9 +151,9 @@ CartView @ 0 62 402×778
                             Row @ 20 695 362×44
                               .padding @ 20 696 362×42.33
                                 LabeledContent @ 40 707 322×20.33
-                                  Text("Total") @ 40 707 38×20.33
-                                  Spacer @ 86 723 205×0
-                                  Text("€124.50") @ 299 707 63×20.33
+                                  Text("Total") @ 40 707 39.33×20.33
+                                  Spacer @ 87.33 723 201.67×0
+                                  Text("€124.50") @ 297 707 65×20.33
                           SectionBackground(cornerRadius: 10) @ 20 607 362×132
                   .padding @ 0 756.67 402×61.67
                     Section @ 20 774.33 362×44

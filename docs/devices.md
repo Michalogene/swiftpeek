@@ -14,8 +14,10 @@ Each profile also names the iOS major it ships with (`ios`), which picks the def
 (ADR-0022): **iOS 18** for the iPhone 16 Pro, 16e and SE (the `ios18` theme), **iOS 26** for
 the iPhone 17 Pro, 17 Pro Max and Air (the `ios26` Liquid Glass theme). `set_environment
 {theme}` and `swiftpeek render --theme` override it. In landscape, iOS 26 hides the status
-bar like iOS 18 (iPhone 17 Pro and Pro Max screenshots, iOS 26.2): the 20 pt top inset of
-the 17 family stays empty.
+bar like iOS 18 and has **no top inset** (recorded in the iOS 26.2 Simulator, Stage 13d; the
+20 pt published by the community was wrong); its navigation bar still starts 24 pt below the
+screen top. The iOS 26.2 run also gave the iPhone 16 Pro a 20 pt landscape bottom inset
+(21 pt on iOS 18.6): profiles keep the values of the iOS version they ship with.
 
 All values are in points (pt), portrait, unless stated otherwise. Verified on 2026-12-10
 (iPhone 16 Pro, SE) and 2026-12-16 (16e, 17 Pro, 17 Pro Max, Air).
@@ -70,16 +72,17 @@ status bar is initially hidden; SwiftPeek models the normal 20 pt behaviour.
 | Screen | 402 × 874 pt | 440 × 956 pt | 420 × 912 pt | Official / Measured | [9] |
 | Scale | @3x | @3x | @3x | Official | [9] |
 | Native resolution | 1206 × 2622 px | 1320 × 2868 px | 1260 × 2736 px | Official | [9] |
-| Safe area, portrait | 62 / 34 | 62 / 34 | 68 / 34 | Measured (community) | [9] |
-| Safe area, landscape (top / left / bottom / right) | 20 / 62 / 20 / 62 | 20 / 62 / 20 / 62 | 20 / 68 / 29 / 68 | Measured (community, iOS 26 adds a 20 pt top inset) | [9] |
-| Status bar height | 54 pt | 54 pt | 54 pt | Measured (community) | [9] |
-| Navigation bar top | 56.33 pt | 56.33 pt | 62.33 pt | **Estimated** (5.67 pt above the safe-area top, as measured on the 16 Pro) | [7] |
-| Display corner radius | 62 pt | 62 pt | 62 pt | **Estimated** | [3] |
+| Safe area, portrait | 62 / 34 | 62 / 34 | 68 / 34 | Measured (harness, iOS 26.2) | [9], [10] |
+| Safe area, landscape (top / left / bottom / right) | 0 / 62 / 20 / 62 | 0 / 62 / 20 / 62 | 0 / 68 / 20 / 68 | Measured (harness, iOS 26.2) | [10] |
+| Status bar height | 54 pt | 54 pt | 54 pt | Measured (harness) | [9], [10] |
+| Navigation bar top | 62 pt (iOS 26: the safe-area top) | 62 pt | 68 pt | Measured (harness); the iOS 18 look forced on them uses 5.67 pt above the safe-area top (**Estimated**) | [10] |
+| Display corner radius | 62 pt | 62 pt | 62 pt | Measured (harness) | [10] |
 | Dynamic Island | 126 × 37 pt, 14 pt below the top, centred | same | same, 20 pt below the top | **Estimated** | — |
 | Home indicator | 134 × 5 pt, 8 pt above the bottom edge | same | same | **Estimated** | — |
 
 These devices need an iOS 26 simulator runtime (Xcode 26) to be recorded by the harness; iOS 26
-draws Liquid Glass bars (Stage 13b).
+draws Liquid Glass bars. Recorded in Stage 13d (`fixtures/conformance/iphone-17-pro.json`,
+`iphone-17-pro-max.json`, `iphone-air.json`, iOS 26.2, Xcode 26.3).
 
 ## Landscape
 `swiftpeek_devices::landscape` derives the landscape profile of every device (`ALL_LANDSCAPE`):
@@ -110,6 +113,11 @@ until the harness's `landscape` section is recorded). See ADR-0020.
 8. Apple, iPhone 16e technical specifications — <https://www.apple.com/iphone-16e/specs/>.
 9. Use Your Loaf, "iPhone 17 Screen Sizes" — <https://useyourloaf.com/blog/iphone-17-screen-sizes/>
    (17, 17 Pro, 17 Pro Max and Air: sizes, scale, portrait and landscape insets).
+10. SwiftPeek conformance harness, iOS 26.2 Simulator, Xcode 26.3 (Stage 13d, CI run
+   49892977594) — `fixtures/conformance/iphone-17-pro.json`, `iphone-17-pro-max.json`,
+   `iphone-air.json`: safe areas in both orientations, corner radius, the Liquid Glass bars
+   (54 pt navigation bar from the safe-area top, 106 pt with a large title, 62 pt floating tab
+   bar capsule; in landscape a 54 pt bar 24 pt below the top and a 44 pt tab bar).
 
 ## Adding a device
 Add a `DeviceProfile` constant with its sources, append it to `ALL_PORTRAIT` (its landscape

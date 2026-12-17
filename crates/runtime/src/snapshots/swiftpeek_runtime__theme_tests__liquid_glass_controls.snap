@@ -2,109 +2,109 @@
 source: crates/runtime/src/theme_tests.rs
 expression: r.layout_dump()
 ---
-ControlGallery @ 0 222 402×458.33
-  .padding(16) @ 0 222 402×458.33
-    VStack(spacing: 12) @ 16 238 370×426.33
-      HStack(spacing: 8) @ 16 238 247.33×34.33
-        Button #g.plain @ 16 245 36.33×20.33
-          Text("Plain") @ 16 245 36.33×20.33
-        Button #g.bordered @ 60.33 238 94×34.33
-          .background @ 60.33 238 94×34.33
-            .padding @ 60.33 238 94×34.33
-              Text("Bordered") @ 72.33 245 70×20.33
-            ButtonBackground @ 60.33 238 94×34.33
-        Button #g.prominent @ 162.33 238 101×34.33
-          .background @ 162.33 238 101×34.33
-            .padding @ 162.33 238 101×34.33
-              Text("Prominent") @ 174.33 245 77×20.33
-            ButtonBackground @ 162.33 238 101×34.33
-      HStack(spacing: 8) @ 16 284.33 303.67×52.33
-        Button #g.glass @ 16 293.33 65.67×34.33
-          .glassEffect @ 16 293.33 65.67×34.33
-            .padding @ 16 293.33 65.67×34.33
-              Text("Glass") @ 28 300.33 41.67×20.33
-            .shadow @ 16 293.33 65.67×34.33
-              Glass @ 16 293.33 65.67×34.33
-        Button #g.glassProminent @ 89.67 293.33 146.33×34.33
-          .glassEffect @ 89.67 293.33 146.33×34.33
-            .padding @ 89.67 293.33 146.33×34.33
-              Text("Glass prominent") @ 101.67 300.33 122.33×20.33
-            .shadow @ 89.67 293.33 146.33×34.33
-              Glass @ 89.67 293.33 146.33×34.33
-        .glassEffect #g.glassEffect @ 244 284.33 75.67×52.33
-          .padding(16) @ 244 284.33 75.67×52.33
-            Text("Effect") @ 260 300.33 43.67×20.33
-          .shadow @ 244 284.33 75.67×52.33
-            Glass @ 244 284.33 75.67×52.33
-      HStack(spacing: 8) @ 16 348.67 242×50.33
-        Button #g.small @ 16 359.67 57.33×28
-          .background @ 16 359.67 57.33×28
-            .padding @ 16 359.67 57.33×28
-              Text("Small") @ 26 364.67 37.33×18
-            ButtonBackground @ 16 359.67 57.33×28
-        Button #g.large @ 81.33 348.67 83×50.33
-          .background @ 81.33 348.67 83×50.33
-            .padding @ 81.33 348.67 83×50.33
-              Text("Large") @ 101.33 363.67 43×20.33
-            ButtonBackground @ 81.33 348.67 83×50.33
-        Button #g.capsule @ 172.33 356.67 85.67×34.33
-          .background @ 172.33 356.67 85.67×34.33
-            .padding @ 172.33 356.67 85.67×34.33
-              Text("Capsule") @ 184.33 363.67 61.67×20.33
-            ButtonBackground @ 172.33 356.67 85.67×34.33
-      Toggle(isOn: true) #g.toggle @ 16 411 370×28
-        HStack @ 16 411 370×28
-          Text("Toggle") @ 16 414.67 51.33×20.33
-          Spacer @ 75.33 425 239.67×0
-          Switch @ 323 411 63×28
-      Slider(value: 0.4) #g.slider @ 16 451 370×31
-        HStack @ 16 451 370×31
-          .frame @ 16 451 370×31
-            SliderTrack @ 16 451 370×31
-      Stepper(value: 3) #g.stepper @ 16 494 370×32
-        HStack @ 16 494 370×32
-          Text("Stepper 3") @ 16 499.67 74×20.33
-          Spacer @ 98 510 186.67×0
-          .background @ 292.67 494 93.33×32
-            HStack @ 292.67 494 93.33×32
-              .frame @ 292.67 494 46.67×32
-                Image(systemName: "minus") @ 306.67 507.67 18.33×4.33
-              Divider @ 339.33 499 0.33×22
-              .frame @ 339.67 494 46.33×32
-                Image(systemName: "plus") @ 353.67 501.33 18.33×17.33
-            StepperBackground @ 292.67 494 93.33×32
-      Picker(style: segmented) #g.segmented @ 16 538 370×32
-        .background @ 16 538 370×32
-          .padding @ 16 538 370×32
-            HStack @ 18.67 540.33 365×27
-              SegmentButton @ 18.67 540.33 121.33×27
-                .background @ 18.67 540.33 121.33×27
-                  Segment @ 18.67 540.33 121.33×27
-                    .padding @ 60.67 546 37.67×15.67
-                      Text("One") @ 66.67 546 25.67×15.67
-                  .shadow @ 18.67 540.33 121.33×27
-                    SelectedSegment @ 18.67 540.33 121.33×27
-              SegmentButton @ 140 540.33 121.67×27
-                Segment @ 140 540.33 121.67×27
-                  .padding @ 182 546 38×15.67
-                    Text("Two") @ 188 546 26×15.67
-              SegmentButton @ 262 540.33 121.67×27
-                Segment @ 262 540.33 121.67×27
-                  .padding @ 298.67 546 48×15.67
-                    Text("Three") @ 304.67 546 36×15.67
-          SegmentedBackground @ 16 538 370×32
-      TextField(text: "Text") #g.field @ 16 582 370×34
-        .overlay @ 16 582 370×34
-          .background @ 16 582 370×34
-            .padding @ 16 582 370×34
-              .frame @ 24 588.67 354×20.33
-                Text("Text") @ 24 588.67 32.33×20.33
-            FieldBackground(cornerRadius: 5) @ 16 582 370×34
-          FieldBorder(cornerRadius: 5) @ 16 582 370×34
-      ProgressView(value: 0.6) #g.progress @ 16 628 370×4
-        .frame @ 16 628 370×4
-          VStack @ 16 628 370×4
-            .frame @ 16 628 370×4
-              ProgressBar @ 16 628 370×4
-      Menu #g.menu @ 16 644 43.33×20
-        Text("Menu") @ 16 644 43.33×20
+ControlGallery @ 0 222.33 402×457.33
+  .padding(16) @ 0 222.33 402×457.33
+    VStack(spacing: 12) @ 16 238.33 370×425.33
+      HStack(spacing: 8) @ 16 238.33 247.33×34.33
+        Button #g.plain @ 16 245.33 36.33×20.33
+          Text("Plain") @ 16 245.33 36.33×20.33
+        Button #g.bordered @ 60.33 238.33 94×34.33
+          .background @ 60.33 238.33 94×34.33
+            .padding @ 60.33 238.33 94×34.33
+              Text("Bordered") @ 72.33 245.33 70×20.33
+            ButtonBackground @ 60.33 238.33 94×34.33
+        Button #g.prominent @ 162.33 238.33 101×34.33
+          .background @ 162.33 238.33 101×34.33
+            .padding @ 162.33 238.33 101×34.33
+              Text("Prominent") @ 174.33 245.33 77×20.33
+            ButtonBackground @ 162.33 238.33 101×34.33
+      HStack(spacing: 8) @ 16 284.67 303.67×52.33
+        Button #g.glass @ 16 293.67 65.67×34.33
+          .glassEffect @ 16 293.67 65.67×34.33
+            .padding @ 16 293.67 65.67×34.33
+              Text("Glass") @ 28 300.67 41.67×20.33
+            .shadow @ 16 293.67 65.67×34.33
+              Glass @ 16 293.67 65.67×34.33
+        Button #g.glassProminent @ 89.67 293.67 146.33×34.33
+          .glassEffect @ 89.67 293.67 146.33×34.33
+            .padding @ 89.67 293.67 146.33×34.33
+              Text("Glass prominent") @ 101.67 300.67 122.33×20.33
+            .shadow @ 89.67 293.67 146.33×34.33
+              Glass @ 89.67 293.67 146.33×34.33
+        .glassEffect #g.glassEffect @ 244 284.67 75.67×52.33
+          .padding(16) @ 244 284.67 75.67×52.33
+            Text("Effect") @ 260 300.67 43.67×20.33
+          .shadow @ 244 284.67 75.67×52.33
+            Glass @ 244 284.67 75.67×52.33
+      HStack(spacing: 8) @ 16 349 242×50.33
+        Button #g.small @ 16 360.33 57.33×28
+          .background @ 16 360.33 57.33×28
+            .padding @ 16 360.33 57.33×28
+              Text("Small") @ 26 365.33 37.33×18
+            ButtonBackground @ 16 360.33 57.33×28
+        Button #g.large @ 81.33 349 83×50.33
+          .background @ 81.33 349 83×50.33
+            .padding @ 81.33 349 83×50.33
+              Text("Large") @ 101.33 364 43×20.33
+            ButtonBackground @ 81.33 349 83×50.33
+        Button #g.capsule @ 172.33 357 85.67×34.33
+          .background @ 172.33 357 85.67×34.33
+            .padding @ 172.33 357 85.67×34.33
+              Text("Capsule") @ 184.33 364 61.67×20.33
+            ButtonBackground @ 172.33 357 85.67×34.33
+      Toggle(isOn: true) #g.toggle @ 16 411.33 370×28
+        HStack @ 16 411.33 370×28
+          Text("Toggle") @ 16 415.33 51.33×20.33
+          Spacer @ 75.33 425.33 239.67×0
+          Switch @ 323 411.33 63×28
+      Slider(value: 0.4) #g.slider @ 16 451.33 370×31
+        HStack @ 16 451.33 370×31
+          .frame @ 16 451.33 370×31
+            SliderTrack @ 16 451.33 370×31
+      Stepper(value: 3) #g.stepper @ 16 494.33 370×32
+        HStack @ 16 494.33 370×32
+          Text("Stepper 3") @ 16 500.33 74×20.33
+          Spacer @ 98 510.33 186.67×0
+          .background @ 292.67 494.33 93.33×32
+            HStack @ 292.67 494.33 93.33×32
+              .frame @ 292.67 494.33 46.67×32
+                Image(systemName: "minus") @ 306.67 508.33 18.33×4.33
+              Divider @ 339.33 499.33 0.33×22
+              .frame @ 339.67 494.33 46.33×32
+                Image(systemName: "plus") @ 353.67 501.67 18.33×17.33
+            StepperBackground @ 292.67 494.33 93.33×32
+      Picker(style: segmented) #g.segmented @ 16 538.33 370×31
+        .background @ 16 538.33 370×31
+          .padding @ 16 538.33 370×31
+            HStack @ 18.67 541 365×26
+              SegmentButton @ 18.67 541 121.33×26
+                .background @ 18.67 541 121.33×26
+                  Segment @ 18.67 541 121.33×26
+                    .padding @ 60.33 546 38×15.67
+                      Text("One") @ 66.33 546 26×15.67
+                  .shadow @ 18.67 541 121.33×26
+                    SelectedSegment @ 18.67 541 121.33×26
+              SegmentButton @ 140 541 121.67×26
+                Segment @ 140 541 121.67×26
+                  .padding @ 182 546 38.33×15.67
+                    Text("Two") @ 188 546 26.33×15.67
+              SegmentButton @ 262 541 121.67×26
+                Segment @ 262 541 121.67×26
+                  .padding @ 298.67 546 48.33×15.67
+                    Text("Three") @ 304.67 546 36.33×15.67
+          SegmentedBackground @ 16 538.33 370×31
+      TextField(text: "Text") #g.field @ 16 581.33 370×34
+        .overlay @ 16 581.33 370×34
+          .background @ 16 581.33 370×34
+            .padding @ 16 581.33 370×34
+              .frame @ 24 588 354×20.33
+                Text("Text") @ 24 588 32.33×20.33
+            FieldBackground(cornerRadius: 5) @ 16 581.33 370×34
+          FieldBorder(cornerRadius: 5) @ 16 581.33 370×34
+      ProgressView(value: 0.6) #g.progress @ 16 627.33 370×4
+        .frame @ 16 627.33 370×4
+          VStack @ 16 627.33 370×4
+            .frame @ 16 627.33 370×4
+              ProgressBar @ 16 627.33 370×4
+      Menu #g.menu @ 16 643.33 43.33×20.33
+        Text("Menu") @ 16 643.33 43.33×20.33

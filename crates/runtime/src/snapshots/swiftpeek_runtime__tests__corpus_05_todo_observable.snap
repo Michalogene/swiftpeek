@@ -19,8 +19,8 @@ TodoListView @ 0 62 402×778
                   .padding @ 354.67 64 31.33×29
                     Image(systemName: "plus") @ 358.67 67.67 23.33×21.33
         LargeTitle @ 0 100.33 402×51.67
-          .padding @ 0 100.33 129×51.67
-            Text("Todos") @ 16 103.33 97×40.67
+          .padding @ 0 100.33 127.67×51.67
+            Text("Todos") @ 16 103.33 95.67×40.67
         Content @ 0 152 402×639
           .background @ 0 152 402×639
             List(style: plain) @ 0 152 402×639

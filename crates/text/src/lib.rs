@@ -31,7 +31,8 @@ use parley::{
 };
 
 pub use crate::dynamic_type::{
-    DynamicTypeSize, TextStyle, scaled_value, style_spec, style_spec_at, tracking_for_size,
+    DynamicTypeSize, TextStyle, inter_tracking, scaled_value, style_spec, style_spec_at,
+    tracking_for_size,
 };
 pub use parley::FontData;
 
@@ -350,7 +351,14 @@ impl TextSystem {
         if spec.italic {
             b.push_default(StyleProperty::FontStyle(FontStyle::Italic));
         }
-        let tracking = sane(spec.tracking, 0.0).clamp(-size, size);
+        // Inter stands in for SF Pro: its advance widths are corrected towards SF's
+        // (`inter_tracking`); the other designs are not calibrated.
+        let calibration = if spec.design == Design::Default {
+            inter_tracking(size, weight)
+        } else {
+            0.0
+        };
+        let tracking = (sane(spec.tracking, 0.0) + calibration).clamp(-size, size);
         if tracking != 0.0 {
             b.push_default(StyleProperty::LetterSpacing(tracking));
         }

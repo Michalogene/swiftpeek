@@ -13,13 +13,13 @@ ToolbarView @ 0 20 375×647
                 Button #cancel @ 16 28 61×28.5
                   .padding @ 16 28 61×28.5
                     Text("Cancel") @ 20 32 53×20.5
-              Spacer @ 77 42 233×0
-              HStack @ 310 28 49×28.5
-                Button #done @ 310 28 49×28.5
-                  .padding @ 310 28 49×28.5
-                    Text("Done") @ 314 32 41×20.5
-        .padding @ 84.5 32 206×20.5
-          Text("Notes") @ 164.5 32 46×20.5
+              Spacer @ 77 42 231.5×0
+              HStack @ 308.5 28 50.5×28.5
+                Button #done @ 308.5 28 50.5×28.5
+                  .padding @ 308.5 28 50.5×28.5
+                    Text("Done") @ 312.5 32 42.5×20.5
+        .padding @ 84 32 207.5×20.5
+          Text("Notes") @ 164 32 47.5×20.5
       SearchField(text: "") @ 0 64 375×52
         .padding @ 0 64 375×52
           .background(prompt: "Find a note") @ 16 70 343×36

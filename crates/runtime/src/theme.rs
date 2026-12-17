@@ -1,7 +1,7 @@
 //! System chrome and control metrics as a theme (ARCHITECTURE §4.4): navigation bar, large
-//! titles, tab bar, lists and the static look of controls. `ios18` is the only theme for now;
-//! an `ios26` (Liquid Glass) theme can change these values without touching layout or
-//! semantics. Colors are system color names resolved against the color scheme.
+//! titles, tab bar, lists and the static look of controls: `IOS18` (iOS 17 / 18) and `IOS26`
+//! (Liquid Glass, ADR-0022), chosen by the iOS major. Colors are system color names resolved
+//! against the color scheme.
 
 use swiftpeek_layout::{Insets, Size};
 use swiftpeek_render::Color;
@@ -22,6 +22,9 @@ pub(crate) struct ListMetrics {
     pub(crate) margin_compact: f32,
     /// Width above which the wide margin applies.
     pub(crate) wide_screen: f32,
+    /// In landscape the margin is `margin_compact` whatever the screen (iOS 26: 16 pt on
+    /// the Pro Max and Air); iOS 18 keeps the portrait margin.
+    pub(crate) landscape_compact: bool,
     /// Corner radius of the cards.
     pub(crate) card_radius: f32,
     /// Minimum row height.
@@ -50,13 +53,18 @@ pub(crate) struct ListMetrics {
     pub(crate) footer_style: TextStyle,
     /// Separators stop at the trailing margin (iOS 26) instead of the card's edge.
     pub(crate) separator_trailing_inset: bool,
+    /// A `Label` row is as high as its title: the icon is centred on it and may overflow
+    /// (iOS 26; iOS 18 rows grow to the 27 pt icon).
+    pub(crate) label_icon_overflows: bool,
 }
 
 impl ListMetrics {
-    /// The layout margin on a screen whose short side is `width` points (UIKit keeps the
-    /// portrait margin in landscape: recorded on the 16e and the SE).
-    pub(crate) fn margin(&self, width: f32) -> f32 {
-        if width > self.wide_screen {
+    /// The layout margin on a screen whose short side is `width` points (iOS 18 keeps the
+    /// portrait margin in landscape: recorded on the 16 Pro, 16e and SE).
+    pub(crate) fn margin(&self, width: f32, landscape: bool) -> f32 {
+        if landscape && self.landscape_compact {
+            self.margin_compact
+        } else if width > self.wide_screen {
             self.margin_wide
         } else {
             self.margin_compact
@@ -137,6 +145,11 @@ pub(crate) struct ControlMetrics {
     pub(crate) pill_radius: f32,
     /// Diameter of the circular `Gauge`.
     pub(crate) gauge_size: f32,
+    /// Controls in a list row lay out at their label's height (iOS 26): a switch is as
+    /// high as its label and a slider `list_slider_height`, the control overflowing it.
+    pub(crate) list_row_compact: bool,
+    /// Height of a `Slider` in a list row when `list_row_compact`.
+    pub(crate) list_slider_height: f32,
     /// Line width of the circular `Gauge`.
     pub(crate) gauge_line: f32,
 }
@@ -179,23 +192,59 @@ pub(crate) struct BarMetrics {
     pub(crate) tab_unselected: &'static str,
 }
 
-/// The iOS 26 bars (measured on the iPhone 17 Pro and Pro Max screenshots, Stage 13c).
+/// The iOS 26 bars (recorded in the iOS 26.2 Simulator, Stage 13d: `chrome.views` and the
+/// navigation gallery of `fixtures/conformance/iphone-17-*.json` and `iphone-air.json`).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct GlassBars {
-    /// Height of a navigation bar item's glass (a circle around a symbol, else a capsule).
+    /// Height of a navigation bar item's glass (a circle around a symbol, else a capsule),
+    /// and of the bar's item row (the title is centred on it).
     pub(crate) item_height: f32,
-    /// Horizontal padding of a text bar item inside its capsule.
-    pub(crate) item_padding: f32,
+    /// Space between a bar button's frame and its glass, on every side.
+    pub(crate) item_inset: f32,
+    /// Horizontal padding of a text bar button's label inside its frame (the frame is
+    /// `item_height − 2 × item_inset` high).
+    pub(crate) button_padding: f32,
+    /// Space below the item row: the navigation bar is `item_height + bar_bottom` high.
+    pub(crate) bar_bottom: f32,
     /// Height of a bottom toolbar item's glass.
     pub(crate) bottom_item_height: f32,
+    /// Space between the top of the bottom toolbar and its items' glass (the glass hangs
+    /// into the bottom inset, like the tab bar).
+    pub(crate) bottom_item_top: f32,
     /// Height of the floating tab bar capsule.
     pub(crate) tab_bar_height: f32,
-    /// Width of one tab in the floating tab bar.
+    /// Width of one tab button (and of the selected tab's pill).
     pub(crate) tab_width: f32,
-    /// Inset of the tab bar's content and of the selected tab's pill.
+    /// How much neighbouring tab buttons overlap (they are `tab_width − tab_overlap` apart).
+    pub(crate) tab_overlap: f32,
+    /// Inset of the tab bar's buttons inside the capsule.
     pub(crate) tab_inset: f32,
     /// System color of the selected tab's pill.
     pub(crate) tab_pill: &'static str,
+    /// The bars of a compact vertical size class (landscape).
+    pub(crate) compact: CompactGlassBars,
+}
+
+/// The iOS 26 bars in landscape (recorded on the 17 Pro, 17 Pro Max and Air, Stage 13d): the
+/// navigation bar starts 24 pt below the screen top with its items 38 pt from the side
+/// edges; the tab bar is a 44 pt capsule centred at the top of a 44 pt bar above the bottom
+/// inset, its buttons fitted to an icon beside a 12 pt title.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct CompactGlassBars {
+    /// Space between the screen top and the navigation bar.
+    pub(crate) nav_top: f32,
+    /// Distance of the bar items' glass from the screen's side edges.
+    pub(crate) item_edge: f32,
+    /// Height of the tab bar above the bottom inset (and of its capsule).
+    pub(crate) tab_bar_height: f32,
+    /// Space between two tab buttons.
+    pub(crate) tab_spacing: f32,
+    /// Padding of a tab button around its icon and title.
+    pub(crate) tab_padding: Insets,
+    /// Space between a tab's icon and its title.
+    pub(crate) tab_item_spacing: f32,
+    /// Point size of a tab title.
+    pub(crate) tab_title_size: f32,
 }
 
 /// The search field of `.searchable`.
@@ -244,6 +293,11 @@ impl BarMetrics {
         self.bottom_bar_height = c.bottom_bar_height;
         self.tab_icon_size = c.tab_icon_size;
         self.tab_title_size = c.tab_title_size;
+        if let Some(g) = &mut self.glass {
+            self.tab_bar_height = g.compact.tab_bar_height;
+            self.tab_title_size = g.compact.tab_title_size;
+            g.tab_bar_height = g.compact.tab_bar_height;
+        }
         self.sheet_top = 0.0;
         self.sheet_top_home_button = 0.0;
         self
@@ -337,6 +391,7 @@ pub(crate) const IOS18: Theme = Theme {
         // Recorded (Stage 13b): 16 pt on the 390 pt wide iPhone 16e, 20 pt on the 402 pt
         // iPhone 16 Pro.
         wide_screen: 395.0,
+        landscape_compact: false,
         card_radius: 10.0,
         row_min_height: 44.0,
         row_vertical: 11.0,
@@ -352,6 +407,7 @@ pub(crate) const IOS18: Theme = Theme {
         plain_header_style: TextStyle::Headline,
         footer_style: TextStyle::Footnote,
         separator_trailing_inset: false,
+        label_icon_overflows: false,
     },
     button: ButtonMetrics {
         insets: [
@@ -393,6 +449,8 @@ pub(crate) const IOS18: Theme = Theme {
         pill_radius: 6.0,
         gauge_size: 58.0,
         gauge_line: 6.0,
+        list_row_compact: false,
+        list_slider_height: 31.0,
     },
     bar: BarMetrics {
         nav_bar_height: 44.0,
@@ -437,32 +495,45 @@ pub(crate) const IOS18: Theme = Theme {
     glass: GLASS,
 };
 
-/// iOS 26 (Liquid Glass) metrics, read off the iOS 26.2 Simulator screenshots of the
-/// iPhone 17 Pro and Pro Max (Stage 13c; the conformance JSON of that run is missing, so
-/// these are pixel measurements at @3x, ±0.33 pt). What is not listed is unchanged.
+/// iOS 26 (Liquid Glass) metrics, recorded in the iOS 26.2 Simulator on the iPhone 17 Pro,
+/// 17 Pro Max and Air (Stage 13d: `fixtures/conformance/iphone-17-pro.json`,
+/// `iphone-17-pro-max.json`, `iphone-air.json`). Values marked "screenshot" are still pixel
+/// measurements of Stage 13c (±0.33 pt): paint that no frame records. What is not listed is
+/// unchanged.
 pub(crate) const IOS26: Theme = Theme {
-    // Inset-grouped rows of 52 pt in cards of radius 26; section headers in the headline
-    // style, not uppercased; a `Label` row's title 40 pt after the icon's leading edge.
+    // Rows of 52 pt (text 15.83 pt from the edges, a `Color` 22 pt high, a `Label` as high as
+    // its title) in cards of radius 26 (screenshot); the layout margin is 16 pt up to the
+    // 402 pt 17 Pro and 20 pt from the 420 pt Air; headers in the headline style, not
+    // uppercased, 10 pt from the content top and the card; footers 8 pt under the card,
+    // 16 pt from the next header; plain headers 62.33 pt; a `Label` row's title 40 pt after
+    // the icon's leading edge.
     list: ListMetrics {
+        wide_screen: 410.0,
+        landscape_compact: true,
         card_radius: 26.0,
         row_min_height: 52.0,
         row_vertical: 15.0,
-        header_padding: (17.0, 10.0),
+        flexible_row_vertical: 15.0,
+        header_padding: (10.0, 10.0),
+        footer_padding: (8.0, 6.0),
+        plain_header_height: 187.0 / 3.0,
         icon_width: 28.0,
         header_style: TextStyle::Headline,
         header_uppercase: false,
         separator_trailing_inset: true,
+        label_icon_overflows: true,
         ..IOS18.list
     },
     // Bordered and prominent buttons keep their sizes but become capsules; `.bordered`
-    // sits on a gray fill instead of the tint.
+    // sits on a gray fill instead of the tint (gallery: 34.33 / 28 / 50.33 pt high).
     button: ButtonMetrics {
         capsule: true,
         bordered_fill: Some("secondarySystemFill"),
         ..IOS18.button
     },
-    // Switch 63 × 28 with a 37 × 24 pill knob; slider track 6 pt with a 38 × 24 pill knob;
-    // stepper and segmented control are capsules 32 pt high on the same tertiary fill.
+    // Switch 63 × 28, slider 31 pt, stepper 32 pt, segmented control 31 pt (gallery and L23);
+    // the knob and track shapes are screenshot measurements. In a list row a switch is as
+    // high as its label and a slider 22 pt (L30, L38, hig/Clean).
     control: ControlMetrics {
         switch_size: Size::new(63.0, 28.0),
         switch_knob_width: 37.0,
@@ -472,34 +543,53 @@ pub(crate) const IOS26: Theme = Theme {
         stepper_radius: 16.0,
         stepper_symbol_weight: 600.0,
         stepper_divider: 22.0,
-        segmented_height: 32.0,
-        segmented_radius: 16.0,
+        segmented_height: 31.0,
+        segmented_radius: 15.5,
         segmented_inset: 2.5,
+        list_row_compact: true,
+        list_slider_height: 22.0,
         ..IOS18.control
     },
-    // The navigation bar starts at the top safe-area inset; bar items are 44 pt glass
-    // circles and capsules 20 pt from the screen edges; the large title is 41/3 pt below
-    // the bar; the search field is a 44 pt capsule; the tab bar floats (a 62 pt capsule,
-    // 21 pt above the screen bottom, 88 pt per tab).
+    // The navigation bar starts at the top safe-area inset: a 44 pt item row (glass circles
+    // and capsules at the layout margin, the title centred on it) and 10 pt below; the large
+    // title 3.67 pt under it at the layout margin (106 pt in all); the search field adds
+    // 60 pt (a 44 pt capsule, its top 1 pt under the bar: screenshot); the tab bar floats
+    // (a 62 pt capsule from the top of the 49 pt bar, 94 pt buttons 86 pt apart); a page
+    // sheet's content starts at the top safe-area inset (hig/TopLayer).
     bar: BarMetrics {
-        large_title_insets: Insets::new(41.0 / 3.0, 20.0, 8.0, 20.0),
-        bar_item_margin: 20.0,
+        sheet_top: 0.0,
+        large_title_insets: Insets::new(11.0 / 3.0, 16.0, 23.0 / 3.0, 16.0),
+        bar_item_margin: 16.0,
         bar_item_spacing: 12.0,
         glass: Some(GlassBars {
             item_height: 44.0,
-            item_padding: 14.0,
+            item_inset: 4.0,
+            button_padding: 12.0,
+            bar_bottom: 10.0,
+            // Screenshot (Stage 13c): the 36 pt high button on 48 pt of glass.
             bottom_item_height: 48.0,
+            // The 36 pt button frame recorded 13 pt below the 49 pt bar's top (gallery).
+            bottom_item_top: 7.0,
             tab_bar_height: 62.0,
-            tab_width: 88.0,
+            tab_width: 94.0,
+            tab_overlap: 8.0,
             tab_inset: 4.0,
             tab_pill: "secondarySystemFill",
+            compact: CompactGlassBars {
+                nav_top: 24.0,
+                item_edge: 38.0,
+                tab_bar_height: 44.0,
+                tab_spacing: 4.0,
+                tab_padding: Insets::new(0.0, 6.0, 0.0, 32.0 / 3.0),
+                tab_item_spacing: 8.0,
+                tab_title_size: 12.0,
+            },
         }),
         search: SearchMetrics {
             height: 44.0,
             radius: 22.0,
             fill: "secondarySystemFill",
-            // Measured right under the large title (top at 169 on the Pro Max).
-            insets: Insets::new(0.0, 20.0, 8.0, 20.0),
+            insets: Insets::new(1.0, 16.0, 15.0, 16.0),
             padding: 14.0,
             icon_size: 17.0,
             icon_color: "label",

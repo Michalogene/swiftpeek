@@ -223,9 +223,32 @@ impl Builder<'_> {
                 env,
             );
         } else if env.in_bar {
-            // A bar button's frame is 4 pt larger than its label on every side (iOS 18
-            // Simulator: "Cancel" is 28.33 pt high at body size).
-            root = self.padded(root, swiftpeek_layout::Insets::new(4.0, 4.0, 4.0, 4.0));
+            if let Some(g) = self.bar().glass {
+                // iOS 26: a bar button's frame is its glass less 4 pt on every side, its
+                // label 12 pt from the frame's sides ("Cancel" is 76.67 × 36 pt in the
+                // iOS 26.2 Simulator), an icon 4 pt.
+                let side = if self.is_symbol_only(root) {
+                    4.0
+                } else {
+                    g.button_padding
+                };
+                let h = g.item_height - 2.0 * g.item_inset;
+                root = self.padded(root, swiftpeek_layout::Insets::new(0.0, side, 0.0, side));
+                root = self.wrap(
+                    root,
+                    ".frame",
+                    Kind::Frame {
+                        width: None,
+                        height: Some(h),
+                        alignment: Alignment::CENTER,
+                    },
+                    Draw::None,
+                );
+            } else {
+                // A bar button's frame is 4 pt larger than its label on every side (iOS 18
+                // Simulator: "Cancel" is 28.33 pt high at body size).
+                root = self.padded(root, swiftpeek_layout::Insets::new(4.0, 4.0, 4.0, 4.0));
+            }
         }
         let mut node = ViewNode::new(p.to_owned(), name, Kind::Passthrough, Draw::None);
         node.children.push(root);
@@ -362,10 +385,13 @@ impl Builder<'_> {
             self.behind(padded, shape, Fill::Color(fill), "ButtonBackground")
         } else {
             let mut row = self.field_label(n, env, p);
+            // iOS 26: in a list row the toggle is as high as its label, the switch centred
+            // on it (a 20.33 pt frame around a 28 pt switch in the iOS 26.2 Simulator).
+            let overflow = env.in_list && self.theme.control.list_row_compact && !row.is_empty();
             row.push(self.spacer(p));
             let tint = env.tint.unwrap_or_else(|| env.color("green"));
             let off = env.color("secondarySystemFill");
-            row.push(self.fixed_leaf(
+            let switch = self.fixed_leaf(
                 &format!("{p}/switch"),
                 "Switch",
                 self.theme.control.switch_size,
@@ -379,7 +405,12 @@ impl Builder<'_> {
                     ),
                     knob: self.theme.control.switch_knob_width,
                 },
-            ));
+            );
+            row.push(if overflow {
+                self.sized(switch, None, Some(0.0))
+            } else {
+                switch
+            });
             self.hstack(&format!("{p}/row"), row, None, VAlign::Center)
         };
         let content = if env.disabled {
@@ -461,7 +492,9 @@ impl Builder<'_> {
             (_, LabelStyle::TitleOnly) | (None, _) => vec![title],
             (Some(i), _) if row_label => {
                 let column = self.theme.list.icon_width;
-                let i = self.sized(i, Some(column), None);
+                // iOS 26: the row is as high as the title, the icon centred on it.
+                let height = self.theme.list.label_icon_overflows.then_some(0.0);
+                let i = self.sized(i, Some(column), height);
                 vec![i, title]
             }
             (Some(i), _) => vec![i, title],
@@ -1094,10 +1127,16 @@ impl Builder<'_> {
         let (lo, hi) = bounds(n.arg("bounds"));
         let f = fraction(value, lo, hi);
         let c = self.theme.control;
+        // iOS 26: 22 pt high in a list row (the knob overflows it).
+        let height = if env.in_list && c.list_row_compact {
+            c.list_slider_height
+        } else {
+            c.slider_height
+        };
         let bar = self.bar_leaf(
             &format!("{p}/track"),
             "SliderTrack",
-            c.slider_height,
+            height,
             Draw::Slider {
                 fraction: f,
                 tint: env.accent(),

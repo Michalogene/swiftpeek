@@ -17,4 +17,4 @@ ZStackAlignmentView @ 87.5 131.5 200×424
     ZStack @ 127.5 435.5 120×120
       .frame(width: 120, height: 120) #pink @ 127.5 435.5 120×120
         Circle(fill: #ff2d55ff) @ 127.5 435.5 120×120
-      Text("Center") #center @ 161 485.5 53×20.5
+      Text("Center") #center @ 160.5 485.5 54.5×20.5

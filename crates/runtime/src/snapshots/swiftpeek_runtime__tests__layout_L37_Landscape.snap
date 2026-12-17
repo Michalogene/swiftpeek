@@ -12,8 +12,8 @@ LandscapeListView @ 0 0 667×375
               HStack @ 16 22 0×0
               Spacer @ 16 22 635×0
               HStack @ 651 22 0×0
-        .padding @ 211 12 245.5×20.5
-          Text("Landscape") @ 291 12 85.5×20.5
+        .padding @ 209.5 12 248×20.5
+          Text("Landscape") @ 289.5 12 88×20.5
       Content @ 0 44 667×331
         .background @ 0 44 667×331
           List(style: insetGrouped) @ 0 44 667×331

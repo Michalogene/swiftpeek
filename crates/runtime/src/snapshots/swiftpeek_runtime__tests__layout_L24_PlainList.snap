@@ -10,9 +10,9 @@ PlainListView @ 0 20 375×647
           .padding @ 0 20 375×224
             Section @ 0 20 375×224
               .frame @ 0 20 375×48
-                .frame @ 0 20 86.5×48
-                  .padding @ 0 34 86.5×20.5
-                    Text("Recent") @ 16 34 54.5×20.5
+                .frame @ 0 20 88×48
+                  .padding @ 0 34 88×20.5
+                    Text("Recent") @ 16 34 56×20.5
               VStack @ 0 68 375×176
                 .overlay @ 0 68 375×44
                   Row @ 0 68 375×44

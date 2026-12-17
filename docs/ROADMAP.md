@@ -21,7 +21,7 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | 10 | HIG checks & richer diagnostics | v0.2 | ✅ done |
 | 11 | Differential conformance vs real SwiftUI | v0.2 | ✅ 11a, 11b, 11c done (no unexplained drift; macOS job gates) |
 | 12 | API coverage II | v0.2 | ✅ done (12a, 12b, 12c) |
-| 13 | iOS 26 chrome, devices, Dynamic Type, localization | v0.3 | 🟡 13a done (devices, landscape, Dynamic Type); 13b done (RTL, locales, accessibility inspector, iOS 18 references); 13c done (Liquid Glass theme, iOS 18 drifts); 13d ⬜ |
+| 13 | iOS 26 chrome, devices, Dynamic Type, localization | v0.3 | ✅ done (13a devices, landscape, Dynamic Type; 13b RTL, locales, accessibility inspector, iOS 18 references; 13c Liquid Glass theme; 13d iOS 26 references, landscape glass bars, Inter tracking) |
 | 14 | Real projects at scale | v0.3 | ⬜ |
 | 15 | Ecosystem & community | v0.3 | ⬜ |
 
@@ -277,9 +277,16 @@ Split in four parts:
   `L39_TextWidths`); implicit `Shape` functions; landscape status bar answered (hidden on
   iOS 26 too). Measured on the iOS 26.2 screenshots: that run wrote no JSON (harness fix
   committed, not yet run) (ADR-0022). See `docs/handoff/STAGE-13c.md`.
-- **13d** ⬜ — the iOS 26 references (17 Pro, 17 Pro Max, Air) from a new run, `IOS26`
-  values replaced by recorded frames, the landscape iOS 26 bars, grouped toolbar capsules
-  and prominent confirmation items, and an Inter width table if L39 justifies it.
+- **13d** ✅ — the iOS 26.2 references of the 17 Pro, 17 Pro Max and Air committed (run
+  49892977594: the harness fix worked); `IOS26` rebuilt from the recorded frames (16 / 20 pt
+  margin by width and 16 pt in landscape, 54 pt bar from the safe-area top, 52 pt rows with
+  10 pt headers, compact controls in rows, 94 pt overlapping tab buttons, sheets from the
+  safe-area top), landscape insets corrected (no top inset); landscape glass bars (bar 24 pt
+  below the top, items 38 pt from the edges, 44 pt fitted tab capsule); grouped toolbar items
+  on one capsule; an Inter tracking table from `L39_TextWidths` (ADR-0024). Drift 0 on all
+  six references, 19–52 more exact views per device, five accepted rules removed. Prominent
+  confirmation items moved to the debt list (no usable screenshot). See
+  `docs/handoff/STAGE-13d.md`.
 
 ## Stage 14 — Real projects at scale (v0.3)
 SwiftPM / Xcode target discovery, asset catalogs (color sets, SVG/PDF), custom fonts, several

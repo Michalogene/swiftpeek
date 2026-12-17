@@ -445,6 +445,56 @@ pub const fn style_spec(style: TextStyle) -> FontSpec {
     }
 }
 
+/// The extra tracking, in points per character, that brings the bundled Inter to SF Pro's
+/// advance widths at `size` and `weight` (Stage 13d, ADR-0024): measured on
+/// `fixtures/layout/L39_TextWidths` ("Hamburg 42", 10 characters, in the iOS 26.2 Simulator:
+/// the same widths on all six devices). It is added to the SF tracking of the size.
+///
+/// From 22 pt SF switches to its Display cut, narrower than Inter, so Inter is 3–5 % too wide
+/// in every weight; below, the semibold and bold Inter faces are 1–4 % narrower than SF Pro
+/// Text's and the regular one matches (within 0.07 pt per character, left alone). Sizes and
+/// weights between the rows are interpolated; below 11 pt the 11 pt row applies, above 56 pt
+/// the 56 pt row grows with the size; weights outside 400…700 use the nearest row.
+#[must_use]
+pub fn inter_tracking(size: f32, weight: f32) -> f32 {
+    // Sizes of the rows and the corrections at regular (400), semibold (600) and bold (700).
+    const SIZES: [f32; 13] = [
+        11.0, 12.0, 13.0, 15.0, 17.0, 20.0, 22.0, 24.0, 28.0, 34.0, 40.0, 48.0, 56.0,
+    ];
+    const REGULAR: [f32; 13] = [
+        0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -0.37, -0.70, -0.83, -0.73, -0.80, -1.0, -1.2,
+    ];
+    const SEMIBOLD: [f32; 13] = [
+        0.13, 0.13, 0.13, 0.17, 0.27, 0.17, -0.10, -0.43, -0.60, -0.47, -0.57, -0.63, -0.80,
+    ];
+    const BOLD: [f32; 13] = [
+        0.20, 0.23, 0.27, 0.30, 0.40, 0.33, 0.03, -0.27, -0.40, -0.30, -0.33, -0.40, -0.53,
+    ];
+    if !size.is_finite() || !weight.is_finite() || size <= 0.0 {
+        return 0.0;
+    }
+    let row = |table: &[f32; 13]| -> f32 {
+        let mut prev: Option<(f32, f32)> = None;
+        for (&s, &t) in SIZES.iter().zip(table) {
+            match prev {
+                None if size <= s => return t,
+                Some((s0, t0)) if size <= s => return t0 + (t - t0) * (size - s0) / (s - s0),
+                _ => prev = Some((s, t)),
+            }
+        }
+        // Above the last row the correction grows with the size.
+        prev.map_or(0.0, |(s, t)| t * size / s)
+    };
+    let w = weight.clamp(400.0, 700.0);
+    if w <= 600.0 {
+        let f = (w - 400.0) / 200.0;
+        row(&REGULAR) + (row(&SEMIBOLD) - row(&REGULAR)) * f
+    } else {
+        let f = (w - 600.0) / 100.0;
+        row(&SEMIBOLD) + (row(&BOLD) - row(&SEMIBOLD)) * f
+    }
+}
+
 /// SF Pro tracking for an arbitrary point size (`Font.system(size:)`), interpolated from
 /// Apple's tracking table; sizes outside 6…96 pt use the nearest end.
 #[must_use]
