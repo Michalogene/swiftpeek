@@ -12,7 +12,7 @@ use crate::{Outcome, Png, base64_decode, base64_encode};
 
 /// Version of this wire format (a bridge and an app of different versions refuse each
 /// other through [`Hello`]).
-pub const WIRE_VERSION: u64 = 1;
+pub const WIRE_VERSION: u64 = 2;
 
 /// A message to the app.
 #[derive(Debug, Clone, PartialEq)]
@@ -27,6 +27,12 @@ pub enum ClientMsg {
         arguments: Json,
         /// Bring the window to the front (a `swiftpeek <file>` started by a person).
         show: bool,
+    },
+    /// Show a file to the person (`swiftpeek <file>`): in the window already showing it, else
+    /// in the empty window, else in a new window; that window comes to the front.
+    Open {
+        /// The `.swift` file (absolute).
+        path: String,
     },
     /// Bring the window to the front.
     Show,
@@ -55,6 +61,7 @@ pub fn encode_client(msg: &ClientMsg) -> String {
             arguments,
             show,
         } => json!({ "op": "call", "tool": tool, "arguments": arguments, "show": show }),
+        ClientMsg::Open { path } => json!({ "op": "open", "path": path }),
         ClientMsg::Show => json!({ "op": "show" }),
         ClientMsg::Quit => json!({ "op": "quit" }),
     }
@@ -72,6 +79,13 @@ pub fn decode_client(line: &str) -> Result<ClientMsg, String> {
         "hello" => Ok(ClientMsg::Hello),
         "show" => Ok(ClientMsg::Show),
         "quit" => Ok(ClientMsg::Quit),
+        "open" => Ok(ClientMsg::Open {
+            path: v
+                .get("path")
+                .and_then(Json::as_str)
+                .ok_or("`open` requires `path`")?
+                .to_owned(),
+        }),
         "call" => {
             let tool = v
                 .get("tool")
@@ -185,6 +199,9 @@ mod tests {
             ClientMsg::Hello,
             ClientMsg::Show,
             ClientMsg::Quit,
+            ClientMsg::Open {
+                path: "C:/p/A.swift".into(),
+            },
             ClientMsg::Call {
                 tool: "tap".into(),
                 arguments: json!({ "target": { "id": "add" }, "screenshot": true }),

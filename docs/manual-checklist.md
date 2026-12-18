@@ -21,9 +21,9 @@ the same features: `crates/shell-win/src/tests.rs`, `crates/swiftpeek/tests/app_
 | # | Area | Step | Expected |
 |---|---|---|---|
 | W1 | Launch | `swiftpeek <file>` with no app running | Returns at once with "SwiftPeek … is running (pid N)"; a floating iPhone (rounded silhouette, no window border, transparent around the device) appears top-right of the monitor under the mouse, fully inside its work area, on top of other windows |
-| W2 | Launch | Run `swiftpeek <file>` again | No second window; the running one comes to the front and shows the file (single instance) |
+| W2 | Launch | Run `swiftpeek <file>` again | No second app and no second window: the window showing the file comes to the front (single instance) |
 | W3 | Toolbar | Move the mouse over the device, then away | A pill toolbar appears above the device on hover and disappears when the mouse leaves |
-| W4 | Toolbar | Click each button: previews (list), device, appearance, reset, pin, copy, zoom −, zoom +, close | Previews / device open a menu and switch; appearance toggles light/dark; reset restores the initial state; pin toggles always-on-top (icon state follows); copy puts a screenshot on the clipboard; zoom changes the size in steps; close quits the app |
+| W4 | Toolbar | Click each button: previews (list), device, appearance, reset, pin, copy, zoom −, zoom +, close | Previews / device open a menu and switch; appearance toggles light/dark; reset restores the initial state; pin toggles always-on-top (icon state follows); copy puts a screenshot on the clipboard; zoom changes the size in steps; close closes the window (the last one quits the app) |
 | W5 | Menu | Right-click the device | Context menu with previews, devices, appearance, reset, pin, copy, zoom, close; each entry works |
 | W6 | Shortcuts | With the window focused: Ctrl+D, Ctrl+R, Ctrl+T, Ctrl+C, Ctrl+= / Ctrl+−, Ctrl+0 | Dark toggle, reset, pin toggle, copy screenshot, zoom in / out, zoom reset |
 | W6c | Landscape and text size | Ctrl+L; menu → Text size → accessibility3; Ctrl+L again; menu → Device → iPhone 16e | The device turns (island on the left, 32 pt bars, no large title) and back keeping the view state; text grows, bars keep their size; the 16e shows a notch |
@@ -43,4 +43,8 @@ the same features: `crates/shell-win/src/tests.rs`, `crates/swiftpeek/tests/app_
 | W19 | Broken save | Save the file with a syntax error (delete a `}`) | The last good render stays, with a banner saying the preview is stale; fixing the file removes the banner |
 | W20 | Agents | With the window open, run two MCP clients (`swiftpeek mcp`, e.g. two Inspector CLI calls or Claude Code + Inspector): `open_preview`, `tap`, `screenshot` | Both drive the same window; the window shows the agents' actions; generations increase for both |
 | W21 | Idle | Leave the window alone for 30 s (mouse away) | 0 % CPU in Task Manager / `Get-Process` |
-| W22 | Quit | `swiftpeek quit` | The window closes; `swiftpeek doctor` reports the app is not running |
+| W22 | Quit | `swiftpeek quit` | Every window closes; `swiftpeek doctor` reports the app is not running |
+| W23 | Windows | `swiftpeek <other file>` (another project), then Ctrl+N in the first window | A second window opens left of the first for the other file, then a third with the first file; titles end with `[s1]`, `[s2]`, `[s3]`; each has its own state, device and appearance (Ctrl+D in one leaves the others) |
+| W24 | Windows | Edit and save the other file; then the first file | Only the window(s) of the edited project reload (the others keep their state and do not flicker); both windows of the first file reload together |
+| W25 | Windows | Agent: `list_sessions`, `tap {session: "s2"}`, `open_preview {new_session: true}`, `close_session {session: "s3"}` | The sessions match the window titles; the tap happens in window s2; a new window appears, then closes |
+| W26 | Windows | Ctrl+W in each window in turn | Each closes its window; closing the last one quits the app |

@@ -55,6 +55,8 @@ fn every_tool_parses_its_minimal_call() {
         ("set_environment", json!({"appearance": "dark"})),
         ("get_diagnostics", json!({})),
         ("reset_state", json!({})),
+        ("list_sessions", json!({})),
+        ("close_session", json!({"session": "s1"})),
         ("capabilities", json!({})),
     ];
     assert_eq!(minimal.len(), TOOL_NAMES.len());
@@ -187,4 +189,60 @@ fn options() {
     let o = Outcome::error("target.not-found", "nothing", json!({"candidates": []}));
     assert!(o.is_error);
     assert_eq!(o.data["error"]["code"], "target.not-found");
+}
+
+#[test]
+fn sessions_are_addressed_by_id() {
+    assert_eq!(SessionId::parse("s1"), Some(SessionId(1)));
+    assert_eq!(
+        SessionId::parse("s42").map(|s| s.to_string()),
+        Some("s42".into())
+    );
+    for bad in ["", "s", "s0", "1", "S1", "s1x", "s-1", "s9999999999"] {
+        assert_eq!(SessionId::parse(bad), None, "{bad}");
+    }
+    let r = parse("tap", json!({"target": "e1", "session": "s2"})).unwrap();
+    assert_eq!(r.session, Some(SessionId(2)));
+    assert_eq!(parse("tap", json!({"target": "e1"})).unwrap().session, None);
+    let e = parse("tap", json!({"target": "e1", "session": 2})).unwrap_err();
+    assert!(e.message.contains("session id"), "{e}");
+    assert!(parse("screenshot", json!({"session": "two"})).is_err());
+    // `capabilities` and `list_sessions` are not about one session.
+    assert!(parse("capabilities", json!({"session": "s1"})).is_err());
+    assert!(parse("list_sessions", json!({"session": "s1"})).is_err());
+    assert!(
+        parse("close_session", json!({})).is_err(),
+        "close_session names it"
+    );
+    let r = parse("open_preview", json!({"path": "a", "new_session": true})).unwrap();
+    assert!(matches!(
+        r.command,
+        Command::OpenPreview {
+            new_session: true,
+            ..
+        }
+    ));
+    assert!(
+        parse(
+            "open_preview",
+            json!({"path": "a", "new_session": true, "session": "s1"})
+        )
+        .is_err()
+    );
+    // Every tool that addresses a session advertises the argument.
+    for spec in tool_specs() {
+        let name = spec["name"].as_str().unwrap();
+        let has = spec["inputSchema"]["properties"].get("session").is_some();
+        assert_eq!(
+            has,
+            !matches!(name, "capabilities" | "list_sessions"),
+            "{name}"
+        );
+    }
+    assert_eq!(
+        Request::new(Command::NavigateBack)
+            .in_session(SessionId(3))
+            .session,
+        Some(SessionId(3))
+    );
 }

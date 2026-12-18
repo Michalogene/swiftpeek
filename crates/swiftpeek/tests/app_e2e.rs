@@ -125,7 +125,12 @@ impl Bridge {
     }
 
     fn labels(&mut self) -> Vec<String> {
-        let tree = self.ok("get_ui_tree", json!({}));
+        self.labels_in(json!({}))
+    }
+
+    /// Labels of the UI tree of `args` (`{}` or `{"session": "s2"}`).
+    fn labels_in(&mut self, args: Json) -> Vec<String> {
+        let tree = self.ok("get_ui_tree", args);
         let mut out = Vec::new();
         let mut stack: Vec<Json> = tree["elements"].as_array().cloned().unwrap_or_default();
         while let Some(e) = stack.pop() {
@@ -141,6 +146,27 @@ impl Bridge {
 
     fn shows(&mut self, label: &str) -> bool {
         self.labels().iter().any(|l| l == label)
+    }
+
+    /// Waits up to 10 s until session `session` shows `label`.
+    fn wait_for(&mut self, session: &str, label: &str) {
+        let start = Instant::now();
+        while !self
+            .labels_in(json!({ "session": session }))
+            .iter()
+            .any(|l| l == label)
+        {
+            assert!(
+                start.elapsed() < Duration::from_secs(10),
+                "{session} never showed {label}: {:?}",
+                self.labels_in(json!({ "session": session }))
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    fn generation(&mut self, session: &str) -> Json {
+        self.ok("get_ui_tree", json!({ "session": session }))["generation"].clone()
     }
 }
 
@@ -186,6 +212,26 @@ fn bridge_launches_and_shares_the_app() {
         bad["structuredContent"]["error"]["code"],
         "arguments.invalid"
     );
+    // A second preview side by side: a new session (a second window), its own state.
+    let other = a.ok(
+        "open_preview",
+        json!({ "path": path, "root": root, "new_session": true }),
+    );
+    assert_eq!(other["session"], "s2", "{other}");
+    assert!(
+        !b.labels_in(json!({ "session": "s2" }))
+            .contains(&"Milk".to_owned())
+    );
+    assert!(
+        b.labels_in(json!({ "session": "s1" }))
+            .contains(&"Milk".to_owned())
+    );
+    let list = b.ok("list_sessions", json!({}));
+    assert_eq!(list["sessions"].as_array().map(Vec::len), Some(2), "{list}");
+    assert_eq!(list["default"], "s2");
+    let closed = b.ok("close_session", json!({ "session": "s2" }));
+    assert_eq!(closed["default"], "s1");
+    assert!(b.shows("Milk"));
     drop(a);
     drop(b);
     // The app outlives its bridges; `quit` closes it.
@@ -267,13 +313,17 @@ fn watcher_hot_reloads_and_keeps_state() {
         std::thread::sleep(Duration::from_millis(50));
     }
     assert!(b.shows("Total: 2"));
-    // `swiftpeek <file>` with the app running hands the file over.
-    let other = dir.join("Other.swift");
-    std::fs::write(
-        &other,
-        "import SwiftUI\n\n#Preview { Text(\"Other screen\") }\n",
-    )
-    .unwrap();
+    // `swiftpeek <file>` with the app running hands the file over: a file of another project
+    // opens in a second window (session s2), the default.
+    std::fs::write(&file, COUNTER.replace("Count: ", "Total: ")).unwrap();
+    b.wait_for("s1", "Total: 2");
+    let dir2 = dir.with_extension("other");
+    let _ = std::fs::remove_dir_all(&dir2);
+    std::fs::create_dir_all(&dir2).unwrap();
+    std::fs::write(dir2.join("Package.swift"), "// swift-tools-version:5.9\n").unwrap();
+    let other = dir2.join("Other.swift");
+    let other_source = "import SwiftUI\n\n#Preview { Text(\"Other screen\") }\n";
+    std::fs::write(&other, other_source).unwrap();
     let out = swiftpeek(&app.0).arg(&other).output().unwrap();
     assert!(
         out.status.success(),
@@ -282,7 +332,29 @@ fn watcher_hot_reloads_and_keeps_state() {
     );
     assert!(String::from_utf8_lossy(&out.stdout).contains("Opened"));
     assert!(b.shows("Other screen"));
+    let list = b.ok("list_sessions", json!({}));
+    assert_eq!(list["default"], "s2", "{list}");
+    // Each project has its watcher: an edit reloads only the windows of its project.
+    let gen1 = b.generation("s1");
+    std::fs::write(
+        &other,
+        other_source.replace("Other screen", "Other screen 2"),
+    )
+    .unwrap();
+    b.wait_for("s2", "Other screen 2");
+    assert_eq!(b.generation("s1"), gen1, "s1 was not reloaded");
+    let gen2 = b.generation("s2");
+    std::fs::write(&file, COUNTER.replace("Count: ", "Sum: ")).unwrap();
+    b.wait_for("s1", "Sum: 2");
+    assert_eq!(b.generation("s2"), gen2, "s2 was not reloaded");
+    // The first file again: its window (s1) is reused, not a third one.
+    let out = swiftpeek(&app.0).arg(&file).output().unwrap();
+    assert!(out.status.success());
+    let list = b.ok("list_sessions", json!({}));
+    assert_eq!(list["sessions"].as_array().map(Vec::len), Some(2), "{list}");
+    assert_eq!(list["default"], "s1");
     drop(b);
     drop(app);
     let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&dir2);
 }

@@ -23,6 +23,29 @@ pub use crate::tools::{TOOL_NAMES, tool_specs};
 /// Name of this crate, used by `swiftpeek --version --verbose` and diagnostics.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
 
+/// A preview session of the engine (`s1`, `s2`…): one open preview with its own view state,
+/// element refs, generation and environment. The window app shows one window per session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SessionId(pub u32);
+
+impl SessionId {
+    /// Parses `s<digits>` (`s1`, `s12`); `None` otherwise.
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        let digits = s.strip_prefix('s')?;
+        if digits.is_empty() || digits.len() > 9 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        digits.parse().ok().filter(|&n| n > 0).map(Self)
+    }
+}
+
+impl std::fmt::Display for SessionId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "s{}", self.0)
+    }
+}
+
 /// What a target designates on screen (Playwright-like locators, ARCHITECTURE §4.10).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Target {
@@ -194,6 +217,8 @@ pub enum Command {
         /// Project root (default: found from the file: `Package.swift`, `*.xcodeproj`,
         /// `.git`).
         root: Option<String>,
+        /// Open it in a new session (instead of the addressed or default one).
+        new_session: bool,
     },
     /// PNG screenshot(s).
     Screenshot {
@@ -296,6 +321,10 @@ pub enum Command {
     ResetState,
     /// What this build supports.
     Capabilities,
+    /// The open sessions.
+    ListSessions,
+    /// Close the addressed session.
+    CloseSession,
 }
 
 impl Command {
@@ -323,6 +352,27 @@ pub struct Request {
     pub command: Command,
     /// Inline a screenshot of the resulting state (actions and `open_preview`).
     pub screenshot: bool,
+    /// The session it addresses (`None`: the default one, the session opened last).
+    pub session: Option<SessionId>,
+}
+
+impl Request {
+    /// `command` for the default session, without an inline screenshot.
+    #[must_use]
+    pub fn new(command: Command) -> Self {
+        Self {
+            command,
+            screenshot: false,
+            session: None,
+        }
+    }
+
+    /// The same request addressed to `session`.
+    #[must_use]
+    pub fn in_session(mut self, session: SessionId) -> Self {
+        self.session = Some(session);
+        self
+    }
 }
 
 /// A PNG image of an outcome.
@@ -572,9 +622,37 @@ pub fn is_ref(s: &str) -> bool {
 /// An unknown tool, a missing or ill-typed argument, an unknown argument.
 pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
     const SHOT: &str = "screenshot";
+    const SESSION: &str = "session";
+    // Every tool but `capabilities` and `list_sessions` takes `session` (its arms accept it).
+    let session = match args.get(SESSION).filter(|v| !v.is_null()) {
+        None => None,
+        Some(v) if !matches!(tool, "capabilities" | "list_sessions") => {
+            match v.as_str().and_then(SessionId::parse) {
+                Some(id) => Some(id),
+                None => {
+                    return Err(ArgError::new(format!(
+                        "`{tool}`: argument `session` must be a session id such as \"s1\" (open_preview returns it; list_sessions lists them)"
+                    )));
+                }
+            }
+        }
+        Some(_) => None,
+    };
     let (command, screenshot) = match tool {
         "open_preview" => {
-            let a = Args::new(tool, args, &["path", "preview", "view", "root", SHOT])?;
+            let a = Args::new(
+                tool,
+                args,
+                &[
+                    "path",
+                    "preview",
+                    "view",
+                    "root",
+                    "new_session",
+                    SESSION,
+                    SHOT,
+                ],
+            )?;
             let preview = match a.get("preview") {
                 None => None,
                 Some(Json::String(s)) => Some(PreviewSel::Name(s.clone())),
@@ -590,18 +668,25 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
             {
                 return Err(a.bad("view", "a type name such as `ContentView`"));
             }
+            let new_session = a.bool("new_session")?;
+            if new_session && session.is_some() {
+                return Err(ArgError::new(
+                    "`open_preview`: `session` and `new_session` cannot be combined",
+                ));
+            }
             (
                 Command::OpenPreview {
                     path: a.required_string("path")?,
                     preview,
                     view,
                     root: a.string("root")?,
+                    new_session,
                 },
                 a.bool(SHOT)?,
             )
         }
         "screenshot" => {
-            let a = Args::new(tool, args, &["appearance", "scale", "frame"])?;
+            let a = Args::new(tool, args, &["appearance", "scale", "frame", SESSION])?;
             let scale = a.number("scale")?;
             if let Some(s) = scale
                 && !(0.5..=3.0).contains(&s)
@@ -622,7 +707,7 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
             )
         }
         "get_ui_tree" => {
-            let a = Args::new(tool, args, &["root", "depth", "include"])?;
+            let a = Args::new(tool, args, &["root", "depth", "include", SESSION])?;
             let depth = match a.number("depth")? {
                 None => None,
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -663,7 +748,7 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
             )
         }
         "tap" => {
-            let a = Args::new(tool, args, &["target", "count", "duration", SHOT])?;
+            let a = Args::new(tool, args, &["target", "count", "duration", SESSION, SHOT])?;
             let target = a
                 .target("target")?
                 .ok_or_else(|| ArgError::new("`tap` requires the argument `target`"))?;
@@ -693,7 +778,7 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
             )
         }
         "drag" => {
-            let a = Args::new(tool, args, &["from", "to", "by", "steps", SHOT])?;
+            let a = Args::new(tool, args, &["from", "to", "by", "steps", SESSION, SHOT])?;
             let from = a
                 .target("from")?
                 .ok_or_else(|| ArgError::new("`drag` requires the argument `from`"))?;
@@ -725,7 +810,11 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
             (Command::Drag { from, to, steps }, a.bool(SHOT)?)
         }
         "type_text" => {
-            let a = Args::new(tool, args, &["target", "text", "replace", "submit", SHOT])?;
+            let a = Args::new(
+                tool,
+                args,
+                &["target", "text", "replace", "submit", SESSION, SHOT],
+            )?;
             (
                 Command::TypeText {
                     target: a.target("target")?,
@@ -737,7 +826,7 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
             )
         }
         "press_key" => {
-            let a = Args::new(tool, args, &["key", SHOT])?;
+            let a = Args::new(tool, args, &["key", SESSION, SHOT])?;
             let key = match a.required_string("key")?.to_ascii_lowercase().as_str() {
                 "return" | "enter" => KeyName::Return,
                 "escape" | "esc" => KeyName::Escape,
@@ -757,7 +846,11 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
             (Command::PressKey { key }, a.bool(SHOT)?)
         }
         "scroll" => {
-            let a = Args::new(tool, args, &["target", "direction", "amount", "to", SHOT])?;
+            let a = Args::new(
+                tool,
+                args,
+                &["target", "direction", "amount", "to", SESSION, SHOT],
+            )?;
             let direction = match a.string("direction")?.as_deref() {
                 None => None,
                 Some("up") => Some(Direction::Up),
@@ -789,7 +882,7 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
             )
         }
         "navigate_back" => {
-            let a = Args::new(tool, args, &[SHOT])?;
+            let a = Args::new(tool, args, &[SESSION, SHOT])?;
             (Command::NavigateBack, a.bool(SHOT)?)
         }
         "set_environment" => {
@@ -804,6 +897,7 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
                     "locale",
                     "layout_direction",
                     "theme",
+                    SESSION,
                     SHOT,
                 ],
             )?;
@@ -840,7 +934,11 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
             )
         }
         "get_diagnostics" => {
-            let a = Args::new(tool, args, &["severity", "category", "code", "element"])?;
+            let a = Args::new(
+                tool,
+                args,
+                &["severity", "category", "code", "element", SESSION],
+            )?;
             let severity = a.string("severity")?;
             if let Some(s) = &severity
                 && !matches!(s.as_str(), "error" | "warning" | "info")
@@ -882,12 +980,25 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
             )
         }
         "reset_state" => {
-            let a = Args::new(tool, args, &[SHOT])?;
+            let a = Args::new(tool, args, &[SESSION, SHOT])?;
             (Command::ResetState, a.bool(SHOT)?)
         }
         "capabilities" => {
             Args::new(tool, args, &[])?;
             (Command::Capabilities, false)
+        }
+        "list_sessions" => {
+            Args::new(tool, args, &[])?;
+            (Command::ListSessions, false)
+        }
+        "close_session" => {
+            Args::new(tool, args, &[SESSION])?;
+            if session.is_none() {
+                return Err(ArgError::new(
+                    "`close_session` requires the argument `session`",
+                ));
+            }
+            (Command::CloseSession, false)
         }
         _ => {
             return Err(ArgError {
@@ -899,6 +1010,7 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
     Ok(Request {
         command,
         screenshot,
+        session,
     })
 }
 

@@ -946,3 +946,226 @@ fn a_target_is_opened_and_reloads_read_only_what_changed() {
         assert_eq!(c.0.last_open().files, 7);
     });
 }
+
+#[test]
+fn sessions_are_independent_and_addressed_by_id() {
+    let root = fixture("acceptance/01_two_screen_app");
+    let path = format!("{root}/ContentView.swift");
+    with_engine(|c| {
+        // No session yet: tools explain, `list_sessions` is empty.
+        let out = c.try_call("get_ui_tree", json!({}));
+        assert_eq!(out.data["error"]["code"], "preview.none");
+        assert_eq!(c.call("list_sessions", json!({}))["sessions"], json!([]));
+        let first = c.call("open_preview", json!({ "path": path, "root": root }));
+        assert_eq!(first["session"], "s1");
+        // Without `session` or `new_session`, open_preview reuses the default session.
+        let again = c.call("open_preview", json!({ "path": path, "root": root }));
+        assert_eq!(
+            (again["session"].clone(), again["reloaded"].clone()),
+            (json!("s1"), json!(true))
+        );
+        let second = c.call(
+            "open_preview",
+            json!({ "path": path, "root": root, "new_session": true }),
+        );
+        assert_eq!(second["session"], "s2");
+        assert_eq!(second["reloaded"], false, "a new session starts fresh");
+        // State, environment and generation are per session.
+        c.call(
+            "type_text",
+            json!({ "target": { "id": "titleField" }, "text": "Milk", "session": "s1" }),
+        );
+        c.call(
+            "tap",
+            json!({ "target": { "id": "addButton" }, "session": "s1" }),
+        );
+        c.call(
+            "set_environment",
+            json!({ "appearance": "dark", "session": "s2" }),
+        );
+        let labels = |c: &mut Call, s: &str| -> Vec<Json> {
+            flatten(&c.call("get_ui_tree", json!({ "session": s })))
+                .into_iter()
+                .map(|e| e["label"].clone())
+                .collect()
+        };
+        assert!(labels(c, "s1").contains(&json!("Milk")));
+        assert!(!labels(c, "s2").contains(&json!("Milk")));
+        // The default is the session opened last: s2.
+        let tree = c.call("get_ui_tree", json!({}));
+        assert_eq!(
+            (tree["session"].clone(), tree["appearance"].clone()),
+            (json!("s2"), json!("dark"))
+        );
+        let s1 = c.call("screenshot", json!({ "session": "s1", "scale": 1 }));
+        assert_eq!(s1["appearance"], "light");
+        let list = c.call("list_sessions", json!({}));
+        assert_eq!(list["default"], "s2");
+        assert_eq!(list["sessions"][0]["session"], "s1");
+        assert_eq!(list["sessions"][0]["default"], false);
+        assert_eq!(list["sessions"][1]["appearance"], "dark");
+        assert_eq!(list["sessions"][1]["title"], "Tasks");
+        // Reopening s1 makes it the default again.
+        c.call(
+            "open_preview",
+            json!({ "path": path, "root": root, "session": "s1" }),
+        );
+        assert_eq!(c.call("list_sessions", json!({}))["default"], "s1");
+        // Unknown sessions are errors listing the open ones.
+        let out = c.try_call("tap", json!({ "target": "Add", "session": "s9" }));
+        assert_eq!(out.data["error"]["code"], "session.not-found");
+        assert_eq!(out.data["error"]["sessions"], json!(["s1", "s2"]));
+        let out = c.try_call("open_preview", json!({ "path": path, "session": "s9" }));
+        assert_eq!(out.data["error"]["code"], "session.not-found");
+        // A failed open in a new session leaves no session behind.
+        let out = c.try_call(
+            "open_preview",
+            json!({ "path": format!("{root}/Missing.swift"), "new_session": true }),
+        );
+        assert_eq!(out.data["error"]["code"], "file.not-found");
+        assert_eq!(c.0.sessions().len(), 2);
+        // Closing the default falls back to the session opened before it.
+        let closed = c.call("close_session", json!({ "session": "s1" }));
+        assert_eq!(
+            (closed["closed"].clone(), closed["default"].clone()),
+            (json!("s1"), json!("s2"))
+        );
+        let out = c.try_call("close_session", json!({ "session": "s1" }));
+        assert_eq!(out.data["error"]["code"], "session.not-found");
+        assert_eq!(c.tree()["session"], "s2");
+        // Session numbers are never reused.
+        let third = c.call(
+            "open_preview",
+            json!({ "path": path, "root": root, "new_session": true }),
+        );
+        assert_eq!(third["session"], "s3");
+        // An inline screenshot shows the addressed session.
+        let out = c.try_call(
+            "reset_state",
+            json!({ "session": "s2", "screenshot": true }),
+        );
+        assert_eq!(out.images.len(), 1);
+    });
+}
+
+#[test]
+fn sessions_of_one_target_share_its_index_and_reload_together() {
+    let work = repo().join("target/test-engine-sessions");
+    let _ = std::fs::remove_dir_all(&work);
+    for p in ["Shop", "DesignKit"] {
+        copy_dir(&repo().join("fixtures/projects").join(p), &work.join(p));
+    }
+    let card = work.join("Shop/Sources/ShopUI/ProductCard.swift");
+    let legacy = work.join("Shop/Sources/Legacy/ProductCard.swift");
+    with_engine(|c| {
+        let open = |c: &mut Call, file: &Path, new: bool| {
+            c.call(
+                "open_preview",
+                json!({ "path": file.to_string_lossy(), "new_session": new }),
+            )
+        };
+        open(c, &card, false);
+        assert_eq!(c.0.last_open().parsed, 3);
+        // A second window on the same target: its index and resources are not read again.
+        let s2 = open(c, &card, true);
+        assert_eq!(s2["session"], "s2");
+        let st = c.0.last_open();
+        assert_eq!((st.parsed, st.assets.sets_read), (0, 0), "{st:?}");
+        open(c, &legacy, true);
+        assert_eq!(c.0.sessions().len(), 3);
+
+        // An edit of the shared target reloads its two sessions, not the Legacy one, and
+        // parses the file once.
+        let source = std::fs::read_to_string(&card).unwrap();
+        std::fs::write(&card, source.replace("Add to cart", "Buy now")).unwrap();
+        assert_eq!(
+            c.0.sessions_affected_by(std::slice::from_ref(&card)),
+            [
+                swiftpeek_protocol::SessionId(1),
+                swiftpeek_protocol::SessionId(2)
+            ]
+        );
+        let reloaded = c.0.reload_changed(std::slice::from_ref(&card));
+        let ids: Vec<String> = reloaded.iter().map(|(id, _)| id.to_string()).collect();
+        assert_eq!(ids, ["s1", "s2"]);
+        assert!(
+            reloaded
+                .iter()
+                .all(|(_, o)| !o.is_error && o.data["reloaded"] == true)
+        );
+        let st = c.0.last_open();
+        assert_eq!(
+            (st.parsed, st.assets.dirs, st.assets.sets_read),
+            (0, 0, 0),
+            "the second session reuses the batch's refresh: {st:?}"
+        );
+        for s in ["s1", "s2"] {
+            let labels: Vec<Json> = flatten(&c.call("get_ui_tree", json!({ "session": s })))
+                .into_iter()
+                .map(|e| e["label"].clone())
+                .collect();
+            assert!(labels.contains(&json!("Buy now")), "{s}: {labels:?}");
+        }
+        // The Legacy target only reloads for its own files; a manifest change reaches all.
+        assert_eq!(
+            c.0.sessions_affected_by(std::slice::from_ref(&legacy)),
+            [swiftpeek_protocol::SessionId(3)]
+        );
+        assert_eq!(
+            c.0.sessions_affected_by(&[work.join("Shop/Package.swift")])
+                .len(),
+            3
+        );
+        assert!(
+            c.0.sessions_affected_by(&[work.join("Shop/README.md")])
+                .is_empty()
+        );
+        assert_eq!(
+            c.0.sessions_affected_by(&[]).len(),
+            3,
+            "overflow: everything"
+        );
+        // An unchanged reload of everything parses nothing.
+        let all = c.0.reload_changed(&[]);
+        assert_eq!(all.len(), 3);
+        assert_eq!(c.0.last_open().parsed, 0);
+    });
+}
+
+#[test]
+fn a_person_opening_a_file_gets_the_window_showing_it() {
+    let root = fixture("acceptance/01_two_screen_app");
+    let first = format!("{root}/ContentView.swift");
+    let second = fixture("acceptance/02_unsupported_apis/StoreView.swift");
+    with_engine(|c| {
+        // The app's empty window is session s1: the first file goes there.
+        let empty = c.0.new_session();
+        assert_eq!(empty.to_string(), "s1");
+        let out = c.0.open_for_person(&first);
+        assert_eq!(out.data["session"], "s1", "{}", out.summary);
+        // Another file: a new window.
+        let out = c.0.open_for_person(&second);
+        assert_eq!(out.data["session"], "s2", "{}", out.summary);
+        // The first file again: its window, reloaded, becomes the default.
+        let out = c.0.open_for_person(&first);
+        assert_eq!(out.data["session"], "s1");
+        assert_eq!(out.data["reloaded"], true);
+        assert_eq!(
+            c.0.default_session().map(|s| s.to_string()).as_deref(),
+            Some("s1")
+        );
+        assert_eq!(c.0.sessions().len(), 2);
+        // Window views and input are per session.
+        let v2 = c.0.view_of(swiftpeek_protocol::SessionId(2)).unwrap();
+        assert_eq!(v2.session.to_string(), "s2");
+        assert!(v2.list.is_some());
+        assert!(c.0.view_of(swiftpeek_protocol::SessionId(7)).is_none());
+        let out = c.0.input_to(
+            swiftpeek_protocol::SessionId(7),
+            crate::Input::Key(swiftpeek_protocol::KeyName::Return),
+        );
+        assert_eq!(out.data["error"]["code"], "session.not-found");
+        assert!(c.0.close_session(swiftpeek_protocol::SessionId(2)));
+        assert_eq!(c.0.sessions().len(), 1);
+    });
+}

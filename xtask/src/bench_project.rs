@@ -14,9 +14,12 @@
 //! Measured (wall clock, milliseconds): the cold `open_preview` (scope detection, index,
 //! resource scan, evaluation, layout), its screenshot, then `--runs` times each: a reload with
 //! nothing changed, a reload after an edit of the previewed file, after an edit of another
-//! file of the target, and after a color set changed; plus the index and the resource scan on
-//! their own (cold and warm). `--budget` fails when the cold open is above 1 500 ms or the p95 of
-//! a reload after an edit is above 150 ms (ADR-0026).
+//! file of the target, after a color set changed, and (Stage 14c) the hot reload of two
+//! sessions previewing the target after an edit (`Engine::reload_changed`, one index refresh
+//! and one resource scan for both); plus the index and the resource scan on their own (cold
+//! and warm). `--budget` fails when the cold open is above 1 500 ms, the p95 of a reload after
+//! an edit is above 150 ms (ADR-0026), or the p95 of the two-session reload is above 1.6 times
+//! that of one session plus 10 ms (ADR-0027: the shared work is not done twice).
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -37,6 +40,10 @@ pub(crate) struct BenchOptions {
 const COLD_OPEN_MS: f64 = 1500.0;
 /// p95 budget of a reload after an edit, in milliseconds.
 const EDIT_RELOAD_MS: f64 = 150.0;
+/// Most a two-session reload may cost, as a factor of the one-session reload (p95, plus
+/// [`TWO_SESSIONS_SLACK_MS`]): the evaluation is per session, the disk work is shared.
+const TWO_SESSIONS_FACTOR: f64 = 1.6;
+const TWO_SESSIONS_SLACK_MS: f64 = 10.0;
 
 impl BenchOptions {
     pub(crate) fn parse(root: &Path, args: &[&str]) -> Option<Self> {
@@ -427,6 +434,36 @@ fn run_engine(file: &Path, o: &BenchOptions, report: &mut Report) -> Result<(), 
         }
     }
     report.line("reload after a color set changed", &assets);
+
+    // A second session (window) on the same target, then hot reloads of both after an edit.
+    ok(&engine.execute(
+        parse_request(
+            "open_preview",
+            &json!({ "path": path, "new_session": true }),
+        )
+        .map_err(|e| e.to_string())?,
+    ))?;
+    if engine.last_open().parsed != 0 || engine.last_open().assets.sets_read != 0 {
+        return Err("a second session of the target read the disk again".into());
+    }
+    let mut both = Vec::new();
+    for n in 0..o.runs {
+        std::fs::write(file, source.replace("Tap ", &format!("Both{n} ")))
+            .map_err(|e| e.to_string())?;
+        let t = Instant::now();
+        let reloaded = engine.reload_changed(std::slice::from_ref(&file.to_path_buf()));
+        both.push(ms(t));
+        if reloaded.len() != 2 || reloaded.iter().any(|(_, o)| o.is_error) {
+            return Err(format!("{} sessions reloaded", reloaded.len()));
+        }
+        if engine.last_open().parsed != 0 {
+            return Err("the second session parsed the edit again".into());
+        }
+    }
+    report.line(
+        "hot reload of two sessions of the target after an edit",
+        &both,
+    );
     std::fs::write(file, &source).map_err(|e| e.to_string())?;
 
     if o.budget {
@@ -442,6 +479,15 @@ fn run_engine(file: &Path, o: &BenchOptions, report: &mut Report) -> Result<(), 
             let _ = writeln!(
                 report.text,
                 "\nFAIL: reload after an edit p95 {p95:.0} ms > {EDIT_RELOAD_MS} ms"
+            );
+            report.failures += 1;
+        }
+        let (_, p95_both, _) = stats(&both);
+        let limit = p95 * TWO_SESSIONS_FACTOR + TWO_SESSIONS_SLACK_MS;
+        if p95_both > limit {
+            let _ = writeln!(
+                report.text,
+                "\nFAIL: two-session reload p95 {p95_both:.0} ms > {limit:.0} ms ({TWO_SESSIONS_FACTOR} × one session + {TWO_SESSIONS_SLACK_MS} ms)"
             );
             report.failures += 1;
         }

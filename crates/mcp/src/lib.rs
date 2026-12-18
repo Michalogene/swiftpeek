@@ -46,7 +46,7 @@ mod code {
     pub(crate) const UNSUPPORTED_VERSION: i64 = -32022;
 }
 
-const INSTRUCTIONS: &str = "SwiftPeek previews SwiftUI screens on a simulated iPhone, without a Mac. Loop: open_preview {path} → screenshot {appearance: \"both\"} → get_ui_tree (elements with refs like e12, roles, labels, ids, frames) → tap / drag / type_text / scroll / navigate_back (each settles and returns a UI diff; add screenshot: true to see the result) → get_diagnostics. Unsupported APIs (UIKit, MapKit…) render as placeholders and are reported as diagnostics; the rest of the screen stays interactive. After editing a file, call open_preview again to reload it (the window app also reloads on save, keeping view state).";
+const INSTRUCTIONS: &str = "SwiftPeek previews SwiftUI screens on a simulated iPhone, without a Mac. Loop: open_preview {path} → screenshot {appearance: \"both\"} → get_ui_tree (elements with refs like e12, roles, labels, ids, frames) → tap / drag / type_text / scroll / navigate_back (each settles and returns a UI diff; add screenshot: true to see the result) → get_diagnostics. Unsupported APIs (UIKit, MapKit…) render as placeholders and are reported as diagnostics; the rest of the screen stays interactive. After editing a file, call open_preview again to reload it (the window app also reloads on save, keeping view state). Several previews side by side: open_preview {path, new_session: true} returns a new session id (\"s2\"); pass session to the other tools (default: the session opened last); list_sessions / close_session manage them.";
 
 /// Executes tool requests.
 pub trait Backend {

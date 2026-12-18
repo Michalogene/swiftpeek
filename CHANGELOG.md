@@ -7,6 +7,14 @@ All notable changes to SwiftPeek are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- Several previews at once (ADR-0027): preview sessions (`s1`, `s2`…) with their own state,
+  refs, generation and environment. `open_preview` returns `session` and takes `session` or
+  `new_session: true`; every other tool takes `session` (default: the session opened last);
+  new tools `list_sessions` and `close_session`. The window app shows one window per session
+  (Ctrl+N opens the preview in a new window, Ctrl+W closes one, titles end with the session
+  id); `swiftpeek <file>` reuses the window showing the file or opens a new one; a save
+  reloads only the windows of the edited target, sharing one index refresh and one resource
+  scan between windows of the same target.
 - HIG checks on the rendered screen (`crates/lint`): touch targets under 44×44 pt, content
   under the Dynamic Island / status bar / home indicator, offscreen content, text contrast
   measured on the pixels (WCAG 2), truncated or clipped text, overlapping texts and hit

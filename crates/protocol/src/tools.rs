@@ -17,6 +17,8 @@ pub const TOOL_NAMES: &[&str] = &[
     "set_environment",
     "get_diagnostics",
     "reset_state",
+    "list_sessions",
+    "close_session",
     "capabilities",
 ];
 
@@ -36,7 +38,22 @@ fn shot() -> Json {
     })
 }
 
+fn session() -> Json {
+    json!({
+        "type": "string",
+        "pattern": "^s[0-9]+$",
+        "description": "The session to act on (\"s1\", returned by open_preview). Default: the session opened last."
+    })
+}
+
 fn tool(name: &str, title: &str, description: &str, properties: Json, required: &[&str]) -> Json {
+    // Every tool but `capabilities` and `list_sessions` addresses a session.
+    let mut properties = properties;
+    if !matches!(name, "capabilities" | "list_sessions")
+        && let Json::Object(m) = &mut properties
+    {
+        m.insert("session".to_owned(), session());
+    }
     json!({
         "name": name,
         "title": title,
@@ -57,12 +74,13 @@ pub fn tool_specs() -> Vec<Json> {
         tool(
             "open_preview",
             "Open preview",
-            "Open a SwiftUI preview (#Preview / PreviewProvider) of a .swift file and render it on a simulated iPhone. Returns the file's previews, the active one, a diagnostics summary and the generation number. Call it again after editing the file to reload (a file that no longer parses keeps the last good render, with stale: true). Typical loop: open_preview → screenshot {appearance: both} → get_ui_tree → tap / type_text → get_diagnostics.",
+            "Open a SwiftUI preview (#Preview / PreviewProvider) of a .swift file and render it on a simulated iPhone. Returns the file's previews, the active one, a diagnostics summary and the generation number. Call it again after editing the file to reload (a file that no longer parses keeps the last good render, with stale: true). Typical loop: open_preview → screenshot {appearance: both} → get_ui_tree → tap / type_text → get_diagnostics. The result names its session (\"s1\"); without `session` or `new_session` the preview opens in the default session (the one opened last), replacing what it showed. new_session: true opens a second preview side by side (its own state, refs, generation and environment; another window in the app); pass `session` to the other tools to address it.",
             json!({
                 "path": { "type": "string", "description": "The .swift file (absolute, or relative to the server's working directory)." },
                 "preview": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "string" }], "description": "Preview index (from 0) or name. Default: the first preview." },
                 "view": { "type": "string", "description": "A View type to show when the file has no preview (e.g. ContentView)." },
                 "root": { "type": "string", "description": "Project root (default: the nearest directory with Package.swift, *.xcodeproj or .git)." },
+                "new_session": { "type": "boolean", "description": "Open in a new session (a new window in the app) instead of the default or given one." },
                 "screenshot": shot()
             }),
             &["path"],
@@ -201,6 +219,20 @@ pub fn tool_specs() -> Vec<Json> {
             "Forget all view state (@State, navigation, focus, scroll offsets), as a fresh launch of the preview.",
             json!({ "screenshot": shot() }),
             &[],
+        ),
+        tool(
+            "list_sessions",
+            "List sessions",
+            "The open preview sessions: id, file, preview, screen title, device, appearance, generation, and which one is the default (the session opened last, used when a tool gets no `session`).",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "close_session",
+            "Close session",
+            "Close a preview session (its window in the app). The default becomes the session opened last among the others.",
+            json!({}),
+            &["session"],
         ),
         tool(
             "capabilities",

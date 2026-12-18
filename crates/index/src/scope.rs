@@ -222,6 +222,33 @@ impl Scope {
         }
     }
 
+    /// `true` when a change of `path` (created, modified or deleted) can change a preview of
+    /// this scope: one of its manifests, a new `Package.swift` under its root, a file under a
+    /// source directory or a source file (not excluded), or a resource. A folder scope covers
+    /// everything under its root. The window app reloads only the sessions whose scope
+    /// covers a changed path (Stage 14c). Paths compare without the `\\?\` prefix of
+    /// canonical Windows paths.
+    #[must_use]
+    pub fn covers(&self, path: &Path) -> bool {
+        let path = plain(path);
+        let under = |base: &Path| path.starts_with(plain(base));
+        if self.manifests.iter().any(|m| plain(m) == path) {
+            return true;
+        }
+        if path.file_name().is_some_and(|n| n == "Package.swift") && under(&self.root) {
+            return true;
+        }
+        let Some(src) = &self.sources else {
+            return under(&self.root);
+        };
+        if src.exclude.iter().any(|e| under(e)) {
+            return false;
+        }
+        src.dirs.iter().any(|d| under(d))
+            || src.files.iter().any(|f| plain(f) == path)
+            || self.resources.iter().any(|r| under(r))
+    }
+
     /// The Swift files of the scope, as sorted index keys.
     #[must_use]
     pub fn swift_files(&self) -> Vec<String> {
@@ -304,6 +331,16 @@ fn walk_swift(dir: &Path, out: &mut Vec<(PathBuf, Option<Stamp>)>) {
                 out.push((e.path(), crate::project::entry_stamp(&e)));
             }
         }
+    }
+}
+
+/// `path` without the verbatim prefix of canonical Windows paths (`\\?\C:\…` → `C:\…`),
+/// `.` and `..` resolved.
+fn plain(path: &Path) -> PathBuf {
+    let s = path.to_string_lossy();
+    match s.strip_prefix(r"\\?\") {
+        Some(rest) if !rest.starts_with("UNC") => normalize(Path::new(rest)),
+        _ => normalize(path),
     }
 }
 

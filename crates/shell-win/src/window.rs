@@ -1,9 +1,11 @@
-//! The floating iPhone window: a borderless layered window (`UpdateLayeredWindow`, per-pixel
-//! alpha) showing the device frame, always on top by default, dragged by its bezel, with a
-//! toolbar that appears on hover (ARCHITECTURE §4.9, ADR-0012).
+//! The floating iPhone windows: one borderless layered window (`UpdateLayeredWindow`,
+//! per-pixel alpha) per preview session, showing the device frame, always on top by default,
+//! dragged by its bezel, with a toolbar that appears on hover (ARCHITECTURE §4.9, ADR-0012,
+//! ADR-0027).
 //!
-//! The UI thread never renders the preview: the engine thread publishes frames (see
-//! `app.rs`); the window composes the toolbar over the newest frame and pushes the pixels.
+//! The UI thread never renders a preview: the engine thread publishes frames (see `app.rs`);
+//! a window composes the toolbar over its newest frame and pushes the pixels. A message-only
+//! controller window creates and closes the device windows when the engine's sessions change.
 //! Idle = blocked in `GetMessageW`; there is no timer.
 //!
 //! Input: click = tap, holding the button still for half a second = long press, drag on the
@@ -11,16 +13,17 @@
 //! characters and IME results (`WM_CHAR`) = typing into the focused field, Return / Escape /
 //! Backspace / Delete / arrows / Home / End = keys (Escape goes back without a focused field),
 //! Ctrl+V pastes text, Ctrl+C copies a screenshot, Ctrl+D toggles dark mode, Ctrl+R resets the
-//! state, Ctrl+T toggles always-on-top, Ctrl+plus / minus / 0 zoom; a file dropped on the
-//! window opens it; right click opens the menu.
+//! state, Ctrl+T toggles always-on-top, Ctrl+N opens the preview in a new window, Ctrl+W closes
+//! the window, Ctrl+plus / minus / 0 zoom; a file dropped on a window opens it there; right
+//! click opens the menu. Every input goes to the window's own session.
 
 use std::cell::RefCell;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use swiftpeek_engine::{Engine, Input};
+use swiftpeek_engine::{Engine, Input, SessionId};
 use swiftpeek_layout::Point;
-use swiftpeek_protocol::{Appearance, Command, KeyName, Orientation, Request};
+use swiftpeek_protocol::{Appearance, Command, KeyName, Orientation, PreviewSel, Request};
 use swiftpeek_render::{Color, DisplayList, Item, Paint, PathEl, Rect, Shape, Size};
 use swiftpeek_runtime::{DynamicTypeSize, Scheme};
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
@@ -59,7 +62,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::app::{
-    App, WM_APP_FRAME, WM_APP_QUIT, WM_APP_SHOW, WindowFrame, absolute, dropped_file, open_request,
+    App, WM_APP_FRAME, WM_APP_QUIT, WM_APP_SHOW, WM_APP_SHOW_ALL, WM_APP_SYNC, WinShared,
+    WindowFrame, absolute, dropped_file, open_request,
 };
 use crate::clipboard;
 use crate::sys::wide;
@@ -127,6 +131,8 @@ pub(crate) mod cmd {
     pub(crate) const RTL: usize = 1210;
     pub(crate) const INSPECTOR: usize = 1211;
     pub(crate) const THEME: usize = 1212;
+    pub(crate) const NEW_WINDOW: usize = 1213;
+    pub(crate) const QUIT: usize = 1214;
     /// Dynamic Type sizes, `TEXT_SIZE + index` in `DynamicTypeSize::ALL`.
     pub(crate) const TEXT_SIZE: usize = 1300;
     /// Locales, `LOCALE + index` in `swiftpeek_runtime::locale::ALL`.
@@ -233,10 +239,14 @@ impl Dib {
     }
 }
 
-/// The window's state (UI thread only).
+/// A window's state (UI thread only).
 struct Ui {
     hwnd: HWND,
     app: Arc<App>,
+    /// What the window shares with the engine hook (its session, frame slot, scale…).
+    win: Arc<WinShared>,
+    /// The person closed it (its session is closed too; the last one quits the app).
+    closed_by_user: bool,
     dpi: u32,
     zoom: f32,
     topmost: bool,
@@ -261,9 +271,24 @@ struct Ui {
     shown: bool,
 }
 
-thread_local! {
-    static UI: RefCell<Option<Ui>> = const { RefCell::new(None) };
+/// The controller's state (UI thread only).
+struct Controller {
+    app: Arc<App>,
+    hidden: bool,
+    /// Sessions whose window the person closed, until the engine has closed them too.
+    closing: Vec<SessionId>,
+    /// Placement of the first window (computed before the engine started).
+    first: Option<Placement>,
 }
+
+thread_local! {
+    static UI: RefCell<Vec<Ui>> = const { RefCell::new(Vec::new()) };
+    static CONTROLLER: RefCell<Option<Controller>> = const { RefCell::new(None) };
+}
+
+/// Class names of the device windows and of the controller.
+const WINDOW_CLASS: &str = "SwiftPeekWindow";
+const CONTROLLER_CLASS: &str = "SwiftPeekController";
 
 /// Makes the process per-monitor DPI aware (before any window exists).
 pub(crate) fn init_dpi() {
@@ -431,15 +456,15 @@ pub(crate) fn clamp_to_work(x: i32, y: i32, w: i32, h: i32, work: &RECT) -> (i32
 /// Pixels between the window and the edges of the work area when it is first placed.
 const EDGE: i32 = 24;
 
-/// Creates the window and runs the message loop until it is closed.
-pub(crate) fn run(app: &Arc<App>, hidden: bool, placement: Placement) -> i32 {
-    let class = wide("SwiftPeekWindow");
+/// Registers a window class with `proc`.
+fn register(name: &str, proc: unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT) {
+    let class = wide(name);
     // SAFETY: the module handle of this executable.
     let instance = unsafe { GetModuleHandleW(std::ptr::null()) };
     let wc = WNDCLASSEXW {
         cbSize: u32::try_from(size_of::<WNDCLASSEXW>()).unwrap_or(0),
         style: 0,
-        lpfnWndProc: Some(wndproc),
+        lpfnWndProc: Some(proc),
         cbClsExtra: 0,
         cbWndExtra: 0,
         hInstance: instance,
@@ -453,9 +478,90 @@ pub(crate) fn run(app: &Arc<App>, hidden: bool, placement: Placement) -> i32 {
     };
     // SAFETY: `wc` is fully initialised and `class` outlives the registration call.
     unsafe { RegisterClassExW(&raw const wc) };
+}
+
+/// Creates the controller, then runs the message loop until the app closes (the person
+/// closed the last window, or `swiftpeek quit`).
+pub(crate) fn run(app: &Arc<App>, hidden: bool, placement: Placement) -> i32 {
+    register(WINDOW_CLASS, wndproc);
+    register(CONTROLLER_CLASS, controller_proc);
+    let class = wide(CONTROLLER_CLASS);
+    // SAFETY: the module handle of this executable.
+    let instance = unsafe { GetModuleHandleW(std::ptr::null()) };
+    // `HWND_MESSAGE`: a message-only window (never shown, no z-order).
+    let message_parent = -3isize as HWND;
+    // SAFETY: the class was registered above.
+    let controller = unsafe {
+        CreateWindowExW(
+            0,
+            class.as_ptr(),
+            class.as_ptr(),
+            0,
+            0,
+            0,
+            0,
+            0,
+            message_parent,
+            std::ptr::null_mut(),
+            instance,
+            std::ptr::null(),
+        )
+    };
+    if controller.is_null() {
+        crate::app::log("cannot create the controller window");
+        return 2;
+    }
+    CONTROLLER.with(|c| {
+        *c.borrow_mut() = Some(Controller {
+            app: Arc::clone(app),
+            hidden,
+            closing: Vec::new(),
+            first: Some(placement),
+        });
+    });
+    app.shared
+        .controller
+        .store(controller as usize, Ordering::Release);
+    // The sessions the engine may already have (the first window's): windows for them now.
+    app.shared.post_controller(WM_APP_SYNC);
+    // SAFETY: a standard message loop on the thread that owns the windows.
+    let mut msg: MSG = unsafe { std::mem::zeroed() };
+    loop {
+        // SAFETY: `msg` is a valid out pointer.
+        let r = unsafe { GetMessageW(&raw mut msg, std::ptr::null_mut(), 0, 0) };
+        if r <= 0 {
+            break;
+        }
+        // SAFETY: `msg` was filled by `GetMessageW`.
+        unsafe {
+            TranslateMessage(&raw const msg);
+            DispatchMessageW(&raw const msg);
+        }
+    }
+    app.shared.controller.store(0, Ordering::Release);
+    for w in app
+        .shared
+        .windows
+        .lock()
+        .map(|w| w.clone())
+        .unwrap_or_default()
+    {
+        w.hwnd.store(0, Ordering::Release);
+    }
+    UI.with(|c| c.borrow_mut().clear());
+    CONTROLLER.with(|c| c.borrow_mut().take());
+    0
+}
+
+/// Creates the window of `win` (hidden until its first frame) on the work area of
+/// `placement`; `false` if Windows refused.
+fn create_window(app: &Arc<App>, win: &Arc<WinShared>, hidden: bool, placement: Placement) -> bool {
+    let class = wide(WINDOW_CLASS);
+    // SAFETY: the module handle of this executable.
+    let instance = unsafe { GetModuleHandleW(std::ptr::null()) };
     let work = placement.work;
     let title = wide("SwiftPeek");
-    // SAFETY: the class was registered above; a borderless layered popup, initially
+    // SAFETY: the class was registered by `run`; a borderless layered popup, initially
     // hidden; its size is set by the first `UpdateLayeredWindow`.
     let hwnd = unsafe {
         CreateWindowExW(
@@ -474,8 +580,8 @@ pub(crate) fn run(app: &Arc<App>, hidden: bool, placement: Placement) -> i32 {
         )
     };
     if hwnd.is_null() {
-        crate::app::log("cannot create the window");
-        return 2;
+        crate::app::log("cannot create a window");
+        return false;
     }
     // SAFETY: `hwnd` is our window.
     unsafe { DragAcceptFiles(hwnd, 1) };
@@ -492,6 +598,8 @@ pub(crate) fn run(app: &Arc<App>, hidden: bool, placement: Placement) -> i32 {
     let ui = Ui {
         hwnd,
         app: Arc::clone(app),
+        win: Arc::clone(win),
+        closed_by_user: false,
         dpi,
         zoom,
         topmost: true,
@@ -512,33 +620,152 @@ pub(crate) fn run(app: &Arc<App>, hidden: bool, placement: Placement) -> i32 {
     };
     // Same as the placement's unless the window landed on a monitor of another DPI (then the
     // engine renders again: the scale is part of its frame key).
-    app.shared.set_scale(ui.scale());
+    win.set_scale(ui.scale());
     crate::app::timing("window created");
-    UI.with(|c| *c.borrow_mut() = Some(ui));
-    app.shared.hwnd.store(hwnd as usize, Ordering::Release);
+    UI.with(|c| c.borrow_mut().push(ui));
+    win.hwnd.store(hwnd as usize, Ordering::Release);
     // The first frame (the empty screen or the opened file): one the engine rendered while the
     // window was being created waits in the slot (nobody could be told); otherwise the engine
-    // renders it now (nothing published yet) and posts it.
-    // SAFETY: `hwnd` is our window; `PostMessageW` only queues a message.
-    unsafe { windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(hwnd, WM_APP_FRAME, 0, 0) };
+    // renders it now and posts it.
+    win.post(WM_APP_FRAME);
+    let empty_slot = win.frame.lock().map(|f| f.is_none()).unwrap_or(true);
+    if empty_slot {
+        win.force.store(true, Ordering::Release);
+    }
     app.engine.post(|_: &mut Engine| {});
-    // SAFETY: a standard message loop on the thread that owns the window.
-    let mut msg: MSG = unsafe { std::mem::zeroed() };
-    loop {
-        // SAFETY: `msg` is a valid out pointer.
-        let r = unsafe { GetMessageW(&raw mut msg, std::ptr::null_mut(), 0, 0) };
-        if r <= 0 {
-            break;
+    true
+}
+
+/// Matches the windows to the engine's sessions: a window for each new session, closes the
+/// windows of sessions that are gone. Without any session (an agent closed the last one) a
+/// new empty session is made, so that a window stays.
+fn sync_windows() {
+    let Some((app, hidden, first)) = CONTROLLER.with(|c| {
+        let c = c.try_borrow().ok()?;
+        let c = c.as_ref()?;
+        Some((Arc::clone(&c.app), c.hidden, c.first))
+    }) else {
+        return;
+    };
+    let sessions = app
+        .shared
+        .sessions
+        .lock()
+        .map(|s| s.clone())
+        .unwrap_or_default();
+    let closing = CONTROLLER.with(|c| {
+        c.try_borrow_mut()
+            .ok()
+            .and_then(|mut c| {
+                c.as_mut().map(|c| {
+                    c.closing.retain(|s| sessions.contains(s));
+                    c.closing.clone()
+                })
+            })
+            .unwrap_or_default()
+    });
+    // Windows of sessions that are gone.
+    let gone: Vec<HWND> = UI.with(|c| {
+        c.try_borrow()
+            .map(|uis| {
+                uis.iter()
+                    .filter(|u| !sessions.contains(&u.win.session))
+                    .map(|u| u.hwnd)
+                    .collect()
+            })
+            .unwrap_or_default()
+    });
+    for h in gone {
+        // SAFETY: destroys our own window (its WM_DESTROY forgets it).
+        unsafe { DestroyWindow(h) };
+    }
+    if sessions.is_empty() {
+        // The engine has not made the first session yet, or an agent closed the last one.
+        if first.is_none() {
+            app.engine.post(|e: &mut Engine| {
+                if e.sessions().is_empty() {
+                    let _ = e.new_session();
+                }
+            });
         }
-        // SAFETY: `msg` was filled by `GetMessageW`.
-        unsafe {
-            TranslateMessage(&raw const msg);
-            DispatchMessageW(&raw const msg);
+        return;
+    }
+    for &session in &sessions {
+        if closing.contains(&session) {
+            continue;
+        }
+        let shown = UI.with(|c| {
+            c.try_borrow()
+                .map(|uis| uis.iter().any(|u| u.win.session == session))
+                .unwrap_or(true)
+        });
+        if shown {
+            continue;
+        }
+        let pending = app.shared.window(session);
+        let placement = match (&pending, first) {
+            (Some(_), Some(p)) => p,
+            _ => initial_placement(),
+        };
+        let win = pending.unwrap_or_else(|| {
+            let w = Arc::new(WinShared::new(session, placement.scale()));
+            if let Ok(mut ws) = app.shared.windows.lock() {
+                ws.push(Arc::clone(&w));
+            }
+            w
+        });
+        CONTROLLER.with(|c| {
+            if let Ok(mut c) = c.try_borrow_mut()
+                && let Some(c) = c.as_mut()
+            {
+                c.first = None;
+            }
+        });
+        if !create_window(&app, &win, hidden, placement)
+            && let Ok(mut ws) = app.shared.windows.lock()
+        {
+            ws.retain(|w| w.session != session);
         }
     }
-    app.shared.hwnd.store(0, Ordering::Release);
-    UI.with(|c| c.borrow_mut().take());
-    0
+}
+
+/// Handles of every device window.
+fn all_windows() -> Vec<HWND> {
+    UI.with(|c| {
+        c.try_borrow()
+            .map(|uis| uis.iter().map(|u| u.hwnd).collect())
+            .unwrap_or_default()
+    })
+}
+
+/// The window procedure of the controller.
+unsafe extern "system" fn controller_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    match msg {
+        WM_APP_SYNC => {
+            sync_windows();
+            0
+        }
+        WM_APP_SHOW_ALL => {
+            for h in all_windows() {
+                // SAFETY: queues a message to our own window.
+                unsafe {
+                    windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(h, WM_APP_SHOW, 0, 0)
+                };
+            }
+            0
+        }
+        WM_APP_QUIT => {
+            for h in all_windows() {
+                // SAFETY: destroys our own window.
+                unsafe { DestroyWindow(h) };
+            }
+            // SAFETY: ends this thread's message loop.
+            unsafe { PostQuitMessage(0) };
+            0
+        }
+        // SAFETY: default processing of a message of our window.
+        _ => unsafe { DefWindowProcW(hwnd, msg, wp, lp) },
+    }
 }
 
 fn loword(v: usize) -> i32 {
@@ -563,21 +790,35 @@ impl Ui {
         (TOOLBAR * scale).round() as u32
     }
 
+    /// The session this window shows.
+    fn session(&self) -> SessionId {
+        self.win.session
+    }
+
     /// Asks the engine thread for a frame at the current scale.
     fn rescale(&mut self) {
         let s = self.scale();
-        self.app.shared.set_scale(s);
-        self.app.shared.force.store(true, Ordering::Release);
+        self.win.set_scale(s);
+        self.win.force.store(true, Ordering::Release);
+        self.app.engine.post(|_: &mut Engine| {});
+    }
+
+    /// Re-renders this window's frame (an overlay was toggled).
+    fn redraw(&self) {
+        self.win.force.store(true, Ordering::Release);
         self.app.engine.post(|_: &mut Engine| {});
     }
 
     fn post_input(&self, input: Input) {
+        let session = self.session();
         self.app.engine.post(move |e: &mut Engine| {
-            let _ = e.input(input);
+            let _ = e.input_to(session, input);
         });
     }
 
+    /// Runs `req` on this window's session.
     fn post_request(&self, req: Request) {
+        let req = req.in_session(self.session());
         self.app.engine.post(move |e: &mut Engine| {
             let _ = e.execute(req);
         });
@@ -713,7 +954,7 @@ impl Ui {
             let on = match t {
                 Tool::Pin => self.topmost,
                 Tool::Appearance => f.scheme == Scheme::Dark,
-                Tool::Hig => self.app.shared.overlay.load(Ordering::Acquire),
+                Tool::Hig => self.win.overlay.load(Ordering::Acquire),
                 _ => false,
             };
             if self.hot == Some(*t) || on {
@@ -787,108 +1028,87 @@ impl Ui {
         match id {
             cmd::DARK => {
                 let dark = f.is_none_or(|f| f.scheme == Scheme::Light);
-                self.post_request(Request {
-                    command: Command::SetEnvironment {
-                        device: None,
-                        appearance: Some(if dark {
-                            Appearance::Dark
-                        } else {
-                            Appearance::Light
-                        }),
-                        orientation: None,
-                        dynamic_type: None,
-                        locale: None,
-                        right_to_left: None,
-                        theme: None,
-                    },
-                    screenshot: false,
-                });
+                self.post_request(Request::new(Command::SetEnvironment {
+                    device: None,
+                    appearance: Some(if dark {
+                        Appearance::Dark
+                    } else {
+                        Appearance::Light
+                    }),
+                    orientation: None,
+                    dynamic_type: None,
+                    locale: None,
+                    right_to_left: None,
+                    theme: None,
+                }));
             }
-            cmd::RESET => self.post_request(Request {
-                command: Command::ResetState,
-                screenshot: false,
-            }),
+            cmd::RESET => self.post_request(Request::new(Command::ResetState)),
             cmd::ROTATE => {
                 let landscape = f.is_some_and(|f| f.device.is_landscape());
-                self.post_request(Request {
-                    command: Command::SetEnvironment {
-                        device: None,
-                        appearance: None,
-                        orientation: Some(if landscape {
-                            Orientation::Portrait
-                        } else {
-                            Orientation::Landscape
-                        }),
-                        dynamic_type: None,
-                        locale: None,
-                        right_to_left: None,
-                        theme: None,
-                    },
-                    screenshot: false,
-                });
+                self.post_request(Request::new(Command::SetEnvironment {
+                    device: None,
+                    appearance: None,
+                    orientation: Some(if landscape {
+                        Orientation::Portrait
+                    } else {
+                        Orientation::Landscape
+                    }),
+                    dynamic_type: None,
+                    locale: None,
+                    right_to_left: None,
+                    theme: None,
+                }));
             }
             id if (cmd::TEXT_SIZE..cmd::TEXT_SIZE + DynamicTypeSize::ALL.len()).contains(&id) => {
                 if let Some(d) = DynamicTypeSize::ALL.get(id - cmd::TEXT_SIZE) {
-                    self.post_request(Request {
-                        command: Command::SetEnvironment {
-                            device: None,
-                            appearance: None,
-                            orientation: None,
-                            dynamic_type: Some(d.as_str().to_owned()),
-                            locale: None,
-                            right_to_left: None,
-                            theme: None,
-                        },
-                        screenshot: false,
-                    });
+                    self.post_request(Request::new(Command::SetEnvironment {
+                        device: None,
+                        appearance: None,
+                        orientation: None,
+                        dynamic_type: Some(d.as_str().to_owned()),
+                        locale: None,
+                        right_to_left: None,
+                        theme: None,
+                    }));
                 }
             }
             cmd::RTL => {
                 let rtl = !f.is_some_and(|f| f.right_to_left);
-                self.post_request(Request {
-                    command: Command::SetEnvironment {
-                        device: None,
-                        appearance: None,
-                        orientation: None,
-                        dynamic_type: None,
-                        locale: None,
-                        right_to_left: Some(rtl),
-                        theme: None,
-                    },
-                    screenshot: false,
-                });
+                self.post_request(Request::new(Command::SetEnvironment {
+                    device: None,
+                    appearance: None,
+                    orientation: None,
+                    dynamic_type: None,
+                    locale: None,
+                    right_to_left: Some(rtl),
+                    theme: None,
+                }));
             }
             cmd::THEME => {
                 let ios26 = !f.is_some_and(|f| f.ios26);
-                self.post_request(Request {
-                    command: Command::SetEnvironment {
-                        device: None,
-                        appearance: None,
-                        orientation: None,
-                        dynamic_type: None,
-                        locale: None,
-                        right_to_left: None,
-                        theme: Some(Some(if ios26 { 26 } else { 18 })),
-                    },
-                    screenshot: false,
-                });
+                self.post_request(Request::new(Command::SetEnvironment {
+                    device: None,
+                    appearance: None,
+                    orientation: None,
+                    dynamic_type: None,
+                    locale: None,
+                    right_to_left: None,
+                    theme: Some(Some(if ios26 { 26 } else { 18 })),
+                }));
             }
             id if (cmd::LOCALE..cmd::LOCALE + swiftpeek_runtime::locale::ALL.len())
                 .contains(&id) =>
             {
                 if let Some(l) = swiftpeek_runtime::locale::ALL.get(id - cmd::LOCALE) {
-                    self.post_request(Request {
-                        command: Command::SetEnvironment {
-                            device: None,
-                            appearance: None,
-                            orientation: None,
-                            dynamic_type: None,
-                            locale: Some(l.id.to_owned()),
-                            right_to_left: None,
-                            theme: None,
-                        },
-                        screenshot: false,
-                    });
+                    self.post_request(Request::new(Command::SetEnvironment {
+                        device: None,
+                        appearance: None,
+                        orientation: None,
+                        dynamic_type: None,
+                        locale: Some(l.id.to_owned()),
+                        right_to_left: None,
+                        theme: None,
+                    }));
                 }
             }
             cmd::TOPMOST => {
@@ -897,16 +1117,14 @@ impl Ui {
             }
             cmd::COPY => self.copy_screenshot(),
             cmd::HIG => {
-                let on = !self.app.shared.overlay.load(Ordering::Acquire);
-                self.app.shared.overlay.store(on, Ordering::Release);
-                self.app.shared.force.store(true, Ordering::Release);
-                self.app.engine.post(|_: &mut Engine| {});
+                let on = !self.win.overlay.load(Ordering::Acquire);
+                self.win.overlay.store(on, Ordering::Release);
+                self.redraw();
             }
             cmd::INSPECTOR => {
-                let on = !self.app.shared.inspector.load(Ordering::Acquire);
-                self.app.shared.inspector.store(on, Ordering::Release);
-                self.app.shared.force.store(true, Ordering::Release);
-                self.app.engine.post(|_: &mut Engine| {});
+                let on = !self.win.inspector.load(Ordering::Acquire);
+                self.win.inspector.store(on, Ordering::Release);
+                self.redraw();
             }
             cmd::ZOOM_IN => self.set_zoom(self.zoom * ZOOM_STEP),
             cmd::ZOOM_OUT => self.set_zoom(self.zoom / ZOOM_STEP),
@@ -919,7 +1137,26 @@ impl Ui {
                 let h = swiftpeek_runtime::bezel::geometry(device_h).size.height;
                 self.set_zoom(actual_size_zoom(work.bottom - work.top, self.dpi, h));
             }
-            cmd::CLOSE => return Some(After::Destroy),
+            cmd::CLOSE => {
+                self.closed_by_user = true;
+                return Some(After::Destroy);
+            }
+            cmd::QUIT => self.app.shared.post_controller(WM_APP_QUIT),
+            cmd::NEW_WINDOW => {
+                // The same preview in a new session: its own state and environment.
+                if let Some(file) = f.and_then(|f| f.file.clone()) {
+                    let req = Request::new(Command::OpenPreview {
+                        path: file.display().to_string(),
+                        preview: f.and_then(|f| f.preview).map(PreviewSel::Index),
+                        view: None,
+                        root: None,
+                        new_session: true,
+                    });
+                    self.app.engine.post(move |e: &mut Engine| {
+                        let _ = e.execute(req);
+                    });
+                }
+            }
             id if (cmd::PREVIEW..cmd::DEVICE).contains(&id) => {
                 if let Some(file) = f.and_then(|f| f.file.clone()) {
                     self.post_request(open_request(
@@ -930,18 +1167,15 @@ impl Ui {
             }
             id if (cmd::DEVICE..cmd::DARK).contains(&id) => {
                 if let Some(d) = swiftpeek_devices::ALL.get(id - cmd::DEVICE) {
-                    self.post_request(Request {
-                        command: Command::SetEnvironment {
-                            device: Some(d.id.to_owned()),
-                            appearance: None,
-                            orientation: None,
-                            dynamic_type: None,
-                            locale: None,
-                            right_to_left: None,
-                            theme: None,
-                        },
-                        screenshot: false,
-                    });
+                    self.post_request(Request::new(Command::SetEnvironment {
+                        device: Some(d.id.to_owned()),
+                        appearance: None,
+                        orientation: None,
+                        dynamic_type: None,
+                        locale: None,
+                        right_to_left: None,
+                        theme: None,
+                    }));
                 }
             }
             _ => {}
@@ -970,14 +1204,12 @@ impl Ui {
     /// Copies a screenshot of the screen at the device's native scale.
     fn copy_screenshot(&self) {
         let hwnd = self.hwnd as usize;
-        let req = Request {
-            command: Command::Screenshot {
-                appearance: Appearance::Current,
-                scale: self.frame.as_ref().map(|f| f32::from(f.device.scale)),
-                frame: false,
-            },
-            screenshot: false,
-        };
+        let req = Request::new(Command::Screenshot {
+            appearance: Appearance::Current,
+            scale: self.frame.as_ref().map(|f| f32::from(f.device.scale)),
+            frame: false,
+        })
+        .in_session(self.session());
         let out = self.app.engine.call(req);
         if let Some(png) = out.images.first()
             && let Ok(img) = swiftpeek_render::decode_png(&png.bytes)
@@ -1025,6 +1257,8 @@ impl Ui {
             0x48 => self.command(cmd::HIG),
             0x49 => self.command(cmd::INSPECTOR),
             0x4C => self.command(cmd::ROTATE),
+            0x4E => self.command(cmd::NEW_WINDOW),
+            0x57 => self.command(cmd::CLOSE),
             _ => {
                 // SAFETY: a pure lookup in the active keyboard layout.
                 let ch = unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_CHAR) };
@@ -1120,9 +1354,13 @@ impl Ui {
     }
 
     fn new_frame(&mut self) -> Option<After> {
-        let frame = self.app.shared.frame.lock().ok()?.take()?;
-        // A frame of an older scale (zoom in progress): wait for the right one.
-        let title = window_title(frame.key.as_deref(), frame.hig, frame.voiceover);
+        let frame = self.win.frame.lock().ok()?.take()?;
+        let title = window_title(
+            frame.session,
+            frame.key.as_deref(),
+            frame.hig,
+            frame.voiceover,
+        );
         let t = wide(&title);
         // SAFETY: sets our window's title (shown in the taskbar).
         unsafe { SetWindowTextW(self.hwnd, t.as_ptr()) };
@@ -1149,16 +1387,18 @@ impl Ui {
     }
 }
 
-/// The window title: the file, the number of HIG findings while the overlay is on and the
-/// number of VoiceOver stops while the accessibility inspector is.
+/// The window title: the file and its session (the id agents pass as `session`), the number
+/// of HIG findings while the overlay is on and the number of VoiceOver stops while the
+/// accessibility inspector is.
 pub(crate) fn window_title(
+    session: SessionId,
     key: Option<&str>,
     hig: Option<usize>,
     voiceover: Option<usize>,
 ) -> String {
     let mut t = match key {
-        Some(k) => format!("SwiftPeek — {k}"),
-        None => "SwiftPeek".to_owned(),
+        Some(k) => format!("SwiftPeek — {k} [{session}]"),
+        None => format!("SwiftPeek [{session}]"),
     };
     if let Some(n) = hig {
         t.push_str(&format!(
@@ -1400,7 +1640,15 @@ fn run_menu(
                 "Actual size (fits the screen)\tCtrl+0",
             );
             add(menu, MF_SEPARATOR, 0, "");
-            add(menu, MF_STRING, cmd::CLOSE, "Close SwiftPeek");
+            let has_file = frame.is_some_and(|f| f.file.is_some());
+            add(
+                menu,
+                MF_STRING | if has_file { 0 } else { 0x1 }, // MF_GRAYED
+                cmd::NEW_WINDOW,
+                "New window with this preview\tCtrl+N",
+            );
+            add(menu, MF_STRING, cmd::CLOSE, "Close window\tCtrl+W");
+            add(menu, MF_STRING, cmd::QUIT, "Quit SwiftPeek (all windows)");
         }
     }
     // SAFETY: the window must be foreground for the menu to close properly.
@@ -1422,10 +1670,28 @@ fn run_menu(
     usize::try_from(id).unwrap_or(0)
 }
 
-/// Runs `f` on the UI state; `None` when it is not available (being used by an outer call
-/// of the window procedure, or gone).
-fn with_ui<R>(f: impl FnOnce(&mut Ui) -> R) -> Option<R> {
-    UI.with(|c| c.try_borrow_mut().ok().and_then(|mut u| u.as_mut().map(f)))
+/// Runs `f` on the state of window `hwnd`; `None` when it is not available (being used by
+/// an outer call of the window procedure, or gone).
+fn with_ui<R>(hwnd: HWND, f: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    UI.with(|c| {
+        c.try_borrow_mut()
+            .ok()
+            .and_then(|mut uis| uis.iter_mut().find(|u| u.hwnd == hwnd).map(f))
+    })
+}
+
+/// The rectangles of the other device windows (a new window opens beside them).
+fn other_window_rects(hwnd: HWND) -> Vec<RECT> {
+    UI.with(|c| {
+        c.try_borrow()
+            .map(|uis| {
+                uis.iter()
+                    .filter(|u| u.hwnd != hwnd && u.shown)
+                    .map(|u| window_rect(u.hwnd))
+                    .collect()
+            })
+            .unwrap_or_default()
+    })
 }
 
 fn window_rect(hwnd: HWND) -> RECT {
@@ -1455,8 +1721,8 @@ fn move_window(hwnd: HWND, x: i32, y: i32) {
     };
 }
 
-/// First placement: top-right corner of the work area of the window's monitor, zoomed out
-/// if the device does not fit its height.
+/// First placement: top-right corner of the work area of the window's monitor, left of the
+/// other SwiftPeek windows there, zoomed out if the device does not fit its height.
 fn place(hwnd: HWND) {
     let work = window_work_area(hwnd);
     let r = window_rect(hwnd);
@@ -1465,10 +1731,32 @@ fn place(hwnd: HWND) {
     if h > avail && h > 0 {
         // The next frame (smaller) keeps the top-right corner and is clamped on arrival.
         let ratio = avail as f32 / h as f32;
-        with_ui(|u| u.set_zoom(u.zoom * ratio));
+        with_ui(hwnd, |u| u.set_zoom(u.zoom * ratio));
     }
-    let (x, y) = clamp_to_work(work.right - w - EDGE, work.top + EDGE, w, h, &work);
+    let (x, y) = free_spot(w, h, &work, &other_window_rects(hwnd));
     move_window(hwnd, x, y);
+}
+
+/// Where a new `w × h` window goes: the top-right corner of `work`, moved left past every
+/// window of `others` it would overlap; when the row is full, cascaded 32 px from the last
+/// window instead.
+pub(crate) fn free_spot(w: i32, h: i32, work: &RECT, others: &[RECT]) -> (i32, i32) {
+    let overlaps =
+        |x: i32, y: i32, o: &RECT| x < o.right && x + w > o.left && y < o.bottom && y + h > o.top;
+    let y = work.top + EDGE;
+    let mut x = work.right - w - EDGE;
+    let mut guard = 0;
+    while let Some(o) = others.iter().find(|o| overlaps(x, y, o)) {
+        x = o.left - w - EDGE / 2;
+        guard += 1;
+        if x < work.left || guard > 64 {
+            let last = others
+                .last()
+                .map_or((work.left, work.top), |o| (o.left, o.top));
+            return clamp_to_work(last.0 + 32, last.1 + 32, w, h, work);
+        }
+    }
+    clamp_to_work(x, y, w, h, work)
 }
 
 fn do_after(hwnd: HWND, after: Option<After>) {
@@ -1500,7 +1788,7 @@ fn do_after(hwnd: HWND, after: Option<After>) {
                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
                 )
             };
-            with_ui(Ui::present);
+            with_ui(hwnd, Ui::present);
         }
         Some(After::Move(x, y)) => {
             let r = window_rect(hwnd);
@@ -1514,13 +1802,13 @@ fn do_after(hwnd: HWND, after: Option<After>) {
             move_window(hwnd, x, y);
         }
         Some(After::Menu(kind, x, y)) => {
-            let state = with_ui(|u| (u.frame.clone(), u.topmost));
+            let state = with_ui(hwnd, |u| (u.frame.clone(), u.topmost));
             let Some((frame, topmost)) = state else {
                 return;
             };
             let id = run_menu(hwnd, kind, x, y, frame.as_ref(), topmost);
             if id != 0 {
-                let next = with_ui(|u| u.command(id)).flatten();
+                let next = with_ui(hwnd, |u| u.command(id)).flatten();
                 do_after(hwnd, next);
             }
         }
@@ -1530,13 +1818,13 @@ fn do_after(hwnd: HWND, after: Option<After>) {
 unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     let lpu = lp as usize;
     let handled: Option<(LRESULT, Option<After>)> = match msg {
-        WM_APP_FRAME => with_ui(|u| (0, u.new_frame())),
-        WM_APP_SHOW => with_ui(|u| {
+        WM_APP_FRAME => with_ui(hwnd, |u| (0, u.new_frame())),
+        WM_APP_SHOW => with_ui(hwnd, |u| {
             u.shown = true;
             (0, Some(After::Show))
         }),
         WM_APP_QUIT => Some((0, Some(After::Destroy))),
-        WM_NCHITTEST => with_ui(|u| {
+        WM_NCHITTEST => with_ui(hwnd, |u| {
             let mut p = POINT {
                 x: loword(lpu),
                 y: hiword(lpu),
@@ -1555,7 +1843,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             (hit as LRESULT, None)
         }),
         WM_NCLBUTTONDBLCLK => Some((0, None)),
-        WM_MOUSEMOVE | WM_NCMOUSEMOVE => with_ui(|u| {
+        WM_MOUSEMOVE | WM_NCMOUSEMOVE => with_ui(hwnd, |u| {
             let nc = msg == WM_NCMOUSEMOVE;
             let (mut x, mut y) = (loword(lpu), hiword(lpu));
             if nc {
@@ -1585,12 +1873,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     let from = Point::new(u.last.0 as f32 / s, u.last.1 as f32 / s);
                     let to = Point::new(x as f32 / s, y as f32 / s);
                     u.last = (x, y);
-                    queue_drag(&u.app, from, to);
+                    queue_drag(&u.app, &u.win, from, to);
                 }
             }
             (0, None)
         }),
-        WM_MOUSELEAVE | WM_NCMOUSELEAVE => with_ui(|u| {
+        WM_MOUSELEAVE | WM_NCMOUSELEAVE => with_ui(hwnd, |u| {
             u.tracking = false;
             let mut p = POINT { x: 0, y: 0 };
             // SAFETY: reads the cursor position and asks which window is under it.
@@ -1603,7 +1891,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             }
             (0, None)
         }),
-        WM_LBUTTONDOWN => with_ui(|u| {
+        WM_LBUTTONDOWN => with_ui(hwnd, |u| {
             let (x, y) = (loword(lpu), hiword(lpu));
             if let Some(t) = u.tool_at(x, y).filter(|_| u.hover) {
                 return (0, u.tool(t, x, y));
@@ -1618,7 +1906,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             }
             (0, None)
         }),
-        WM_LBUTTONUP => with_ui(|u| {
+        WM_LBUTTONUP => with_ui(hwnd, |u| {
             let (x, y) = (loword(lpu), hiword(lpu));
             if let Some((dx, dy)) = u.down.take() {
                 // SAFETY: releases the capture taken on button down.
@@ -1643,7 +1931,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             }
             (0, None)
         }),
-        WM_MOUSEWHEEL | WM_MOUSEHWHEEL => with_ui(|u| {
+        WM_MOUSEWHEEL | WM_MOUSEHWHEEL => with_ui(hwnd, |u| {
             let delta = hiword(wp) as f32 / 120.0;
             // `MK_CONTROL` in the message: the modifier state when the wheel turned (the
             // thread's key state can lag behind injected or remote input).
@@ -1673,13 +1961,13 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             }
             (0, None)
         }),
-        WM_KEYDOWN => with_ui(|u| (0, u.key(u16::try_from(wp).unwrap_or(0)))),
+        WM_KEYDOWN => with_ui(hwnd, |u| (0, u.key(u16::try_from(wp).unwrap_or(0)))),
         WM_IME_STARTCOMPOSITION => {
-            with_ui(|u| u.place_ime());
+            with_ui(hwnd, |u| u.place_ime());
             // Default processing opens the composition window where `place_ime` put it.
             None
         }
-        WM_CHAR => with_ui(|u| {
+        WM_CHAR => with_ui(hwnd, |u| {
             u.char(u16::try_from(wp & 0xffff).unwrap_or(0));
             (0, None)
         }),
@@ -1693,11 +1981,11 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             }
             Some((0, Some(After::Menu(MenuKind::All, x, y))))
         }
-        WM_DROPFILES => with_ui(|u| {
+        WM_DROPFILES => with_ui(hwnd, |u| {
             u.drop_files(wp as HDROP);
             (0, None)
         }),
-        WM_DPICHANGED => with_ui(|u| {
+        WM_DPICHANGED => with_ui(hwnd, |u| {
             u.dpi = u32::try_from(wp & 0xffff).unwrap_or(96).max(48);
             // SAFETY: WM_DPICHANGED's lParam points to the suggested window RECT.
             let r = unsafe { *(lp as *const RECT) };
@@ -1705,8 +1993,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
             (0, Some(After::Move(r.left, r.top)))
         }),
         WM_DESTROY => {
-            // SAFETY: ends this thread's message loop.
-            unsafe { PostQuitMessage(0) };
+            window_destroyed(hwnd);
             Some((0, None))
         }
         _ => None,
@@ -1721,9 +2008,45 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
     }
 }
 
+/// A device window is gone: forgets it; when the person closed it, its session is closed
+/// too and the last such window quits the app.
+fn window_destroyed(hwnd: HWND) {
+    let Some(ui) = UI.with(|c| {
+        let mut uis = c.try_borrow_mut().ok()?;
+        let i = uis.iter().position(|u| u.hwnd == hwnd)?;
+        Some(uis.remove(i))
+    }) else {
+        return;
+    };
+    let session = ui.win.session;
+    ui.win.hwnd.store(0, Ordering::Release);
+    if let Ok(mut ws) = ui.app.shared.windows.lock() {
+        ws.retain(|w| w.session != session);
+    }
+    if !ui.closed_by_user {
+        return;
+    }
+    let left = UI.with(|c| c.try_borrow().map_or(1, |uis| uis.len()));
+    if left == 0 {
+        // SAFETY: ends this thread's message loop.
+        unsafe { PostQuitMessage(0) };
+        return;
+    }
+    CONTROLLER.with(|c| {
+        if let Ok(mut c) = c.try_borrow_mut()
+            && let Some(c) = c.as_mut()
+        {
+            c.closing.push(session);
+        }
+    });
+    ui.app.engine.post(move |e: &mut Engine| {
+        e.close_session(session);
+    });
+}
+
 /// Queues a drag, merged with the one not yet applied.
-fn queue_drag(app: &Arc<App>, from: Point, to: Point) {
-    let Ok(mut slot) = app.shared.drag.lock() else {
+fn queue_drag(app: &Arc<App>, win: &Arc<WinShared>, from: Point, to: Point) {
+    let Ok(mut slot) = win.drag.lock() else {
         return;
     };
     let pending = slot.is_some();
@@ -1735,23 +2058,30 @@ fn queue_drag(app: &Arc<App>, from: Point, to: Point) {
     if pending {
         return;
     }
-    let shared = Arc::clone(&app.shared);
+    let win = Arc::clone(win);
     app.engine.post(move |e: &mut Engine| {
-        let d = shared.drag.lock().ok().and_then(|mut s| s.take());
+        let d = win.drag.lock().ok().and_then(|mut s| s.take());
         if let Some((from, to)) = d {
             // Window pixels → screen points happen on the UI side; here `from` / `to` are
             // window points, converted with the screen origin of the current frame.
-            let origin = shared_origin(e);
-            let _ = e.input(Input::Drag {
-                from: Point::new(from.x - origin.x, from.y - origin.y),
-                to: Point::new(to.x - origin.x, to.y - origin.y),
-            });
+            let origin = screen_origin(e, win.session);
+            let _ = e.input_to(
+                win.session,
+                Input::Drag {
+                    from: Point::new(from.x - origin.x, from.y - origin.y),
+                    to: Point::new(to.x - origin.x, to.y - origin.y),
+                },
+            );
         }
     });
 }
 
-/// The screen's origin in window points (device frame plus toolbar strip).
-fn shared_origin(e: &Engine) -> Point {
-    let g = swiftpeek_runtime::bezel::geometry(e.view().device);
+/// The screen's origin in window points (device frame plus toolbar strip) of `session`'s
+/// window.
+fn screen_origin(e: &Engine, session: SessionId) -> Point {
+    let device = e
+        .view_of(session)
+        .map_or_else(swiftpeek_devices::default_device, |v| v.device);
+    let g = swiftpeek_runtime::bezel::geometry(device);
     Point::new(g.screen.x, g.screen.y + TOOLBAR)
 }

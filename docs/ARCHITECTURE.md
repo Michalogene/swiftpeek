@@ -54,17 +54,17 @@ CI and can be compared against real SwiftUI on macOS CI.
           │ stdio · JSON-RPC (MCP)
           ▼
  swiftpeek.exe mcp            named pipe (per-user ACL)      swiftpeek.exe  (app instance)
- thin bridge, no GUI,   ─────────────────────────────────►   ├─ UI thread: Win32 floating iPhone window
+ thin bridge, no GUI,   ─────────────────────────────────►   ├─ UI thread: one floating iPhone window per session
  stdout = protocol only                                       ├─ Engine actor: sessions, interpreter,
           │                                                   │   layout, raster (single command queue)
-          └─ --headless: engine in-process, no window         └─ Watcher thread: file changes → commands
+          └─ --headless: engine in-process, no window         └─ Watchers (one per project root): changes → reloads
 ```
 
 One binary, several roles:
 
 | Command | Role |
 |---|---|
-| `swiftpeek [file.swift]` | Open (or focus) the floating window, optionally on a file. Single instance per user. |
+| `swiftpeek [file.swift]` | Open (or focus) the floating window showing the file (a new window for a new file). Single instance per user. |
 | `swiftpeek mcp` | MCP stdio bridge. Connects to the running app, auto-launches it if needed. |
 | `swiftpeek mcp --headless` | Same tools, engine in-process, no window (CI, remote agents). |
 | `swiftpeek render <file> [--preview N] [--device D] [--appearance dark] -o out.png [--tree out.json]` | One-shot render, used by CI and golden tests. |
@@ -72,8 +72,13 @@ One binary, several roles:
 | `swiftpeek doctor` | Environment and configuration checks. |
 
 Why a bridge instead of a window inside the MCP process: the window survives agent restarts;
-several agents and the human share one preview; stdout can never be polluted by GUI code; a
-stuck GUI cannot block the protocol.
+several agents and the human share the same previews; stdout can never be polluted by GUI
+code; a stuck GUI cannot block the protocol.
+
+**Sessions (Stage 14c, ADR-0027)**: the engine holds several preview sessions (`s1`, `s2`…),
+each with its own preview, state, refs, `generation` and environment; tools take `session?`
+(default: the session opened last) and the app shows one window per session. Sessions of
+the same target share the index and resources of their scope.
 
 **Determinism and "no screenshot before the frame is ready"**: the engine is an actor. Every
 command (window input, file watcher, MCP) goes through one queue and returns only after
@@ -320,6 +325,11 @@ returned to every client. A screenshot is always of a settled generation.
   and animations are applied instantly in the window; the IME composition window is not
   positioned yet. Stage 8b (ADR-0013): `setup` / `doctor`, `SWIFTPEEK_TIMING=1` startup
   milestones, budgets measured on a release build, manual checklist in `docs/manual-checklist.md`.
+  Stage 14c (ADR-0027): one window per engine session, created and closed by a message-only
+  controller window when the sessions change; input, menus and frames are routed per window;
+  one watcher per outermost project root, and a save reloads only the sessions whose scope
+  covers the changed path (`Engine::reload_changed`). Ctrl+N opens the preview in a new
+  window, Ctrl+W closes one; closing the last window quits the app.
 
 ### 4.10 MCP server (`crates/mcp`)
 - MCP over stdio, protocol revision negotiated at `initialize` (latest stable at implementation
@@ -359,6 +369,10 @@ returned to every client. A screenshot is always of a settled generation.
   screenshot scale is 2; the device `frame` arrived in Stage 8a. Reference: `docs/mcp.md`.
 - **Stage 8a**: `swiftpeek mcp` bridges to the app over the named pipe (wire format
   `protocol::wire` v1, ADR-0012); `--headless` keeps the in-process engine.
+- **Stage 14c (ADR-0027)**: sessions — `open_preview` returns `session` and takes `session?` /
+  `new_session?`, every other tool but `capabilities` takes `session?`, and two tools
+  `list_sessions` / `close_session` (15 tools). Wire format v2 adds the `open` message
+  (`swiftpeek <file>`: the window showing the file, the empty window, or a new one).
 
 ### 4.11 Diagnostics
 ```json

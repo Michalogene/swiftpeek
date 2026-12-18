@@ -1,8 +1,10 @@
-//! The engine: one open preview at a time, its session, its last render and its elements;
-//! commands are executed to a settled state and answered with structured data.
+//! The engine: preview sessions (each with its open preview, its runtime session, its last
+//! render and its elements) and the caches they share by scope; commands are executed to a
+//! settled state and answered with structured data.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde_json::{Map, Value as Json, json};
 use swiftpeek_devices::{DeviceProfile, Orientation};
@@ -10,7 +12,7 @@ use swiftpeek_index::{Category, Diagnostic, ProjectIndex, Scope, Severity, find_
 use swiftpeek_layout::{Kind, Point, Rect};
 use swiftpeek_protocol::{
     Appearance, Command, Direction, DragTo, Include, KeyName, Outcome, Png, PreviewSel, Request,
-    Target,
+    SessionId, Target,
 };
 use swiftpeek_runtime::{
     Assets, DynamicTypeSize, Key, Locale, NodeId, RenderOptions, Rendered, Scheme, Session,
@@ -34,7 +36,9 @@ type HigKey = (u64, &'static str, &'static str);
 
 /// The open preview.
 struct Active {
-    index: ProjectIndex,
+    /// The index of its scope (shared with the sessions of the same scope, unless the preview
+    /// is an in-memory view preview).
+    index: Arc<ProjectIndex>,
     /// The file, canonical.
     path: PathBuf,
     /// Its index key.
@@ -59,11 +63,11 @@ struct Active {
     hig: Option<(HigKey, Vec<swiftpeek_lint::Finding>)>,
 }
 
-/// The engine. It is single-threaded (the interpreter holds `Rc`s and recurses deeply): run
-/// it on a large stack through [`crate::EngineHandle`].
-#[allow(missing_debug_implementations)]
-pub struct Engine {
-    cwd: PathBuf,
+/// One preview session: its open preview (if any), element refs, generation, environment
+/// and the diagnostics already reported. Sessions are independent: two windows can show two
+/// previews (or the same one on two devices) without sharing view state.
+struct Slot {
+    id: SessionId,
     active: Option<Active>,
     refs: Refs,
     generation: u64,
@@ -76,14 +80,24 @@ pub struct Engine {
     ios: Option<u8>,
     /// Diagnostics already reported (the next action reports only new ones).
     reported: BTreeSet<String>,
-    /// The scope last detected, for the file it was detected for, with the stamps of its
-    /// manifests: reloading the same file reads no manifest while they do not change.
-    scope_cache: Option<ScopeCache>,
-    /// The resources of the last opened scope: the next open of the same scope re-reads only
-    /// what changed on disk (Stage 14b).
-    assets: Option<(Scope, Assets)>,
+}
+
+/// The engine: the preview sessions and the caches they share. It is single-threaded (the
+/// interpreter holds `Rc`s and recurses deeply): run it on a large stack through
+/// [`crate::EngineHandle`].
+#[allow(missing_debug_implementations)]
+pub struct Engine {
+    cwd: PathBuf,
+    sessions: BTreeMap<SessionId, Slot>,
+    /// Number of the next session.
+    next_id: u32,
+    /// Sessions in the order they were last opened: the last one is the default.
+    order: Vec<SessionId>,
+    caches: Caches,
     /// What the last `open_preview` read.
     last_open: OpenStats,
+    /// The session a command is running on (reopened if the command fails internally).
+    busy: Option<SessionId>,
 }
 
 /// What an `open_preview` read from disk (tests and `cargo xtask bench-project`).
@@ -104,6 +118,40 @@ struct ScopeCache {
     scope: Scope,
 }
 
+/// Most files whose detected scope is remembered.
+const MAX_SCOPES: usize = 32;
+
+/// What the sessions share, by scope (Stage 14c): two sessions previewing the same target
+/// share its index and resources, and a reload of both after an edit reads the disk once.
+#[derive(Default)]
+struct Caches {
+    /// Detected scopes by file, with the stamps of their manifests: reopening the same file
+    /// reads no manifest while they do not change.
+    scopes: Vec<ScopeCache>,
+    /// The newest index of each scope in use (and of the last opened one), the newest last.
+    indexes: Vec<Arc<ProjectIndex>>,
+    /// The resources of each scope in use (and of the last opened one): the next open of the
+    /// same scope re-reads only what changed on disk (Stage 14b).
+    assets: Vec<(Scope, Assets)>,
+    /// During a reload of several sessions ([`Engine::reload_changed`]): the scopes whose
+    /// index and resources were already refreshed (they are not read again).
+    batch: Option<Batch>,
+}
+
+/// Scopes refreshed during a reload batch.
+#[derive(Default)]
+struct Batch {
+    indexes: Vec<Scope>,
+    assets: Vec<Scope>,
+}
+
+/// What a session's `open_preview` uses outside its session.
+struct Cx<'a> {
+    cwd: &'a Path,
+    caches: &'a mut Caches,
+    last_open: &'a mut OpenStats,
+}
+
 /// Modification time and length of each file.
 fn stamps(files: &[PathBuf]) -> Vec<Option<(Option<std::time::SystemTime>, u64)>> {
     files
@@ -116,12 +164,547 @@ fn stamps(files: &[PathBuf]) -> Vec<Option<(Option<std::time::SystemTime>, u64)>
         .collect()
 }
 
+impl Caches {
+    /// The scope of `file`: its SwiftPM / Xcode target and the local targets it depends on,
+    /// else every Swift file under its project root (cached while its manifests do not change).
+    fn scope_for(&mut self, file: &Path) -> Scope {
+        if let Some(c) = self.scopes.iter().find(|c| c.file == file)
+            && c.stamps == stamps(c.scope.manifests())
+        {
+            return c.scope.clone();
+        }
+        self.scopes.retain(|c| c.file != file);
+        match Scope::detect(file) {
+            Some(scope) => {
+                if self.scopes.len() >= MAX_SCOPES {
+                    self.scopes.remove(0);
+                }
+                self.scopes.push(ScopeCache {
+                    file: file.to_path_buf(),
+                    stamps: stamps(scope.manifests()),
+                    scope: scope.clone(),
+                });
+                scope
+            }
+            None => Scope::folder(find_project_root(file)),
+        }
+    }
+
+    /// The index of `scope`, refreshed from disk (only changed files are parsed again; nothing
+    /// is read when this reload batch already refreshed it), and the number of files parsed.
+    fn index(&mut self, scope: Scope) -> (Arc<ProjectIndex>, usize) {
+        let pos = self.indexes.iter().position(|i| i.scope() == &scope);
+        if let Some(b) = &self.batch
+            && b.indexes.contains(&scope)
+            && let Some(i) = pos.and_then(|p| self.indexes.get(p))
+        {
+            return (Arc::clone(i), 0);
+        }
+        let mut index = match pos {
+            Some(p) => Arc::unwrap_or_clone(self.indexes.remove(p)),
+            None => ProjectIndex::with_scope(scope.clone()),
+        };
+        let refreshed = index.refresh();
+        let index = Arc::new(index);
+        self.indexes.push(Arc::clone(&index));
+        if let Some(b) = &mut self.batch {
+            b.indexes.push(scope);
+        }
+        (index, refreshed.added.len() + refreshed.changed.len())
+    }
+
+    /// The resources of `scope` and what reading them did (only what changed on disk is read
+    /// again; nothing when this reload batch already scanned them).
+    fn assets(&mut self, scope: &Scope) -> (Assets, swiftpeek_runtime::ScanStats) {
+        let pos = self.assets.iter().position(|(s, _)| s == scope);
+        if let Some(b) = &self.batch
+            && b.assets.contains(scope)
+            && let Some((_, a)) = pos.and_then(|p| self.assets.get(p))
+        {
+            return (a.clone(), swiftpeek_runtime::ScanStats::default());
+        }
+        let previous = pos.map(|p| self.assets.remove(p).1);
+        let assets = Assets::for_scope(scope, previous.as_ref());
+        let stats = assets.stats();
+        self.assets.push((scope.clone(), assets.clone()));
+        if let Some(b) = &mut self.batch {
+            b.assets.push(scope.clone());
+        }
+        (assets, stats)
+    }
+
+    /// Forgets the indexes and resources of scopes no session uses, but the newest.
+    fn prune(&mut self, in_use: &[&Scope]) {
+        let n = self.indexes.len();
+        let mut i = 0;
+        self.indexes.retain(|x| {
+            i += 1;
+            i == n || in_use.contains(&x.scope())
+        });
+        let n = self.assets.len();
+        let mut i = 0;
+        self.assets.retain(|(s, _)| {
+            i += 1;
+            i == n || in_use.contains(&s)
+        });
+    }
+}
+
+/// `p` resolved against `cwd`, canonical when it exists.
+fn resolve_path(cwd: &Path, p: &str) -> PathBuf {
+    let p = Path::new(p);
+    let p = if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        cwd.join(p)
+    };
+    std::fs::canonicalize(&p).unwrap_or(p)
+}
+
+/// The error of a command addressed to a session that does not exist.
+fn session_not_found(id: SessionId, known: &[SessionId]) -> Outcome {
+    Outcome::error(
+        "session.not-found",
+        format!("There is no session {id}: call list_sessions, or open_preview to open one."),
+        json!({
+            "session": id.to_string(),
+            "sessions": known.iter().map(ToString::to_string).collect::<Vec<_>>(),
+        }),
+    )
+}
+
+/// The error of a command when no preview is open.
+fn preview_none() -> Outcome {
+    Outcome::error(
+        "preview.none",
+        "No preview is open: call open_preview first.",
+        json!({}),
+    )
+}
+
 impl Engine {
-    /// An engine resolving relative paths against `cwd`.
+    /// An engine resolving relative paths against `cwd`, without sessions (the first
+    /// `open_preview` opens `s1`).
     #[must_use]
     pub fn new(cwd: PathBuf) -> Self {
         Self {
             cwd,
+            sessions: BTreeMap::new(),
+            next_id: 1,
+            order: Vec::new(),
+            caches: Caches::default(),
+            last_open: OpenStats::default(),
+            busy: None,
+        }
+    }
+
+    /// What the last `open_preview` (or reload) read from disk.
+    #[must_use]
+    pub fn last_open(&self) -> OpenStats {
+        self.last_open
+    }
+
+    /// The generation of the default session (`0` without one): it increases with every
+    /// settled state that differs from the previous one.
+    #[must_use]
+    pub fn generation(&self) -> u64 {
+        self.default_slot().map_or(0, |s| s.generation)
+    }
+
+    /// The open sessions, in creation order.
+    #[must_use]
+    pub fn sessions(&self) -> Vec<SessionId> {
+        self.sessions.keys().copied().collect()
+    }
+
+    /// The default session: the one opened last (tools without `session` act on it).
+    #[must_use]
+    pub fn default_session(&self) -> Option<SessionId> {
+        self.order.last().copied()
+    }
+
+    fn default_slot(&self) -> Option<&Slot> {
+        self.default_session().and_then(|id| self.sessions.get(&id))
+    }
+
+    /// A new session without a preview (the window app's empty window); it becomes the
+    /// default.
+    pub fn new_session(&mut self) -> SessionId {
+        let id = SessionId(self.next_id);
+        self.next_id += 1;
+        self.sessions.insert(id, Slot::new(id));
+        self.order.push(id);
+        id
+    }
+
+    /// Closes session `id`; `false` if there is none.
+    pub fn close_session(&mut self, id: SessionId) -> bool {
+        self.order.retain(|&s| s != id);
+        let closed = self.sessions.remove(&id).is_some();
+        self.prune();
+        closed
+    }
+
+    /// Makes `id` the default session (it was just opened).
+    fn touch(&mut self, id: SessionId) {
+        self.order.retain(|&s| s != id);
+        self.order.push(id);
+    }
+
+    /// Runs `f` on session `id` with what it shares with the others; `None` if there is no
+    /// such session.
+    fn with_slot<R>(
+        &mut self,
+        id: SessionId,
+        f: impl FnOnce(&mut Slot, &mut Cx<'_>) -> R,
+    ) -> Option<R> {
+        self.busy = Some(id);
+        let Self {
+            sessions,
+            cwd,
+            caches,
+            last_open,
+            ..
+        } = self;
+        let slot = sessions.get_mut(&id)?;
+        let mut cx = Cx {
+            cwd,
+            caches,
+            last_open,
+        };
+        let r = f(slot, &mut cx);
+        self.busy = None;
+        Some(r)
+    }
+
+    /// Forgets cached indexes and resources no session uses (but the newest).
+    fn prune(&mut self) {
+        let Self {
+            sessions, caches, ..
+        } = self;
+        let in_use: Vec<&Scope> = sessions
+            .values()
+            .filter_map(|s| s.active.as_ref().map(|a| a.index.scope()))
+            .collect();
+        caches.prune(&in_use);
+    }
+
+    /// The session a request addresses: the given one or the default; an error outcome when
+    /// it does not exist.
+    fn addressed(&self, session: Option<SessionId>) -> Result<SessionId, Outcome> {
+        match session.or_else(|| self.default_session()) {
+            None => Err(preview_none()),
+            Some(id) if self.sessions.contains_key(&id) => Ok(id),
+            Some(id) => Err(session_not_found(id, &self.sessions())),
+        }
+    }
+
+    /// Executes a request.
+    pub fn execute(&mut self, req: Request) -> Outcome {
+        match req.command {
+            Command::Capabilities => capabilities(),
+            Command::ListSessions => self.list_sessions(),
+            Command::CloseSession => match self.addressed(req.session) {
+                Err(e) => e,
+                Ok(id) => {
+                    self.close_session(id);
+                    let default = self.default_session().map(|d| d.to_string());
+                    Outcome::ok(
+                        format!(
+                            "Closed session {id}; {} session(s) left{}.",
+                            self.sessions.len(),
+                            default
+                                .as_ref()
+                                .map(|d| format!(", default {d}"))
+                                .unwrap_or_default()
+                        ),
+                        json!({ "closed": id.to_string(), "default": default }),
+                    )
+                }
+            },
+            Command::OpenPreview {
+                path,
+                preview,
+                view,
+                root,
+                new_session,
+            } => {
+                let (id, created) = if new_session {
+                    (self.new_session(), true)
+                } else {
+                    match self.addressed(req.session) {
+                        Ok(id) => (id, false),
+                        Err(e) if req.session.is_some() => return e,
+                        Err(_) => (self.new_session(), true),
+                    }
+                };
+                let out = self
+                    .with_slot(id, |s, cx| s.open_preview(cx, &path, preview, view, root))
+                    .unwrap_or_else(preview_none);
+                if out.is_error {
+                    if created {
+                        // It never existed for the client: its number is given again.
+                        self.close_session(id);
+                        if id.0 + 1 == self.next_id {
+                            self.next_id = id.0;
+                        }
+                    }
+                    return out;
+                }
+                self.touch(id);
+                self.prune();
+                if req.screenshot {
+                    self.with_screenshot(id, out)
+                } else {
+                    out
+                }
+            }
+            cmd => {
+                let id = match self.addressed(req.session) {
+                    Ok(id) => id,
+                    Err(e) => return e,
+                };
+                let out = self
+                    .with_slot(id, |s, _| {
+                        if s.active.is_none() {
+                            preview_none()
+                        } else {
+                            s.run(cmd)
+                        }
+                    })
+                    .unwrap_or_else(preview_none);
+                if out.is_error || !req.screenshot {
+                    out
+                } else {
+                    self.with_screenshot(id, out)
+                }
+            }
+        }
+    }
+
+    /// `out` with a screenshot of session `id` appended (`screenshot: true`).
+    fn with_screenshot(&mut self, id: SessionId, mut out: Outcome) -> Outcome {
+        let shot = self.with_slot(id, |s, _| {
+            s.active
+                .is_some()
+                .then(|| s.screenshot(Appearance::Current, None, false))
+        });
+        match shot.flatten() {
+            Some(Ok(mut shot)) => {
+                out.images.append(&mut shot.images);
+                out
+            }
+            Some(Err(e)) => e,
+            None => out,
+        }
+    }
+    /// The `list_sessions` answer.
+    fn list_sessions(&self) -> Outcome {
+        let default = self.default_session();
+        let list: Vec<Json> = self
+            .sessions
+            .values()
+            .map(|s| {
+                let mut j = s.brief_json();
+                if let Json::Object(m) = &mut j {
+                    m.insert("default".into(), Json::Bool(Some(s.id) == default));
+                }
+                j
+            })
+            .collect();
+        let names: Vec<String> = self
+            .sessions
+            .values()
+            .map(|s| {
+                let what = s.active.as_ref().map_or("no preview", |a| a.key.as_str());
+                if Some(s.id) == default {
+                    format!("{} ({what}, default)", s.id)
+                } else {
+                    format!("{} ({what})", s.id)
+                }
+            })
+            .collect();
+        Outcome::ok(
+            if names.is_empty() {
+                "No session is open: call open_preview.".to_owned()
+            } else {
+                format!("{} session(s): {}.", names.len(), names.join(", "))
+            },
+            json!({
+                "sessions": list,
+                "default": default.map(|d| d.to_string()),
+            }),
+        )
+    }
+
+    /// After an internal failure: the session the command ran on may be inconsistent; reopen
+    /// its preview from scratch (its view state is lost). Every session is reopened when the
+    /// failure happened outside one.
+    pub fn recover(&mut self) {
+        self.caches.batch = None;
+        let ids = match self.busy.take() {
+            Some(id) => vec![id],
+            None => self.sessions(),
+        };
+        for id in ids {
+            let _ = self.with_slot(id, Slot::recover);
+        }
+        self.busy = None;
+    }
+
+    /// Applies a window input event to the default session (settled like an MCP action).
+    pub fn input(&mut self, input: Input) -> Outcome {
+        match self.default_session() {
+            Some(id) => self.input_to(id, input),
+            None => preview_none(),
+        }
+    }
+
+    /// Applies a window input event to session `id` (settled like an MCP action).
+    pub fn input_to(&mut self, id: SessionId, input: Input) -> Outcome {
+        self.with_slot(id, |s, _| s.input(input))
+            .unwrap_or_else(|| session_not_found(id, &self.sessions()))
+    }
+
+    /// What the window of the default session shows (the empty screen without a session).
+    #[must_use]
+    pub fn view(&self) -> View {
+        self.default_slot()
+            .map_or_else(|| Slot::new(SessionId(0)).view(), Slot::view)
+    }
+
+    /// What the window of session `id` shows.
+    #[must_use]
+    pub fn view_of(&self, id: SessionId) -> Option<View> {
+        self.sessions.get(&id).map(Slot::view)
+    }
+
+    /// The HIG findings of the default session's render, for the window's overlay.
+    pub fn hig_findings(&mut self) -> Vec<swiftpeek_lint::Finding> {
+        self.default_session()
+            .map(|id| self.hig_findings_of(id))
+            .unwrap_or_default()
+    }
+
+    /// The HIG findings of session `id`'s render.
+    pub fn hig_findings_of(&mut self, id: SessionId) -> Vec<swiftpeek_lint::Finding> {
+        self.with_slot(id, |s, _| s.hig().to_vec())
+            .unwrap_or_default()
+    }
+
+    /// The accessibility inspector's VoiceOver stops of the default session, in order.
+    pub fn accessibility_items(&mut self) -> Vec<AccessibilityItem> {
+        self.default_session()
+            .map(|id| self.accessibility_items_of(id))
+            .unwrap_or_default()
+    }
+
+    /// The accessibility inspector's VoiceOver stops of session `id`, in order (for the
+    /// window's overlay and `get_ui_tree`).
+    pub fn accessibility_items_of(&mut self, id: SessionId) -> Vec<AccessibilityItem> {
+        self.with_slot(id, |s, _| s.accessibility_items())
+            .unwrap_or_default()
+    }
+
+    /// Reopens the default session's preview from disk (hot reload after a file change): its
+    /// state is kept where identity and type still match; a version with syntax errors keeps
+    /// the last good render. `None` when no preview is open.
+    pub fn reload(&mut self) -> Option<Outcome> {
+        let id = self.default_session()?;
+        self.reload_session(id)
+    }
+
+    /// Reopens session `id`'s preview from disk; `None` when it shows no preview.
+    pub fn reload_session(&mut self, id: SessionId) -> Option<Outcome> {
+        let out = self.with_slot(id, Slot::reload).flatten();
+        self.prune();
+        out
+    }
+
+    /// The sessions whose scope covers one of `changed` (every session with a preview when
+    /// `changed` is empty: "too many changes to list").
+    #[must_use]
+    pub fn sessions_affected_by(&self, changed: &[PathBuf]) -> Vec<SessionId> {
+        self.sessions
+            .values()
+            .filter(|s| {
+                s.active.as_ref().is_some_and(|a| {
+                    changed.is_empty()
+                        || changed
+                            .iter()
+                            .any(|p| a.index.scope().covers(p) || same_file(p, &a.path))
+                })
+            })
+            .map(|s| s.id)
+            .collect()
+    }
+
+    /// Hot reload after file changes: reopens every session whose scope covers a changed path
+    /// (all sessions when `changed` is empty). Sessions of the same scope share one refresh
+    /// of its index and one scan of its resources.
+    pub fn reload_changed(&mut self, changed: &[PathBuf]) -> Vec<(SessionId, Outcome)> {
+        let ids = self.sessions_affected_by(changed);
+        self.caches.batch = Some(Batch::default());
+        let mut out = Vec::new();
+        for id in ids {
+            if let Some(o) = self.with_slot(id, Slot::reload).flatten() {
+                out.push((id, o));
+            }
+        }
+        self.caches.batch = None;
+        self.prune();
+        out
+    }
+
+    /// Shows `path` to a person (`swiftpeek <file>`): reloads the session already showing it,
+    /// else opens it in the default session when that one shows nothing (the empty window),
+    /// else in a new session. The outcome's data names the session.
+    pub fn open_for_person(&mut self, path: &str) -> Outcome {
+        let file = resolve_path(&self.cwd, path);
+        let showing = self.order.iter().rev().copied().find(|id| {
+            self.sessions
+                .get(id)
+                .and_then(|s| s.active.as_ref())
+                .is_some_and(|a| a.path == file)
+        });
+        if let Some(id) = showing
+            && let Some(out) = self.reload_session(id)
+        {
+            self.touch(id);
+            return out;
+        }
+        let empty = self
+            .default_slot()
+            .filter(|s| s.active.is_none())
+            .map(|s| s.id);
+        let open = |session: Option<SessionId>| Request {
+            command: Command::OpenPreview {
+                path: path.to_owned(),
+                preview: None,
+                view: None,
+                root: None,
+                new_session: session.is_none(),
+            },
+            screenshot: false,
+            session,
+        };
+        self.execute(open(empty))
+    }
+}
+
+/// `true` when `a` and `b` name the same file (spelled canonically or not).
+fn same_file(a: &Path, b: &Path) -> bool {
+    a == b
+        || std::fs::canonicalize(a)
+            .ok()
+            .zip(std::fs::canonicalize(b).ok())
+            .is_some_and(|(x, y)| x == y)
+}
+
+impl Slot {
+    fn new(id: SessionId) -> Self {
+        Self {
+            id,
             active: None,
             refs: Refs::default(),
             generation: 0,
@@ -132,83 +715,11 @@ impl Engine {
             right_to_left: false,
             ios: None,
             reported: BTreeSet::new(),
-            scope_cache: None,
-            assets: None,
-            last_open: OpenStats::default(),
         }
     }
 
-    /// The scope of `file`: its SwiftPM / Xcode target and the local targets it depends on,
-    /// else every Swift file under its project root (cached while its manifests do not change).
-    fn scope_for(&mut self, file: &Path) -> Scope {
-        if let Some(c) = &self.scope_cache
-            && c.file == file
-            && c.stamps == stamps(c.scope.manifests())
-        {
-            return c.scope.clone();
-        }
-        match Scope::detect(file) {
-            Some(scope) => {
-                self.scope_cache = Some(ScopeCache {
-                    file: file.to_path_buf(),
-                    stamps: stamps(scope.manifests()),
-                    scope: scope.clone(),
-                });
-                scope
-            }
-            None => {
-                self.scope_cache = None;
-                Scope::folder(find_project_root(file))
-            }
-        }
-    }
-
-    /// What the last `open_preview` (or reload) read from disk.
-    #[must_use]
-    pub fn last_open(&self) -> OpenStats {
-        self.last_open
-    }
-
-    /// The current generation (increases with every settled state that differs from the
-    /// previous one).
-    #[must_use]
-    pub fn generation(&self) -> u64 {
-        self.generation
-    }
-
-    /// Executes a request.
-    pub fn execute(&mut self, req: Request) -> Outcome {
-        let mut out = match req.command {
-            Command::Capabilities => capabilities(),
-            Command::OpenPreview {
-                path,
-                preview,
-                view,
-                root,
-            } => self.open_preview(&path, preview, view, root),
-            cmd => {
-                if self.active.is_none() {
-                    return Outcome::error(
-                        "preview.none",
-                        "No preview is open: call open_preview first.",
-                        json!({}),
-                    );
-                }
-                self.run(cmd)
-            }
-        };
-        if req.screenshot && !out.is_error && self.active.is_some() {
-            match self.screenshot(Appearance::Current, None, false) {
-                Ok(mut shot) => out.images.append(&mut shot.images),
-                Err(e) => return e,
-            }
-        }
-        out
-    }
-
-    /// After an internal failure: the session may be inconsistent; reopen the preview from
-    /// scratch (view state is lost).
-    pub fn recover(&mut self) {
+    /// After an internal failure: reopens the preview from scratch (view state is lost).
+    fn recover(&mut self, cx: &mut Cx<'_>) {
         let Some(active) = self.active.take() else {
             return;
         };
@@ -219,10 +730,51 @@ impl Engine {
             preview,
             view,
             root,
+            ..
         } = open
         {
-            let _ = self.open_preview(&path, preview, view, root);
+            let _ = self.open_preview(cx, &path, preview, view, root);
         }
+    }
+
+    /// Reopens the preview from disk (hot reload); `None` when there is none.
+    fn reload(&mut self, cx: &mut Cx<'_>) -> Option<Outcome> {
+        let open = self.active.as_ref()?.open.clone();
+        match open {
+            Command::OpenPreview {
+                path,
+                preview,
+                view,
+                root,
+                ..
+            } => Some(self.open_preview(cx, &path, preview, view, root)),
+            _ => None,
+        }
+    }
+
+    /// Session, file, preview, title, device, appearance, generation (`list_sessions`).
+    fn brief_json(&self) -> Json {
+        let mut m = Map::new();
+        m.insert("session".into(), Json::from(self.id.to_string()));
+        if let Some(a) = &self.active {
+            m.insert("file".into(), Json::from(a.key.as_str()));
+            m.insert("root".into(), Json::from(display_path(a.index.root())));
+            m.insert(
+                "preview".into(),
+                match &a.view {
+                    Some(v) => json!({ "view": v }),
+                    None => json!({ "index": a.preview, "name": a.previews.get(a.preview) }),
+                },
+            );
+            if let Some(t) = a.snap.title() {
+                m.insert("title".into(), Json::from(t));
+            }
+            m.insert("stale".into(), Json::Bool(!a.stale.is_empty()));
+        }
+        m.insert("generation".into(), Json::from(self.generation));
+        m.insert("device".into(), Json::from(self.device.id));
+        m.insert("appearance".into(), Json::from(self.scheme.as_str()));
+        Json::Object(m)
     }
 
     fn run(&mut self, cmd: Command) -> Outcome {
@@ -308,25 +860,19 @@ impl Engine {
                 a.session.reset_state();
                 Ok(true)
             }),
-            // Handled by `execute`.
-            Command::Capabilities | Command::OpenPreview { .. } => capabilities(),
+            // Handled by `Engine::execute`.
+            Command::Capabilities
+            | Command::OpenPreview { .. }
+            | Command::ListSessions
+            | Command::CloseSession => capabilities(),
         }
     }
 
     // ---- open / reload ----------------------------------------------------------------
 
-    fn resolve_path(&self, p: &str) -> PathBuf {
-        let p = Path::new(p);
-        let p = if p.is_absolute() {
-            p.to_path_buf()
-        } else {
-            self.cwd.join(p)
-        };
-        std::fs::canonicalize(&p).unwrap_or(p)
-    }
-
     fn open_preview(
         &mut self,
+        cx: &mut Cx<'_>,
         path: &str,
         preview: Option<PreviewSel>,
         view: Option<String>,
@@ -337,8 +883,9 @@ impl Engine {
             preview: preview.clone(),
             view: view.clone(),
             root: root.clone(),
+            new_session: false,
         };
-        let file = self.resolve_path(path);
+        let file = resolve_path(cx.cwd, path);
         if !file.is_file() {
             return Outcome::error(
                 "file.not-found",
@@ -348,7 +895,7 @@ impl Engine {
         }
         let scope = match &root {
             Some(r) => {
-                let r = self.resolve_path(r);
+                let r = resolve_path(cx.cwd, r);
                 if !r.is_dir() {
                     return Outcome::error(
                         "file.not-found",
@@ -358,14 +905,11 @@ impl Engine {
                 }
                 Scope::folder(r)
             }
-            None => self.scope_for(&file),
+            None => cx.caches.scope_for(&file),
         };
-        // The same scope as the open preview: only changed files are parsed again.
-        let mut index = match self.active.as_ref().filter(|a| a.index.scope() == &scope) {
-            Some(a) => a.index.clone(),
-            None => ProjectIndex::with_scope(scope),
-        };
-        let refreshed = index.refresh();
+        // The index of the scope (shared with the sessions of the same scope): only changed
+        // files are parsed again.
+        let (index, parsed) = cx.caches.index(scope);
         let Some(key) = key_in(&index, &file) else {
             return Outcome::error(
                 "file.outside-root",
@@ -418,13 +962,15 @@ impl Engine {
             }
             None => None,
         };
-        let (preview_key, n) = match &view {
+        let (index, preview_key, n) = match &view {
             Some(v) => {
-                index.set_file(
+                // An index of its own: the in-memory preview is not shared.
+                let mut own = (*index).clone();
+                own.set_file(
                     VIEW_PREVIEW_KEY,
                     &format!("import SwiftUI\n\n#Preview {{\n    {v}()\n}}\n"),
                 );
-                (VIEW_PREVIEW_KEY.to_owned(), 0)
+                (Arc::new(own), VIEW_PREVIEW_KEY.to_owned(), 0)
             }
             None => {
                 let n = match &preview {
@@ -451,7 +997,7 @@ impl Engine {
                         json!({ "previews": previews }),
                     );
                 }
-                (key.clone(), n)
+                (index, key.clone(), n)
             }
         };
         let same = self.active.as_ref().is_some_and(|a| {
@@ -469,18 +1015,12 @@ impl Engine {
             right_to_left: self.right_to_left,
             ios: self.ios,
         };
-        let previous = self
-            .assets
-            .as_ref()
-            .filter(|(s, _)| s == index.scope())
-            .map(|(_, a)| a);
-        let assets = Assets::for_scope(index.scope(), previous);
-        self.last_open = OpenStats {
+        let (assets, scan) = cx.caches.assets(index.scope());
+        *cx.last_open = OpenStats {
             files: index.len(),
-            parsed: refreshed.added.len() + refreshed.changed.len(),
-            assets: assets.stats(),
+            parsed,
+            assets: scan,
         };
-        self.assets = Some((index.scope().clone(), assets.clone()));
         let Some(mut session) = Session::open(&index, &preview_key, n, options, assets) else {
             return Outcome::error(
                 "preview.not-found",
@@ -571,7 +1111,8 @@ impl Engine {
             .unwrap_or_default();
         Outcome::ok(
             format!(
-                "Opened {shown} of {key} on {} ({}){title}; generation {}; {} error(s), {} warning(s).",
+                "Opened {shown} of {key} in session {} on {} ({}){title}; generation {}; {} error(s), {} warning(s).",
+                self.id,
                 self.device.name,
                 self.scheme.as_str(),
                 self.generation,
@@ -622,6 +1163,7 @@ impl Engine {
 
     fn status_json(&self) -> Json {
         let mut m = Map::new();
+        m.insert("session".into(), Json::from(self.id.to_string()));
         m.insert("generation".into(), Json::from(self.generation));
         if let Some(a) = &self.active {
             m.insert("stale".into(), Json::Bool(!a.stale.is_empty()));
@@ -1394,14 +1936,9 @@ impl Engine {
         a.hig.as_ref().map_or(&[], |(_, f)| f.as_slice())
     }
 
-    /// The HIG findings of the current render, for the window's overlay.
-    pub fn hig_findings(&mut self) -> Vec<swiftpeek_lint::Finding> {
-        self.hig().to_vec()
-    }
-
     /// The accessibility inspector's VoiceOver stops of the current render, in order (for
     /// the window's overlay and `get_ui_tree`).
-    pub fn accessibility_items(&mut self) -> Vec<AccessibilityItem> {
+    fn accessibility_items(&mut self) -> Vec<AccessibilityItem> {
         let small: Vec<NodeId> = self
             .hig()
             .iter()
@@ -1558,6 +2095,8 @@ pub enum Input {
 /// What the window shows: the screen of the active preview and what its chrome needs.
 #[derive(Debug, Clone)]
 pub struct View {
+    /// The session shown.
+    pub session: SessionId,
     /// Generation of the shown state.
     pub generation: u64,
     /// The screen to draw (`None` before a preview is open).
@@ -1595,9 +2134,9 @@ pub struct View {
     pub caret: Option<Rect>,
 }
 
-impl Engine {
+impl Slot {
     /// Applies a window input event (settled like an MCP action).
-    pub fn input(&mut self, input: Input) -> Outcome {
+    fn input(&mut self, input: Input) -> Outcome {
         if self.active.is_none() {
             return Outcome::error("preview.none", "No preview is open.", json!({}));
         }
@@ -1625,10 +2164,10 @@ impl Engine {
     }
 
     /// What the window shows.
-    #[must_use]
-    pub fn view(&self) -> View {
+    fn view(&self) -> View {
         let a = self.active.as_ref();
         View {
+            session: self.id,
             generation: self.generation,
             list: a.map(|a| a.rendered.list.clone()),
             stale: a.and_then(|a| {
@@ -1654,22 +2193,6 @@ impl Engine {
             caret: a
                 .filter(|a| a.session.focused().is_some())
                 .and_then(|a| a.rendered.caret()),
-        }
-    }
-
-    /// Reopens the active preview from disk (hot reload after a file change): its state is
-    /// kept where identity and type still match; a version with syntax errors keeps the last
-    /// good render. `None` when no preview is open.
-    pub fn reload(&mut self) -> Option<Outcome> {
-        let open = self.active.as_ref()?.open.clone();
-        match open {
-            Command::OpenPreview {
-                path,
-                preview,
-                view,
-                root,
-            } => Some(self.open_preview(&path, preview, view, root)),
-            _ => None,
         }
     }
 }

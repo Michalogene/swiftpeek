@@ -357,10 +357,9 @@ fn window_command(file: Option<&str>) -> ExitCode {
     let wait = std::time::Duration::from_millis(200);
     if let Ok(mut client) = swiftpeek_shell_win::client::Client::connect(&pipe, wait) {
         let msg = match &path {
-            Some(p) => ClientMsg::Call {
-                tool: "open_preview".into(),
-                arguments: swiftpeek_protocol::json!({ "path": p.display().to_string() }),
-                show: true,
+            // The window showing it, the empty window, or a new window.
+            Some(p) => ClientMsg::Open {
+                path: p.display().to_string(),
             },
             None => ClientMsg::Show,
         };

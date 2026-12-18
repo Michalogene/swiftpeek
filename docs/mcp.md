@@ -7,7 +7,8 @@ stdout. Design: ADR-0011 (server), ADR-0012 (bridge), ARCHITECTURE §3 and §4.1
 - `swiftpeek mcp` (Windows) is a bridge to the SwiftPeek app — the floating iPhone window —
   over a per-user named pipe. It launches the app on the first tool call if it is not running
   (`SWIFTPEEK_HIDDEN=1` keeps the window hidden). The human and every connected agent share
-  one preview: the same `generation`, the same state; edits saved in an editor reload it.
+  the same sessions: each preview session is one window, with the same `generation` and
+  state for everyone; edits saved in an editor reload the windows of the edited project.
 - `swiftpeek mcp --headless` runs the engine in-process, without a window (CI, remote agents,
   and the only mode on other platforms).
 
@@ -43,6 +44,31 @@ swiftpeek.exe mcp [--headless] --method tools/list`, and `tools/call` of `open_p
 Only the `tools` capability is offered. Batches are accepted; notifications and responses from
 the client are ignored; a message over 32 MiB or invalid UTF-8 is a parse error (`-32700`).
 
+## Sessions
+A **session** (`s1`, `s2`…) is one open preview with its own view state, element refs,
+`generation`, environment (device, appearance, Dynamic Type, locale, theme) and reported
+diagnostics; in the app, each session is one window (its title ends with `[s2]`). Stage 14c,
+ADR-0027.
+
+- `open_preview` returns `session`. Without `session` or `new_session` it opens in the
+  **default session** — the one opened (or reopened) last — replacing what it showed, so a
+  client that ignores sessions keeps the one-preview behavior. `new_session: true` opens a
+  new session (a new window), which becomes the default; `session: "s1"` opens in that one.
+- Every other tool but `capabilities` and `list_sessions` takes `session?` (default: the
+  default session), and every result names the `session` it acted on.
+- `list_sessions` lists them (`session`, `file`, `root`, `preview`, `title`, `stale`,
+  `generation`, `device`, `appearance`, `default`); `close_session {session}` closes one
+  (its window), and the default falls back to the session opened last among the others.
+- Session ids are never reused while the engine runs; a failed `open_preview` with
+  `new_session` leaves no session behind. An unknown id is `session.not-found` (with the open
+  `sessions`).
+- Sessions of the same SwiftPM / Xcode target share its index and resources: a second window
+  on the same target reads nothing from disk, and the app's reload after a save refreshes
+  them once for all its windows. A save reloads only the windows whose target (or folder)
+  contains the changed file (`Scope::covers`).
+- `swiftpeek <file>` with the app running shows the file in the window that already shows it,
+  else in the empty window, else in a new window.
+
 ## Tools
 Every tool result has a text block (a one-line summary, then the data as compact JSON),
 `structuredContent` (the same data) and `isError`. Actions (`tap`, `drag`, `type_text`, `scroll`,
@@ -51,7 +77,7 @@ Every tool result has a text block (a one-line summary, then the data as compact
 
 | Tool | Arguments | Result data |
 |---|---|---|
-| `open_preview` | `path`, `preview?` (index or name), `view?` (a `View` type), `root?` (index every Swift file under this folder instead of the file's target) | `previews`, `active`, `generation`, `reloaded`, `stale`, `state` (`kept` / `reset` cells on a reload), `title`, `target` (when the file belongs to a SwiftPM / Xcode target: `name`, `kind`, `project`, `dependencies`, ADR-0026), `diagnostics` counts, first `warnings`, `note` |
+| `open_preview` | `path`, `preview?` (index or name), `view?` (a `View` type), `root?` (index every Swift file under this folder instead of the file's target), `session?` or `new_session?` | `session`, `previews`, `active`, `generation`, `reloaded`, `stale`, `state` (`kept` / `reset` cells on a reload), `title`, `target` (when the file belongs to a SwiftPM / Xcode target: `name`, `kind`, `project`, `dependencies`, ADR-0026), `diagnostics` counts, first `warnings`, `note` |
 | `screenshot` | `appearance?: current\|light\|dark\|both`, `scale?` (0.5–3, default 2), `frame?` (draw the device around the screen) | sizes, `frame`; PNG image block(s) |
 | `get_ui_tree` | `root?` (target), `depth?`, `include?: [frames, hidden, state, source, nodes, accessibility]` | `elements` (refs, roles, labels, values — an `.accessibilityLabel` / `.accessibilityValue` wins over the text shown —, `hint` and `traits` when set, `accessibilityHidden`, ids, frames, `visibleFrame` / `offscreen`, flags, `gestures` such as `"drag"` or `"tap×2, longPress"`), `navigation`, `presentations`, `focused`; with `accessibility`: the inspector's VoiceOver stops in order (`index`, `ref`, `role`, `speech` such as `"Share, Button, Shares the profile"`, `id`, visible `frame`, `issues`: `no-label`, `symbol-label`, `small-target`) |
 | `tap` | `target`, `count?` (1–3: `onTapGesture(count:)`), or `duration?` (seconds, 0–60: a long press on the virtual clock) | action result |
@@ -63,6 +89,8 @@ Every tool result has a text block (a one-line summary, then the data as compact
 | `set_environment` | `device?`, `appearance?`, `orientation?` (`portrait` / `landscape`), `dynamic_type?` (`xSmall` … `large` … `accessibility5`, or `ax1`…`ax5`), `locale?` (one of the `capabilities` locales: `en_US`, `en_GB`, `fr_FR`, `de_DE`, `es_ES`, `it_IT`, `pt_BR`, `ja_JP`, `ar`, `he_IL`; other identifiers fall back by language), `layout_direction?` (`leftToRight` / `rightToLeft`; default: the locale's), `theme?` (`auto` — the device's iOS: `ios18` for the 16 Pro / 16e / SE, `ios26` Liquid Glass for the 17 family and Air —, `ios18`, `ios26`) | action result (`locale`, `layoutDirection`, `theme` added); unknown devices / sizes / locales are errors (`environment.unknown-device`, `environment.unknown-dynamic-type`, `environment.unknown-locale`) |
 | `get_diagnostics` | `severity?` (minimum), `category?` (one or an array), `code?` (code or prefix: `hig.contrast`, `hig`, `runtime.`), `element?` (a ref) | `diagnostics` (each with `element` when it maps to one; HIG ones also carry `frame`), `counts`, `byCategory` |
 | `reset_state` | — | action result (state, navigation, focus cleared) |
+| `list_sessions` | — | `sessions` (see Sessions), `default` |
+| `close_session` | `session` | `closed`, `default` (the new default, or `null`) |
 | `capabilities` | — | version, theme, devices (with their cutout), appearances, orientations, dynamic types, locales (`id`, `name`, `rightToLeft`), layout directions, modules (supported / stubbed), views, modifiers, mapped symbol count |
 
 **Frames**: `frame` is the layout frame `[x, y, width, height]` in points. When only part of
@@ -108,7 +136,8 @@ Errors are tool results with `isError: true` and `structuredContent.error = { co
 | Code | Meaning |
 |---|---|
 | `arguments.invalid` | Missing, unknown or ill-typed argument (the message names it). |
-| `preview.none` | No preview is open: call `open_preview` first. |
+| `preview.none` | No preview is open (in the addressed session): call `open_preview` first. |
+| `session.not-found` | No session has that id; `sessions` lists the open ones. |
 | `file.not-found` | The path is not a file, or `root` is not a directory. |
 | `file.outside-root` | The file is not under the given project root. |
 | `preview.not-found` | No preview with that index / name, no `View` type to fall back to, or the preview cannot be evaluated. |

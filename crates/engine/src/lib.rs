@@ -1,12 +1,14 @@
 //! Engine actor: sessions, virtual clock, settle semantics and generations (ARCHITECTURE §3,
 //! ADR-0011).
 //!
-//! [`Engine`] owns the open preview — its project index, its interactive
-//! [`swiftpeek_runtime::Session`], its last render and the semantic elements agents see — and
+//! [`Engine`] owns the preview sessions (`s1`, `s2`…, Stage 14c) — each with its open preview,
+//! project index, interactive [`swiftpeek_runtime::Session`], last render, the semantic
+//! elements agents see and its own environment — and the caches they share by scope, and
 //! executes [`swiftpeek_protocol::Request`]s to a *settled* state: after an action, pending
 //! work (tasks, timers, scroll momentum, transitions) runs on the virtual clock before the
-//! answer is built. Every settled state that differs from the previous one gets a new
-//! `generation`.
+//! answer is built. Every settled state of a session that differs from its previous one gets
+//! a new `generation`. A request without `session` addresses the default session, the one
+//! opened last.
 //!
 //! The interpreter is single-threaded and deeply recursive, so the engine lives on its own
 //! thread with a large stack; [`EngineHandle`] is the `Send` handle clients (the MCP server,
@@ -31,6 +33,7 @@ use swiftpeek_protocol::{Outcome, Request, json};
 
 pub use crate::a11y::{AccessibilityItem, NO_LABEL, SMALL_TARGET, SYMBOL_LABEL};
 pub use crate::engine::{Engine, Input, OpenStats, View};
+pub use swiftpeek_protocol::SessionId;
 
 /// Name of this crate, used by `swiftpeek --version --verbose` and diagnostics.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");

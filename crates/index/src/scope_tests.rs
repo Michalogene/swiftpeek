@@ -388,3 +388,41 @@ fn the_project_fuzz_check_holds_on_the_fixtures_and_garbage() {
         }
     }
 }
+
+#[test]
+fn a_scope_covers_its_sources_resources_and_manifests_only() {
+    let ui = scope("Shop/Sources/ShopUI/ProductCard.swift");
+    let p = projects();
+    for covered in [
+        "Shop/Sources/ShopUI/ProductCard.swift",
+        "Shop/Sources/ShopUI/NewFile.swift",
+        "Shop/Sources/ShopUI/Resources/Media.xcassets/Brand.colorset/Contents.json",
+        "Shop/Sources/ShopCore/Product.swift",
+        "DesignKit/Sources/DesignKit/PillButton.swift",
+        "Shop/Package.swift",
+        "DesignKit/Package.swift",
+        "Elsewhere/Package.swift",
+    ] {
+        assert!(ui.covers(&p.join(covered)), "{covered}");
+    }
+    for outside in [
+        "Shop/Sources/Legacy/ProductCard.swift",
+        "Shop/Sources/ShopApp/ShopApp.swift",
+        "Shop/Tests/ShopUITests/ProductCardTests.swift",
+        "XcodeShop/XcodeShop/ContentView.swift",
+    ] {
+        assert!(!ui.covers(&p.join(outside)), "{outside}");
+    }
+    // Canonical (verbatim) and plain spellings of the same path agree.
+    let file = p.join("Shop/Sources/ShopUI/ProductCard.swift");
+    if let Ok(canon) = std::fs::canonicalize(&file) {
+        assert!(ui.covers(&canon));
+    }
+    let legacy = scope("Shop/Sources/Legacy/ProductCard.swift");
+    assert!(legacy.covers(&p.join("Shop/Sources/Legacy/ProductCard.swift")));
+    assert!(!legacy.covers(&p.join("Shop/Sources/ShopUI/ProductCard.swift")));
+    // A folder scope covers everything under its root.
+    let folder = Scope::folder(p.join("Shop"));
+    assert!(folder.covers(&p.join("Shop/Sources/Legacy/x.swift")));
+    assert!(!folder.covers(&p.join("DesignKit/Sources/DesignKit/PillButton.swift")));
+}

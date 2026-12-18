@@ -270,22 +270,69 @@ mod windows {
 #[test]
 fn window_title_counts_hig_findings_and_voiceover_stops_only_with_their_overlay() {
     use crate::window::window_title;
-    assert_eq!(window_title(None, None, None), "SwiftPeek");
+    use swiftpeek_engine::SessionId;
+    let s1 = SessionId(1);
+    assert_eq!(window_title(s1, None, None, None), "SwiftPeek [s1]");
     assert_eq!(
-        window_title(Some("A.swift"), None, None),
-        "SwiftPeek — A.swift"
+        window_title(SessionId(2), Some("A.swift"), None, None),
+        "SwiftPeek — A.swift [s2]"
     );
     assert_eq!(
-        window_title(Some("A.swift"), Some(1), None),
-        "SwiftPeek — A.swift — HIG: 1 finding"
+        window_title(s1, Some("A.swift"), Some(1), None),
+        "SwiftPeek — A.swift [s1] — HIG: 1 finding"
     );
     assert_eq!(
-        window_title(Some("A.swift"), Some(0), Some(2)),
-        "SwiftPeek — A.swift — HIG: 0 findings — VoiceOver: 2 stops"
+        window_title(s1, Some("A.swift"), Some(0), Some(2)),
+        "SwiftPeek — A.swift [s1] — HIG: 0 findings — VoiceOver: 2 stops"
     );
     assert_eq!(
-        window_title(Some("A.swift"), None, Some(1)),
-        "SwiftPeek — A.swift — VoiceOver: 1 stop"
+        window_title(s1, Some("A.swift"), None, Some(1)),
+        "SwiftPeek — A.swift [s1] — VoiceOver: 1 stop"
+    );
+}
+
+/// New windows open left of the others, then cascade when the row is full.
+#[cfg(windows)]
+#[test]
+fn new_windows_open_beside_the_others() {
+    use crate::window::free_spot;
+    use windows_sys::Win32::Foundation::RECT;
+    let work = RECT {
+        left: 0,
+        top: 0,
+        right: 1920,
+        bottom: 1040,
+    };
+    let rect = |x: i32, y: i32| RECT {
+        left: x,
+        top: y,
+        right: x + 400,
+        bottom: y + 900,
+    };
+    assert_eq!(free_spot(400, 900, &work, &[]), (1496, 24));
+    let first = rect(1496, 24);
+    assert_eq!(free_spot(400, 900, &work, &[first]), (1084, 24));
+    // A window moved elsewhere leaves its corner free.
+    assert_eq!(free_spot(400, 900, &work, &[rect(100, 100)]), (1496, 24));
+    let row = [first, rect(1084, 24), rect(672, 24), rect(260, 24)];
+    let (x, y) = free_spot(400, 900, &work, &row);
+    assert_eq!((x, y), (292, 56), "cascaded from the last window, clamped");
+}
+
+/// One watcher per project root, none for a root inside another.
+#[cfg(windows)]
+#[test]
+fn watched_roots_are_the_outermost() {
+    use std::collections::BTreeSet;
+    use std::path::PathBuf;
+    let roots: BTreeSet<PathBuf> = ["C:/p/Shop", "C:/p/Shop/Sub", "C:/p/Other", "C:/p/ShopX"]
+        .into_iter()
+        .map(PathBuf::from)
+        .collect();
+    let kept: Vec<PathBuf> = crate::app::outermost(&roots).into_iter().collect();
+    assert_eq!(
+        kept,
+        ["C:/p/Other", "C:/p/Shop", "C:/p/ShopX"].map(PathBuf::from)
     );
 }
 

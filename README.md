@@ -43,11 +43,13 @@ swiftpeek doctor [--json] [file]      # check the engine, the app and agent conf
 swiftpeek render <file.swift> -o out.png [--device iphone-se-3] [--dark] [--landscape] [--dynamic-type ax3]
 swiftpeek eval <file.swift>           # view tree of the first #Preview
 swiftpeek parse | index ...           # front-end inspection (see `swiftpeek --help`)
-swiftpeek quit                        # close the window app
+swiftpeek quit                        # close the window app (every window)
 ```
 In the window: hover for the toolbar (previews, device, appearance, reset, pin, zoom), right
 click for the menu; Ctrl+D dark / light, Ctrl+R reset state, Ctrl+T always on top, Ctrl+H HIG overlay, Ctrl+L landscape, Ctrl+C copy
-the screen, Ctrl+V paste into a field, Ctrl+= / Ctrl+− / Ctrl+0 zoom, Esc back. MCP tools and
+the screen, Ctrl+V paste into a field, Ctrl+= / Ctrl+− / Ctrl+0 zoom, Esc back, Ctrl+N the same
+preview in a new window, Ctrl+W close the window. Each `swiftpeek <file>` of another file opens
+its own window (one session per window, addressed by agents with `session`). MCP tools and
 error codes: [`docs/mcp.md`](docs/mcp.md); diagnostics: [`docs/diagnostics.md`](docs/diagnostics.md).
 
 ## What to expect from v0.1

@@ -1,23 +1,28 @@
-//! The app instance (`swiftpeek app`): the engine actor, the floating window, the named-pipe
-//! server and the file watcher, all clients of one command queue (ARCHITECTURE §3, ADR-0012).
+//! The app instance (`swiftpeek app`): the engine actor, one floating window per preview
+//! session, the named-pipe server and the file watchers, all clients of one command queue
+//! (ARCHITECTURE §3, ADR-0012, ADR-0027).
 //!
 //! ```text
-//!  window (UI thread) ──post(input)──┐
-//!  pipe connections ───call(req)─────┼──► engine thread ──hook──► frame slot ──WM_APP──► window
-//!  watcher ───────────post(reload)───┘
+//!  windows (UI thread) ──post(input to their session)──┐
+//!  pipe connections ─────call(req, session?)───────────┼──► engine thread ──hook──► frame slots ──WM_APP──► windows
+//!  watchers (one per project root) ──post(reload_changed)┘                     └──► controller (create / close windows)
 //! ```
 //!
-//! After every job the engine thread runs a hook that compares the engine's [`View`] with the
-//! last published one and, when the screen changed (generation, staleness, device, scale…),
-//! rasterizes it at the window's scale inside the device frame and posts it to the window.
+//! After every job the engine thread runs a hook that, for each window, compares its
+//! session's [`View`] with the last published one and, when the screen changed (generation,
+//! staleness, device, scale…), rasterizes it at the window's scale inside the device frame and
+//! posts it to that window. When the engine's sessions change (an agent opened a preview with
+//! `new_session`, or closed one), the hook tells the controller, a message-only window on the
+//! UI thread that creates and closes device windows to match.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 
 use swiftpeek_devices::DeviceProfile;
-use swiftpeek_engine::{Engine, EngineHandle, View};
+use swiftpeek_engine::{Engine, EngineHandle, SessionId, View};
 use swiftpeek_protocol::wire::{self, ClientMsg, Hello};
 use swiftpeek_protocol::{Command, Outcome, PreviewSel, Request, json, parse_request};
 use swiftpeek_runtime::Scheme;
@@ -32,19 +37,24 @@ use crate::window;
 /// Largest IPC message accepted (bytes).
 const MAX_MESSAGE: u64 = 32 * 1024 * 1024;
 
-/// Posted to the window when a new frame is in the slot.
+/// Posted to a window when a new frame is in its slot.
 pub(crate) const WM_APP_FRAME: u32 = 0x8000 + 1;
-/// Posted to the window to bring it to the front.
+/// Posted to a window to bring it to the front.
 pub(crate) const WM_APP_SHOW: u32 = 0x8000 + 2;
-/// Posted to the window to close the app.
+/// Posted to the controller to close the app.
 pub(crate) const WM_APP_QUIT: u32 = 0x8000 + 3;
+/// Posted to the controller when the engine's sessions changed: windows are created and
+/// closed to match.
+pub(crate) const WM_APP_SYNC: u32 = 0x8000 + 4;
+/// Posted to the controller to bring every window to the front.
+pub(crate) const WM_APP_SHOW_ALL: u32 = 0x8000 + 5;
 
 /// How the app starts.
 #[derive(Debug, Clone, Default)]
 pub struct AppOptions {
     /// A file to open.
     pub file: Option<PathBuf>,
-    /// Do not show the window (tests; `SWIFTPEEK_HIDDEN=1`).
+    /// Do not show the windows (tests; `SWIFTPEEK_HIDDEN=1`).
     pub hidden: bool,
     /// The `swiftpeek` version, reported to clients.
     pub version: String,
@@ -68,6 +78,7 @@ pub(crate) struct WindowFrame {
     /// Pixel offset of the screen in the frame.
     pub(crate) screen_px: (u32, u32),
     /// What the window title and menus show.
+    pub(crate) session: SessionId,
     pub(crate) file: Option<PathBuf>,
     pub(crate) key: Option<String>,
     pub(crate) previews: Vec<String>,
@@ -81,9 +92,11 @@ pub(crate) struct WindowFrame {
     pub(crate) voiceover: Option<usize>,
 }
 
-/// State shared by the window, the engine hook, the pipe and the watcher.
-#[derive(Debug, Default)]
-pub(crate) struct Shared {
+/// The state of one window shared by the UI thread and the engine hook.
+#[derive(Debug)]
+pub(crate) struct WinShared {
+    /// The session the window shows.
+    pub(crate) session: SessionId,
     /// The newest frame, taken by the window.
     pub(crate) frame: Mutex<Option<WindowFrame>>,
     /// Window scale (pixels per point) as `f32` bits.
@@ -100,13 +113,27 @@ pub(crate) struct Shared {
     pub(crate) drag: Mutex<Option<(swiftpeek_layout::Point, swiftpeek_layout::Point)>>,
 }
 
-impl Shared {
+impl WinShared {
+    /// The state of a window for `session` that will open at `scale`.
+    pub(crate) fn new(session: SessionId, scale: f32) -> Self {
+        Self {
+            session,
+            frame: Mutex::new(None),
+            scale_bits: AtomicU32::new(scale.to_bits()),
+            force: AtomicBool::new(false),
+            hwnd: AtomicUsize::new(0),
+            overlay: AtomicBool::new(false),
+            inspector: AtomicBool::new(false),
+            drag: Mutex::new(None),
+        }
+    }
+
     pub(crate) fn scale(&self) -> f32 {
         let s = f32::from_bits(self.scale_bits.load(Ordering::Relaxed));
         if s.is_finite() && s > 0.0 { s } else { 1.0 }
     }
 
-    /// `true` once the window has set its scale.
+    /// `true` once the window's scale is known.
     pub(crate) fn scale_known(&self) -> bool {
         self.scale_bits.load(Ordering::Relaxed) != 0
     }
@@ -117,11 +144,54 @@ impl Shared {
 
     /// Posts `msg` to the window, if it exists.
     pub(crate) fn post(&self, msg: u32) {
-        let h = self.hwnd.load(Ordering::Acquire);
-        if h != 0 {
-            // SAFETY: `h` is the window created by this process; `PostMessageW` only queues a
-            // message (a destroyed window makes it fail harmlessly).
-            unsafe { PostMessageW(h as windows_sys::Win32::Foundation::HWND, msg, 0, 0) };
+        post_to(self.hwnd.load(Ordering::Acquire), msg);
+    }
+}
+
+/// Posts `msg` to window `h` (0: nobody).
+fn post_to(h: usize, msg: u32) {
+    if h != 0 {
+        // SAFETY: `h` is a window created by this process; `PostMessageW` only queues a
+        // message (a destroyed window makes it fail harmlessly).
+        unsafe { PostMessageW(h as windows_sys::Win32::Foundation::HWND, msg, 0, 0) };
+    }
+}
+
+/// State shared by the windows, the controller, the engine hook, the pipe and the watchers.
+#[derive(Debug, Default)]
+pub(crate) struct Shared {
+    /// The controller window (message-only; 0 before it exists).
+    pub(crate) controller: AtomicUsize,
+    /// One entry per window, created before the window itself (the engine can render the
+    /// first frame while the window is being created).
+    pub(crate) windows: Mutex<Vec<Arc<WinShared>>>,
+    /// The engine's sessions as the hook saw them last (the controller matches the windows
+    /// to them).
+    pub(crate) sessions: Mutex<Vec<SessionId>>,
+}
+
+impl Shared {
+    /// Posts `msg` to the controller, if it exists.
+    pub(crate) fn post_controller(&self, msg: u32) {
+        post_to(self.controller.load(Ordering::Acquire), msg);
+    }
+
+    /// The window of `session`.
+    pub(crate) fn window(&self, session: SessionId) -> Option<Arc<WinShared>> {
+        self.windows
+            .lock()
+            .ok()?
+            .iter()
+            .find(|w| w.session == session)
+            .cloned()
+    }
+
+    /// Brings the window of `session` to the front (a new window shows itself with its
+    /// first frame).
+    pub(crate) fn show(&self, session: Option<SessionId>) {
+        match session.and_then(|s| self.window(s)) {
+            Some(w) => w.post(WM_APP_SHOW),
+            None => self.post_controller(WM_APP_SHOW_ALL),
         }
     }
 }
@@ -157,11 +227,12 @@ type FrameKey = (
 /// What the hook published last.
 #[derive(Default)]
 struct Published {
-    key: Option<FrameKey>,
-    root: Option<PathBuf>,
+    keys: BTreeMap<SessionId, FrameKey>,
+    sessions: Vec<SessionId>,
+    roots: BTreeSet<PathBuf>,
 }
 
-/// Runs the app until its window closes. Returns the process exit code.
+/// Runs the app until its last window closes. Returns the process exit code.
 #[must_use]
 pub fn run_app(opts: &AppOptions) -> i32 {
     timing("app started");
@@ -202,8 +273,12 @@ pub fn run_app(opts: &AppOptions) -> i32 {
     window::init_dpi();
     let placement = window::initial_placement();
     let shared = Arc::new(Shared::default());
-    shared.set_scale(placement.scale());
-    let (root_tx, root_rx) = mpsc::channel::<PathBuf>();
+    // The first window (session s1 of a fresh engine) exists before its window does.
+    let first = SessionId(1);
+    if let Ok(mut w) = shared.windows.lock() {
+        w.push(Arc::new(WinShared::new(first, placement.scale())));
+    }
+    let (roots_tx, roots_rx) = mpsc::channel::<BTreeSet<PathBuf>>();
     let hook_shared = Arc::clone(&shared);
     let mut published = Published::default();
     let mut text: Option<TextSystem> = None;
@@ -214,54 +289,7 @@ pub fn run_app(opts: &AppOptions) -> i32 {
             timing("engine created");
             engine
         },
-        move |e: &mut Engine| {
-            let view = e.view();
-            if let Some(root) = &view.root
-                && published.root.as_ref() != Some(root)
-            {
-                published.root = Some(root.clone());
-                let _ = root_tx.send(root.clone());
-            }
-            // Nothing to draw before the window knows its scale (the file may be opened
-            // while the window is still being created): it asks for a frame once it does.
-            if !hook_shared.scale_known() {
-                return;
-            }
-            let scale = hook_shared.scale();
-            let overlay = hook_shared.overlay.load(Ordering::Acquire);
-            let inspector = hook_shared.inspector.load(Ordering::Acquire);
-            let key = (
-                view.generation,
-                view.stale.clone(),
-                view.device.id,
-                view.device.orientation.as_str(),
-                view.scheme.as_str(),
-                view.dynamic_type.as_str(),
-                view.locale.id,
-                view.right_to_left,
-                scale.to_bits(),
-                overlay,
-                inspector,
-            );
-            let forced = hook_shared.force.swap(false, Ordering::AcqRel);
-            if !forced && published.key.as_ref() == Some(&key) {
-                return;
-            }
-            published.key = Some(key);
-            if view.list.is_some() {
-                timing("preview evaluated");
-            }
-            let text = text.get_or_insert_with(TextSystem::new);
-            timing("text system ready");
-            let findings = (overlay && view.list.is_some()).then(|| e.hig_findings());
-            let stops = (inspector && view.list.is_some()).then(|| e.accessibility_items());
-            let frame = render_frame(&view, scale, text, findings.as_deref(), stops.as_deref());
-            timing("first frame rendered");
-            if let Ok(mut slot) = hook_shared.frame.lock() {
-                *slot = Some(frame);
-            }
-            hook_shared.post(WM_APP_FRAME);
-        },
+        move |e: &mut Engine| publish(e, &hook_shared, &mut published, &mut text, &roots_tx),
     ) {
         Ok(e) => e,
         Err(e) => {
@@ -270,6 +298,17 @@ pub fn run_app(opts: &AppOptions) -> i32 {
         }
     };
     let app = Arc::new(App { engine, shared });
+    // The empty window's session, and the file to show in it.
+    {
+        let file = opts.file.as_ref().map(|f| f.display().to_string());
+        app.engine.post(move |e: &mut Engine| {
+            let id = e.new_session();
+            debug_assert_eq!(id, first);
+            if let Some(path) = file {
+                let _ = e.execute(open_request(&path, None).in_session(id));
+            }
+        });
+    }
     // Pipe server.
     {
         let app = Arc::clone(&app);
@@ -291,50 +330,131 @@ pub fn run_app(opts: &AppOptions) -> i32 {
                 }
             });
     }
-    // File watcher: follows the active preview's project root.
+    // File watchers: one per project root of the open previews.
     {
         let app = Arc::clone(&app);
         let _ = std::thread::Builder::new()
-            .name("swiftpeek-watch-root".to_owned())
+            .name("swiftpeek-watch-roots".to_owned())
             .spawn(move || {
-                let mut current: Option<crate::watch::Watcher> = None;
-                while let Ok(root) = root_rx.recv() {
-                    if current.as_ref().is_some_and(|w| w.root() == root) {
-                        continue;
-                    }
-                    drop(current.take());
-                    let app = Arc::clone(&app);
-                    current = crate::watch::watch(&root, move |changed| {
-                        if changed.is_empty() || changed.iter().any(|p| relevant(p)) {
-                            app.engine.post(|e: &mut Engine| {
-                                let _ = e.reload();
-                            });
+                let mut watchers: BTreeMap<PathBuf, crate::watch::Watcher> = BTreeMap::new();
+                while let Ok(roots) = roots_rx.recv() {
+                    let wanted = outermost(&roots);
+                    watchers.retain(|r, _| wanted.contains(r));
+                    for root in wanted {
+                        if watchers.contains_key(&root) {
+                            continue;
                         }
-                    })
-                    .ok();
+                        let app = Arc::clone(&app);
+                        if let Ok(w) = crate::watch::watch(&root, move |changed| {
+                            // An empty batch means "too many changes to list".
+                            let overflow = changed.is_empty();
+                            let paths: Vec<PathBuf> =
+                                changed.into_iter().filter(|p| relevant(p)).collect();
+                            if overflow || !paths.is_empty() {
+                                app.engine.post(move |e: &mut Engine| {
+                                    let _ = e.reload_changed(&paths);
+                                });
+                            }
+                        }) {
+                            watchers.insert(root, w);
+                        }
+                    }
                 }
             });
-    }
-    if let Some(file) = &opts.file {
-        let path = file.display().to_string();
-        app.engine.post(move |e: &mut Engine| {
-            let _ = e.execute(open_request(&path, None));
-        });
     }
     window::run(&app, opts.hidden, placement)
 }
 
-/// The request opening `path` (preview `n`).
-pub(crate) fn open_request(path: &str, n: Option<usize>) -> Request {
-    Request {
-        command: Command::OpenPreview {
-            path: path.to_owned(),
-            preview: n.map(PreviewSel::Index),
-            view: None,
-            root: None,
-        },
-        screenshot: false,
+/// After every engine job: tells the controller when the sessions changed and the watchers
+/// when the project roots did, and publishes a new frame to each window whose screen changed.
+fn publish(
+    e: &mut Engine,
+    shared: &Shared,
+    published: &mut Published,
+    text: &mut Option<TextSystem>,
+    roots_tx: &mpsc::Sender<BTreeSet<PathBuf>>,
+) {
+    let ids = e.sessions();
+    if ids != published.sessions {
+        published.sessions.clone_from(&ids);
+        published.keys.retain(|k, _| ids.contains(k));
+        if let Ok(mut s) = shared.sessions.lock() {
+            s.clone_from(&ids);
+        }
+        shared.post_controller(WM_APP_SYNC);
     }
+    let roots: BTreeSet<PathBuf> = ids
+        .iter()
+        .filter_map(|&id| e.view_of(id).and_then(|v| v.root))
+        .collect();
+    if roots != published.roots {
+        published.roots.clone_from(&roots);
+        let _ = roots_tx.send(roots);
+    }
+    let windows: Vec<Arc<WinShared>> = shared.windows.lock().map(|w| w.clone()).unwrap_or_default();
+    for w in windows {
+        // Nothing to draw before the window knows its scale.
+        if !w.scale_known() {
+            continue;
+        }
+        let Some(view) = e.view_of(w.session) else {
+            continue;
+        };
+        let scale = w.scale();
+        let overlay = w.overlay.load(Ordering::Acquire);
+        let inspector = w.inspector.load(Ordering::Acquire);
+        let key = (
+            view.generation,
+            view.stale.clone(),
+            view.device.id,
+            view.device.orientation.as_str(),
+            view.scheme.as_str(),
+            view.dynamic_type.as_str(),
+            view.locale.id,
+            view.right_to_left,
+            scale.to_bits(),
+            overlay,
+            inspector,
+        );
+        let forced = w.force.swap(false, Ordering::AcqRel);
+        if !forced && published.keys.get(&w.session) == Some(&key) {
+            continue;
+        }
+        published.keys.insert(w.session, key);
+        if view.list.is_some() {
+            timing("preview evaluated");
+        }
+        let text = text.get_or_insert_with(TextSystem::new);
+        timing("text system ready");
+        let findings = (overlay && view.list.is_some()).then(|| e.hig_findings_of(w.session));
+        let stops = (inspector && view.list.is_some()).then(|| e.accessibility_items_of(w.session));
+        let frame = render_frame(&view, scale, text, findings.as_deref(), stops.as_deref());
+        timing("first frame rendered");
+        if let Ok(mut slot) = w.frame.lock() {
+            *slot = Some(frame);
+        }
+        w.post(WM_APP_FRAME);
+    }
+}
+
+/// The roots to watch: those not inside another one (a watcher is recursive).
+pub(crate) fn outermost(roots: &BTreeSet<PathBuf>) -> BTreeSet<PathBuf> {
+    roots
+        .iter()
+        .filter(|r| !roots.iter().any(|o| o != *r && r.starts_with(o)))
+        .cloned()
+        .collect()
+}
+
+/// The request opening `path` (preview `n`) in the default session.
+pub(crate) fn open_request(path: &str, n: Option<usize>) -> Request {
+    Request::new(Command::OpenPreview {
+        path: path.to_owned(),
+        preview: n.map(PreviewSel::Index),
+        view: None,
+        root: None,
+        new_session: false,
+    })
 }
 
 /// `true` for a changed path that can change the preview: Swift sources and manifests, Xcode
@@ -463,6 +583,7 @@ pub(crate) fn render_frame(
         right_to_left: view.right_to_left,
         ios26: view.ios26,
         screen_px: bezel::screen_origin_px(device, scale),
+        session: view.session,
         file: view.file.clone(),
         key: view.key.clone(),
         previews: view.previews.clone(),
@@ -519,8 +640,18 @@ fn serve_connection(conn: std::fs::File, app: &App, version: &str) {
                 pid: std::process::id(),
             }),
             Ok(ClientMsg::Show) => {
-                app.shared.post(WM_APP_SHOW);
+                app.shared.post_controller(WM_APP_SHOW_ALL);
                 wire::encode_outcome(&Outcome::ok("Shown.", json!({})))
+            }
+            Ok(ClientMsg::Open { path }) => {
+                let out = app
+                    .engine
+                    .run(move |e: &mut Engine| e.open_for_person(&path))
+                    .unwrap_or_else(|| {
+                        Outcome::error("engine.internal-error", "The engine failed.", json!({}))
+                    });
+                app.shared.show(session_of(&out));
+                wire::encode_outcome(&out)
             }
             Ok(ClientMsg::Quit) => {
                 let _ = writer.write_all(
@@ -531,7 +662,7 @@ fn serve_connection(conn: std::fs::File, app: &App, version: &str) {
                     .as_bytes(),
                 );
                 let _ = writer.flush();
-                app.shared.post(WM_APP_QUIT);
+                app.shared.post_controller(WM_APP_QUIT);
                 return;
             }
             Ok(ClientMsg::Call {
@@ -539,9 +670,6 @@ fn serve_connection(conn: std::fs::File, app: &App, version: &str) {
                 arguments,
                 show,
             }) => {
-                if show {
-                    app.shared.post(WM_APP_SHOW);
-                }
                 let out = match parse_request(&tool, &arguments) {
                     Ok(req) => app.engine.call(req),
                     Err(e) => Outcome::error(
@@ -554,6 +682,9 @@ fn serve_connection(conn: std::fs::File, app: &App, version: &str) {
                         json!({}),
                     ),
                 };
+                if show {
+                    app.shared.show(session_of(&out));
+                }
                 wire::encode_outcome(&out)
             }
             Err(e) => wire::encode_outcome(&Outcome::error("ipc.invalid", e, json!({}))),
@@ -572,10 +703,8 @@ fn hand_over(inst: &Instance, file: Option<&Path>) -> std::io::Result<()> {
     let mut client =
         crate::client::Client::connect(&inst.pipe_name(), std::time::Duration::from_secs(5))?;
     let msg = match file {
-        Some(f) => ClientMsg::Call {
-            tool: "open_preview".into(),
-            arguments: json!({ "path": absolute(f).display().to_string() }),
-            show: true,
+        Some(f) => ClientMsg::Open {
+            path: absolute(f).display().to_string(),
         },
         None => ClientMsg::Show,
     };
@@ -584,6 +713,14 @@ fn hand_over(inst: &Instance, file: Option<&Path>) -> std::io::Result<()> {
         log(&out.summary);
     }
     Ok(())
+}
+
+/// The session an outcome names (`data.session`).
+fn session_of(out: &Outcome) -> Option<SessionId> {
+    out.data
+        .get("session")
+        .and_then(swiftpeek_protocol::Json::as_str)
+        .and_then(SessionId::parse)
 }
 
 /// `p` made absolute against the current directory.
