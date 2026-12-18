@@ -43,13 +43,17 @@ pub fn find_project_root(path: &Path) -> PathBuf {
     found.unwrap_or(start)
 }
 
-/// Directory names never scanned for sources.
-fn skipped_dir(name: &str) -> bool {
+/// Directory names never scanned for sources: hidden and build directories, and the bundles
+/// that hold no Swift source (an asset catalog alone can be hundreds of directories).
+pub(crate) fn skipped_dir(name: &str) -> bool {
     name.starts_with('.')
         || matches!(
             name,
             "DerivedData" | "Pods" | "Carthage" | "node_modules" | "build" | "Build"
         )
+        || [".xcassets", ".xcodeproj", ".xcworkspace", ".lproj"]
+            .iter()
+            .any(|ext| name.len() > ext.len() && name.ends_with(ext))
 }
 
 /// Upper bound on the number of files one scan indexes (protects against scanning a home
@@ -60,6 +64,15 @@ pub const MAX_FILES: usize = 10_000;
 /// Hidden and build directories are skipped; symlinked directories are not followed.
 #[must_use]
 pub fn swift_files(root: &Path) -> Vec<String> {
+    swift_files_stamped(root)
+        .into_iter()
+        .map(|(k, _)| k)
+        .collect()
+}
+
+/// [`swift_files`] with the modification time and length of each file, read from the
+/// directory listing (one system call per directory on Windows instead of one per file).
+pub(crate) fn swift_files_stamped(root: &Path) -> Vec<(String, Option<crate::project::Stamp>)> {
     let mut out = Vec::new();
     let mut stack = vec![root.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -81,7 +94,7 @@ pub fn swift_files(root: &Path) -> Vec<String> {
                 && name.ends_with(".swift")
                 && let Ok(rel) = path.strip_prefix(root)
             {
-                out.push(relative_key(rel));
+                out.push((relative_key(rel), crate::project::entry_stamp(&entry)));
             }
         }
         if out.len() >= MAX_FILES {

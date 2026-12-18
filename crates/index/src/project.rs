@@ -11,7 +11,8 @@ use swiftpeek_syntax::{ParsedFile, Severity};
 use crate::diagnostic::{Category, Diagnostic};
 use crate::file::{AppEntry, Extension, FileFacts, Preview, Symbol, extract};
 use crate::modules::{ModuleSupport, module_info};
-use crate::root::{find_project_root, local_modules, relative_key, swift_files};
+use crate::root::{find_project_root, local_modules, relative_key};
+use crate::scope::{Scope, ScopeKind};
 
 /// Largest file the index reads (bigger files are skipped with a diagnostic).
 pub const MAX_FILE_BYTES: u64 = 4 << 20;
@@ -46,7 +47,13 @@ pub struct IndexedFile {
 }
 
 /// Cache stamp of a file read from disk: modification time and length.
-type Stamp = (Option<SystemTime>, u64);
+pub(crate) type Stamp = (Option<SystemTime>, u64);
+
+/// The stamp of a directory entry, from the listing itself: on Windows the directory read
+/// returns it, where [`std::fs::metadata`] would open each file.
+pub(crate) fn entry_stamp(entry: &std::fs::DirEntry) -> Option<Stamp> {
+    entry.metadata().ok().map(|m| (m.modified().ok(), m.len()))
+}
 
 /// A file to (re)parse: key, source, content hash, stamp, file-level diagnostics.
 type Pending = (String, String, u64, Option<Stamp>, Vec<Diagnostic>);
@@ -88,6 +95,7 @@ pub struct SymbolRef<'a> {
 #[derive(Debug, Clone)]
 pub struct ProjectIndex {
     root: PathBuf,
+    scope: Scope,
     local_modules: Vec<String>,
     files: BTreeMap<String, IndexedFile>,
 }
@@ -96,20 +104,44 @@ impl ProjectIndex {
     /// An empty index rooted at `root` (nothing is read yet).
     #[must_use]
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        let root = root.into();
+        Self::with_scope(Scope::folder(root))
+    }
+
+    /// An empty index of `scope` (nothing is read yet).
+    #[must_use]
+    pub fn with_scope(scope: Scope) -> Self {
+        let root = scope.root().to_path_buf();
+        let local_modules = match scope.kind() {
+            ScopeKind::Folder => local_modules(&root),
+            _ => scope.modules().to_vec(),
+        };
         Self {
-            local_modules: local_modules(&root),
             root,
+            scope,
+            local_modules,
             files: BTreeMap::new(),
         }
     }
 
-    /// Finds the project root of `path` (file or directory) and indexes it.
+    /// Indexes `path`: for a file, the SwiftPM / Xcode target it belongs to and the local
+    /// targets that target depends on ([`Scope::detect`]); otherwise (a directory, a file no
+    /// manifest lists) every Swift file under the project root of `path`.
     #[must_use]
     pub fn open(path: &Path) -> Self {
-        let mut index = Self::new(find_project_root(path));
+        let scope = path
+            .is_file()
+            .then(|| Scope::detect(path))
+            .flatten()
+            .unwrap_or_else(|| Scope::folder(find_project_root(path)));
+        let mut index = Self::with_scope(scope);
         index.refresh();
         index
+    }
+
+    /// What the index covers.
+    #[must_use]
+    pub fn scope(&self) -> &Scope {
+        &self.scope
     }
 
     /// The project root.
@@ -129,8 +161,8 @@ impl ProjectIndex {
     /// dropped. In-memory files ([`Self::set_file`]) are kept as long as the file exists.
     pub fn refresh(&mut self) -> RefreshReport {
         let mut report = RefreshReport::default();
-        let keys = swift_files(&self.root);
-        let on_disk: BTreeSet<&str> = keys.iter().map(String::as_str).collect();
+        let keys = self.scope.swift_files_stamped();
+        let on_disk: BTreeSet<&str> = keys.iter().map(|(k, _)| k.as_str()).collect();
         let gone: Vec<String> = self
             .files
             .keys()
@@ -144,17 +176,15 @@ impl ProjectIndex {
 
         // Decide what must be (re)parsed.
         let mut todo: Vec<Pending> = Vec::new();
-        for key in keys {
+        for (key, stamp) in keys {
             let path = self.root.join(&key);
-            let meta = std::fs::metadata(&path).ok();
-            let stamp = meta.as_ref().map(|m| (m.modified().ok(), m.len()));
             if let Some(existing) = self.files.get_mut(&key)
                 && (existing.stamp.is_none() || (stamp.is_some() && existing.stamp == stamp))
             {
                 report.unchanged += 1;
                 continue;
             }
-            let (source, hash, diags) = read_source(&key, &path, meta.map(|m| m.len()));
+            let (source, hash, diags) = read_source(&key, &path, stamp.map(|(_, len)| len));
             if let Some(existing) = self.files.get_mut(&key) {
                 if existing.hash == hash {
                     existing.stamp = stamp;
@@ -334,6 +364,7 @@ impl ProjectIndex {
             .values()
             .flat_map(|f| f.diagnostics.iter().cloned())
             .collect();
+        out.extend(self.scope.diagnostics().iter().cloned());
         out.extend(self.duplicate_diagnostics());
         out.extend(self.entry_diagnostics());
         out.sort_by(|a, b| {
@@ -582,7 +613,7 @@ fn import_diagnostics(key: &str, facts: &FileFacts) -> Vec<Diagnostic> {
 
 /// Parses sources in parallel (at most 4 worker threads, each with the front-end stack size).
 /// The result order matches the input order, so the index stays deterministic.
-fn parse_all(sources: Vec<&str>) -> Vec<Arc<ParsedFile>> {
+pub(crate) fn parse_all(sources: Vec<&str>) -> Vec<Arc<ParsedFile>> {
     if sources.is_empty() {
         return Vec::new();
     }

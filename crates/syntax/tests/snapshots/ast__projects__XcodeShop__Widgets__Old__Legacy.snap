@@ -1,0 +1,5 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct StatusWidget @4:1 (: View) (var @5:5 body : some View (get (call Text "Legacy"))))

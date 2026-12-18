@@ -1,4 +1,4 @@
-//! Project resources (Stage 14a): asset catalogs (color sets, PNG / SVG / PDF image sets),
+//! Project resources (Stage 14a): asset catalogs (color sets, PNG / JPEG / SVG / PDF image sets),
 //! the generated asset symbols and the project's fonts, on `fixtures/projects/BrandApp`.
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::float_cmp)]
@@ -165,8 +165,12 @@ fn image_sets_pick_the_format_appearance_and_scale() {
         light.rgba, dark.rgba,
         "the dark appearance has its own file"
     );
-    // A JPEG exists but cannot be drawn; a missing name is not an error.
-    assert!(a.image("photo", false).unwrap_err().contains("JPG"));
+    // A CMYK JPEG (Stage 14b): decoded at its size.
+    let Picture::Raster(photo, scale) = pic("photo", false).picture else {
+        panic!("photo is a JPEG");
+    };
+    assert_eq!((photo.width, photo.height, scale), (60, 30, 1.0));
+    // A missing name is not an error.
     assert!(a.image("nothing", false).unwrap().is_none());
 }
 
@@ -218,6 +222,23 @@ fn broken_resources_degrade_to_diagnostics() {
             "Assets.xcassets/Pdf.imageset/a.pdf",
             b"%PDF-1.4 garbage".as_slice(),
         ),
+        (
+            "Assets.xcassets/Jpeg.imageset/Contents.json",
+            br#"{"images":[{"filename":"a.jpg","idiom":"universal"}]}"#.as_slice(),
+        ),
+        (
+            "Assets.xcassets/Jpeg.imageset/a.jpg",
+            b"\xff\xd8\xff\xe0 truncated".as_slice(),
+        ),
+        (
+            "Assets.xcassets/Heic.imageset/Contents.json",
+            br#"{"images":[{"filename":"a.heic","idiom":"universal"}]}"#.as_slice(),
+        ),
+        (
+            "Assets.xcassets/Heic.imageset/a.heic",
+            b"ftypheic".as_slice(),
+        ),
+        ("loose.jpg", b"\xff\xd8 not a jpeg".as_slice()),
     ] {
         let p = root.join(path);
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
@@ -229,7 +250,10 @@ fn broken_resources_degrade_to_diagnostics() {
     assert!(a.fonts().is_empty());
     // A broken color set has no color; images that cannot be read say why.
     assert_eq!(a.color("Junk", false), None);
-    for name in ["Svg", "Pdf", "NoJson"] {
+    assert!(a.image("Heic", false).unwrap_err().contains("HEIC"));
+    assert!(a.image("Jpeg", false).unwrap_err().contains("decoded"));
+    assert!(a.image("loose", false).unwrap_err().contains("decoded"));
+    for name in ["Svg", "Pdf", "NoJson", "Jpeg", "Heic", "loose"] {
         match a.image(name, false) {
             Err(_) | Ok(None) => {}
             Ok(Some(_)) => panic!("{name} should not draw"),
@@ -240,7 +264,7 @@ fn broken_resources_degrade_to_diagnostics() {
         import SwiftUI
         struct V: View {
             var body: some View {
-                VStack { Image("Svg"); Image("Pdf"); Image("NoJson"); Color("Junk") }
+                VStack { Image("Svg"); Image("Pdf"); Image("NoJson"); Image("Jpeg"); Image("loose.jpg"); Color("Junk") }
             }
         }
         #Preview { V() }
@@ -301,7 +325,14 @@ fn the_brand_card_uses_the_project_resources() {
         .collect();
     assert_eq!(
         kinds,
-        ["vector", "vector-tinted", "vector", "vector", "raster"]
+        [
+            "vector",
+            "vector-tinted",
+            "vector",
+            "vector",
+            "raster",
+            "raster"
+        ]
     );
     let ImageDraw::Vector { tint, .. } = &r.tree.images[1] else {
         unreachable!()
@@ -312,7 +343,6 @@ fn the_brand_card_uses_the_project_resources() {
         codes(&r),
         [
             ("asset.missing", Severity::Warning),
-            ("asset.unsupported", Severity::Warning),
             ("font.missing", Severity::Warning),
             ("font.substituted", Severity::Info),
         ],
@@ -328,7 +358,8 @@ fn the_brand_card_follows_the_dark_appearance() {
     assert_eq!(text(&dark, "PEEK BRAND").fill, rgb(1.0, 0.45, 0.6));
     assert_eq!(text(&dark, "Custom fonts 42").fill, hex(0x6E, 0xC8, 0xE0));
     assert!(shape_fills(&dark).contains(&rgb(0.18, 0.18, 0.18)));
-    let hero = |r: &Rendered| match r.tree.images.last() {
+    // logo, star, star, badge, hero, photo.
+    let hero = |r: &Rendered| match r.tree.images.get(4) {
         Some(ImageDraw::Raster { image, .. }) => image.clone(),
         other => panic!("{other:?}"),
     };
@@ -409,6 +440,7 @@ fn the_resource_fuzz_check_holds_on_the_fixtures_and_garbage() {
         (AssetInput::Svg, cat.join("logo.imageset/logo.svg")),
         (AssetInput::Pdf, cat.join("badge.imageset/badge.pdf")),
         (AssetInput::Png, cat.join("hero.imageset/hero-dark@2x.png")),
+        (AssetInput::Jpeg, cat.join("photo.imageset/photo.jpg")),
         (
             AssetInput::ImageSet,
             cat.join("hero.imageset/Contents.json"),

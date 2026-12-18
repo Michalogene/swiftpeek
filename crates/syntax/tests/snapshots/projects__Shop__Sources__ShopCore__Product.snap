@@ -1,0 +1,10 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 342  lines: 17
+nodes: 138 (91 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import Foundation
+     3  struct Product
+diagnostics: none

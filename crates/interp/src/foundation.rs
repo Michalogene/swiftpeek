@@ -73,6 +73,10 @@ pub(crate) fn is_method(ty: &str, name: &str) -> bool {
         "DispatchQueue" => matches!(name, "async" | "asyncAfter" | "sync"),
         "DispatchTime" | "DispatchWallTime" => name == "now",
         "Task" => matches!(name, "cancel" | "sleep" | "checkCancellation" | "detached"),
+        "Bundle" => matches!(
+            name,
+            "url" | "path" | "urls" | "object" | "localizedString" | "image"
+        ),
         _ => false,
     }
 }
@@ -118,6 +122,7 @@ pub(crate) fn static_exists(ty: &str, name: &str) -> bool {
             | ("DispatchQueue", "main" | "global")
             | ("DispatchTime" | "DispatchWallTime", "now")
             | ("UserDefaults", "standard")
+            | ("Bundle", "main" | "module")
             | (
                 "Task",
                 "sleep" | "detached" | "isCancelled" | "checkCancellation" | "yield"
@@ -132,9 +137,8 @@ pub(crate) fn static_member(interp: &Interp, ty: &str, name: &str) -> Option<Val
         ("Date", "now") => Value::Date(interp.now()),
         ("Date", "distantPast") => Value::Date(-62_135_769_600.0),
         ("Date", "distantFuture") => Value::Date(64_092_211_200.0),
-        ("Calendar" | "Locale" | "TimeZone" | "UserDefaults", _) | ("DispatchQueue", "main") => {
-            Value::native(ty, name, None, Vec::new())
-        }
+        ("Calendar" | "Locale" | "TimeZone" | "UserDefaults" | "Bundle", _)
+        | ("DispatchQueue", "main") => Value::native(ty, name, None, Vec::new()),
         ("Task", "isCancelled") => Value::Bool(interp.cancelled),
         ("DispatchQueue" | "Task" | "DispatchTime" | "DispatchWallTime", _) => {
             Value::Func(Rc::new(crate::value::Func::Builtin {
@@ -150,7 +154,95 @@ pub(crate) fn static_member(interp: &Interp, ty: &str, name: &str) -> Option<Val
 pub(crate) fn constructs(name: &str) -> bool {
     matches!(
         name,
-        "Date" | "UUID" | "Task" | "DateComponents" | "Calendar" | "Locale" | "TimeZone"
+        "Date" | "UUID" | "Task" | "DateComponents" | "Calendar" | "Locale" | "TimeZone" | "Bundle"
+    )
+}
+
+/// The members of a `Bundle` (Stage 14b, ADR-0026). Every bundle — `.main`, `.module`,
+/// `Bundle(for:)`, `Bundle(identifier:)` — is the previewed target's: its resource files are
+/// those of the scope (`AssetSymbols::files`), and a found resource is a `URL` value under a
+/// fixed, machine-independent bundle path.
+fn bundle(interp: &Interp, recv: Option<&Value>, member: &str, args: &Args) -> Value {
+    let get = |label: &str| {
+        args.iter()
+            .find(|(l, _)| l.as_deref() == Some(label))
+            .and_then(|(_, v)| match v {
+                Value::Str(s) => Some(s.to_string()),
+                _ => None,
+            })
+    };
+    let first = || match args.first() {
+        Some((_, Value::Str(s))) => Some(s.to_string()),
+        _ => None,
+    };
+    let which = match recv {
+        Some(Value::Native(n)) if &*n.member == "module" => "module",
+        _ => "main",
+    };
+    const ROOT: &str = "/SwiftPeek/Preview.app";
+    let id = if which == "module" {
+        "swiftpeek.preview.module"
+    } else {
+        "swiftpeek.preview"
+    };
+    match member {
+        "bundleIdentifier" => Value::str(id),
+        "bundlePath" | "resourcePath" => Value::str(ROOT),
+        "bundleURL" | "resourceURL" => url_value(ROOT),
+        "url" | "path" => {
+            let Some(name) = get("forResource").or_else(first) else {
+                return Value::Nil;
+            };
+            let ext = get("withExtension").or_else(|| get("ofType"));
+            let file = match ext.as_deref() {
+                Some(e) if !e.is_empty() && !name.ends_with(&format!(".{e}")) => {
+                    format!("{name}.{e}")
+                }
+                _ => name,
+            };
+            let file = match get("subdirectory").or_else(|| get("inDirectory")) {
+                Some(d) if !d.is_empty() => format!("{}/{file}", d.trim_end_matches('/')),
+                _ => file,
+            };
+            if !interp.asset_symbols.files.contains(&file) {
+                return Value::Nil;
+            }
+            let path = format!("{ROOT}/{file}");
+            if member == "url" {
+                url_value(&path)
+            } else {
+                Value::str(&path)
+            }
+        }
+        "localizedString" => get("value")
+            .filter(|v| !v.is_empty())
+            .or_else(|| get("forKey"))
+            .map_or(Value::str(""), |s| Value::str(&s)),
+        "infoDictionary" => Value::Dict(Rc::new(crate::value::Dict {
+            entries: Vec::new(),
+        })),
+        _ => Value::Nil,
+    }
+}
+
+/// A file `URL` value: its `path`, `absoluteString` and `lastPathComponent` can be read.
+fn url_value(path: &str) -> Value {
+    let last = path.rsplit('/').next().unwrap_or(path);
+    let ext = last.rsplit_once('.').map_or("", |(_, e)| e);
+    Value::native(
+        "URL",
+        "init",
+        None,
+        vec![
+            ("fileURLWithPath".into(), Value::str(path)),
+            ("path".into(), Value::str(path)),
+            (
+                "absoluteString".into(),
+                Value::str(&format!("file://{path}")),
+            ),
+            ("lastPathComponent".into(), Value::str(last)),
+            ("pathExtension".into(), Value::str(ext)),
+        ],
     )
 }
 
@@ -211,6 +303,8 @@ pub(crate) fn construct(
             _ => Value::native(name, "current", None, Vec::new()),
         },
         "Calendar" | "TimeZone" => Value::native(name, "current", None, Vec::new()),
+        // `Bundle(for: Self.self)`, `Bundle(identifier:)`: the previewed target's bundle.
+        "Bundle" => Value::native("Bundle", "module", None, Vec::new()),
         _ => {
             let _ = (span, ctx);
             Value::Void
@@ -446,7 +540,8 @@ pub(crate) fn call(
                 _ => Ok(Value::Void),
             }
         }
-        ("FileManager" | "Bundle" | "ProcessInfo" | "NotificationCenter", _) => Ok(Value::Void),
+        ("Bundle", recv) => Ok(bundle(interp, recv, method, &args)),
+        ("FileManager" | "ProcessInfo" | "NotificationCenter", _) => Ok(Value::Void),
         _ => Ok(interp.opaque(
             ctx.file,
             span,

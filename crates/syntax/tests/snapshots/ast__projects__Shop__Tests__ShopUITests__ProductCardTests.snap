@@ -1,0 +1,8 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import XCTest @1:1)
+(import ShopUI @2:1 @testable)
+(class ProductCardTests @4:1 final
+  (: XCTestCase)
+  (func testSample @5:5 (params) (body (call XCTAssertEqual (. (. Product sample) cents) 4900))))

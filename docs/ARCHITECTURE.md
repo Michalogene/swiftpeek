@@ -18,6 +18,7 @@ Codex) can see, inspect and drive the UI. No Mac, no WSL2, no cloud, no Swift to
 | Binary size | ≤ 20 MiB (15 MB until v0.2, ADR-0023) | `cargo xtask budgets` / `size-report` in CI, fails above budget |
 | Cold start → first pixel | < 300 ms (hard limit 1 s) | `cargo xtask budgets` (first preview frame from `SWIFTPEEK_TIMING`): 300 ms on the reference machine before a release, 1 s on CI runners (ADR-0014) |
 | Save → updated pixels | < 50 ms p95 for a 300-line screen | criterion bench |
+| Large project (480 files in scope, 450 catalog sets) | cold `open_preview` ≤ 1 500 ms; reload after an edit ≤ 150 ms p95 | `cargo xtask bench-project --budget` in release (ADR-0026) |
 | Idle CPU | 0 % (event-driven, no render loop) | `cargo xtask budgets`: CPU time of the idle app over 10 s (CI + release) |
 | RAM, typical screen | < 50 MB working set | `cargo xtask budgets` (CI + release) |
 | Crashes on real SwiftUI code | **0** — the pipeline is total | fuzzing + corpus, panic = bug |
@@ -110,9 +111,15 @@ returned to every client. A screenshot is always of a settled generation.
   last good frame with a non-modal banner; MCP responses carry `stale: true` + diagnostics.
 
 ### 4.2 Index (`crates/index`)
-- Project root: nearest `Package.swift`, `*.xcodeproj` or `.git`, else the file's directory. All
-  `.swift` files under it are indexed (cached by mtime + content hash, parsed in parallel; hidden
-  and build directories skipped). Unsaved buffers override the disk (`ProjectIndex::set_file`).
+- Scope (Stage 14b, ADR-0026): `Scope::detect` finds the file's target in the nearest
+  `Package.swift` (read over the typed AST, never run) or `*.xcodeproj` (own old-style plist
+  reader: build phases, synchronized folders, target and local package dependencies); the
+  scope is that target plus the local targets it imports, rooted at their common ancestor.
+  Without a target (or with an explicit `root`) the scope is a folder: the nearest
+  `Package.swift`, `*.xcodeproj` or `.git`, else the file's directory. The scope's `.swift`
+  files are indexed (cached by mtime + content hash read from directory listings, parsed in
+  parallel; hidden, build and bundle directories skipped). Unsaved buffers override the disk
+  (`ProjectIndex::set_file`).
 - Discovers `#Preview { }`, `#Preview("Name", traits: …) { }` (several per file), legacy
   `PreviewProvider`, and `@main struct …: App`. Without previews, a target view can be named.
 - Imports: `SwiftUI`, `Foundation`, `Observation` are supported; `Combine` and `Charts`
@@ -203,7 +210,13 @@ returned to every client. A screenshot is always of a settled generation.
   sets resolved per scheme like the system colors; PNG, SVG and PDF image sets with
   appearances, scales, namespaces and template rendering) and fonts; the interpreter resolves
   the generated asset symbols (`Color(.brand)`, `Image(.logo)`, `.foregroundStyle(.brand)`).
-  JPEG / HEIC are reported (`asset.unsupported`).
+- **Status (Stage 14b, ADR-0026)**: `Assets::for_scope` reads the resources of the preview's
+  scope only (the target's locations first, then its dependencies'): catalogs, loose PNG / JPEG
+  images by name (`banner@2x.png` → `Image("banner")`), bundle resource files for
+  `Bundle.main` / `Bundle.module` `url(forResource:withExtension:)` (fixed
+  `/SwiftPeek/Preview.app` paths) and fonts. JPEG is decoded (`zune-jpeg`, scalar paths only);
+  HEIC is reported (`asset.unsupported`). A rescan reuses unchanged catalog sets, fonts and
+  decoded images (stamps from directory listings).
 
 ### 4.5 Layout (`crates/layout`)
 - Faithful re-implementation of SwiftUI's two-phase protocol: a parent proposes a
@@ -282,6 +295,9 @@ returned to every client. A screenshot is always of a settled generation.
   of PDF files (own total readers, polynomial trigonometry) into fills and strokes; the runtime
   scales them to the image frame, flattens strokes to lines and fills with `Shape::Path` or
   `Shape::EvenOdd`.
+- **JPEG (Stage 14b, ADR-0026)**: `decode_jpeg` uses `zune-jpeg` without its SIMD features and
+  with its unsafe paths off (integer IDCT: identical pixels on every machine; pinned by a
+  pixel-hash test on Windows and Linux).
 
 ### 4.9 Windows shell (`crates/shell-win`) — the only crate allowed `unsafe`
 - Raw Win32 through `windows-sys` (no GUI framework): per-monitor-v2 DPI awareness, layered

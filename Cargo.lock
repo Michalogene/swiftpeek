@@ -125,9 +125,9 @@ checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
 name = "errno"
-version = "0.3.15"
+version = "0.3.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
+checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -944,6 +944,7 @@ dependencies = [
  "png",
  "swiftpeek-layout",
  "vello_cpu",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -1201,7 +1202,11 @@ dependencies = [
  "serde_json",
  "swiftpeek-agentconf",
  "swiftpeek-conformance",
+ "swiftpeek-engine",
+ "swiftpeek-index",
  "swiftpeek-interp",
+ "swiftpeek-protocol",
+ "swiftpeek-render",
  "swiftpeek-runtime",
  "swiftpeek-syntax",
 ]
@@ -1296,3 +1301,18 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
+
+[[package]]
+name = "zune-core"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c1a65ee146f41cb456b005bc898af3ab1495ded4ee61ac3637103f40ccacac18"
+
+[[package]]
+name = "zune-jpeg"
+version = "0.5.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "27bc9d5b815bc103f142aa054f561d9187d191692ec7c2d1e2b4737f8dbd7296"
+dependencies = [
+ "zune-core",
+]

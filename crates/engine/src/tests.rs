@@ -858,3 +858,91 @@ fn accessibility_inspector_reads_modifiers_and_reports_issues() {
         assert!(c.tree().get("accessibility").is_none());
     });
 }
+
+/// Copies a directory tree.
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        let target = to.join(e.file_name());
+        if e.file_type().unwrap().is_dir() {
+            copy_dir(&e.path(), &target);
+        } else {
+            std::fs::copy(e.path(), target).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_target_is_opened_and_reloads_read_only_what_changed() {
+    let work = repo().join("target/test-engine-targets");
+    let _ = std::fs::remove_dir_all(&work);
+    for p in ["Shop", "DesignKit", "XcodeShop"] {
+        copy_dir(&repo().join("fixtures/projects").join(p), &work.join(p));
+    }
+    let card = work.join("Shop/Sources/ShopUI/ProductCard.swift");
+    let path = card.to_string_lossy().into_owned();
+    with_engine(|c| {
+        let data = c.call("open_preview", json!({ "path": path }));
+        assert_eq!(data["file"], "Shop/Sources/ShopUI/ProductCard.swift");
+        assert_eq!(
+            data["target"],
+            json!({
+                "name": "ShopUI",
+                "kind": "library",
+                "project": "Shop/Package.swift",
+                "dependencies": ["ShopCore", "DesignKit"],
+            })
+        );
+        assert!(data.get("warnings").is_none(), "{data}");
+        let first = c.0.last_open();
+        assert_eq!((first.files, first.parsed), (3, 3));
+        assert_eq!(first.assets.sets_read, 2);
+
+        // Unchanged: nothing is parsed or read again.
+        let data = c.call("open_preview", json!({ "path": path }));
+        assert_eq!(data["reloaded"], true);
+        let again = c.0.last_open();
+        assert_eq!(again.parsed, 0);
+        assert_eq!((again.assets.sets_read, again.assets.sets_reused), (0, 2));
+        assert!(again.assets.fonts_reused);
+        assert_eq!(again.assets.images_kept, 3, "banner and the two photos");
+
+        // An edit of the previewed file: only it is parsed again.
+        let source = std::fs::read_to_string(&card).unwrap();
+        std::fs::write(&card, source.replace("Add to cart", "Buy now")).unwrap();
+        assert!(c.0.reload().is_some());
+        assert_eq!(c.0.last_open().parsed, 1);
+        let labels: Vec<Json> = flatten(&c.tree())
+            .into_iter()
+            .map(|e| e["label"].clone())
+            .collect();
+        assert!(labels.contains(&json!("Buy now")), "{labels:?}");
+
+        // A color set changes: only it is read again, and the new color is drawn.
+        std::fs::write(
+            work.join("DesignKit/Sources/DesignKit/Resources/DesignKit.xcassets/pill.colorset/Contents.json"),
+            r#"{"colors":[{"idiom":"universal","color":{"color-space":"srgb","components":{"red":"1.000","green":"0.000","blue":"0.000","alpha":"1.000"}}}]}"#,
+        )
+        .unwrap();
+        c.0.reload();
+        let st = c.0.last_open();
+        assert_eq!(
+            (st.parsed, st.assets.sets_read, st.assets.sets_reused),
+            (0, 1, 1)
+        );
+
+        // Another target: a new scope, a new index.
+        let app = work.join("XcodeShop/XcodeShop/ContentView.swift");
+        let data = c.call("open_preview", json!({ "path": app.to_string_lossy() }));
+        assert_eq!(data["target"]["name"], "XcodeShop");
+        assert_eq!(data["target"]["kind"], "app");
+        assert_eq!(data["target"]["project"], "XcodeShop/XcodeShop.xcodeproj");
+        assert_eq!(data["reloaded"], false);
+        assert_eq!(c.0.last_open().parsed, 4);
+        // A file of no target: the folder, as before.
+        let notes = work.join("XcodeShop/Scratch/Notes.swift");
+        let data = c.call("open_preview", json!({ "path": notes.to_string_lossy() }));
+        assert!(data.get("target").is_none(), "{data}");
+        assert_eq!(c.0.last_open().files, 7);
+    });
+}

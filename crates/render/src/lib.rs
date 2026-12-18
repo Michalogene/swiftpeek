@@ -7,6 +7,7 @@
 
 #![forbid(unsafe_code)]
 
+mod jpeg_io;
 mod png_io;
 mod raster;
 mod shadow;
@@ -19,6 +20,7 @@ use std::sync::Arc;
 pub use swiftpeek_layout::{Point, Rect, Size};
 pub use vello_cpu::peniko::FontData;
 
+pub use crate::jpeg_io::decode_jpeg;
 pub use crate::png_io::{PngError, decode_png, encode_png, encode_png_compact};
 pub use crate::raster::rasterize;
 pub use crate::trig::sin_cos_turns;

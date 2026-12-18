@@ -135,6 +135,9 @@ mod windows {
             "C:/p/Resources/photo.PNG",
             "C:/p/Resources/Fonts/Brand-Bold.otf",
             "C:/p/Assets.xcassets/Brand.colorset/Contents.json",
+            "C:/p/Package.swift",
+            "C:/p/App.xcodeproj/project.pbxproj",
+            "C:/p/App/hero.jpg",
         ] {
             assert!(crate::is_relevant_change(Path::new(p)), "{p}");
         }

@@ -7,9 +7,12 @@
 //! - `budgets <exe> [--runs N] [--startup-ms MS] [--idle-seconds S] [--hidden] …` — the
 //!   ARCHITECTURE §1 budgets of a release build as a gate: size, first preview frame, idle CPU
 //!   and RAM (Windows; see `budgets.rs`).
+//! - `bench-project [--files N] [--runs R] [--budget]` — generate a large SwiftPM project and
+//!   time the cold open, screenshot and reloads through the engine (build xtask in release;
+//!   see `bench_project.rs`, ADR-0026).
 //! - `dist <exe> [--repo owner/name] [--out dir] [--target triple]` — the release zip, its
 //!   SHA-256 and the Scoop / winget manifests (see `dist.rs`).
-//! - `fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|render|setup|assets|all]` — stable mutation
+//! - `fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|render|setup|assets|project|all]` — stable mutation
 //!   fuzzer for parse + lower, evaluation, rendering, agent configuration planning and project
 //!   resources (see
 //!   `fuzz.rs`); `fuzz --replay <file>…` re-checks
@@ -24,6 +27,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Instant;
 
+mod bench_project;
 mod budgets;
 mod conformance;
 mod dist;
@@ -41,6 +45,12 @@ fn main() -> ExitCode {
             Ok(mb) => size_report(Path::new(exe), mb),
             Err(_) => usage(),
         },
+        ["bench-project", rest @ ..] => {
+            match bench_project::BenchOptions::parse(&workspace_root(), rest) {
+                Some(o) => exit_for(bench_project::run(&workspace_root(), &o)),
+                None => usage(),
+            }
+        }
         ["budgets", rest @ ..] => match budgets::BudgetOptions::parse(&workspace_root(), rest) {
             Some(o) => exit_for(budgets::run(&workspace_root(), &o)),
             None => usage(),
@@ -124,9 +134,10 @@ fn usage() -> ExitCode {
         "usage: cargo xtask parse-report [dir] | size-report <exe> [--budget-mb N]\n       \
          | budgets <exe> [--runs N] [--startup-ms MS] [--idle-seconds S] [--idle-cpu-ms MS]\n       \
            [--ram-mb MB] [--size-mb MB] [--settle-ms MS] [--fixture file.swift] [--hidden]\n       \
+         | bench-project [--files N] [--runs R] [--budget] [--dir D]\n       \
          | dist <exe> [--repo owner/name] [--out dir] [--target triple]\n       \
-         | fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|render|setup|assets|all]\n       \
-         | fuzz [--target parse|eval|render|setup|assets|all] --replay <file>...\n       \
+         | fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|render|setup|assets|project|all]\n       \
+         | fuzz [--target parse|eval|render|setup|assets|project|all] --replay <file>...\n       \
          | symbols [--check | --import <phosphor-pkg> <lucide-pkg>]\n       \
          | conformance prepare|run|compare ... (see xtask/src/conformance.rs)"
     );

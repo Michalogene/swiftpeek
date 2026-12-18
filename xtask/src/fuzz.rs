@@ -53,6 +53,8 @@ pub(crate) enum Target {
     Setup,
     /// Project resources: asset catalogs, vector images, fonts.
     Assets,
+    /// Project files: `Package.swift` manifests and Xcode `project.pbxproj` (Stage 14b).
+    Project,
     /// All of them.
     All,
 }
@@ -65,6 +67,7 @@ impl Target {
             "render" => Some(Self::Render),
             "setup" => Some(Self::Setup),
             "assets" => Some(Self::Assets),
+            "project" => Some(Self::Project),
             "all" => Some(Self::All),
             _ => None,
         }
@@ -88,6 +91,10 @@ impl Target {
 
     fn assets(self) -> bool {
         matches!(self, Self::Assets | Self::All)
+    }
+
+    fn project(self) -> bool {
+        matches!(self, Self::Project | Self::All)
     }
 }
 
@@ -294,6 +301,61 @@ const SETUP_DICTIONARY: &[&str] = &[
 ];
 
 /// Tokens of the resource formats (SVG / XML, PDF, `Contents.json`).
+/// Tokens of SwiftPM manifests and old-style property lists.
+const PROJECT_DICTIONARY: &[&str] = &[
+    ".target(name: \"App\"",
+    ".executableTarget(name: \"App\", dependencies: [\"Core\"])",
+    ".testTarget(name: \"AppTests\", dependencies: [\"App\"])",
+    ".product(name: \"Core\", package: \"Core\")",
+    ".package(path: \"..\")",
+    ".package(path: \"/\")",
+    "path: \"..\"",
+    "path: \"Sources/App\"",
+    "exclude: [\"Model.swift\"]",
+    "resources: [.process(\"Resources\")]",
+    "sources: [\"..\"]",
+    "dependencies: [",
+    "targets: [",
+    "products: [.library(name: \"Core\", targets: [\"Core\"])]",
+    "isa = PBXNativeTarget;",
+    "isa = PBXGroup;",
+    "isa = PBXFileReference;",
+    "isa = PBXBuildFile;",
+    "isa = PBXSourcesBuildPhase;",
+    "isa = PBXResourcesBuildPhase;",
+    "isa = PBXFileSystemSynchronizedRootGroup;",
+    "isa = PBXFileSystemSynchronizedBuildFileExceptionSet;",
+    "isa = PBXTargetDependency;",
+    "isa = XCLocalSwiftPackageReference;",
+    "isa = XCSwiftPackageProductDependency;",
+    "productType = \"com.apple.product-type.application\";",
+    "productType = \"com.apple.product-type.app-extension\";",
+    "sourceTree = \"<group>\";",
+    "sourceTree = SOURCE_ROOT;",
+    "sourceTree = \"<absolute>\";",
+    "path = ..;",
+    "path = /;",
+    "children = (",
+    "files = (",
+    "buildPhases = (",
+    "fileSystemSynchronizedGroups = (",
+    "membershipExceptions = (",
+    "relativePath = ../;",
+    "mainGroup = 5A000001;",
+    "5A000001",
+    "rootObject = 5A000001;",
+    "objects = {",
+    "{",
+    "}",
+    "(",
+    ")",
+    ";",
+    "\"",
+    "/* comment */",
+    "// comment\n",
+    "<0a0b>",
+];
+
 const ASSET_DICTIONARY: &[&str] = &[
     "<svg>",
     "</svg>",
@@ -442,6 +504,50 @@ fn run_asset(
         Ok(result) => result.map_err(|e| format!("assets {kind:?}: {e}")),
         Err(payload) => Err(format!(
             "assets {kind:?} panic: {}",
+            panic_message(&*payload)
+        )),
+    }
+}
+
+/// Project seeds: every `Package.swift` and `project.pbxproj` under `fixtures/projects/`.
+fn project_seeds(dir: &Path) -> Vec<(swiftpeek_index::check::ProjectInput, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut entries: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+        entries.sort();
+        for path in entries {
+            if path.is_dir() {
+                stack.push(path);
+            } else if let Some(kind) = swiftpeek_index::check::ProjectInput::of(&path)
+                && let Ok(bytes) = std::fs::read(&path)
+            {
+                out.push((kind, bytes));
+            }
+        }
+    }
+    for kind in swiftpeek_index::check::ProjectInput::ALL {
+        out.push((kind, Vec::new()));
+    }
+    out
+}
+
+/// One `project` input, written in the worker's directory.
+fn run_project(
+    dir: &Path,
+    kind: swiftpeek_index::check::ProjectInput,
+    bytes: &[u8],
+) -> Result<(), String> {
+    let outcome = catch_unwind(AssertUnwindSafe(|| {
+        swiftpeek_index::check::check_project(dir, kind, bytes)
+    }));
+    match outcome {
+        Ok(result) => result.map_err(|e| format!("project {kind:?}: {e}")),
+        Err(payload) => Err(format!(
+            "project {kind:?} panic: {}",
             panic_message(&*payload)
         )),
     }
@@ -645,6 +751,7 @@ pub(crate) fn fuzz(root: &Path, options: &FuzzOptions) -> usize {
     let seeds = Arc::new(seeds(&root.join("fixtures")));
     let config_seeds = Arc::new(setup_seeds(&root.join("fixtures").join("setup")));
     let asset_seeds = Arc::new(asset_seeds(&root.join("fixtures").join("projects")));
+    let project_seeds = Arc::new(project_seeds(&root.join("fixtures").join("projects")));
     let work = root.join("target").join("fuzz-work");
     let artifacts = root.join("target").join("fuzz-artifacts");
     let jobs = options.jobs.max(1);
@@ -661,12 +768,13 @@ pub(crate) fn fuzz(root: &Path, options: &FuzzOptions) -> usize {
     std::panic::set_hook(Box::new(|_| {}));
 
     eprintln!(
-        "fuzzing {:?} for {} s with {jobs} worker(s), seed {}, {} Swift / {} resource seed inputs",
+        "fuzzing {:?} for {} s with {jobs} worker(s), seed {}, {} Swift / {} resource / {} project seed inputs",
         options.target,
         options.seconds,
         options.seed,
         seeds.len(),
-        asset_seeds.len()
+        asset_seeds.len(),
+        project_seeds.len()
     );
     let start = Instant::now();
     let deadline = start + Duration::from_secs(options.seconds);
@@ -675,6 +783,7 @@ pub(crate) fn fuzz(root: &Path, options: &FuzzOptions) -> usize {
         let seeds = Arc::clone(&seeds);
         let config_seeds = Arc::clone(&config_seeds);
         let asset_seeds = Arc::clone(&asset_seeds);
+        let project_seeds = Arc::clone(&project_seeds);
         let dir = work.join(format!("worker-{worker}"));
         let shared = Arc::clone(&shared);
         let failures = Arc::clone(&failures);
@@ -692,7 +801,40 @@ pub(crate) fn fuzz(root: &Path, options: &FuzzOptions) -> usize {
                     config_seeds.iter().map(|(_, b)| b.clone()).collect();
                 let asset_bytes: Vec<Vec<u8>> =
                     asset_seeds.iter().map(|(_, b)| b.clone()).collect();
+                let project_bytes: Vec<Vec<u8>> =
+                    project_seeds.iter().map(|(_, b)| b.clone()).collect();
                 while !shared.stop.load(Ordering::Relaxed) {
+                    let project_turn =
+                        target == Target::Project || (target.project() && rng.below(8) == 0);
+                    if project_turn {
+                        let (kind, mut bytes) = project_seeds
+                            .get(rng.below(project_seeds.len()))
+                            .cloned()
+                            .unwrap_or((swiftpeek_index::check::ProjectInput::Package, Vec::new()));
+                        mutate(&mut rng, &project_bytes, &mut bytes, PROJECT_DICTIONARY);
+                        if let Some(slot) = shared.current.get(worker)
+                            && let Ok(mut slot) = slot.lock()
+                        {
+                            *slot = (String::from_utf8_lossy(&bytes).into_owned(), Instant::now());
+                        }
+                        let result =
+                            swiftpeek_interp::on_large_stack(|| run_project(&dir, kind, &bytes))
+                                .unwrap_or_else(|| Err("worker failure".to_owned()));
+                        if let Err(why) = result {
+                            let path = save_bytes(&artifacts, &bytes, &why, kind.extension());
+                            eprintln!(
+                                "FAILURE ({}): {}",
+                                path.display(),
+                                why.lines().next().unwrap_or("")
+                            );
+                            shared.failed.store(true, Ordering::Relaxed);
+                            if let Ok(mut f) = failures.lock() {
+                                f.push(path);
+                            }
+                        }
+                        shared.iterations.fetch_add(1, Ordering::Relaxed);
+                        continue;
+                    }
                     let asset_turn =
                         target == Target::Assets || (target.assets() && rng.below(8) == 0);
                     if asset_turn {
@@ -866,6 +1008,19 @@ pub(crate) fn replay(files: &[&str], target: Target) -> usize {
             failures += 1;
             continue;
         };
+        if let Some(kind) = swiftpeek_index::check::ProjectInput::of(Path::new(file)) {
+            let dir = std::env::temp_dir().join("swiftpeek-fuzz-replay-project");
+            let result = swiftpeek_interp::on_large_stack(move || run_project(&dir, kind, &bytes))
+                .unwrap_or_else(|| Err("worker failure".to_owned()));
+            match result {
+                Ok(()) => eprintln!("{file}: ok"),
+                Err(why) => {
+                    eprintln!("{file}: {why}");
+                    failures += 1;
+                }
+            }
+            continue;
+        }
         if let Some(kind) = swiftpeek_runtime::check::AssetInput::of(Path::new(file)) {
             let dir = std::env::temp_dir().join("swiftpeek-fuzz-replay");
             let result =

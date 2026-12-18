@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value as Json, json};
 use swiftpeek_devices::{DeviceProfile, Orientation};
-use swiftpeek_index::{Category, Diagnostic, ProjectIndex, Severity};
+use swiftpeek_index::{Category, Diagnostic, ProjectIndex, Scope, Severity, find_project_root};
 use swiftpeek_layout::{Kind, Point, Rect};
 use swiftpeek_protocol::{
     Appearance, Command, Direction, DragTo, Include, KeyName, Outcome, Png, PreviewSel, Request,
@@ -76,6 +76,44 @@ pub struct Engine {
     ios: Option<u8>,
     /// Diagnostics already reported (the next action reports only new ones).
     reported: BTreeSet<String>,
+    /// The scope last detected, for the file it was detected for, with the stamps of its
+    /// manifests: reloading the same file reads no manifest while they do not change.
+    scope_cache: Option<ScopeCache>,
+    /// The resources of the last opened scope: the next open of the same scope re-reads only
+    /// what changed on disk (Stage 14b).
+    assets: Option<(Scope, Assets)>,
+    /// What the last `open_preview` read.
+    last_open: OpenStats,
+}
+
+/// What an `open_preview` read from disk (tests and `cargo xtask bench-project`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct OpenStats {
+    /// Swift files in the index.
+    pub files: usize,
+    /// Files parsed (new or changed); the others came from the previous index.
+    pub parsed: usize,
+    /// What the resource scan read and reused.
+    pub assets: swiftpeek_runtime::ScanStats,
+}
+
+/// A detected scope and what it was detected from.
+struct ScopeCache {
+    file: PathBuf,
+    stamps: Vec<Option<(Option<std::time::SystemTime>, u64)>>,
+    scope: Scope,
+}
+
+/// Modification time and length of each file.
+fn stamps(files: &[PathBuf]) -> Vec<Option<(Option<std::time::SystemTime>, u64)>> {
+    files
+        .iter()
+        .map(|f| {
+            std::fs::metadata(f)
+                .ok()
+                .map(|m| (m.modified().ok(), m.len()))
+        })
+        .collect()
 }
 
 impl Engine {
@@ -94,7 +132,41 @@ impl Engine {
             right_to_left: false,
             ios: None,
             reported: BTreeSet::new(),
+            scope_cache: None,
+            assets: None,
+            last_open: OpenStats::default(),
         }
+    }
+
+    /// The scope of `file`: its SwiftPM / Xcode target and the local targets it depends on,
+    /// else every Swift file under its project root (cached while its manifests do not change).
+    fn scope_for(&mut self, file: &Path) -> Scope {
+        if let Some(c) = &self.scope_cache
+            && c.file == file
+            && c.stamps == stamps(c.scope.manifests())
+        {
+            return c.scope.clone();
+        }
+        match Scope::detect(file) {
+            Some(scope) => {
+                self.scope_cache = Some(ScopeCache {
+                    file: file.to_path_buf(),
+                    stamps: stamps(scope.manifests()),
+                    scope: scope.clone(),
+                });
+                scope
+            }
+            None => {
+                self.scope_cache = None;
+                Scope::folder(find_project_root(file))
+            }
+        }
+    }
+
+    /// What the last `open_preview` (or reload) read from disk.
+    #[must_use]
+    pub fn last_open(&self) -> OpenStats {
+        self.last_open
     }
 
     /// The current generation (increases with every settled state that differs from the
@@ -274,7 +346,7 @@ impl Engine {
                 json!({ "path": path }),
             );
         }
-        let mut index = match &root {
+        let scope = match &root {
             Some(r) => {
                 let r = self.resolve_path(r);
                 if !r.is_dir() {
@@ -284,12 +356,16 @@ impl Engine {
                         json!({ "root": r.display().to_string() }),
                     );
                 }
-                let mut i = ProjectIndex::new(r);
-                i.refresh();
-                i
+                Scope::folder(r)
             }
-            None => ProjectIndex::open(&file),
+            None => self.scope_for(&file),
         };
+        // The same scope as the open preview: only changed files are parsed again.
+        let mut index = match self.active.as_ref().filter(|a| a.index.scope() == &scope) {
+            Some(a) => a.index.clone(),
+            None => ProjectIndex::with_scope(scope),
+        };
+        let refreshed = index.refresh();
         let Some(key) = key_in(&index, &file) else {
             return Outcome::error(
                 "file.outside-root",
@@ -393,7 +469,18 @@ impl Engine {
             right_to_left: self.right_to_left,
             ios: self.ios,
         };
-        let assets = Assets::scan(index.root());
+        let previous = self
+            .assets
+            .as_ref()
+            .filter(|(s, _)| s == index.scope())
+            .map(|(_, a)| a);
+        let assets = Assets::for_scope(index.scope(), previous);
+        self.last_open = OpenStats {
+            files: index.len(),
+            parsed: refreshed.added.len() + refreshed.changed.len(),
+            assets: assets.stats(),
+        };
+        self.assets = Some((index.scope().clone(), assets.clone()));
         let Some(mut session) = Session::open(&index, &preview_key, n, options, assets) else {
             return Outcome::error(
                 "preview.not-found",
@@ -540,6 +627,24 @@ impl Engine {
             m.insert("stale".into(), Json::Bool(!a.stale.is_empty()));
             m.insert("file".into(), Json::from(a.key.as_str()));
             m.insert("root".into(), Json::from(display_path(a.index.root())));
+            if let Some((name, kind)) = a.index.scope().target() {
+                let project = a
+                    .index
+                    .scope()
+                    .project()
+                    .and_then(|p| p.strip_prefix(a.index.root()).ok())
+                    .map(|p| p.to_string_lossy().replace('\\', "/"))
+                    .unwrap_or_default();
+                m.insert(
+                    "target".into(),
+                    json!({
+                        "name": name,
+                        "kind": kind.as_str(),
+                        "project": project,
+                        "dependencies": a.index.scope().dependencies(),
+                    }),
+                );
+            }
             if let Some(t) = a.snap.title() {
                 m.insert("title".into(), Json::from(t));
             }

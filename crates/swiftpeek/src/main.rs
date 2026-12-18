@@ -488,6 +488,7 @@ fn index_command(path: &Path) -> ExitCode {
     }
     let index = swiftpeek_index::ProjectIndex::open(path);
     println!("root: {}", index.root().display());
+    println!("scope: {}", index.scope().summary());
     print!("{}", index.report());
     let has_errors = index
         .diagnostics()
@@ -500,15 +501,18 @@ fn index_command(path: &Path) -> ExitCode {
     }
 }
 
-/// The project index of the directory of `path` and the index key of `path`.
+/// The project index of `path` and its index key: the file's SwiftPM / Xcode target and the
+/// local targets it depends on, else the file's directory (fixtures live in one directory
+/// each, and a repository may hold several unrelated sample apps).
 fn index_for(path: &Path) -> (swiftpeek_index::ProjectIndex, Option<String>) {
-    // The file and its siblings: fixtures live in one directory each, and a project root may
-    // hold several unrelated sample apps.
-    let dir = path
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    let mut index = swiftpeek_index::ProjectIndex::new(dir);
+    let scope = swiftpeek_index::Scope::detect(path).unwrap_or_else(|| {
+        let dir = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        swiftpeek_index::Scope::folder(dir)
+    });
+    let mut index = swiftpeek_index::ProjectIndex::with_scope(scope);
     index.refresh();
     let key = std::fs::canonicalize(path)
         .ok()
@@ -650,7 +654,7 @@ fn render_command(args: &[&str]) -> ExitCode {
         );
         return ExitCode::from(2);
     };
-    let assets = swiftpeek_runtime::Assets::scan(index.root());
+    let assets = swiftpeek_runtime::Assets::for_scope(index.scope(), None);
     let start = std::time::Instant::now();
     let Some(rendered) =
         swiftpeek_runtime::render_preview(&index, &key, r.preview, r.options, assets)

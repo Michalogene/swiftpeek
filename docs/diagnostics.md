@@ -26,6 +26,7 @@ with each stage. Errors of the MCP tools themselves (`target.not-found`…) are 
 | `file.encoding` | warning | syntax | The file is not valid UTF-8; invalid bytes were replaced. |
 | `file.too-large` | warning | syntax | The file exceeds 4 MiB and is not indexed. |
 | `file.unreadable` | warning | syntax | The file could not be read. |
+| `project.manifest` | info | semantic | The preview's `Package.swift` or Xcode project was only partly understood (ADR-0026): no target is declared with literal `.target(name: …)` calls (every module of `Sources/` is indexed, SwiftPM's conventions), a target's path is outside the package root (ignored, as SwiftPM does), or an Xcode folder contains the project directory itself (confined to the project directory). |
 
 ## Evaluation (`crates/interp`)
 Category `runtime`. A fault is reported once per code and place, with severity **error**; the
@@ -61,8 +62,8 @@ Since Stage 7, rendering diagnostics carry the file and range of the call that b
 | `view.too-large` | warning | layout | The view tree is deeper than 96 levels or larger than 50 000 nodes; the rest is not rendered. |
 | `view.too-many-rows` | info | layout | A `ForEach` / `List` with more than 500 rows; only the first 500 are rendered. |
 | `view.async-image` | info | asset | `AsyncImage` never loads from the network (rendering is offline and deterministic): it shows its `placeholder`, its content closure called with `AsyncImagePhase.empty`, or a gray fill. Reported once per screen. |
-| `asset.missing` | warning | asset | An image or color asset that is not in the project's asset catalogs (`*.imageset`, `*.colorset`); the image renders as a placeholder, the color gray. |
-| `asset.unsupported` | warning | asset | An image asset that exists but cannot be drawn: JPEG, HEIC or another format SwiftPeek does not decode, or an unreadable file (ADR-0025); it renders as a placeholder. |
+| `asset.missing` | warning | asset | An image or color asset that is not in the asset catalogs (`*.imageset`, `*.colorset`) nor a loose image (`name.png`, `name@2x.jpg`) of the preview's target and the local targets it depends on (ADR-0026); the image renders as a placeholder, the color gray. |
+| `asset.unsupported` | warning | asset | An image asset that exists but cannot be drawn: HEIC or another format SwiftPeek does not decode, a JPEG this decoder refuses (larger than 8 192 pixels, broken), or an unreadable file (ADR-0025, ADR-0026); it renders as a placeholder. |
 | `asset.approximated` | info | asset | An SVG or PDF image drawn without some of its features (clip paths, masks, filters, dashes, text, embedded images, shadings…). |
 | `font.missing` | warning | asset | `Font.custom` names a font the project does not ship (`.ttf` / `.otf` / `.ttc` files of the project); Inter stands in. |
 | `font.substituted` | info | asset | `Font.custom` names a font family that ships with iOS (Avenir, Helvetica Neue, Georgia…) and cannot be bundled; Inter stands in. |

@@ -61,6 +61,9 @@ miniz_oxide = "=0.8.9"
 read-fonts = { version = "=0.47.0", default-features = false, features = ["std"] }
 fdeflate = "=0.3.7"
 crc32fast = "=1.5.6"
+# Stage 14b (ADR-0026): JPEG image assets and loose target images. Built without its SIMD
+# features (`x86`, `neon`): scalar integer paths only, the same pixels on every machine.
+zune-jpeg = { version = "=0.5.15", default-features = false, features = ["std"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

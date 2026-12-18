@@ -1,0 +1,48 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(import ShopCore @2:1)
+(import DesignKit @3:1)
+(struct ProductCard @8:1 public
+  (: View)
+  (let @9:5 product : Product)
+  (init @11:5 public (params (product : Product)) (body (= (. self product) product)))
+  (var @15:5 public body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (alignment: .leading)
+            (spacing: 10)
+            (trailing
+              (closure
+                (call (. (call (. (call Image "banner" (bundle: .module)) resizable)) frame) (height: 40))
+                (call HStack
+                  (spacing: 10)
+                  (trailing
+                    (closure
+                      (call
+                        (. (call (. (call Image "photo" (bundle: .module)) resizable)) frame)
+                        (width: 80)
+                        (height: 60))
+                      (call
+                        (. (call (. (call Image "sunset.jpg" (bundle: .module)) resizable)) frame)
+                        (width: 80)
+                        (height: 60)))))
+                (call
+                  (. (call (. (call Text (. product name)) font) .headline) foregroundStyle)
+                  (call Color "accent" (bundle: .module)))
+                (call Text (. product priceText))
+                (call PillButton (title: "Add to cart"))
+                (call
+                  (.
+                    (call Text
+                      (?:
+                        (== (call (. (. Bundle module) url) (forResource: "catalog") (withExtension: "json")) nil)
+                        "no catalog"
+                        "catalog bundled"))
+                    font)
+                  .caption))))
+          padding)))))
+(#Preview (trailing (closure (call ProductCard (product: .sample)))))

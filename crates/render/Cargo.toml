@@ -13,6 +13,7 @@ swiftpeek-layout.workspace = true
 vello_cpu.workspace = true
 fearless_simd.workspace = true
 png.workspace = true
+zune-jpeg.workspace = true
 
 [lints]
 workspace = true

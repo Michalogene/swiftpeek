@@ -1,0 +1,12 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import Foundation @1:1)
+(struct Product @3:1 public
+  (let @4:5 public name : String)
+  (let @5:5 public cents : Int)
+  (init @7:5 public
+    (params (name : String) (cents : Int))
+    (body (= (. self name) name) (= (. self cents) cents)))
+  (let @12:5 public static sample = (call Product (name: "Peek Lamp") (cents: 4900)))
+  (var @14:5 public priceText : String (get (str "$" (\ (/ cents 100))))))

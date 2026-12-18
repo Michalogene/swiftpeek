@@ -43,6 +43,8 @@ mod environment_tests;
 #[cfg(test)]
 mod project_tests;
 #[cfg(test)]
+mod target_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod theme_tests;
@@ -66,7 +68,7 @@ use crate::interact::{
     TransitionKind, UiState,
 };
 
-pub use crate::assets::{AssetColor, Assets, ImageAsset, Picture, symbol_name};
+pub use crate::assets::{AssetColor, Assets, ImageAsset, Picture, ScanStats, symbol_name};
 pub use crate::build::StateStore;
 pub use crate::interact::Key;
 pub use crate::json::ui_tree;

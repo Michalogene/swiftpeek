@@ -140,6 +140,8 @@ pub enum AssetInput {
     Pdf,
     /// A PNG image set file.
     Png,
+    /// A JPEG image set file (Stage 14b).
+    Jpeg,
     /// The `Contents.json` of an image set (next to a valid SVG and PNG).
     ImageSet,
     /// The `Contents.json` of a color set.
@@ -150,10 +152,11 @@ pub enum AssetInput {
 
 impl AssetInput {
     /// Every kind.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Svg,
         Self::Pdf,
         Self::Png,
+        Self::Jpeg,
         Self::ImageSet,
         Self::ColorSet,
         Self::Font,
@@ -173,6 +176,7 @@ impl AssetInput {
             "svg" => Self::Svg,
             "pdf" => Self::Pdf,
             "png" => Self::Png,
+            "jpg" | "jpeg" => Self::Jpeg,
             "ttf" | "otf" | "ttc" => Self::Font,
             "json" if parent == "colorset" || name.ends_with(".colorset.json") => Self::ColorSet,
             "json" if parent == "imageset" || name.ends_with(".imageset.json") => Self::ImageSet,
@@ -187,6 +191,7 @@ impl AssetInput {
             Self::Svg => "svg",
             Self::Pdf => "pdf",
             Self::Png => "png",
+            Self::Jpeg => "jpg",
             Self::ImageSet => "imageset.json",
             Self::ColorSet => "colorset.json",
             Self::Font => "ttf",
@@ -252,6 +257,10 @@ pub fn check_assets(
         AssetInput::Png => {
             write(set.join("a.png"), bytes)?;
             write(set.join("Contents.json"), contents("a.png").as_bytes())?;
+        }
+        AssetInput::Jpeg => {
+            write(set.join("a.jpg"), bytes)?;
+            write(set.join("Contents.json"), contents("a.jpg").as_bytes())?;
         }
         AssetInput::ImageSet => {
             write(set.join("a.svg"), SVG_SEED)?;

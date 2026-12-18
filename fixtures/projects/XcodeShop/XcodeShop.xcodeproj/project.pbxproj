@@ -1,0 +1,237 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		5A0000000000000000000001 /* XcodeShopApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000101 /* XcodeShopApp.swift */; };
+		5A0000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000102 /* ContentView.swift */; };
+		5A0000000000000000000003 /* Model.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000103 /* Model.swift */; };
+		5A0000000000000000000004 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000104 /* Assets.xcassets */; };
+		5A0000000000000000000005 /* hero.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 5A0000000000000000000105 /* hero.jpg */; };
+		5A0000000000000000000006 /* DesignKit in Frameworks */ = {isa = PBXBuildFile; productRef = 5A0000000000000000000601 /* DesignKit */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5A0000000000000000000701 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5A0000000000000000000901 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5A0000000000000000000802;
+			remoteInfo = XcodeShopWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		5A0000000000000000000101 /* XcodeShopApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = XcodeShopApp.swift; sourceTree = "<group>"; };
+		5A0000000000000000000102 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
+		5A0000000000000000000103 /* Model.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Shared/Model.swift; sourceTree = SOURCE_ROOT; };
+		5A0000000000000000000104 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		5A0000000000000000000105 /* hero.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = hero.jpg; sourceTree = "<group>"; };
+		5A0000000000000000000106 /* XcodeShop.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = XcodeShop.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5A0000000000000000000107 /* XcodeShopWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = XcodeShopWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		5A0000000000000000000501 /* Exceptions for "Widgets" folder in "XcodeShopWidgets" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+				Old/Legacy.swift,
+			);
+			target = 5A0000000000000000000802 /* XcodeShopWidgets */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		5A0000000000000000000401 /* Widgets */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5A0000000000000000000501 /* Exceptions for "Widgets" folder in "XcodeShopWidgets" target */,
+			);
+			path = Widgets;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXGroup section */
+		5A0000000000000000000201 = {
+			isa = PBXGroup;
+			children = (
+				5A0000000000000000000202 /* XcodeShop */,
+				5A0000000000000000000203 /* Shared */,
+				5A0000000000000000000401 /* Widgets */,
+				5A0000000000000000000204 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		5A0000000000000000000202 /* XcodeShop */ = {
+			isa = PBXGroup;
+			children = (
+				5A0000000000000000000101 /* XcodeShopApp.swift */,
+				5A0000000000000000000102 /* ContentView.swift */,
+				5A0000000000000000000104 /* Assets.xcassets */,
+				5A0000000000000000000105 /* hero.jpg */,
+			);
+			path = XcodeShop;
+			sourceTree = "<group>";
+		};
+		5A0000000000000000000203 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				5A0000000000000000000103 /* Model.swift */,
+			);
+			name = Shared;
+			sourceTree = "<group>";
+		};
+		5A0000000000000000000204 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				5A0000000000000000000106 /* XcodeShop.app */,
+				5A0000000000000000000107 /* XcodeShopWidgets.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5A0000000000000000000801 /* XcodeShop */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A0000000000000000000A01 /* Build configuration list for PBXNativeTarget "XcodeShop" */;
+			buildPhases = (
+				5A0000000000000000000301 /* Sources */,
+				5A0000000000000000000302 /* Frameworks */,
+				5A0000000000000000000303 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5A0000000000000000000B01 /* PBXTargetDependency */,
+			);
+			name = XcodeShop;
+			packageProductDependencies = (
+				5A0000000000000000000601 /* DesignKit */,
+			);
+			productName = XcodeShop;
+			productReference = 5A0000000000000000000106 /* XcodeShop.app */;
+			productType = "com.apple.product-type.application";
+		};
+		5A0000000000000000000802 /* XcodeShopWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5A0000000000000000000A02 /* Build configuration list for PBXNativeTarget "XcodeShopWidgets" */;
+			buildPhases = (
+				5A0000000000000000000304 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5A0000000000000000000401 /* Widgets */,
+			);
+			name = XcodeShopWidgets;
+			productName = XcodeShopWidgets;
+			productReference = 5A0000000000000000000107 /* XcodeShopWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		5A0000000000000000000901 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1620;
+				LastUpgradeCheck = 1620;
+			};
+			buildConfigurationList = 5A0000000000000000000A03 /* Build configuration list for PBXProject "XcodeShop" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 5A0000000000000000000201;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				5A0000000000000000000C01 /* XCLocalSwiftPackageReference "../DesignKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 5A0000000000000000000204 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				5A0000000000000000000801 /* XcodeShop */,
+				5A0000000000000000000802 /* XcodeShopWidgets */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5A0000000000000000000303 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5A0000000000000000000004 /* Assets.xcassets in Resources */,
+				5A0000000000000000000005 /* hero.jpg in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5A0000000000000000000301 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5A0000000000000000000001 /* XcodeShopApp.swift in Sources */,
+				5A0000000000000000000002 /* ContentView.swift in Sources */,
+				5A0000000000000000000003 /* Model.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A0000000000000000000304 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A0000000000000000000302 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5A0000000000000000000006 /* DesignKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5A0000000000000000000B01 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5A0000000000000000000802 /* XcodeShopWidgets */;
+			targetProxy = 5A0000000000000000000701 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		5A0000000000000000000C01 /* XCLocalSwiftPackageReference "../DesignKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../DesignKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		5A0000000000000000000601 /* DesignKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DesignKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 5A0000000000000000000901 /* Project object */;
+}

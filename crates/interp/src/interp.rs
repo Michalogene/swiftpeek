@@ -175,6 +175,9 @@ pub struct AssetSymbols {
     pub colors: BTreeMap<String, String>,
     /// Image symbols → image asset names.
     pub images: BTreeMap<String, String>,
+    /// Resource files of the bundle (`seed.json`, `Data/seed.json`), for
+    /// `Bundle.url(forResource:withExtension:)` (Stage 14b).
+    pub files: BTreeSet<String>,
 }
 
 impl Interp {

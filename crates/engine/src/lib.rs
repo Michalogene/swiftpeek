@@ -30,7 +30,7 @@ use std::thread::JoinHandle;
 use swiftpeek_protocol::{Outcome, Request, json};
 
 pub use crate::a11y::{AccessibilityItem, NO_LABEL, SMALL_TARGET, SYMBOL_LABEL};
-pub use crate::engine::{Engine, Input, View};
+pub use crate::engine::{Engine, Input, OpenStats, View};
 
 /// Name of this crate, used by `swiftpeek --version --verbose` and diagnostics.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");

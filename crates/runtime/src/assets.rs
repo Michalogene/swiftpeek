@@ -1,28 +1,36 @@
-//! The resources of a project (Stage 14a, ADR-0025): asset catalogs and font files.
+//! The resources of a project (Stage 14a, ADR-0025; target resources Stage 14b, ADR-0026):
+//! asset catalogs, loose images, resource files and fonts.
 //!
-//! Asset catalogs (`*.xcassets`) are found under the project root (dot directories and build
-//! outputs are skipped). An image set's `Contents.json` names its files by idiom, scale and
-//! appearance: the iPhone / universal file of the session's appearance (dark, else any) with
-//! the highest scale is used — PNG (decoded), SVG or PDF (read as vectors by
-//! `swiftpeek-vector`, drawn sharp at any size). JPEG, HEIC and other formats are reported,
-//! not decoded. `template-rendering-intent` makes an image a template (tinted by the
-//! foreground style). A color set's colors resolve per appearance like the system colors
-//! (sRGB, Display P3 treated as sRGB, gray, 0–1 floats, 0–255 integers or `0xHH` bytes,
-//! references to system colors). Folders with `provides-namespace` prefix their sets' names.
+//! Resources are read from the locations of a preview's scope — its target's directory (or
+//! the files and folders of its Xcode Resources build phase) first, then those of the local
+//! targets it depends on — or from a whole folder (dot directories and build outputs are
+//! skipped). An image set's `Contents.json` names its files by idiom, scale and appearance:
+//! the iPhone / universal file of the session's appearance (dark, else any) with the highest
+//! scale is used — PNG and JPEG (decoded), SVG or PDF (read as vectors by `swiftpeek-vector`,
+//! drawn sharp at any size). HEIC and other formats are reported, not decoded.
+//! `template-rendering-intent` makes an image a template (tinted by the foreground style). A
+//! color set's colors resolve per appearance like the system colors (sRGB, Display P3 treated
+//! as sRGB, gray, 0–1 floats, 0–255 integers or `0xHH` bytes, references to system colors).
+//! Folders with `provides-namespace` prefix their sets' names.
 //!
-//! Font files (`.ttf`, `.otf`, `.ttc`) anywhere under the root become the project's
-//! [`FontTable`] for `Font.custom`. The Swift symbols Xcode generates for the assets
-//! (`Color(.brandPrimary)`, `Image(.logo)`, `.foregroundStyle(.brandPrimary)`) are derived
-//! from the names ([`AssetSymbols`]).
+//! Outside catalogs, PNG and JPEG files are loose images found by their name (`banner.png`,
+//! `banner@2x.png` → `Image("banner")`, catalog sets first), every other file is a bundle
+//! resource (`Bundle.module.url(forResource:withExtension:)`), and font files (`.ttf`,
+//! `.otf`, `.ttc`) become the project's [`FontTable`] for `Font.custom`. The Swift symbols
+//! Xcode generates for the assets (`Color(.brandPrimary)`, `Image(.logo)`,
+//! `.foregroundStyle(.brandPrimary)`) are derived from the names ([`AssetSymbols`]).
+//!
+//! A scan can reuse a previous one ([`Assets::scan_locations`]): catalog sets whose files did
+//! not change (names, lengths, modification times), the fonts and the decoded images are kept.
 
-use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use serde_json::Value as Json;
 use swiftpeek_interp::AssetSymbols;
-use swiftpeek_render::{Color, Image, decode_png};
+use swiftpeek_render::{Color, Image, decode_jpeg, decode_png};
 use swiftpeek_text::FontTable;
 use swiftpeek_vector::VectorImage;
 
@@ -41,23 +49,27 @@ const MAX_SCAN_DIRS: usize = 20_000;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Format {
     Png,
+    Jpeg,
     Svg,
     Pdf,
-    /// Not decoded (JPEG, HEIC…): its extension.
+    /// Not decoded (HEIC…): its extension.
     Other,
 }
 
 fn format_of(path: &Path) -> Format {
-    let ext = path
-        .extension()
-        .map(|e| e.to_string_lossy().to_ascii_lowercase())
-        .unwrap_or_default();
-    match ext.as_str() {
+    match extension(path).as_str() {
         "png" => Format::Png,
+        "jpg" | "jpeg" => Format::Jpeg,
         "svg" => Format::Svg,
         "pdf" => Format::Pdf,
         _ => Format::Other,
     }
+}
+
+fn extension(path: &Path) -> String {
+    path.extension()
+        .map(|e| e.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default()
 }
 
 /// An appearance of a set entry.
@@ -90,7 +102,10 @@ struct Variant {
 
 #[derive(Debug, Clone)]
 enum Source {
+    /// An image set of a catalog (its directory) or a loose image file (its stem's files).
     Set {
+        /// Cache key of the decoded image: the set directory or the first file.
+        id: PathBuf,
         variants: Vec<Variant>,
         template: bool,
     },
@@ -141,15 +156,421 @@ struct ColorSet {
     entries: Vec<(Appearance, AssetColor)>,
 }
 
+/// A catalog set read from disk, kept with the stamp of its directory's files.
+#[derive(Debug, Clone)]
+enum SetValue {
+    Image(Option<Source>),
+    Color(Option<ColorSet>),
+}
+
+/// Decoded images, by source id and appearance.
+type DecodeCache = BTreeMap<(PathBuf, bool), Result<ImageAsset, String>>;
+
+/// What a scan reused from the previous one ([`Assets::rescan`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ScanStats {
+    /// Catalog sets read (their `Contents.json` parsed).
+    pub sets_read: usize,
+    /// Catalog sets kept from the previous scan (their files did not change).
+    pub sets_reused: usize,
+    /// Directories listed.
+    pub dirs: usize,
+    /// The fonts were kept from the previous scan.
+    pub fonts_reused: bool,
+    /// Decoded images kept from the previous scan.
+    pub images_kept: usize,
+}
+
 /// The resources of a project.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct Assets {
     images: BTreeMap<String, Source>,
+    /// Loose image files of the targets (`banner.png`, `photo@2x.jpg`), by name.
+    loose: BTreeMap<String, Source>,
     colors: BTreeMap<String, ColorSet>,
+    /// Resource files outside catalogs, by bundle path (`seed.json`, `Data/seed.json`).
+    files: BTreeSet<String>,
     fonts: Arc<FontTable>,
     /// Font files that are not fonts (path).
     bad_fonts: Vec<String>,
-    cache: RefCell<BTreeMap<(String, bool), Result<ImageAsset, String>>>,
+    /// Stamps of the font files read (path, length, modification time).
+    font_stamps: Vec<(PathBuf, u64, Option<SystemTime>)>,
+    /// Length and modification time of the loose image files.
+    loose_stamps: BTreeMap<PathBuf, FileStamp>,
+    /// Parsed catalog sets by directory, with the stamp of their files.
+    sets: BTreeMap<PathBuf, (u64, SetValue)>,
+    stats: ScanStats,
+    cache: Arc<Mutex<DecodeCache>>,
+}
+
+/// Length and modification time of a file.
+type FileStamp = (u64, Option<SystemTime>);
+
+/// A directory entry with what the stamps need.
+struct Entry {
+    path: PathBuf,
+    name: String,
+    dir: bool,
+    len: u64,
+    modified: Option<SystemTime>,
+}
+
+/// Lists a directory (sorted by name); `DirEntry::metadata` costs no extra system call on
+/// Windows.
+fn list(dir: &Path) -> Vec<Entry> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out: Vec<Entry> = entries
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            let t = e.file_type().ok()?;
+            if !t.is_dir() && !t.is_file() {
+                return None;
+            }
+            let meta = e.metadata().ok();
+            Some(Entry {
+                path: e.path(),
+                name: e.file_name().to_string_lossy().into_owned(),
+                dir: t.is_dir(),
+                len: meta.as_ref().map_or(0, std::fs::Metadata::len),
+                modified: meta.and_then(|m| m.modified().ok()),
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    out
+}
+
+/// The listings of `dirs`, in order. Large catalogs are listed by up to four threads: a set is
+/// one directory, and on Windows the listing system call dominates a warm rescan.
+fn list_many(dirs: &[&Path]) -> Vec<Vec<Entry>> {
+    const PARALLEL_FROM: usize = 32;
+    if dirs.len() < PARALLEL_FROM {
+        return dirs.iter().map(|d| list(d)).collect();
+    }
+    let workers = std::thread::available_parallelism()
+        .map_or(1, std::num::NonZeroUsize::get)
+        .clamp(1, 4);
+    let chunk = dirs.len().div_ceil(workers);
+    let mut out: Vec<Vec<Entry>> = Vec::with_capacity(dirs.len());
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = dirs
+            .chunks(chunk)
+            .map(|part| scope.spawn(move || part.iter().map(|d| list(d)).collect::<Vec<_>>()))
+            .collect();
+        for (part, handle) in dirs.chunks(chunk).zip(handles) {
+            // A worker that failed is redone here, so the result never depends on threads.
+            out.extend(
+                handle
+                    .join()
+                    .unwrap_or_else(|_| part.iter().map(|d| list(d)).collect()),
+            );
+        }
+    });
+    out
+}
+
+/// A stamp of a set directory: names, lengths and modification times of its files.
+fn stamp(entries: &[Entry]) -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut eat = |bytes: &[u8]| {
+        for &b in bytes {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(0x0100_0000_01b3);
+        }
+    };
+    for e in entries {
+        eat(e.name.as_bytes());
+        eat(&e.len.to_le_bytes());
+        let t = e
+            .modified
+            .and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_nanos());
+        eat(&t.to_le_bytes());
+        eat(&[u8::from(e.dir)]);
+    }
+    h
+}
+
+fn skipped(name: &str) -> bool {
+    name.starts_with('.')
+        || matches!(
+            name,
+            "target" | "node_modules" | "build" | "Build" | "DerivedData" | "Pods" | "Carthage"
+        )
+}
+
+/// The name a loose image file is found by, its scale and whether it is the iPhone variant
+/// (`photo@2x~iphone.png` → `photo`, 2, true); `None` for an iPad-only file.
+fn loose_name(file_name: &str) -> Option<(String, f32, bool)> {
+    let stem = file_name.rsplit_once('.').map_or(file_name, |(s, _)| s);
+    let (stem, iphone) = match stem.rsplit_once('~') {
+        Some((s, "iphone")) => (s, true),
+        Some((_, "ipad")) => return None,
+        _ => (stem, false),
+    };
+    let (stem, scale) = match stem.rsplit_once('@') {
+        Some((s, "2x")) => (s, 2.0),
+        Some((s, "3x")) => (s, 3.0),
+        Some((s, "1x")) => (s, 1.0),
+        _ => (stem, 1.0),
+    };
+    (!stem.is_empty()).then(|| (stem.to_owned(), scale, iphone))
+}
+
+/// One scan over resource locations, reusing what a previous scan read.
+struct Scanner<'a> {
+    label_root: &'a Path,
+    exclude: &'a [PathBuf],
+    previous: Option<&'a Assets>,
+    out: Assets,
+    font_files: Vec<Entry>,
+    visited: usize,
+    seen: BTreeSet<PathBuf>,
+}
+
+impl Scanner<'_> {
+    fn excluded(&self, path: &Path) -> bool {
+        self.exclude.iter().any(|e| path.starts_with(e))
+    }
+
+    fn location(&mut self, path: &Path) {
+        if self.excluded(path) || !self.seen.insert(path.to_path_buf()) {
+            return;
+        }
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if path.is_dir() {
+            if name.ends_with(".xcassets") {
+                self.catalog_dir(path, 0, String::new());
+            } else {
+                self.plain_dir(path, path, 0);
+            }
+        } else if let Some(parent) = path.parent() {
+            // A file of a build phase: find its entry for the stamp.
+            if let Some(e) = list(parent).into_iter().find(|e| e.name == name) {
+                self.file(e, parent);
+            }
+        }
+    }
+
+    /// A directory outside catalogs: fonts, loose images, resource files, nested catalogs.
+    fn plain_dir(&mut self, dir: &Path, base: &Path, depth: usize) {
+        self.visited += 1;
+        if self.visited > MAX_SCAN_DIRS {
+            return;
+        }
+        self.out.stats.dirs += 1;
+        for e in list(dir) {
+            if self.excluded(&e.path) {
+                continue;
+            }
+            if e.dir {
+                if e.name.ends_with(".xcassets") {
+                    if self.seen.insert(e.path.clone()) {
+                        self.catalog_dir(&e.path, depth + 1, String::new());
+                    }
+                } else if !skipped(&e.name) && depth < MAX_SCAN_DEPTH {
+                    self.plain_dir(&e.path, base, depth + 1);
+                }
+            } else {
+                self.file(e, base);
+            }
+        }
+    }
+
+    fn file(&mut self, e: Entry, base: &Path) {
+        let ext = extension(&e.path);
+        if ext == "swift" {
+            return;
+        }
+        if matches!(ext.as_str(), "ttf" | "otf" | "ttc") {
+            self.font_files.push(e);
+            return;
+        }
+        // Bundle paths: the flattened name (`.process`) and every trailing part of its path
+        // below its location (`.copy` keeps folders: `Data/seed.json`, `Resources/Data/…`).
+        if let Ok(rel) = e.path.strip_prefix(base) {
+            let parts: Vec<String> = rel
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            for i in 0..parts.len() {
+                if let Some(tail) = parts.get(i..) {
+                    self.out.files.insert(tail.join("/"));
+                }
+            }
+        }
+        self.out.files.insert(e.name.clone());
+        if matches!(ext.as_str(), "png" | "jpg" | "jpeg")
+            && let Some((name, scale, iphone)) = loose_name(&e.name)
+        {
+            self.out
+                .loose_stamps
+                .insert(e.path.clone(), (e.len, e.modified));
+            let variant = Variant {
+                file: e.path.clone(),
+                scale,
+                appearance: Appearance::Any,
+                iphone,
+            };
+            match self.out.loose.get_mut(&name) {
+                Some(Source::Set { variants, .. }) => variants.push(variant),
+                _ => {
+                    self.out.loose.insert(
+                        name,
+                        Source::Set {
+                            id: e.path.clone(),
+                            variants: vec![variant],
+                            template: false,
+                        },
+                    );
+                }
+            }
+        }
+    }
+
+    /// The inside of a catalog (or of one of its folders).
+    fn catalog_dir(&mut self, dir: &Path, depth: usize, prefix: String) {
+        self.visited += 1;
+        if self.visited > MAX_SCAN_DIRS {
+            return;
+        }
+        self.out.stats.dirs += 1;
+        let entries: Vec<Entry> = list(dir).into_iter().filter(|e| e.dir).collect();
+        let set_dirs: Vec<&Path> = entries
+            .iter()
+            .filter(|e| e.name.ends_with(".imageset") || e.name.ends_with(".colorset"))
+            .map(|e| e.path.as_path())
+            .collect();
+        let mut listings = list_many(&set_dirs).into_iter();
+        for e in &entries {
+            let (key, is_image) = if let Some(set) = e.name.strip_suffix(".imageset") {
+                (format!("{prefix}{set}"), true)
+            } else if let Some(set) = e.name.strip_suffix(".colorset") {
+                (format!("{prefix}{set}"), false)
+            } else {
+                if e.name.contains('.') {
+                    // App icons, symbol sets, data sets…: not drawn.
+                    continue;
+                }
+                if depth < MAX_SCAN_DEPTH + 8 {
+                    let prefix = if provides_namespace(&e.path) {
+                        format!("{prefix}{}/", e.name)
+                    } else {
+                        prefix.clone()
+                    };
+                    self.catalog_dir(&e.path, depth + 1, prefix);
+                }
+                continue;
+            };
+            let files = listings.next().unwrap_or_default();
+            self.out.stats.dirs += 1;
+            let st = stamp(&files);
+            let reused = self
+                .previous
+                .and_then(|p| p.sets.get(&e.path))
+                .filter(|(s, v)| *s == st && matches!(v, SetValue::Image(_)) == is_image)
+                .map(|(_, v)| v.clone());
+            let value = if let Some(v) = reused {
+                self.out.stats.sets_reused += 1;
+                v
+            } else {
+                self.out.stats.sets_read += 1;
+                if is_image {
+                    SetValue::Image(image_set(&e.path, &files))
+                } else {
+                    SetValue::Color(color_set(&e.path))
+                }
+            };
+            match &value {
+                SetValue::Image(Some(src)) => {
+                    self.out.images.entry(key).or_insert_with(|| src.clone());
+                }
+                SetValue::Color(Some(c)) => {
+                    self.out.colors.entry(key).or_insert_with(|| c.clone());
+                }
+                _ => {}
+            }
+            self.out.sets.insert(e.path.clone(), (st, value));
+        }
+    }
+
+    fn finish(mut self) -> Assets {
+        // Fonts, in path order; kept from the previous scan when no file changed.
+        self.font_files.sort_by(|a, b| a.path.cmp(&b.path));
+        self.font_files.dedup_by(|a, b| a.path == b.path);
+        let stamps: Vec<(PathBuf, u64, Option<SystemTime>)> = self
+            .font_files
+            .iter()
+            .map(|e| (e.path.clone(), e.len, e.modified))
+            .collect();
+        match self.previous.filter(|p| p.font_stamps == stamps) {
+            Some(p) => {
+                self.out.fonts = Arc::clone(&p.fonts);
+                self.out.bad_fonts.clone_from(&p.bad_fonts);
+                self.out.stats.fonts_reused = true;
+            }
+            None => {
+                let mut fonts = FontTable::new();
+                let mut total = 0u64;
+                for e in &self.font_files {
+                    if total + e.len > MAX_FONT_TOTAL {
+                        break;
+                    }
+                    let Ok(bytes) = std::fs::read(&e.path) else {
+                        continue;
+                    };
+                    total += e.len;
+                    let label = e
+                        .path
+                        .strip_prefix(self.label_root)
+                        .unwrap_or(&e.path)
+                        .to_string_lossy()
+                        .replace('\\', "/");
+                    if fonts.add(label.clone(), bytes) == 0 {
+                        self.out.bad_fonts.push(label);
+                    }
+                }
+                self.out.fonts = Arc::new(fonts);
+            }
+        }
+        self.out.font_stamps = stamps;
+        // Decoded images whose sources did not change.
+        if let Some(prev) = self.previous {
+            let kept_ids: BTreeSet<PathBuf> = self
+                .out
+                .images
+                .values()
+                .chain(self.out.loose.values())
+                .filter_map(|s| match s {
+                    Source::Set { id, .. } => Some(id.clone()),
+                    Source::Memory(..) => None,
+                })
+                .filter(|id| {
+                    // Same stamp for a set; for a loose image, the same variant files.
+                    prev.sets
+                        .get(id)
+                        .zip(self.out.sets.get(id))
+                        .is_some_and(|((a, _), (b, _))| a == b)
+                        || (prev.loose_files(id) == self.out.loose_files(id)
+                            && !prev.loose_files(id).is_empty())
+                })
+                .collect();
+            if let (Ok(old), Ok(mut new)) = (prev.cache.lock(), self.out.cache.lock()) {
+                for (k, v) in old.iter() {
+                    if kept_ids.contains(&k.0) {
+                        new.insert(k.clone(), v.clone());
+                    }
+                }
+                self.out.stats.images_kept = new.len();
+            }
+        }
+        self.out
+    }
 }
 
 impl Assets {
@@ -159,111 +580,77 @@ impl Assets {
         Self::default()
     }
 
-    /// The asset catalogs and font files under `root`.
+    /// The asset catalogs, loose images, resource files and fonts under `root`.
     #[must_use]
     pub fn scan(root: &Path) -> Self {
-        let mut assets = Self::default();
-        let mut fonts = FontTable::new();
-        let mut font_bytes = 0u64;
-        let mut font_files: Vec<PathBuf> = Vec::new();
-        // (directory, depth, inside a catalog, namespace prefix)
-        let mut stack = vec![(root.to_path_buf(), 0usize, false, String::new())];
-        let mut visited = 0usize;
-        while let Some((dir, depth, in_catalog, prefix)) = stack.pop() {
-            visited += 1;
-            if visited > MAX_SCAN_DIRS {
-                break;
-            }
-            let Ok(entries) = std::fs::read_dir(&dir) else {
-                continue;
-            };
-            let mut dirs: Vec<PathBuf> = Vec::new();
-            for e in entries.filter_map(Result::ok) {
-                let path = e.path();
-                match e.file_type() {
-                    Ok(t) if t.is_dir() => dirs.push(path),
-                    Ok(t) if t.is_file() && !in_catalog => {
-                        let ext = path
-                            .extension()
-                            .map(|x| x.to_string_lossy().to_ascii_lowercase())
-                            .unwrap_or_default();
-                        if matches!(ext.as_str(), "ttf" | "otf" | "ttc") {
-                            font_files.push(path);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            dirs.sort();
-            // Popped in reverse: push in reverse to visit in name order.
-            for d in dirs.into_iter().rev() {
-                let name = d
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                if in_catalog {
-                    if let Some(set) = name.strip_suffix(".imageset") {
-                        let key = format!("{prefix}{set}");
-                        if let Some(src) = image_set(&d) {
-                            assets.images.entry(key).or_insert(src);
-                        }
-                        continue;
-                    }
-                    if let Some(set) = name.strip_suffix(".colorset") {
-                        let key = format!("{prefix}{set}");
-                        if let Some(c) = color_set(&d) {
-                            assets.colors.entry(key).or_insert(c);
-                        }
-                        continue;
-                    }
-                    if name.contains('.') {
-                        // App icons, symbol sets, data sets…: not drawn.
-                        continue;
-                    }
-                    if depth < MAX_SCAN_DEPTH + 8 {
-                        let prefix = if provides_namespace(&d) {
-                            format!("{prefix}{name}/")
-                        } else {
-                            prefix.clone()
-                        };
-                        stack.push((d, depth + 1, true, prefix));
-                    }
-                } else if name.ends_with(".xcassets") {
-                    stack.push((d, depth + 1, true, String::new()));
-                } else if !name.starts_with('.')
-                    && !matches!(
-                        name.as_str(),
-                        "target" | "node_modules" | "build" | "DerivedData" | "Pods" | "Carthage"
-                    )
-                    && depth < MAX_SCAN_DEPTH
-                {
-                    stack.push((d, depth + 1, false, String::new()));
-                }
-            }
+        Self::scan_locations(root, &[root.to_path_buf()], None)
+    }
+
+    /// [`Self::scan_locations`] skipping the `exclude` paths.
+    fn scan_excluding(
+        label_root: &Path,
+        locations: &[PathBuf],
+        exclude: &[PathBuf],
+        previous: Option<&Self>,
+    ) -> Self {
+        let mut s = Scanner {
+            label_root,
+            exclude,
+            previous,
+            out: Self::default(),
+            font_files: Vec::new(),
+            visited: 0,
+            seen: BTreeSet::new(),
+        };
+        for l in locations {
+            s.location(l);
         }
-        font_files.sort();
-        for path in font_files {
-            let Ok(meta) = std::fs::metadata(&path) else {
-                continue;
-            };
-            if font_bytes + meta.len() > MAX_FONT_TOTAL {
-                break;
-            }
-            let Ok(bytes) = std::fs::read(&path) else {
-                continue;
-            };
-            font_bytes += meta.len();
-            let label = path
-                .strip_prefix(root)
-                .unwrap_or(&path)
-                .to_string_lossy()
-                .replace('\\', "/");
-            if fonts.add(label.clone(), bytes) == 0 {
-                assets.bad_fonts.push(label);
-            }
-        }
-        assets.fonts = Arc::new(fonts);
-        assets
+        s.finish()
+    }
+
+    /// The resources of a preview's scope: its target's locations first, then those of the
+    /// targets it depends on (`swiftpeek_index::Scope::resources`).
+    #[must_use]
+    pub fn for_scope(scope: &swiftpeek_index::Scope, previous: Option<&Self>) -> Self {
+        Self::scan_excluding(scope.root(), scope.resources(), scope.excluded(), previous)
+    }
+
+    /// Scans resource `locations` (directories, `.xcassets` catalogs, single files; earlier
+    /// locations win name clashes). Catalog sets whose files did not change (names, lengths,
+    /// modification times), the fonts when no font file changed, and the decoded images of
+    /// unchanged sources are taken from `previous` instead of being read again. Font labels
+    /// are relative to `label_root`.
+    #[must_use]
+    pub fn scan_locations(
+        label_root: &Path,
+        locations: &[PathBuf],
+        previous: Option<&Self>,
+    ) -> Self {
+        Self::scan_excluding(label_root, locations, &[], previous)
+    }
+
+    /// What the scan read and reused.
+    #[must_use]
+    pub fn stats(&self) -> ScanStats {
+        self.stats
+    }
+
+    /// The files of the loose image `id` with their stamps (empty if there is none).
+    fn loose_files(&self, id: &Path) -> Vec<(PathBuf, Option<FileStamp>)> {
+        self.loose
+            .values()
+            .find_map(|s| match s {
+                Source::Set {
+                    id: i, variants, ..
+                } if i == id => Some(
+                    variants
+                        .iter()
+                        .map(|v| (v.file.clone(), self.loose_stamps.get(&v.file).copied()))
+                        .collect(),
+                ),
+                _ => None,
+            })
+            .unwrap_or_default()
     }
 
     /// Adds an in-memory image (tests, embedders).
@@ -272,21 +659,31 @@ impl Assets {
             name.to_owned(),
             Source::Memory(Arc::new(image), scale.max(1.0)),
         );
-        if let Ok(mut c) = self.cache.try_borrow_mut() {
-            c.clear();
-        }
     }
 
-    /// Image asset names, sorted.
+    /// Image asset names (catalog sets), sorted.
     #[must_use]
     pub fn names(&self) -> Vec<String> {
         self.images.keys().cloned().collect()
+    }
+
+    /// Names of the loose image files of the targets, sorted.
+    #[must_use]
+    pub fn loose_names(&self) -> Vec<String> {
+        self.loose.keys().cloned().collect()
     }
 
     /// Color asset names, sorted.
     #[must_use]
     pub fn color_names(&self) -> Vec<String> {
         self.colors.keys().cloned().collect()
+    }
+
+    /// Resource files outside catalogs, by bundle path (`seed.json`, and `Data/seed.json`
+    /// for a file in a subfolder), sorted.
+    #[must_use]
+    pub fn files(&self) -> Vec<String> {
+        self.files.iter().cloned().collect()
     }
 
     /// The project's fonts.
@@ -301,7 +698,8 @@ impl Assets {
         &self.bad_fonts
     }
 
-    /// The Swift symbols Xcode generates for the color and image assets.
+    /// The Swift symbols Xcode generates for the color and image assets, and the bundle's
+    /// resource files.
     #[must_use]
     pub fn symbols(&self) -> AssetSymbols {
         let mut s = AssetSymbols::default();
@@ -315,6 +713,7 @@ impl Assets {
                 s.images.entry(sym).or_insert_with(|| name.clone());
             }
         }
+        s.files = self.files.clone();
         s
     }
 
@@ -333,6 +732,21 @@ impl Assets {
             .map(|(_, c)| c.clone())
     }
 
+    /// The source of image `name`: a catalog set, else a loose file (also by its file name,
+    /// `photo.jpg`).
+    fn source(&self, name: &str) -> Option<&Source> {
+        if let Some((_, s)) = Self::key(&self.images, name) {
+            return Some(s);
+        }
+        if let Some((_, s)) = Self::key(&self.loose, name) {
+            return Some(s);
+        }
+        let (stem, ext) = name.rsplit_once('.')?;
+        matches!(ext.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg")
+            .then(|| Self::key(&self.loose, stem).map(|(_, s)| s))
+            .flatten()
+    }
+
     /// The image named `name` in a light or dark appearance: `Ok(None)` if there is no such
     /// asset, `Err(reason)` if it exists but cannot be drawn (unsupported format, unreadable
     /// file).
@@ -340,17 +754,21 @@ impl Assets {
     /// # Errors
     /// The reason an existing asset cannot be drawn.
     pub fn image(&self, name: &str, dark: bool) -> Result<Option<ImageAsset>, String> {
-        let Some((key, src)) = Self::key(&self.images, name) else {
+        let Some(src) = self.source(name) else {
             return Ok(None);
         };
-        let cache_key = (key.clone(), dark);
-        if let Ok(cache) = self.cache.try_borrow()
+        let id = match src {
+            Source::Set { id, .. } => id.clone(),
+            Source::Memory(..) => return load(src, dark).map(Some),
+        };
+        let cache_key = (id, dark);
+        if let Ok(cache) = self.cache.lock()
             && let Some(hit) = cache.get(&cache_key)
         {
             return hit.clone().map(Some);
         }
         let loaded = load(src, dark);
-        if let Ok(mut cache) = self.cache.try_borrow_mut() {
+        if let Ok(mut cache) = self.cache.lock() {
             cache.insert(cache_key, loaded.clone());
         }
         loaded.map(Some)
@@ -366,7 +784,9 @@ fn load(src: &Source, dark: bool) -> Result<ImageAsset, String> {
                 template: false,
             });
         }
-        Source::Set { variants, template } => (variants, *template),
+        Source::Set {
+            variants, template, ..
+        } => (variants, *template),
     };
     let mut ranked: Vec<&Variant> = variants.iter().collect();
     ranked.sort_by(|a, b| {
@@ -399,6 +819,9 @@ fn load(src: &Source, dark: bool) -> Result<ImageAsset, String> {
         };
         let picture = match format {
             Format::Png => decode_png(&bytes)
+                .ok()
+                .map(|i| Picture::Raster(Arc::new(i), v.scale.max(1.0))),
+            Format::Jpeg => decode_jpeg(&bytes)
                 .ok()
                 .map(|i| Picture::Raster(Arc::new(i), v.scale.max(1.0))),
             Format::Svg => swiftpeek_vector::parse_svg(&bytes)
@@ -465,7 +888,7 @@ fn appearance(entry: &Json) -> Option<Appearance> {
     Some(out)
 }
 
-fn image_set(dir: &Path) -> Option<Source> {
+fn image_set(dir: &Path, listed: &[Entry]) -> Option<Source> {
     let mut variants = Vec::new();
     let mut template = false;
     if let Some(json) = read_json(&dir.join("Contents.json")) {
@@ -504,16 +927,15 @@ fn image_set(dir: &Path) -> Option<Source> {
     }
     if variants.is_empty() {
         // No (usable) Contents.json: the image files of the folder, scale from the name.
-        let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
-            .ok()?
-            .filter_map(Result::ok)
-            .map(|e| e.path())
+        let files: Vec<PathBuf> = listed
+            .iter()
+            .filter(|e| !e.dir)
+            .map(|e| e.path.clone())
             .filter(|p| {
                 p.extension()
                     .is_some_and(|e| !e.eq_ignore_ascii_case("json"))
             })
             .collect();
-        files.sort();
         for file in files {
             let stem = file
                 .file_stem()
@@ -534,7 +956,11 @@ fn image_set(dir: &Path) -> Option<Source> {
             });
         }
     }
-    (!variants.is_empty()).then_some(Source::Set { variants, template })
+    (!variants.is_empty()).then(|| Source::Set {
+        id: dir.to_path_buf(),
+        variants,
+        template,
+    })
 }
 
 fn color_set(dir: &Path) -> Option<ColorSet> {

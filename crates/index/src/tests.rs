@@ -83,8 +83,15 @@ fn scan_skips_hidden_and_build_directories() {
     tmp.write("DerivedData/D.swift", "");
     tmp.write("Pods/E.swift", "");
     tmp.write("node_modules/F.swift", "");
+    tmp.write("Sources/Assets.xcassets/G.swift", "");
+    tmp.write("App.xcodeproj/H.swift", "");
+    tmp.write("Sources/fr.lproj/I.swift", "");
+    tmp.write("Sources/xcassets/J.swift", "");
     tmp.write("notes.txt", "");
-    assert_eq!(swift_files(tmp.path()), ["A.swift", "Sources/B.swift"]);
+    assert_eq!(
+        swift_files(tmp.path()),
+        ["A.swift", "Sources/B.swift", "Sources/xcassets/J.swift"]
+    );
 }
 
 #[test]
@@ -191,7 +198,10 @@ fn nested_types_extensions_and_views() {
 #[test]
 fn local_and_unknown_modules() {
     let tmp = TempDir::new("modules");
-    tmp.write("Package.swift", "// swift-tools-version: 5.9");
+    tmp.write(
+        "Package.swift",
+        "// swift-tools-version: 5.9\nimport PackageDescription\nlet package = Package(name: \"App\", targets: [.target(name: \"App\", dependencies: [\"Core\"]), .target(name: \"Core\")])\n",
+    );
     tmp.write(
         "Sources/App/Home.swift",
         "import SwiftUI\nimport Core\nimport Kingfisher\nimport SwiftData\n@Model final class Note { var title = \"\" }\nstruct Home: View { @Query var notes: [Note]\n var body: some View { Text(\"x\").modelContainer(for: Note.self) } }\n",

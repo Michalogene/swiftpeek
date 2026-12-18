@@ -1,0 +1,24 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(import DesignKit @2:1)
+(struct ContentView @7:1
+  (: View)
+  (let @8:5 store = (. Store demo))
+  (var @10:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (spacing: 12)
+            (trailing
+              (closure
+                (call (. (call (. (call Image "hero") resizable)) frame) (width: 160) (height: 90))
+                (call
+                  (. (call (. (call Text (. store title)) font) (call (. .title2 bold))) foregroundStyle)
+                  (call Color "brand"))
+                (call Text (str (\ (. store items)) " items"))
+                (call PillButton (title: "Shop now")))))
+          padding)))))
+(#Preview (trailing (closure (call ContentView))))

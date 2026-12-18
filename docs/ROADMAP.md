@@ -22,7 +22,7 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | 11 | Differential conformance vs real SwiftUI | v0.2 | ✅ 11a, 11b, 11c done (no unexplained drift; macOS job gates) |
 | 12 | API coverage II | v0.2 | ✅ done (12a, 12b, 12c) |
 | 13 | iOS 26 chrome, devices, Dynamic Type, localization | v0.3 | ✅ done (13a devices, landscape, Dynamic Type; 13b RTL, locales, accessibility inspector, iOS 18 references; 13c Liquid Glass theme; 13d iOS 26 references, landscape glass bars, Inter tracking) |
-| 14 | Real projects at scale | v0.3 | 🟡 14a done (asset catalogs, SVG / PDF, project fonts); 14b targets, target resources, performance; 14c several sessions / windows |
+| 14 | Real projects at scale | v0.3 | 🟡 14a done (asset catalogs, SVG / PDF, project fonts); 14b done (SwiftPM / Xcode targets, target resources, JPEG, large-project budget); 14c several sessions / windows |
 | 15 | Ecosystem & community | v0.3 | ⬜ |
 
 ## v0.1 acceptance criteria (the target of stages 1–9)
@@ -302,10 +302,16 @@ Split in three parts:
   `asset.approximated`, `font.missing`, `font.substituted`; `xtask fuzz --target assets`; the
   conformance screenshot handshake fixed (not yet run on macOS). Fixture
   `fixtures/projects/BrandApp`. See `docs/handoff/STAGE-14a.md`.
-- **14b** — SwiftPM (`Package.swift`) and Xcode (`.xcodeproj`) target discovery (which files
-  and resources belong to the previewed target, `Bundle.module`), target resources outside
-  catalogs (loose images; the JPEG decision), performance on large projects (index and scan
-  times, incremental re-scan of assets, a large-project benchmark with a budget).
+- **14b** ✅ — targets, target resources and large projects (ADR-0026): the scope of a preview
+  is the SwiftPM (`Package.swift`, read over the AST) or Xcode (`project.pbxproj`, own plist
+  reader) target of its file plus the local targets it imports (folder fallback); hostile
+  projects cannot widen it; target resources (loose PNG / JPEG images, `Bundle.module` /
+  `Bundle.main` resource URLs, fonts) in target order; JPEG decoded with `zune-jpeg` (scalar
+  only, pixel hashes pinned); reloads read only what changed (scope, index and asset caches);
+  `cargo xtask bench-project --budget` (cold open ≤ 1 500 ms, reload after an edit ≤ 150 ms
+  p95; measured 371 ms and 80 ms); `xtask fuzz --target project`; diagnostic
+  `project.manifest`. Fixtures `Shop`, `DesignKit`, `XcodeShop`. See
+  `docs/handoff/STAGE-14b.md`.
 - **14c** — several sessions / windows (engine sessions per window, MCP addressing, the window
   app opening more than one preview).
 

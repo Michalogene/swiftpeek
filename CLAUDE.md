@@ -43,10 +43,11 @@ cargo xtask symbols [--check]                       # recompile SF Symbol equiva
 cargo xtask conformance prepare|compare <ref.json>  # differential conformance (run: macOS only, conformance/README.md)
 cargo build --release -p swiftpeek                  # release (LTO); only when measuring
 cargo xtask size-report target/release/swiftpeek.exe --budget-mb 20
+target/release/xtask bench-project --budget           # large-project timings (build xtask in release first)
 ```
 Spikes (`spikes/`, separate workspace, not in CI): see `spikes/README.md`.
 Fuzzing (Stage 2): `cargo build --release -p xtask` then `target/release/xtask fuzz --seconds 600
---jobs 2 --target parse|eval|render|setup|assets|all` (stable); coverage-guided `cargo +nightly fuzz run parse_lower|eval` in `fuzz/` (see
+--jobs 2 --target parse|eval|render|setup|assets|project|all` (stable); coverage-guided `cargo +nightly fuzz run parse_lower|eval` in `fuzz/` (see
 `fuzz/README.md`). Golden images: `fixtures/goldens/` (pixel-exact; failures write the actual image
 to `target/golden-failures/`).
 

@@ -105,7 +105,24 @@ struct UIColor: Hashable {
 
 struct Bundle {
     static var main: Bundle
+    static var module: Bundle
+    init(for aClass: Any) {}
+    init?(identifier: String) {}
+    init?(path: String) {}
+    var bundleIdentifier: String? { get }
+    var bundlePath: String { get }
+    var resourcePath: String? { get }
+    var bundleURL: URL { get }
+    var resourceURL: URL? { get }
+    var infoDictionary: [String: Any]? { get }
+    func url(forResource name: String?, withExtension ext: String? = nil) -> URL? {}
+    func url(forResource name: String?, withExtension ext: String?, subdirectory subpath: String?) -> URL? {}
+    func path(forResource name: String?, ofType ext: String?) -> String? {}
+    func path(forResource name: String?, ofType ext: String?, inDirectory subpath: String?) -> String? {}
+    func object(forInfoDictionaryKey key: String) -> Any? {}
+    func localizedString(forKey key: String, value: String?, table tableName: String?) -> String {}
 }
+
 
 struct HierarchicalShapeStyle: ShapeStyle {}
 struct Material: ShapeStyle, View {
@@ -498,6 +515,8 @@ struct Image: View, Hashable {
 
 struct UIImage: Hashable {
     init?(named name: String) {}
+    init?(named name: String, in bundle: Bundle?, with configuration: Any?) {}
+    init?(named name: String, in bundle: Bundle?, compatibleWith traitCollection: Any?) {}
     init?(systemName: String) {}
 }
 
@@ -768,6 +787,11 @@ struct OpenURLAction {
 }
 struct URL: Hashable {
     init?(string: String) {}
+    init(fileURLWithPath path: String) {}
+    var path: String { get }
+    var absoluteString: String { get }
+    var lastPathComponent: String { get }
+    var pathExtension: String { get }
 }
 struct EditMode: Hashable {
     static var inactive: EditMode

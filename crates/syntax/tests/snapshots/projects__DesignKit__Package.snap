@@ -1,0 +1,10 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 490  lines: 15
+nodes: 132 (78 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     4  import PackageDescription
+     6  let package
+diagnostics: none
