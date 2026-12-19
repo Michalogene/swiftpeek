@@ -23,8 +23,8 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | 12 | API coverage II | v0.2 | ✅ done (12a, 12b, 12c) |
 | 13 | iOS 26 chrome, devices, Dynamic Type, localization | v0.3 | ✅ done (13a devices, landscape, Dynamic Type; 13b RTL, locales, accessibility inspector, iOS 18 references; 13c Liquid Glass theme; 13d iOS 26 references, landscape glass bars, Inter tracking) |
 | 14 | Real projects at scale | v0.3 | ✅ done (14a asset catalogs, SVG / PDF, project fonts; 14b SwiftPM / Xcode targets, target resources, JPEG, large-project budget; 14c several sessions / windows) |
-| 15 | Ecosystem & community | v0.3 | ✅ done (not published: awaiting OK) |
-| 16 | Release v0.3 | v0.3 | ✅ done (not published: awaiting OK) |
+| 15 | Ecosystem & community | v0.3 | ✅ done (extension not on the Marketplace yet) |
+| 16 | Release v0.3 | v0.3 | ✅ done (published on GitHub) |
 
 ## v0.1 acceptance criteria (the target of stages 1–9)
 

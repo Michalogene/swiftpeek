@@ -55,7 +55,7 @@ only. `swiftpeek.exe` links none of them. No npm dependency anywhere.
 > **Outdated since 2026-12-19** (see STAGE-16): after this handoff, CI passed on Windows and Linux at
 > 9edab71, `site.yml` deployed the site (run 50479097798, Pages source set to GitHub Actions) and
 > `triage.yml` ran by hand and created the labels. The first two entries below are kept as history, and
-> the README was rewritten in Stage 16. Only the VSIX step of `release.yml` has still never run.
+> the README was rewritten in Stage 16, when the VSIX step of `release.yml` also ran for the first time.
 
 - **Never run on GitHub**: `site.yml`, `triage.yml` and the VSIX step of `release.yml`. The triage
   script is tested against a fake GitHub only.

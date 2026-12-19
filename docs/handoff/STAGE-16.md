@@ -1,10 +1,10 @@
 # Handoff — Stage 16: release v0.3
 
 ## Summary
-SwiftPeek 0.3.0 is ready to be tagged. The last iOS conformance drifts (right to left) are explained
+SwiftPeek 0.3.0 is released. The last iOS conformance drifts (right to left) are explained
 and fixed, the version, README and changelog describe v0.3, and the release archive and the VSIX were
-built and checked locally. Nothing was pushed, tagged or published: no version of SwiftPeek has been
-published yet (`v0.1.0` is a local tag only), so 0.3.0 will be the first public release.
+built and checked locally, then by GitHub. The maintainer gave the OK to push, tag and publish: 0.3.0 is
+the first public release (`v0.1.0` was only ever a local tag) and an intermediate milestone.
 
 ## Delivered
 - **Right-to-left conformance** (`Builder::large_title_insets` in `crates/runtime/src/bars.rs`,
@@ -41,11 +41,6 @@ published yet (`v0.1.0` is a local tag only), so 0.3.0 will be the first public 
 None. The "Done when" was written at the start of the stage.
 
 ## Known issues / debt
-- The VSIX step of `release.yml` has still never run on GitHub; the same commands were run locally. Its
-  first run will be the tag, or `gh workflow run release.yml` before it: started by hand, the workflow
-  builds and uploads the artifacts and creates no release.
-- The iOS 18 conformance job has not run since the fix. `compare --fail-on-drift` on the frames of its
-  last run gives 0 drift; pushing this commit starts the job.
 - Not recorded: the baseline of an Arabic large title, Hebrew large titles. A fixture with both would
   settle them at the next macOS run.
 - `xtask budgets` is sensitive to other programs and to the mouse: see Metrics.
@@ -72,14 +67,33 @@ Windows 11, Rust 1.100.0, 2026-12-19:
 - `bench-project --budget`: cold open 359 ms, reload after an edit 97 ms p95, two sessions 128 ms p95.
 - Fuzzing: 47 465 inputs in 600 s over every target (2 jobs), 0 failures.
 
+## Acceptance of the release build (2026-12-19)
+Run by the agent on the maintainer's machine, with the maintainer's OK to publish without waiting.
+Every row used the 0.3.0 release executable in separate instances (`SWIFTPEEK_INSTANCE`).
+
+| Rows | Result | How |
+|---|---|---|
+| W23 | pass | Visible windows: the second opens left of the first, Ctrl+N opens the third, titles end with `[s1]` to `[s3]`, state and appearance are separate |
+| W24 | pass | Files edited on disk: only the windows of the edited project reload and `@State` is kept. The pixels and the generation of the others do not change; a brief flicker would not have been seen |
+| W25 | pass | `list_sessions`, `tap`, `open_preview {new_session}` and `close_session` over `swiftpeek mcp`, checked against the windows of the process |
+| W26 | pass | Ctrl+W closes each window; the last one ends the process |
+| W27 | pass, in Antigravity IDE | VSIX installed in a new profile, real clicks and typing in the editor (DevTools protocol): the window opens, the Problems panel has the right lines, and follows an edit after Ctrl+S |
+| W28 | pass for the setup, **agent mode not checked** | The dialog shows the diff, cancelling writes nothing, "Add" writes `.cursor/mcp.json` (in a throwaway home folder). The list of tools in agent mode needs VS Code or Cursor, which are not installed |
+| Live acceptance | pass | `claude -p` with the installed 0.3.0: both scenarios as in their `EXPECTED.md`, no tool error, sessions included |
+
+Ctrl shortcuts were sent to SwiftPeek's own window procedure with Ctrl set in its input state, not typed
+on the keyboard, so that they could not reach other programs. **Not run again for 0.3.0**: rows W3 to W22,
+which need a real mouse, an IME, another DPI or other programs (W1 and W2 were covered on the way).
+
+`release.yml` was run by hand on 47cc598 (run 50482658182) and passed, VSIX step included; CI passed on
+Windows and Linux (run 50482658294); the iOS 18 conformance job passed on a
+new recording, with 0 drift on the 16 Pro, 16e and SE (run 50482658347).
+
 ## Left to the maintainer
-1. Manual checklist on the release build: rows W23 to W28 have never been run by hand; the others were
-   last run for earlier stages and `docs/release.md` asks for all of them.
-2. Live acceptance with an agent (`docs/release.md`, section 1).
-3. Push, then wait for CI and the conformance job; run `release.yml` by hand once if wanted.
-4. Tag `v0.3.0`, review the draft release, publish. Set the date of the changelog section to the day of
-   the tag.
-5. Then Scoop, winget, the Marketplace, Open VSX and the docs site (`gh workflow run site.yml`).
+1. Rows W3 to W22 of the checklist, and W28 in VS Code or Cursor.
+2. Scoop bucket, winget PR, Marketplace and Open VSX: each needs an account, a token or an agreement in
+   the maintainer's name.
+3. Code signing (SignPath).
 
 ## Pointers for what comes next
 The roadmap ends here. Candidates for a next stage: code signing, the Arabic and Hebrew title fixture,
