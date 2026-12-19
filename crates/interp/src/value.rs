@@ -447,6 +447,8 @@ struct Var {
     value: Value,
     /// A property-wrapper variable (`@State` local): `value` is a binding, reads go through it.
     wrapped: bool,
+    /// The declared type (contextual type of later assignments).
+    ty: Option<Rc<swiftpeek_api::Ty>>,
 }
 
 impl Scope {
@@ -467,20 +469,39 @@ impl Scope {
 
     /// Defines (or shadows) `name`.
     pub fn define(&self, name: &str, value: Value) {
-        self.define_var(name, value, false);
+        self.define_var(name, value, false, None);
+    }
+
+    /// Defines `name` with its declared type.
+    pub fn define_typed(&self, name: &str, value: Value, ty: Option<Rc<swiftpeek_api::Ty>>) {
+        self.define_var(name, value, false, ty);
+    }
+
+    /// The declared type of variable `name` of this scope (not the chain).
+    #[must_use]
+    pub fn declared_type(&self, name: &str) -> Option<Rc<swiftpeek_api::Ty>> {
+        let vars = self.vars.try_borrow().ok()?;
+        vars.iter().rev().find(|v| &*v.name == name)?.ty.clone()
     }
 
     /// Defines `name` as a wrapped variable whose storage is the binding `value`.
     pub fn define_wrapped(&self, name: &str, value: Value) {
-        self.define_var(name, value, true);
+        self.define_var(name, value, true, None);
     }
 
-    fn define_var(&self, name: &str, value: Value, wrapped: bool) {
+    fn define_var(
+        &self,
+        name: &str,
+        value: Value,
+        wrapped: bool,
+        ty: Option<Rc<swiftpeek_api::Ty>>,
+    ) {
         if let Ok(mut vars) = self.vars.try_borrow_mut() {
             vars.push(Var {
                 name: Rc::from(name),
                 value,
                 wrapped,
+                ty,
             });
         }
     }

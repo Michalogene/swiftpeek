@@ -1,0 +1,40 @@
+---
+source: crates/runtime/tests/agent_code.rs
+expression: report
+---
+ChatScreen: 
+  view.approximated: material `.bar` is approximated.
+ExpenseList: 
+  runtime.stubbed: Modifier `.modelContainer` (SwiftData) has no effect in SwiftPeek; it is ignored.
+  runtime.stubbed: `ModelContainer` (SwiftData) is not supported; its values are inert and its calls do nothing.
+  runtime.unsupported: Environment value `\.modelContext` is not modelled yet; it renders as a placeholder.
+  view.approximated: material `.bar` is approximated.
+HabitDashboard: 
+  runtime.unknown-member: No overload of `AxisMarkValues.stride` takes the arguments (by:count:); it renders as a placeholder.
+KanbanBoard: 
+  runtime.unknown-member: Cannot resolve `.viewAligned` (`Any`); it renders as a placeholder.
+  runtime.unknown-modifier: Modifier `.draggable` is not supported yet; it is ignored.
+  runtime.unknown-modifier: Modifier `.dropDestination` is not supported yet; it is ignored.
+MusicPlayer: 
+  runtime.unknown-member: No overload of `SensoryFeedback.impact` takes the arguments (flexibility:); it renders as a placeholder.
+  runtime.unknown-member: `ReplaceSymbolEffect` has no member `downUp`; it renders as a placeholder.
+  runtime.unknown-member: `VariableColorSymbolEffect` has no member `iterative`; it renders as a placeholder.
+OnboardingFlow: 
+  symbol.unmapped: SF Symbol `water.waves` has no open-source equivalent in SwiftPeek's mapping; a neutral glyph is drawn.
+ProductCatalog: 
+  runtime.unknown-member: Cannot resolve `.convertFromSnakeCase` (no contextual type); it renders as a placeholder.
+  runtime.unknown-symbol: Cannot find `JSONDecoder` in scope; it renders as a placeholder.
+ProfileEditor: 
+  runtime.stubbed: `PhotosPicker` (PhotosUI) is not supported; it renders as a placeholder.
+  runtime.unknown-member: Value of type String has no member `wholeMatch`; it renders as a placeholder.
+  view.unsupported-modifier: Modifier `.textContentType` does not affect rendering yet; it is ignored.
+RecipeDetail: 
+  runtime.unknown-member: Cannot resolve `.tertiarySystemFill` (`UIColor`); it renders as a placeholder.
+  runtime.unknown-modifier: Modifier `.visualEffect` is not supported yet; it is ignored.
+SettingsScreen: clean
+WeatherHome: 
+  runtime.unknown-member: Cannot resolve `.viewAligned` (`Any`); it renders as a placeholder.
+WorkoutTimer: 
+  view.approximated: material `.thinMaterial` is approximated.
+  view.not-a-view: `{ … }` is used as a view; it renders as a placeholder.
+  view.unsupported-modifier: Modifier `.rotationEffect` does not affect rendering yet; it is ignored.

@@ -3,7 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 use std::time::SystemTime;
 
 use swiftpeek_syntax::{ParsedFile, Severity};
@@ -54,9 +55,6 @@ pub(crate) type Stamp = (Option<SystemTime>, u64);
 pub(crate) fn entry_stamp(entry: &std::fs::DirEntry) -> Option<Stamp> {
     entry.metadata().ok().map(|m| (m.modified().ok(), m.len()))
 }
-
-/// A file to (re)parse: key, source, content hash, stamp, file-level diagnostics.
-type Pending = (String, String, u64, Option<Stamp>, Vec<Diagnostic>);
 
 /// What a [`ProjectIndex::refresh`] did.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -174,34 +172,42 @@ impl ProjectIndex {
             report.removed.push(key);
         }
 
-        // Decide what must be (re)parsed.
+        // What changed on disk by its stamp; the contents decide.
         let mut todo: Vec<Pending> = Vec::new();
         for (key, stamp) in keys {
-            let path = self.root.join(&key);
-            if let Some(existing) = self.files.get_mut(&key)
-                && (existing.stamp.is_none() || (stamp.is_some() && existing.stamp == stamp))
-            {
+            let known = self.files.get(&key);
+            if known.is_some_and(|f| f.stamp.is_none() || (stamp.is_some() && f.stamp == stamp)) {
                 report.unchanged += 1;
                 continue;
             }
-            let (source, hash, diags) = read_source(&key, &path, stamp.map(|(_, len)| len));
-            if let Some(existing) = self.files.get_mut(&key) {
-                if existing.hash == hash {
-                    existing.stamp = stamp;
-                    report.unchanged += 1;
-                    continue;
-                }
-                report.changed.push(key.clone());
-            } else {
-                report.added.push(key.clone());
-            }
-            todo.push((key, source, hash, stamp, diags));
+            todo.push(Pending {
+                path: self.root.join(&key),
+                known: known.map(|f| f.hash),
+                key,
+                stamp,
+            });
         }
-
-        let parsed = parse_all(todo.iter().map(|(_, src, ..)| src.as_str()).collect());
-        for ((key, _, hash, stamp, diags), parsed) in todo.into_iter().zip(parsed) {
-            let file = self.build_file(key.clone(), hash, parsed, diags);
-            self.files.insert(key, IndexedFile { stamp, ..file });
+        let loaded = in_parallel(&todo, Pending::load);
+        for (pending, loaded) in todo.into_iter().zip(loaded) {
+            let Pending { key, stamp, .. } = pending;
+            // A failed worker leaves its file empty rather than taking the index down.
+            match loaded.unwrap_or_else(|| Some(Loaded::new("", 0, Vec::new()))) {
+                Some(loaded) => {
+                    if self.files.contains_key(&key) {
+                        report.changed.push(key.clone());
+                    } else {
+                        report.added.push(key.clone());
+                    }
+                    let file = self.build_file(key.clone(), loaded);
+                    self.files.insert(key, IndexedFile { stamp, ..file });
+                }
+                None => {
+                    report.unchanged += 1;
+                    if let Some(f) = self.files.get_mut(&key) {
+                        f.stamp = stamp;
+                    }
+                }
+            }
         }
         report
     }
@@ -216,10 +222,11 @@ impl ProjectIndex {
             }
             return;
         }
-        let parsed = parse_all(vec![source])
+        let loaded = in_parallel(&[source], |s| Loaded::new(s, hash, Vec::new()))
             .pop()
-            .unwrap_or_else(|| Arc::new(swiftpeek_syntax::parse_file("")));
-        let file = self.build_file(key.to_owned(), hash, parsed, Vec::new());
+            .flatten()
+            .unwrap_or_else(|| Loaded::new("", hash, Vec::new()));
+        let file = self.build_file(key.to_owned(), loaded);
         self.files.insert(key.to_owned(), file);
     }
 
@@ -228,14 +235,13 @@ impl ProjectIndex {
         self.files.remove(key);
     }
 
-    fn build_file(
-        &self,
-        key: String,
-        hash: u64,
-        parsed: Arc<ParsedFile>,
-        mut diags: Vec<Diagnostic>,
-    ) -> IndexedFile {
-        let mut facts = extract(&parsed);
+    fn build_file(&self, key: String, loaded: Loaded) -> IndexedFile {
+        let Loaded {
+            hash,
+            parsed,
+            mut facts,
+            mut diags,
+        } = loaded;
         for import in &mut facts.imports {
             if self.local_modules.contains(&import.module) {
                 import.support = ModuleSupport::Local;
@@ -611,46 +617,87 @@ fn import_diagnostics(key: &str, facts: &FileFacts) -> Vec<Diagnostic> {
     out
 }
 
-/// Parses sources in parallel (at most 4 worker threads, each with the front-end stack size).
-/// The result order matches the input order, so the index stays deterministic.
-pub(crate) fn parse_all(sources: Vec<&str>) -> Vec<Arc<ParsedFile>> {
-    if sources.is_empty() {
-        return Vec::new();
+/// A file whose stamp changed.
+struct Pending {
+    key: String,
+    path: PathBuf,
+    stamp: Option<Stamp>,
+    /// Content hash of the indexed version.
+    known: Option<u64>,
+}
+
+impl Pending {
+    /// Reads and parses the file; `None` when its contents did not change.
+    fn load(&self) -> Option<Loaded> {
+        let (source, hash, diags) =
+            read_source(&self.key, &self.path, self.stamp.map(|(_, len)| len));
+        (self.known != Some(hash)).then(|| Loaded::new(&source, hash, diags))
     }
-    let workers = std::thread::available_parallelism()
-        .map_or(1, std::num::NonZeroUsize::get)
-        .clamp(1, 4)
-        .min(sources.len());
-    let chunk = sources.len().div_ceil(workers);
-    let mut results: Vec<Option<Arc<ParsedFile>>> = vec![None; sources.len()];
+}
+
+/// A parsed file and its facts.
+struct Loaded {
+    hash: u64,
+    parsed: Arc<ParsedFile>,
+    facts: FileFacts,
+    diags: Vec<Diagnostic>,
+}
+
+impl Loaded {
+    fn new(source: &str, hash: u64, diags: Vec<Diagnostic>) -> Self {
+        let parsed = Arc::new(swiftpeek_syntax::parse_file(source));
+        Self {
+            hash,
+            facts: extract(&parsed),
+            parsed,
+            diags,
+        }
+    }
+}
+
+/// Most worker threads for an ordinary project, and for a very large one.
+const WORKERS: usize = 4;
+const LARGE_WORKERS: usize = 8;
+/// From this many files on, a project is very large.
+const LARGE_PROJECT: usize = 1000;
+
+/// `work` applied to every item by a few threads with the front-end stack size. The result
+/// order is the input order, so the index stays deterministic; `None` where a worker failed
+/// (impossible unless the parser panics).
+pub(crate) fn in_parallel<T: Sync, U: Send + Sync>(
+    items: &[T],
+    work: impl Fn(&T) -> U + Sync,
+) -> Vec<Option<U>> {
+    let cores = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+    let workers = if items.len() >= LARGE_PROJECT {
+        (cores / 2).clamp(1, LARGE_WORKERS)
+    } else {
+        cores.clamp(1, WORKERS)
+    }
+    .min(items.len());
+    let slots: Vec<OnceLock<U>> = items.iter().map(|_| OnceLock::new()).collect();
+    let next = AtomicUsize::new(0);
+    let run = || {
+        loop {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            let (Some(item), Some(slot)) = (items.get(i), slots.get(i)) else {
+                return;
+            };
+            let _ = slot.set(work(item));
+        }
+    };
     std::thread::scope(|scope| {
-        let handles: Vec<_> = sources
-            .chunks(chunk)
-            .map(|part| {
+        let handles: Vec<_> = (0..workers)
+            .map(|_| {
                 std::thread::Builder::new()
                     .name("swiftpeek-index".to_owned())
                     .stack_size(swiftpeek_syntax::FRONTEND_STACK_SIZE)
-                    .spawn_scoped(scope, move || {
-                        part.iter()
-                            .map(|s| Arc::new(swiftpeek_syntax::parse_file(s)))
-                            .collect::<Vec<_>>()
-                    })
+                    .spawn_scoped(scope, run)
             })
             .collect();
-        for (i, handle) in handles.into_iter().enumerate() {
-            if let Ok(Ok(parsed)) = handle.map(std::thread::ScopedJoinHandle::join) {
-                for (j, p) in parsed.into_iter().enumerate() {
-                    if let Some(slot) = results.get_mut(i * chunk + j) {
-                        *slot = Some(p);
-                    }
-                }
-            }
+        for handle in handles.into_iter().flatten() {
+            let _ = handle.join();
         }
     });
-    // A failed worker (impossible unless the parser panics) leaves its files empty rather
-    // than taking the index down.
-    results
-        .into_iter()
-        .map(|r| r.unwrap_or_else(|| Arc::new(swiftpeek_syntax::parse_file(""))))
-        .collect()
+    slots.into_iter().map(OnceLock::into_inner).collect()
 }

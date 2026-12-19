@@ -45,6 +45,8 @@ cargo xtask site                                    # docs site in target/site (
 cargo xtask vsix                                    # VS Code extension package in target/dist
 node --test ".github/scripts/*.test.mjs" "editors/vscode/test/*.test.js"  # JS tests (SWIFTPEEK_EXE=<exe> adds the end-to-end ones)
 cargo xtask conformance prepare|compare <ref.json>  # differential conformance (run: macOS only, conformance/README.md)
+cargo xtask real-code [--exe <exe>] [--out <json>]   # survey of pinned open-source projects (docs/real-code.md; network once, minutes)
+cargo build --profile survey -p swiftpeek           # fast build without LTO for that survey → target/survey/swiftpeek.exe
 cargo build --release -p swiftpeek                  # release (LTO); only when measuring
 cargo xtask size-report target/release/swiftpeek.exe --budget-mb 20
 target/release/xtask bench-project --budget           # large-project timings (build xtask in release first)

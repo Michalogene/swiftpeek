@@ -3,6 +3,9 @@
 //! - [`parse_file`] parses a source text with the pinned `tree-sitter-swift` grammar and lowers
 //!   the CST into the typed AST of [`ast`]; [`Document`] applies text edits and reparses
 //!   (always from scratch, for determinism: ADR-0006).
+//! - [`modules`] is the table of known Apple modules and [`ifconfig`] evaluates `#if` conditions
+//!   for the previewed platform; `#if` blocks inside a modifier chain are resolved before
+//!   parsing, every other one keeps all its clauses in the AST.
 //! - [`check`] holds the invariants checked by the fuzzers.
 //! - [`parse`] returns the Stage 1 [`CstSummary`] (node counts, top-level items).
 //!
@@ -17,7 +20,10 @@ pub mod check;
 mod cst_dump;
 mod diag;
 mod document;
+pub mod ifconfig;
 mod lower;
+pub mod modules;
+mod postfix_if;
 mod print;
 mod span;
 mod summary;
@@ -184,7 +190,9 @@ impl ParsedFile {
         print::dump(&self.ast, &self.source, &self.lines)
     }
 
-    fn from_tree(source: Arc<str>, tree: Option<&tree_sitter::Tree>) -> Self {
+    /// `parsed` is the text `tree` was parsed from: `source`, or `source` with some parts
+    /// blanked out (same length, same lines).
+    fn from_tree(source: Arc<str>, parsed: &str, tree: Option<&tree_sitter::Tree>) -> Self {
         let lines = LineIndex::new(&source);
         let Some(tree) = tree else {
             let diagnostics = vec![SyntaxDiagnostic {
@@ -203,9 +211,9 @@ impl ParsedFile {
             };
         };
         let root = tree.root_node();
-        let mut diagnostics = diag::walk(root, &source, &lines).diagnostics;
+        let mut diagnostics = diag::walk(root, parsed, &lines).diagnostics;
         let (ast, lowering) = {
-            let mut lowerer = lower::Lowerer::new(&source, &lines);
+            let mut lowerer = lower::Lowerer::new(parsed, &lines);
             let ast = lowerer.source_file(root);
             (ast, lowerer.diagnostics)
         };
@@ -229,8 +237,10 @@ impl ParsedFile {
 /// Parses and lowers `source` into a [`ParsedFile`]. Total: never panics.
 #[must_use]
 pub fn parse_file(source: &str) -> ParsedFile {
-    let tree = parse_tree(source);
-    ParsedFile::from_tree(Arc::from(source), tree.as_ref())
+    let resolved = postfix_if::resolve(source);
+    let text = resolved.as_deref().unwrap_or(source);
+    let tree = parse_tree(text);
+    ParsedFile::from_tree(Arc::from(source), text, tree.as_ref())
 }
 
 /// Parses `source` into a raw tree-sitter tree, or `None` if the parser is unavailable.

@@ -38,7 +38,16 @@ reference; they were judged by eye.
 So new code written by an agent does much better than existing projects, and fails on data more than on
 layout.
 
+## Progress
+Measured with `cargo xtask real-code` on the same files.
+
+| Recent projects | No preview found | Grey | Partly grey | With warnings | Clean |
+|---|---|---|---|---|---|
+| 0.3.0 | 23 | 152 | 72 | 130 | 40 |
+| Stage 17 (finding previews, language) | 4 (commented-out previews only) | 153 | 62 | 155 | 43 |
+
 ## Causes in the recent projects
+As found in 0.3.0.
 Files may count in several rows. "Grey" means that the cause is present in a grey file, not that it is the
 only cause: an external package or UIKit is often there too.
 
@@ -80,6 +89,7 @@ Seen in the agent's screens: `.draggable`, `.dropDestination`, `.visualEffect`, 
 `String.wholeMatch`, symbol effect options, `SensoryFeedback.impact(flexibility:)`, the symbol `water.waves`.
 
 ## Method
+`cargo xtask real-code` does all of this (network once, then several minutes):
 1. Clone each project of the baseline file at its `commit` (shallow, without LFS). It is read only and
    stays outside the repository.
 2. For each entry of `files`: `swiftpeek render <file> -o <png>` with the default options.

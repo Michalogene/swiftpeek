@@ -8,6 +8,22 @@
 // The CLI talks to the terminal by design.
 #![allow(clippy::print_stdout, clippy::print_stderr)]
 
+/// Like `println!`, but a closed pipe (`swiftpeek index . | head`) is not an error.
+macro_rules! outln {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stdout(), $($arg)*);
+    }};
+}
+
+/// Like `print!`, but a closed pipe is not an error.
+macro_rules! out {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = write!(std::io::stdout(), $($arg)*);
+    }};
+}
+
 mod doctor;
 mod setup;
 
@@ -131,26 +147,26 @@ fn run(args: &[String]) -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     // `swiftpeek <command> --help` (a file named `-h` is not a Swift file).
     if args.iter().skip(1).any(|a| matches!(*a, "--help" | "-h")) {
-        println!("{USAGE}");
+        outln!("{USAGE}");
         return ExitCode::SUCCESS;
     }
     match args.as_slice() {
         ["--version" | "-V"] => {
-            println!("{}", version_line());
+            outln!("{}", version_line());
             ExitCode::SUCCESS
         }
         ["--version" | "-V", "--verbose" | "-v"] => {
-            println!("{}", version_line());
-            println!("grammar: {}", swiftpeek_syntax::GRAMMAR_VERSION);
-            println!(
+            outln!("{}", version_line());
+            outln!("grammar: {}", swiftpeek_syntax::GRAMMAR_VERSION);
+            outln!(
                 "default device: {}",
                 swiftpeek_devices::default_device().name
             );
-            println!("components: {}", COMPONENTS.join(", "));
+            outln!("components: {}", COMPONENTS.join(", "));
             ExitCode::SUCCESS
         }
         ["--help" | "-h" | "help"] => {
-            println!("{USAGE}");
+            outln!("{USAGE}");
             ExitCode::SUCCESS
         }
         ["parse", file] => parse_command(Path::new(file), false),
@@ -205,7 +221,7 @@ fn setup_command(args: &[&str]) -> ExitCode {
     };
     let mut out = String::new();
     let result = setup::run(&parsed, &this_exe(), &setup::Env::from_process(), &mut out);
-    print!("{out}");
+    out!("{out}");
     match result {
         Ok(setup::Outcome::Refused) => ExitCode::from(1),
         Ok(_) => ExitCode::SUCCESS,
@@ -227,9 +243,9 @@ fn doctor_command(args: &[&str]) -> ExitCode {
     };
     let checks = doctor::checks(&this_exe(), &setup::Env::from_process(), parsed.file);
     if parsed.json {
-        println!("{:#}", doctor::render_json(&checks));
+        outln!("{:#}", doctor::render_json(&checks));
     } else {
-        print!("{}", doctor::render_text(&checks));
+        out!("{}", doctor::render_text(&checks));
     }
     if doctor::counts(&checks).0 > 0 {
         ExitCode::from(1)
@@ -365,7 +381,7 @@ fn window_command(file: Option<&str>) -> ExitCode {
         };
         return match client.send(&msg) {
             Ok(out) => {
-                println!("{}", out.summary);
+                outln!("{}", out.summary);
                 if out.is_error {
                     ExitCode::from(1)
                 } else {
@@ -391,7 +407,7 @@ fn window_command(file: Option<&str>) -> ExitCode {
         .and_then(|mut c| c.hello())
     {
         Ok(h) => {
-            println!("SwiftPeek {} is running (pid {}).", h.version, h.pid);
+            outln!("SwiftPeek {} is running (pid {}).", h.version, h.pid);
             ExitCode::SUCCESS
         }
         Err(e) => {
@@ -424,7 +440,7 @@ fn quit_command() -> ExitCode {
                         _ => std::thread::sleep(std::time::Duration::from_millis(20)),
                     }
                 }
-                println!("{}", out.summary);
+                outln!("{}", out.summary);
                 ExitCode::SUCCESS
             }
             Err(e) => {
@@ -433,7 +449,7 @@ fn quit_command() -> ExitCode {
             }
         },
         Err(_) => {
-            println!("SwiftPeek is not running.");
+            outln!("SwiftPeek is not running.");
             ExitCode::SUCCESS
         }
     }
@@ -486,9 +502,9 @@ fn index_command(path: &Path) -> ExitCode {
         return ExitCode::from(2);
     }
     let index = swiftpeek_index::ProjectIndex::open(path);
-    println!("root: {}", index.root().display());
-    println!("scope: {}", index.scope().summary());
-    print!("{}", index.report());
+    outln!("root: {}", index.root().display());
+    outln!("scope: {}", index.scope().summary());
+    out!("{}", index.report());
     let has_errors = index
         .diagnostics()
         .iter()
@@ -696,10 +712,10 @@ fn render_command(args: &[&str]) -> ExitCode {
         return ExitCode::from(2);
     }
     if r.tree {
-        print!("{}", rendered.ui_tree_json(&r.options));
+        out!("{}", rendered.ui_tree_json(&r.options));
     }
     if r.layout {
-        print!("{}", rendered.layout_dump());
+        out!("{}", rendered.layout_dump());
     }
     for d in &rendered.diagnostics {
         eprintln!("// {d}");
@@ -757,7 +773,7 @@ fn eval_command(path: &Path, preview: Option<usize>, script: bool) -> ExitCode {
         let count = key.as_deref().map_or(0, |k| index.previews_in(k).count());
         match (key, preview) {
             (Some(key), Some(n)) if n < count => {
-                println!("preview {n} of {key}");
+                outln!("preview {n} of {key}");
                 swiftpeek_interp::evaluate_preview(&index, &key, n, config.clone())
             }
             (_, Some(n)) => {
@@ -768,7 +784,7 @@ fn eval_command(path: &Path, preview: Option<usize>, script: bool) -> ExitCode {
                 return ExitCode::from(2);
             }
             (Some(key), None) if count > 0 => {
-                println!("preview 0 of {key}");
+                outln!("preview 0 of {key}");
                 swiftpeek_interp::evaluate_preview(&index, &key, 0, config.clone())
             }
             _ => None,
@@ -780,10 +796,10 @@ fn eval_command(path: &Path, preview: Option<usize>, script: bool) -> ExitCode {
             .map_or_else(|| "main.swift".into(), |n| n.to_string_lossy().into_owned());
         swiftpeek_interp::run_script(&key, &source, config)
     });
-    print!("{}", evaluation.tree);
-    print!("{}", evaluation.output);
+    out!("{}", evaluation.tree);
+    out!("{}", evaluation.output);
     for d in &evaluation.diagnostics {
-        println!("// {d}");
+        outln!("// {d}");
     }
     let failed = evaluation
         .diagnostics
@@ -802,11 +818,11 @@ fn ast_command(path: &Path) -> ExitCode {
         Err(code) => return code,
     };
     let parsed = swiftpeek_syntax::parse_file(&source);
-    println!("file: {}", path.display());
+    outln!("file: {}", path.display());
     for d in &parsed.diagnostics {
-        println!("// {d}");
+        outln!("// {d}");
     }
-    print!("{}", parsed.dump_ast());
+    out!("{}", parsed.dump_ast());
     if parsed.has_errors() {
         ExitCode::from(1)
     } else {
@@ -817,7 +833,7 @@ fn ast_command(path: &Path) -> ExitCode {
 fn cst_command(path: &Path) -> ExitCode {
     match std::fs::read(path) {
         Ok(bytes) => {
-            print!(
+            out!(
                 "{}",
                 swiftpeek_syntax::cst_dump(&String::from_utf8_lossy(&bytes))
             );
@@ -848,7 +864,7 @@ fn parse_command(path: &Path, sexp: bool) -> ExitCode {
     if sexp {
         return match swiftpeek_syntax::parse_tree(&source) {
             Some(tree) => {
-                println!("{}", pretty_sexp(&tree.root_node().to_sexp()));
+                outln!("{}", pretty_sexp(&tree.root_node().to_sexp()));
                 if tree.root_node().has_error() {
                     ExitCode::from(1)
                 } else {
@@ -862,8 +878,8 @@ fn parse_command(path: &Path, sexp: bool) -> ExitCode {
         };
     }
     let summary = swiftpeek_syntax::parse(&source);
-    println!("file: {}", path.display());
-    print!("{summary}");
+    outln!("file: {}", path.display());
+    out!("{summary}");
     if summary.is_clean() {
         ExitCode::SUCCESS
     } else {

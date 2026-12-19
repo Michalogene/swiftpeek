@@ -115,7 +115,7 @@ impl Interp {
             Value::Enum(e) => (Rc::clone(&e.ty), Vec::new()),
             _ => return,
         };
-        let mut header = def.name.to_string();
+        let mut header = crate::program::display_name(&def.name).into_owned();
         let mut shown = Vec::new();
         for (p, f) in def.stored.iter().zip(&fields) {
             if matches!(

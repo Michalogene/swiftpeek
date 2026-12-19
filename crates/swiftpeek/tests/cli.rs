@@ -450,3 +450,20 @@ fn render_rejects_bad_arguments() {
             .contains("no preview 7")
     );
 }
+
+#[test]
+fn a_closed_pipe_is_not_a_crash() {
+    let mut child = swiftpeek()
+        .arg("index")
+        .arg(fixture("corpus"))
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Like `| head`: the reader leaves before the report is written.
+    drop(child.stdout.take());
+    let out = child.wait_with_output().unwrap();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!stderr.contains("panicked"), "{stderr}");
+    assert_ne!(out.status.code(), Some(3), "{stderr}");
+}

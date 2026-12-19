@@ -69,6 +69,11 @@ pub(crate) fn is_method(ty: &str, name: &str) -> bool {
                 | "url"
                 | "set"
                 | "removeObject"
+                | "register"
+                | "synchronize"
+                | "setValue"
+                | "addSuite"
+                | "removePersistentDomain"
         ),
         "DispatchQueue" => matches!(name, "async" | "asyncAfter" | "sync"),
         "DispatchTime" | "DispatchWallTime" => name == "now",

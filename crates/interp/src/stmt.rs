@@ -6,10 +6,10 @@ use swiftpeek_api::Ty;
 use swiftpeek_syntax::Span;
 use swiftpeek_syntax::ast::{self, ConditionKind, Decl, DeclKind, Stmt, StmtKind};
 
-use crate::ifconfig::active_clause;
 use crate::interp::{Ctx, Flow, Interp, R};
 use crate::program::Wrapper;
 use crate::value::{Dict, Func, List, Str, Value};
+use swiftpeek_syntax::ifconfig::active_clause;
 
 /// A sequence being iterated by `for … in`.
 pub(crate) enum Seq {
@@ -451,23 +451,27 @@ impl Interp {
                 for binding in &v.bindings {
                     if top_level
                         && let Some(name) = binding.pattern.binding_name()
-                        && self.prog.vars.get(name).is_some_and(|g| g.file == ctx.file)
+                        && let Some(name) = self.prog.var_key(name, ctx.file)
+                        && self
+                            .prog
+                            .vars
+                            .get(&name)
+                            .is_some_and(|g| g.file == ctx.file)
                     {
                         // A top-level variable is a lazily initialized global: initialize it
                         // now, in statement order (script mode).
-                        self.read_global(name, binding.span, ctx)?;
+                        self.read_global(&name, binding.span, ctx)?;
                         continue;
                     }
                     if binding.is_computed() {
-                        self.warn(
-                            ctx.file,
-                            binding.span,
-                            "runtime.unsupported",
-                            "Local computed variables are not supported yet.".into(),
-                        );
+                        if let Some(name) = binding.pattern.binding_name() {
+                            let builder = d.has_attr("ViewBuilder");
+                            let b = computed_local(ctx, binding, builder);
+                            ctx.scope.define_wrapped(name, b);
+                        }
                         continue;
                     }
-                    let ty = binding.ty.as_ref().map(Ty::from_ast);
+                    let ty = crate::program::declared_type(binding);
                     let value = match &binding.init {
                         Some(e) => {
                             let v = self.eval(e, ctx, ty.as_ref())?;
@@ -483,6 +487,9 @@ impl Interp {
                         (Some(w), Some(name)) if w.is_cell() => {
                             ctx.scope
                                 .define_wrapped(name, crate::call::wrap_initial(Some(w), value));
+                        }
+                        (None, Some(name)) if ty.is_some() => {
+                            ctx.scope.define_typed(name, value, ty.map(Rc::new));
                         }
                         _ => {
                             if !self.match_pattern(&binding.pattern, &value, ctx, true)? {
@@ -514,16 +521,9 @@ impl Interp {
                 Ok(())
             }
             DeclKind::Type(t) => {
-                if !top_level && !self.prog.types.contains_key(t.name.as_str()) {
-                    self.warn(
-                        ctx.file,
-                        d.span,
-                        "runtime.unsupported",
-                        format!(
-                            "Local type `{}` is not supported yet; declare it at file scope.",
-                            t.name.name
-                        ),
-                    );
+                if !top_level && let Some(def) = self.prog.local_type(ctx.file, d.span.start) {
+                    let def = Value::Type(crate::value::TypeRef::User(Rc::clone(def)));
+                    ctx.scope.define(t.name.as_str(), def);
                 }
                 Ok(())
             }
@@ -651,6 +651,56 @@ impl Interp {
             None => Ok(conditional(1, empty_view())),
         }
     }
+}
+
+/// The binding behind a local computed variable (`var total: Int { … }` in a body): reads
+/// run the getter in the scope of the declaration, writes run the setter.
+fn computed_local(ctx: &Ctx, binding: &ast::VarBinding, builder: bool) -> Value {
+    let accessor = |kind: ast::AccessorKind, params: Option<Vec<ast::Param>>| {
+        let found = binding.accessors.iter().find(|a| a.kind == kind);
+        let params = params.map(|mut ps| {
+            if let (Some(p), Some(name)) = (ps.first_mut(), found.and_then(|a| a.param.as_ref())) {
+                p.name = name.clone();
+            }
+            ps
+        });
+        let is_get = kind == ast::AccessorKind::Get;
+        let code = ast::Closure {
+            attrs: Vec::new(),
+            captures: Vec::new(),
+            params,
+            effects: ast::Effects::default(),
+            result: binding.ty.clone().filter(|_| is_get),
+            body: found
+                .and_then(|a| a.body.as_ref())
+                .map(|b| b.stmts.clone())
+                .unwrap_or_default(),
+            span: found.map_or(binding.span, |a| a.span),
+        };
+        Value::Func(Rc::new(Func::Closure(crate::value::ClosureFn {
+            code: Rc::new(code),
+            env: Rc::clone(&ctx.scope),
+            file: ctx.file,
+            builder: builder && is_get,
+            self_ty: ctx.ty.clone(),
+        })))
+    };
+    let new_value = ast::Param {
+        external: None,
+        name: ast::Ident {
+            name: "newValue".to_owned(),
+            span: binding.span,
+        },
+        ty: None,
+        modifiers: Vec::new(),
+        variadic: false,
+        default: None,
+        span: binding.span,
+    };
+    Value::Binding(Rc::new(crate::value::BindingValue::Custom {
+        get: accessor(ast::AccessorKind::Get, Some(Vec::new())),
+        set: accessor(ast::AccessorKind::Set, Some(vec![new_value])),
+    }))
 }
 
 /// `EmptyView()`.

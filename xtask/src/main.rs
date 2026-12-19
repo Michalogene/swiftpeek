@@ -22,6 +22,9 @@
 //!   resources (see
 //!   `fuzz.rs`); `fuzz --replay <file>…` re-checks
 //!   saved inputs.
+//! - `real-code [--exe E] [--projects a,b] [--jobs N] [--check] …` — render the sample of
+//!   `docs/real-code.md` (real projects at pinned commits) and compare with a baseline (see
+//!   `real_code.rs`; needs the network the first time).
 //! - `conformance prepare|run|compare …` — differential conformance against SwiftUI in the
 //!   iOS Simulator (see `conformance.rs`, ADR-0016).
 
@@ -38,6 +41,7 @@ mod conformance;
 mod dist;
 mod docs;
 mod fuzz;
+mod real_code;
 mod site;
 mod symbols;
 mod vsix;
@@ -102,6 +106,12 @@ fn main() -> ExitCode {
                 ExitCode::SUCCESS
             } else {
                 ExitCode::FAILURE
+            }
+        }
+        ["real-code", rest @ ..] => {
+            match real_code::RealCodeOptions::parse(&workspace_root(), rest) {
+                Some(o) => exit_with("real-code", real_code::run(&o)),
+                None => usage(),
             }
         }
         ["symbols", rest @ ..] => {
@@ -174,6 +184,8 @@ fn usage() -> ExitCode {
          | fuzz [--seconds N] [--seed S] [--jobs J] [--target parse|eval|render|setup|assets|project|all]\n       \
          | fuzz [--target parse|eval|render|setup|assets|project|all] --replay <file>...\n       \
          | symbols [--check | --import <phosphor-pkg> <lucide-pkg>]\n       \
+         | real-code [--exe E] [--baseline F] [--projects a,b] [--jobs N] [--out F] [--dir D]\n       \
+           [--timeout S] [--top N] [--check] [--report-only]\n       \
          | conformance prepare|run|compare ... (see xtask/src/conformance.rs)"
     );
     ExitCode::from(2)

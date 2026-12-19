@@ -199,9 +199,9 @@ impl Interp {
                 .as_ref()
                 .and_then(|p| self.prog.types.get(p).cloned());
         }
-        if self.prog.vars.contains_key(name) {
+        if let Some(key) = self.prog.var_key(name, ctx.file) {
             return Some(Place {
-                root: Root::Global(Rc::from(name)),
+                root: Root::Global(key),
                 path: Vec::new(),
             });
         }
@@ -392,6 +392,9 @@ impl Interp {
                     let (field, raw) = field_of(&s.ty, name);
                     let idx = field?;
                     let prop = s.ty.stored.get(idx)?;
+                    if !raw && prop.wrapper == Some(crate::program::Wrapper::Custom) {
+                        break;
+                    }
                     let v = s.fields.get(idx)?.clone();
                     if !raw
                         && prop.wrapper.is_some_and(crate::program::Wrapper::is_cell)
@@ -411,6 +414,9 @@ impl Interp {
                     let (field, raw) = field_of(&o.ty, name);
                     let idx = field?;
                     let prop = o.ty.stored.get(idx)?;
+                    if !raw && prop.wrapper == Some(crate::program::Wrapper::Custom) {
+                        break;
+                    }
                     let v = o.fields.try_borrow().ok()?.get(idx)?.clone();
                     if !raw
                         && prop.wrapper.is_some_and(crate::program::Wrapper::is_cell)
@@ -568,7 +574,13 @@ impl Interp {
                             "Corrupt struct value.",
                         ));
                     };
-                    let r = self.modify_at(slot, rest, span, ctx, f)?;
+                    let custom = prop
+                        .as_ref()
+                        .filter(|p| !raw && p.wrapper == Some(crate::program::Wrapper::Custom));
+                    let r = match custom {
+                        Some(p) => self.modify_custom(slot, p, rest, span, ctx, f)?,
+                        None => self.modify_at(slot, rest, span, ctx, f)?,
+                    };
                     if let (Some(prop), Some(old)) = (prop, old) {
                         self.run_observers(v, &prop, old)?;
                     }
@@ -606,7 +618,13 @@ impl Interp {
                             ));
                         }
                     };
-                    let r = self.modify_at(&mut slot, rest, span, ctx, f);
+                    let custom = prop
+                        .as_ref()
+                        .filter(|p| !raw && p.wrapper == Some(crate::program::Wrapper::Custom));
+                    let r = match custom {
+                        Some(p) => self.modify_custom(&mut slot, p, rest, span, ctx, f),
+                        None => self.modify_at(&mut slot, rest, span, ctx, f),
+                    };
                     if let Ok(mut fields) = obj.fields.try_borrow_mut()
                         && let Some(x) = fields.get_mut(i)
                     {
@@ -657,6 +675,30 @@ impl Interp {
                 ))
             }
         }
+    }
+
+    /// Modifies the `wrappedValue` of a project property wrapper; the first assignment in an
+    /// initializer (`self.level = 5` without a default) creates the wrapper.
+    #[allow(clippy::too_many_arguments)]
+    fn modify_custom(
+        &mut self,
+        slot: &mut Value,
+        prop: &crate::program::StoredProp,
+        rest: &[PathComp],
+        span: Span,
+        ctx: &Ctx,
+        f: &mut dyn FnMut(&mut Interp, &mut Value) -> R<Value>,
+    ) -> R<Value> {
+        if matches!(slot, Value::Void) {
+            let mut v = Value::Void;
+            let r = self.modify_at(&mut v, rest, span, ctx, f)?;
+            *slot = self.custom_storage(prop, Some(v), span)?;
+            return Ok(r);
+        }
+        if !matches!(slot, Value::Struct(_) | Value::Object(_) | Value::Enum(_)) {
+            return self.modify_at(slot, rest, span, ctx, f);
+        }
+        self.modify_member(slot, &Rc::from("wrappedValue"), rest, span, ctx, f)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -912,7 +954,13 @@ impl Interp {
                 "Cannot assign to this expression.",
             ));
         };
-        let expected = self.place_type(&place, span, ctx);
+        let expected = match self.place_type(&place, span, ctx) {
+            // `date += 60`, `date -= .random(in: 0...60)`.
+            Some(t) if op != AssignOp::Assign && t.unwrap_optional().name() == Some("Date") => {
+                Some(Ty::named("Double"))
+            }
+            t => t,
+        };
         let rhs = self.eval(value, ctx, expected.as_ref())?;
         let rhs = match &expected {
             Some(t) => crate::ops::coerce(rhs, t),
@@ -972,6 +1020,9 @@ impl Interp {
                 Some(Member::Computed(def)) => def.ty.clone(),
                 _ => None,
             },
+            (None, Root::Var { scope, name, .. }) => {
+                scope.declared_type(name).map(|t| (*t).clone())
+            }
             (None, Root::Global(name)) => self.prog.vars.get(name).and_then(|g| g.ty.clone()),
             _ => None,
         };
@@ -994,6 +1045,27 @@ impl Interp {
         let Some(binding) = prop.observers.clone() else {
             return Ok(());
         };
+        // A property assigned by its own observer does not run the observer again.
+        let id = match selfv {
+            Value::Object(o) => o.id,
+            _ => 0,
+        };
+        let key = (Rc::clone(&prop.owner), Rc::clone(&prop.name), id);
+        if !self.observing.insert(key.clone()) {
+            return Ok(());
+        }
+        let r = self.run_observers_of(selfv, prop, &binding, old);
+        self.observing.remove(&key);
+        r
+    }
+
+    fn run_observers_of(
+        &mut self,
+        selfv: &mut Value,
+        prop: &crate::program::StoredProp,
+        binding: &swiftpeek_syntax::ast::VarBinding,
+        old: Value,
+    ) -> R<()> {
         let new = match selfv {
             Value::Struct(s) => {
                 s.ty.field_index(&prop.name)

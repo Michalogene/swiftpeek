@@ -21,7 +21,7 @@ mod foundation;
 mod gc;
 pub mod geometry;
 mod host;
-mod ifconfig;
+mod infer;
 mod interp;
 pub mod locale;
 mod member;
@@ -43,7 +43,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use swiftpeek_index::{Diagnostic, Preview, PreviewSource, ProjectIndex};
-use swiftpeek_syntax::ast::{Closure, DeclKind, Expr, ExprKind, MacroExpansion};
+use swiftpeek_syntax::ast::{
+    AccessorKind, Block, Closure, Decl, DeclKind, ElseBranch, Expr, ExprKind, IfStmt,
+    MacroExpansion, Stmt, StmtKind,
+};
 use swiftpeek_syntax::visit::{self, Visitor};
 use swiftpeek_syntax::{ParsedFile, Span};
 
@@ -166,36 +169,152 @@ impl Interp {
             return Value::Void;
         };
         self.refuel();
+        let span = preview.body;
+        if let PreviewSource::Provider { type_name, .. } = &preview.source {
+            let mut provider = ProviderBody {
+                type_name: type_name.rsplit('.').next().unwrap_or(type_name),
+                target: span,
+                found: None,
+            };
+            visit::walk_file(&mut provider, &parsed.ast);
+            if let Some(body) = provider.found {
+                let ty = self.prog.type_named(type_name).cloned();
+                let ctx = self.type_ctx(file, ty).child();
+                let r = self.eval_builder(&body, &ctx);
+                return self.settle(r, file, span);
+            }
+        }
         let mut finder = Finder {
             target: preview.body,
             found: None,
         };
         visit::walk_file(&mut finder, &parsed.ast);
-        let span = preview.body;
-        match (&preview.source, finder.found) {
-            (_, Some(Found::Closure(c))) => {
+        match finder.found {
+            Some(Found::Closure(c)) => {
                 let ctx = self.file_ctx(file).child();
                 let r = self.eval_builder(&c.body, &ctx);
                 self.settle(r, file, span)
             }
-            (PreviewSource::Provider { type_name, .. }, Some(Found::Expr(e))) => {
-                let ty = self.prog.type_named(type_name).cloned();
-                let ctx = self.type_ctx(file, ty).child();
-                let r = self.eval(&e, &ctx, None);
-                self.settle(r, file, span)
-            }
-            (_, Some(Found::Expr(e))) => {
+            Some(Found::Expr(e)) => {
                 let ctx = self.file_ctx(file).child();
                 let r = self.eval(&e, &ctx, None);
                 self.settle(r, file, span)
             }
-            (_, None) => self.opaque(
+            None => self.opaque(
                 file,
                 span,
                 "runtime.unsupported",
                 format!("The body of preview `{}` was not found.", preview.label),
             ),
         }
+    }
+}
+
+/// Finds the `previews` body of a `PreviewProvider` and reduces it to the preview at `target`.
+struct ProviderBody<'n> {
+    type_name: &'n str,
+    target: Span,
+    found: Option<Vec<Stmt>>,
+}
+
+impl Visitor for ProviderBody<'_> {
+    fn visit_decl(&mut self, decl: &Decl) {
+        if self.found.is_some() {
+            return;
+        }
+        if let DeclKind::Type(t) = &decl.kind
+            && t.name.name == self.type_name
+            && contains(decl.span, self.target)
+        {
+            self.found = t.members.iter().find_map(|m| match &m.kind {
+                DeclKind::Var(v) => v.bindings.iter().find_map(|b| {
+                    let get = b.accessors.iter().find(|a| a.kind == AccessorKind::Get)?;
+                    let body = get.body.as_ref()?;
+                    contains(body.span, self.target).then(|| only(&body.stmts, self.target))
+                }),
+                _ => None,
+            });
+        }
+        visit::walk_decl(self, decl);
+    }
+}
+
+fn contains(outer: Span, inner: Span) -> bool {
+    outer.start <= inner.start && inner.end <= outer.end
+}
+
+/// `stmts` without the views around the one at `target`: declarations stay (the preview may
+/// use them), and a `Group { … }` around it keeps its modifiers but not its other children.
+fn only(stmts: &[Stmt], target: Span) -> Vec<Stmt> {
+    let mut out = Vec::new();
+    for s in stmts {
+        if matches!(s.kind, StmtKind::Decl(_)) {
+            out.push(s.clone());
+            continue;
+        }
+        if !contains(s.span, target) {
+            continue;
+        }
+        if let StmtKind::Expr(e) | StmtKind::Return(Some(e)) = &s.kind
+            && e.span != target
+            && let ExprKind::Call(call) = &e.kind
+            && call.callee.as_ident().is_some()
+            && let Some(t) = call.trailing.first()
+        {
+            // A `Group` without modifiers.
+            out.extend(only(&t.closure.body, target));
+            break;
+        }
+        let mut s = s.clone();
+        match &mut s.kind {
+            StmtKind::Expr(e) | StmtKind::Return(Some(e)) if e.span != target => {
+                reduce_group(e, target);
+            }
+            StmtKind::If(i) if s.span != target => {
+                let block = if contains(i.then.span, target) {
+                    Some(&mut i.then)
+                } else {
+                    last_else(i)
+                };
+                if let Some(block) = block {
+                    block.stmts = only(&block.stmts, target);
+                }
+            }
+            StmtKind::IfConfig(c) => {
+                for clause in &mut c.clauses {
+                    if contains(clause.span, target) {
+                        clause.items = only(&clause.items, target);
+                    }
+                }
+            }
+            _ => {}
+        }
+        out.push(s);
+        break;
+    }
+    out
+}
+
+/// The final `else` block of an `if` chain.
+fn last_else(i: &mut IfStmt) -> Option<&mut Block> {
+    match i.else_branch.as_mut()? {
+        ElseBranch::If(next) => last_else(next),
+        ElseBranch::Block(b) => Some(b),
+    }
+}
+
+/// Keeps only the child at `target` in the `Group { … }` at the base of a modifier chain.
+fn reduce_group(e: &mut Expr, target: Span) {
+    let call = match &mut e.kind {
+        ExprKind::Member { base, .. } => return reduce_group(base, target),
+        ExprKind::Call(call) => call,
+        _ => return,
+    };
+    if let ExprKind::Member { base, .. } = &mut call.callee.kind {
+        return reduce_group(base, target);
+    }
+    if let Some(t) = call.trailing.first_mut() {
+        t.closure.body = only(&t.closure.body, target);
     }
 }
 
@@ -221,7 +340,7 @@ impl Finder {
 }
 
 impl Visitor for Finder {
-    fn visit_decl(&mut self, decl: &swiftpeek_syntax::ast::Decl) {
+    fn visit_decl(&mut self, decl: &Decl) {
         if self.found.is_some() {
             return;
         }

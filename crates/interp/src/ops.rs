@@ -219,7 +219,11 @@ impl Interp {
                 let opt = exp.map(|t| Ty::Optional(Box::new(t.clone())));
                 let l = self.eval(lhs, ctx, opt.as_ref())?;
                 if l.is_nil() {
-                    let lt = exp.cloned();
+                    let lt = exp
+                        .filter(|t| !matches!(t, Ty::Any))
+                        .cloned()
+                        .or_else(|| self.static_type(lhs, ctx))
+                        .map(|t| t.unwrap_optional().clone());
                     self.eval(rhs, ctx, lt.as_ref())
                 } else {
                     Ok(l)
@@ -237,12 +241,23 @@ impl Interp {
                     None
                 };
                 let l = self.eval(lhs, ctx, lexp)?;
-                let lty = match lexp {
-                    Some(t) => Some(t.clone()),
-                    None => ty_of_value(&l),
+                // Only literals take the contextual type: in `Double(index % 6)` the 6 is an
+                // `Int`, like `index`.
+                let lty = if is_literal(lhs) {
+                    lexp.cloned().or_else(|| ty_of_value(&l))
+                } else {
+                    ty_of_value(&l)
+                        .or_else(|| lexp.cloned())
+                        .or_else(|| self.static_type(lhs, ctx))
                 };
                 let r = self.eval(rhs, ctx, lty.as_ref())?;
                 let (l, r) = match (l, r) {
+                    // `2 * count` where the context made the literal a floating-point number.
+                    (Value::Double(_), r @ Value::Int(_))
+                        if is_literal(lhs) && !is_literal(rhs) =>
+                    {
+                        (self.eval(lhs, ctx, None)?, r)
+                    }
                     // `count * 2.5` where `count` was inferred from an integer literal.
                     (Value::Int(a), Value::Double(b)) if is_literal(lhs) => {
                         (Value::Double(to_f64(a)), Value::Double(b))
@@ -651,10 +666,23 @@ fn is_user(v: &Value) -> bool {
     matches!(v, Value::Struct(_) | Value::Object(_) | Value::Enum(_))
 }
 
+/// An integer literal, or arithmetic between integer literals: it takes whatever numeric type
+/// the context wants.
 fn is_literal(e: &Expr) -> bool {
     match &e.kind {
         ast::ExprKind::Int(_) => true,
         ast::ExprKind::Prefix { operand, .. } => is_literal(operand),
+        ast::ExprKind::Tuple(elems) => match elems.as_slice() {
+            [only] => only.label.is_none() && is_literal(&only.value),
+            _ => false,
+        },
+        ast::ExprKind::Binary { op, lhs, rhs } => {
+            matches!(
+                op,
+                BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem
+            ) && is_literal(lhs)
+                && is_literal(rhs)
+        }
         _ => false,
     }
 }

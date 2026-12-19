@@ -281,6 +281,81 @@ struct V_Previews: PreviewProvider {
     assert!(t.contains("Text(\"provider\")"), "{t}");
 }
 
+/// The previews of a provider as Xcode lists them, each with the declarations, the
+/// environment and the conditions around it.
+#[test]
+fn preview_provider_bodies() {
+    let src = r#"
+import SwiftUI
+struct V: View { let t: String; var body: some View { Text(t) } }
+struct V_Previews: PreviewProvider {
+    static let shared = "s-"
+    static var previews: some View {
+        let name = "local-"
+        if #available(iOS 17, *) {
+            Group {
+                let inner = "inner-"
+                V(t: shared + name + inner)
+                V(t: "second-")
+            }
+            .environment(\.locale, Locale(identifier: "fr_FR"))
+        } else {
+            V(t: "old")
+        }
+        #if os(macOS)
+        V(t: "mac")
+        #else
+        V(t: "ios-")
+            #if os(iOS)
+            .padding()
+            #endif
+        #endif
+        ForEach(["a", "b"], id: \.self) { V(t: $0) }
+    }
+}
+"#;
+    let shows = |n: usize, text: &str, other: &str| {
+        let (t, diags) = preview_n(src, n);
+        assert!(t.contains(&format!("Text(\"{text}\")")), "{n}: {t}");
+        assert!(!t.contains(other), "{n}: {t}");
+        assert_eq!(t.contains(".environment("), n < 2, "{n}: {t}");
+        assert!(diags.is_empty(), "{diags:?}");
+    };
+    shows(0, "s-local-inner-", "second");
+    shows(1, "second-", "inner");
+    shows(2, "ios-", "mac");
+    shows(3, "b", "ios");
+    assert_eq!(preview_n(src, 4).0, "<no preview>");
+}
+
+#[test]
+fn conditional_modifiers_in_a_chain() {
+    let (t, diags) = preview_n(
+        r#"
+import SwiftUI
+struct V: View {
+    var body: some View {
+        VStack {
+            Text("a")
+                #if os(iOS)
+                .bold()
+                #elseif os(macOS)
+                .italic()
+                #endif
+                .padding()
+            Text("b")
+        }
+    }
+}
+#Preview { V() }
+"#,
+        0,
+    );
+    assert!(t.contains(".bold()") && t.contains(".padding()"), "{t}");
+    assert!(!t.contains("italic"), "{t}");
+    assert!(diags.is_empty(), "{diags:?}");
+}
+
 #[test]
 fn several_previews() {
     let src = r#"

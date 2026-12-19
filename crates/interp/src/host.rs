@@ -341,9 +341,9 @@ impl Interp {
     #[must_use]
     pub fn user_view_name(&self, v: &Value) -> Option<Rc<str>> {
         match v {
-            Value::Struct(s) if s.ty.is_view => Some(Rc::clone(&s.ty.name)),
-            Value::Object(o) if o.ty.is_view => Some(Rc::clone(&o.ty.name)),
-            Value::Enum(e) if e.ty.is_view => Some(Rc::clone(&e.ty.name)),
+            Value::Struct(s) if s.ty.is_view => Some(shown(&s.ty.name)),
+            Value::Object(o) if o.ty.is_view => Some(shown(&o.ty.name)),
+            Value::Enum(e) if e.ty.is_view => Some(shown(&e.ty.name)),
             _ => None,
         }
     }
@@ -470,6 +470,11 @@ impl Interp {
                 && matches!(f, Value::Object(_))
             {
                 out.push((Rc::clone(&p.name), Rc::new(RefCell::new(f.clone()))));
+            } else if p.wrapper == Some(crate::program::Wrapper::Custom) {
+                // `@State` inside a project property wrapper (`DynamicProperty`).
+                for (inner, cell) in self.state_cells(f) {
+                    out.push((Rc::from(format!("{}.{inner}", p.name)), cell));
+                }
             }
         }
         out
@@ -484,6 +489,17 @@ impl Interp {
         };
         let mut fields = s.fields.clone();
         for (p, f) in s.ty.stored.iter().zip(fields.iter_mut()) {
+            if p.wrapper == Some(crate::program::Wrapper::Custom) {
+                let prefix = format!("{}.", p.name);
+                let inner: StateCells = cells
+                    .iter()
+                    .filter_map(|(n, c)| Some((Rc::from(n.strip_prefix(&prefix)?), Rc::clone(c))))
+                    .collect();
+                if !inner.is_empty() {
+                    *f = self.with_state_cells(f, &inner);
+                }
+                continue;
+            }
             let Some((_, cell)) = cells.iter().find(|(n, _)| *n == p.name) else {
                 continue;
             };
@@ -658,6 +674,14 @@ pub(crate) fn env_object_marker(ty: &str) -> Value {
         file: 0,
         span: Span::default(),
     }))
+}
+
+/// A type name as the user wrote it.
+fn shown(name: &Rc<str>) -> Rc<str> {
+    match crate::program::display_name(name) {
+        std::borrow::Cow::Borrowed(_) => Rc::clone(name),
+        std::borrow::Cow::Owned(s) => Rc::from(s),
+    }
 }
 
 /// The file a closure was written in (0 for other values).

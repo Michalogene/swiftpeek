@@ -10,7 +10,7 @@
 //! project, so index keys stay relative paths. Without a manifest target the scope is a folder
 //! (every Swift file under a root, as before Stage 14b).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Component, Path, PathBuf};
 
 use swiftpeek_syntax::Severity;
@@ -18,7 +18,7 @@ use swiftpeek_syntax::Severity;
 use crate::diagnostic::{Category, Diagnostic};
 use crate::manifest::{self, Dep, TargetKind};
 use crate::project::Stamp;
-use crate::root::{MAX_FILES, relative_key, skipped_dir};
+use crate::root::{MAX_FILES, is_cache, relative_key, skipped_dir};
 use crate::xcode;
 
 /// Most projects (packages and Xcode projects) loaded for one scope.
@@ -57,6 +57,18 @@ struct Sources {
     exclude: Vec<PathBuf>,
 }
 
+impl Sources {
+    /// `true` when `path` is in a source directory and not excluded.
+    fn walks(&self, path: &Path) -> bool {
+        self.dirs.iter().any(|d| path.starts_with(d))
+            && !self.exclude.iter().any(|e| path.starts_with(e))
+    }
+
+    fn contains(&self, file: &Path) -> bool {
+        self.files.iter().any(|f| f == file) || self.walks(file)
+    }
+}
+
 /// What a preview sees: Swift sources and resources of its target and the local targets it
 /// depends on.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,8 +79,11 @@ pub struct Scope {
     target: Option<(String, TargetKind)>,
     deps: Vec<String>,
     modules: Vec<String>,
-    /// `None`: every Swift file under the root.
-    sources: Option<Sources>,
+    /// The sources of each target; `None`: every Swift file under the root. What one target
+    /// excludes may belong to another one (an Xcode folder shared by two targets).
+    sources: Option<Vec<Sources>>,
+    /// What no target of the scope takes.
+    excluded: Vec<PathBuf>,
     resources: Vec<PathBuf>,
     manifests: Vec<PathBuf>,
     diagnostics: Vec<Diagnostic>,
@@ -88,6 +103,7 @@ impl Scope {
             deps: Vec::new(),
             modules: Vec::new(),
             sources: None,
+            excluded: Vec::new(),
             manifests: Vec::new(),
             diagnostics: Vec::new(),
         }
@@ -181,7 +197,7 @@ impl Scope {
     /// sources nor resources.
     #[must_use]
     pub fn excluded(&self) -> &[PathBuf] {
-        self.sources.as_ref().map_or(&[], |s| s.exclude.as_slice())
+        &self.excluded
     }
 
     /// The manifests the scope was read from (`Package.swift`, `project.pbxproj`): when one
@@ -241,12 +257,13 @@ impl Scope {
         let Some(src) = &self.sources else {
             return under(&self.root);
         };
-        if src.exclude.iter().any(|e| under(e)) {
-            return false;
+        if src.iter().any(|s| {
+            s.files.iter().any(|f| plain(f) == path)
+                || s.dirs.iter().any(|d| under(d)) && !s.exclude.iter().any(|e| under(e))
+        }) {
+            return true;
         }
-        src.dirs.iter().any(|d| under(d))
-            || src.files.iter().any(|f| plain(f) == path)
-            || self.resources.iter().any(|r| under(r))
+        !self.excluded.iter().any(|e| under(e)) && self.resources.iter().any(|r| under(r))
     }
 
     /// The Swift files of the scope, as sorted index keys.
@@ -268,7 +285,7 @@ impl Scope {
         // (`..` in a project file) is walked from the root, so a hostile project cannot make
         // the walk cover the whole disk.
         let mut walked: BTreeSet<&Path> = BTreeSet::new();
-        for d in &src.dirs {
+        for d in src.iter().flat_map(|s| &s.dirs) {
             let start = if d.starts_with(&self.root) {
                 d.as_path()
             } else if self.root.starts_with(d) {
@@ -280,7 +297,8 @@ impl Scope {
                 walk_swift(start, &mut found);
             }
         }
-        for f in &src.files {
+        found.retain(|(p, _)| src.iter().any(|s| s.walks(p)));
+        for f in src.iter().flat_map(|s| &s.files) {
             if let Ok(meta) = std::fs::metadata(f)
                 && meta.is_file()
             {
@@ -289,7 +307,6 @@ impl Scope {
         }
         let mut keys: Vec<(String, Option<Stamp>)> = found
             .into_iter()
-            .filter(|(p, _)| !src.exclude.iter().any(|e| p.starts_with(e)))
             .filter_map(|(p, st)| {
                 p.strip_prefix(&self.root)
                     .ok()
@@ -319,7 +336,11 @@ fn walk_swift(dir: &Path, out: &mut Vec<(PathBuf, Option<Stamp>)>) {
         let Ok(entries) = std::fs::read_dir(&d) else {
             continue;
         };
-        for e in entries.flatten() {
+        let entries: Vec<std::fs::DirEntry> = entries.flatten().collect();
+        if d != dir && is_cache(&entries) {
+            continue;
+        }
+        for e in entries {
             let Ok(t) = e.file_type() else { continue };
             let name = e.file_name();
             let name = name.to_string_lossy();
@@ -432,16 +453,6 @@ struct Unit {
     sources: Sources,
     resources: Vec<PathBuf>,
     deps: Vec<RawDep>,
-}
-
-impl Unit {
-    fn contains(&self, file: &Path) -> bool {
-        if self.sources.exclude.iter().any(|e| file.starts_with(e)) {
-            return false;
-        }
-        self.sources.files.iter().any(|f| f == file)
-            || self.sources.dirs.iter().any(|d| file.starts_with(d))
-    }
 }
 
 /// Swift's module name for a target name.
@@ -801,7 +812,7 @@ impl Workspace {
             .units
             .iter()
             .enumerate()
-            .filter(|(_, u)| u.container == container && u.contains(file))
+            .filter(|(_, u)| u.container == container && u.sources.contains(file))
             .min_by_key(|(i, u)| (kind_rank(u.kind), *i))
             .map(|(i, _)| i)?;
         // The target, then its dependencies breadth first.
@@ -824,18 +835,18 @@ impl Workspace {
                 }
             }
         }
-        let mut sources = Sources::default();
+        let mut sources: Vec<Sources> = Vec::new();
         let mut resources: Vec<PathBuf> = Vec::new();
+        // Projects list thousands of resource files.
+        let mut listed: HashSet<&Path> = HashSet::new();
         let mut anchors: Vec<PathBuf> = Vec::new();
         for &u in &order {
             let Some(unit) = self.units.get(u) else {
                 continue;
             };
-            sources.dirs.extend(unit.sources.dirs.iter().cloned());
-            sources.files.extend(unit.sources.files.iter().cloned());
-            sources.exclude.extend(unit.sources.exclude.iter().cloned());
+            sources.push(unit.sources.clone());
             for r in &unit.resources {
-                if !resources.contains(r) {
+                if listed.insert(r.as_path()) {
                     resources.push(r.clone());
                 }
             }
@@ -850,6 +861,12 @@ impl Workspace {
                     .filter_map(|f| f.parent().map(Path::to_path_buf)),
             );
         }
+        let excluded = sources
+            .iter()
+            .flat_map(|s| &s.exclude)
+            .filter(|e| !sources.iter().any(|s| s.walks(e)))
+            .cloned()
+            .collect();
         let root = common_ancestor(&anchors)?;
         let unit = self.units.get(target)?;
         let c = self.containers.get(container)?;
@@ -894,6 +911,7 @@ impl Workspace {
                 .collect(),
             modules,
             sources: Some(sources),
+            excluded,
             resources,
             manifests: self.manifests.clone(),
             diagnostics,

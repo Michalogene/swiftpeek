@@ -2678,7 +2678,6 @@ pub(crate) fn text_of_value(interp: &mut Interp, v: &Value) -> String {
     match v {
         Value::Str(s) => s.to_string(),
         Value::Native(n) if &*n.ty == "Text" => text_content(interp, n),
-        Value::Opaque(_) => String::new(),
         other => interp.display_string(other),
     }
 }

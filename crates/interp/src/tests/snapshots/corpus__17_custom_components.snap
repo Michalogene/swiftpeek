@@ -2,7 +2,7 @@
 source: crates/interp/src/tests/corpus.rs
 expression: report(&results)
 ---
-=== Components.swift preview 0 (203 steps)
+=== Components.swift preview 0 (206 steps)
 ComponentsGallery(@State taps: 0)
   ScrollView
     VStack(spacing: 16.0)

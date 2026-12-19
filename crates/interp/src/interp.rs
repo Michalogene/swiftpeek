@@ -136,6 +136,11 @@ pub struct Interp {
     fuel: u64,
     depth: u32,
     pub(crate) calls: u32,
+    /// The static member about to be looked up is called: a method wins over a property of
+    /// the same name.
+    pub(crate) calling: bool,
+    /// Property observers running: declaring type, property, object (0 for a struct).
+    pub(crate) observing: BTreeSet<(Str, Str, u64)>,
     pub(crate) statics: BTreeMap<(Str, Str), Value>,
     pub(crate) statics_busy: BTreeSet<(Str, Str)>,
     pub(crate) globals: BTreeMap<Str, Value>,
@@ -193,6 +198,8 @@ impl Interp {
             fuel,
             depth: 0,
             calls: 0,
+            calling: false,
+            observing: BTreeSet::new(),
             statics: BTreeMap::new(),
             statics_busy: BTreeSet::new(),
             globals: BTreeMap::new(),
@@ -314,6 +321,7 @@ impl Interp {
         if !self.seen.insert((code, file, span.start, span.end)) {
             return;
         }
+        let message = crate::program::display_name(&message).into_owned();
         let (key, range) = match self.prog.file(file) {
             Some(unit) => (unit.key.clone(), Some(unit.parsed.range(span))),
             None => (String::new(), None),
@@ -342,6 +350,7 @@ impl Interp {
         code: &'static str,
         message: String,
     ) -> Value {
+        let message = crate::program::display_name(&message).into_owned();
         self.warn(file, span, code, message.clone());
         Value::Opaque(Rc::new(OpaqueValue {
             reason: message,
@@ -353,7 +362,7 @@ impl Interp {
     /// An opaque value without a new diagnostic (the cause was reported already).
     pub(crate) fn silent_opaque(file: FileId, span: Span, reason: &str) -> Value {
         Value::Opaque(Rc::new(OpaqueValue {
-            reason: reason.to_owned(),
+            reason: crate::program::display_name(reason).into_owned(),
             file,
             span,
         }))

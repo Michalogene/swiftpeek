@@ -14,6 +14,16 @@ script_tests! {
     double_third: "print(1.0 / 3)" => "0.3333333333333333";
     int_promoted_in_double_context: "let x: Double = 3\nprint(x / 2)" => "1.5";
     mixed_literal_double: "let x = 2 * 1.5\nprint(x)" => "3.0";
+    int_literals_follow_the_other_operand: r#"
+let index = 8
+let x: Double = 18 + Double(index % 6) * 1.5
+let y = Double(index % 6 + 1) / 2
+let z: Double = Double(2 * index) + 1
+let w = Double((index + 1) / 2)
+print(x, y, z, w)
+let half: Double = 1 / 2 + (3 - 2) / 4
+print(half)
+"# => "21.0 1.5 17.0 4.0\n0.75";
     unary_minus: "let a = 5\nprint(-a, -(-a), +a)" => "-5 5 5";
     wrapping_add: "print(Int.max &+ 1 == Int.min)" => "true";
     int_min_max: "print(Int.max, Int.min)" => "9223372036854775807 -9223372036854775808";

@@ -349,11 +349,19 @@ impl Scanner<'_> {
             } else {
                 self.plain_dir(path, path, 0);
             }
-        } else if let Some(parent) = path.parent() {
-            // A file of a build phase: find its entry for the stamp.
-            if let Some(e) = list(parent).into_iter().find(|e| e.name == name) {
-                self.file(e, parent);
-            }
+        } else if let Some(parent) = path.parent()
+            && let Ok(meta) = std::fs::metadata(path)
+        {
+            // A file of a build phase. Not a listing of its folder: a large project has
+            // thousands of them.
+            let entry = Entry {
+                path: path.to_path_buf(),
+                name,
+                dir: false,
+                len: meta.len(),
+                modified: meta.modified().ok(),
+            };
+            self.file(entry, parent);
         }
     }
 

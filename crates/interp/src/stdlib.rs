@@ -589,6 +589,9 @@ impl Interp {
             (t, n) if swiftpeek_api::is_float_name(t) => match n {
                 "pi" => Some(Value::Double(std::f64::consts::PI)),
                 "infinity" => Some(Value::Double(f64::INFINITY)),
+                // `CGPoint(x: .max, y: 0)` takes the `Int` initializer.
+                "max" => Some(Value::Double(to_f64(i64::MAX))),
+                "min" => Some(Value::Double(to_f64(i64::MIN))),
                 "nan" => Some(Value::Double(f64::NAN)),
                 "zero" => Some(Value::Double(0.0)),
                 "greatestFiniteMagnitude" => Some(Value::Double(f64::MAX)),
@@ -1465,7 +1468,7 @@ fn seq_method(
     let f = args
         .first()
         .map(|(_, v)| v.clone())
-        .filter(|v| matches!(v, Value::Func(_) | Value::KeyPath(_)));
+        .filter(|v| matches!(v, Value::Func(_) | Value::KeyPath(_) | Value::Type(_)));
     let as_fn = |v: Value| match v {
         Value::KeyPath(k) => Value::Func(Rc::new(crate::value::Func::KeyPath(k))),
         other => other,
@@ -2491,10 +2494,12 @@ pub(crate) fn construct(
             ArgSrc::Value(v) => v,
             ArgSrc::Closure(c) => interp.eval_closure(c, ctx, false),
             ArgSrc::Expr(e) => {
-                let exp = if swiftpeek_api::is_float_name(name) {
-                    Some(Ty::named("Double"))
-                } else {
-                    None
+                let exp = match (name, a.label.as_deref()) {
+                    (n, _) if swiftpeek_api::is_float_name(n) => Some(Ty::named("Double")),
+                    // `String(format: .Tabs.title, n)`: a constant of an extension of `String`.
+                    ("String", Some("format" | "repeating")) => Some(Ty::named("String")),
+                    ("Date", Some("since")) => Some(Ty::named("Date")),
+                    _ => None,
                 };
                 interp.eval(e, ctx, exp.as_ref())?
             }

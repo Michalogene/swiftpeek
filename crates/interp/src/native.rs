@@ -32,6 +32,17 @@ pub(crate) fn is_view(interp: &Interp, v: &Value) -> bool {
     }
 }
 
+/// `true` for a parameter whose text a view shows (a title, the content of a `Text`), not a
+/// name or an identifier.
+fn is_shown_text(ty: &str, p: &ParamSpec) -> bool {
+    p.label.is_none()
+        && !matches!(ty, "Image" | "Color" | "AsyncImage" | "Font" | "URL")
+        && matches!(
+            p.ty.unwrap_optional().name(),
+            Some("String" | "StringProtocol" | "LocalizedStringKey" | "LocalizedStringResource")
+        )
+}
+
 impl Interp {
     /// Calls a registry initializer, function, method, modifier or static method.
     #[allow(clippy::too_many_arguments)]
@@ -93,6 +104,14 @@ impl Interp {
             }
         };
         let recv_is_view = recv.as_ref().is_some_and(|r| is_view(self, r));
+        if specs.is_empty()
+            && recv_is_view
+            && ty != "View"
+            && !self.api.methods("View", member).is_empty()
+        {
+            // Views the registry has no entry for (`if` content, tuples): `View`'s modifiers.
+            return self.native_call("View", member, recv, args, span, ctx, exp);
+        }
         if specs.is_empty() {
             return Ok(self.unknown_native(ty, member, recv, recv_is_view, span, ctx));
         }
@@ -125,6 +144,12 @@ impl Interp {
         let mut out: Vec<(Str, Value)> = Vec::new();
         for (p, v) in spec.params.iter().zip(bound.values) {
             if let Some(v) = v {
+                // `Button(strings.save)`: an unknown title is still a title.
+                let v = if v.is_opaque() && is_shown_text(ty, p) {
+                    Value::str(crate::describe::UNKNOWN_TEXT)
+                } else {
+                    v
+                };
                 out.push((Rc::from(p.name.as_str()), v));
             }
         }
@@ -235,6 +260,10 @@ impl Interp {
         };
         let ty = n.ty.to_string();
         if crate::foundation::is_foundation_native(&ty) {
+            // `extension Bundle { func decode(…) }`.
+            if let Some(v) = self.extension_member(recv, name, span, ctx)? {
+                return Ok(v);
+            }
             if let Some(m) = crate::stdlib::method_name(recv, name)
                 && crate::foundation::is_method(&ty, name)
             {

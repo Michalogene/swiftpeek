@@ -164,12 +164,16 @@ impl Interp {
             Value::Uuid(_) => &["UUID", "Hashable"],
             Value::Range(_) => &["Range", "ClosedRange", "Collection", "Sequence"],
             Value::Native(n) => {
-                return self
+                let mut names: Vec<String> = self
                     .api
                     .ancestors(&n.ty)
                     .iter()
                     .map(|s| (*s).to_owned())
                     .collect();
+                if names.is_empty() && crate::native::is_view(self, v) {
+                    names.push("View".to_owned());
+                }
+                return names;
             }
             _ => &[],
         };
@@ -193,6 +197,12 @@ impl Interp {
             let wrapper = def.stored.get(i).and_then(|p| p.wrapper);
             if !raw && wrapper.is_some_and(Wrapper::is_cell) {
                 return self.binding_get(&v, ctx.file, span);
+            }
+            if !raw
+                && wrapper == Some(Wrapper::Custom)
+                && matches!(v, Value::Struct(_) | Value::Object(_) | Value::Enum(_))
+            {
+                return self.get_member(&v, "wrappedValue", span, ctx, None);
             }
             return Ok(v);
         }
@@ -328,10 +338,18 @@ impl Interp {
                 env: None,
             })));
         }
-        for m in members {
-            if let Member::Computed(c) = m {
-                return self.call_getter(c, selfv, span);
-            }
+        // Several files may declare a private helper of the same name: the caller's file wins.
+        let computed = || {
+            members.iter().filter_map(|m| match m {
+                Member::Computed(c) => Some(c),
+                _ => None,
+            })
+        };
+        if let Some(c) = computed()
+            .find(|c| c.file == ctx.file)
+            .or_else(|| computed().next())
+        {
+            return self.call_getter(c, selfv, span);
         }
         Ok(self.opaque(
             ctx.file,
@@ -443,11 +461,16 @@ impl Interp {
                 ),
                 v,
             ) => Some(Value::Binding(Rc::new(BindingValue::Constant(v)))),
-            (Some(_), v) => Some(v),
-            (None, _) => {
-                let _ = (span, ctx);
-                None
+            (Some(Wrapper::Custom), v)
+                if matches!(v, Value::Struct(_) | Value::Object(_) | Value::Enum(_)) =>
+            {
+                if !self.has_instance_member(&v, "projectedValue") {
+                    return Ok(None);
+                }
+                Some(self.get_member(&v, "projectedValue", span, ctx, None)?)
             }
+            (Some(_), v) => Some(v),
+            (None, _) => None,
         })
     }
 
@@ -598,6 +621,16 @@ impl Interp {
                 }))
             }));
         }
+        // `static var primary` next to `static func primary(fill:)`: a call means the function.
+        if std::mem::take(&mut self.calling)
+            && let Some(defs) = self.find_static_method(def, name)
+        {
+            return Ok(Some(Value::Func(Rc::new(Func::User {
+                defs,
+                recv: Some(Value::Type(TypeRef::User(Rc::clone(def)))),
+                env: None,
+            }))));
+        }
         let Some(member) = self.find_static_member(def, name) else {
             return Ok(None);
         };
@@ -620,7 +653,16 @@ impl Interp {
                 if let Some(o) = owner {
                     sctx.scope.define("self", Value::Type(TypeRef::User(o)));
                 }
+                let wrapper = v
+                    .attrs
+                    .iter()
+                    .find(|a| {
+                        self.find_user_type(&a.name.name, &sctx)
+                            .is_some_and(|t| t.declared && t.is_property_wrapper)
+                    })
+                    .map(Rc::clone);
                 let r = match &v.init {
+                    _ if wrapper.is_some() => self.static_wrapped(&v, wrapper.as_deref(), &sctx),
                     Some(e) => {
                         let ty = v.ty.clone();
                         self.eval(e, &sctx, ty.as_ref()).map(|x| match &ty {
@@ -651,6 +693,31 @@ impl Interp {
                 }))))
             }
             Member::Subscript(_) => Ok(None),
+        }
+    }
+
+    /// The initial value of a static property with a project property wrapper
+    /// (`@Setting("key") static var isOn = true`): what `wrappedValue` reads.
+    fn static_wrapped(
+        &mut self,
+        v: &crate::program::StaticVarDef,
+        attr: Option<&swiftpeek_syntax::ast::Attribute>,
+        ctx: &Ctx,
+    ) -> R<Value> {
+        let initial = match &v.init {
+            Some(e) => Some(self.eval(e, ctx, v.ty.as_ref())?),
+            None => None,
+        };
+        let Some(attr) = attr else {
+            return Ok(initial.unwrap_or(Value::Nil));
+        };
+        let optional = matches!(v.ty, Some(Ty::Optional(_)));
+        let storage = self.wrapper_instance(attr, initial, optional, v.span, ctx)?;
+        match storage {
+            Value::Struct(_) | Value::Object(_) | Value::Enum(_) => {
+                self.get_member(&storage, "wrappedValue", v.span, ctx, None)
+            }
+            other => Ok(other),
         }
     }
 

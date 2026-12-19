@@ -12,8 +12,8 @@ use swiftpeek_index::ProjectIndex;
 use swiftpeek_syntax::ast::{self, Decl, DeclKind, Stmt, StmtKind, TypeDeclKind};
 use swiftpeek_syntax::{ParsedFile, Span, parse_file};
 
-use crate::ifconfig::active_clause;
 use crate::value::Str;
+use swiftpeek_syntax::ifconfig::active_clause;
 
 /// Index of a file in [`Program::files`].
 pub type FileId = u32;
@@ -62,6 +62,9 @@ pub enum Wrapper {
     ScaledMetric,
     /// `@Query` (SwiftData, stubbed).
     Query,
+    /// A `@propertyWrapper` type of the project (or of the prelude): the storage is an
+    /// instance of it, read and written through `wrappedValue`.
+    Custom,
 }
 
 impl Wrapper {
@@ -117,7 +120,7 @@ impl Wrapper {
 }
 
 /// A stored instance property.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct StoredProp {
     /// Name.
     pub name: Str,
@@ -136,9 +139,9 @@ pub struct StoredProp {
     /// `@ViewBuilder var content: Content`: the memberwise initializer takes a builder
     /// closure.
     pub builder: bool,
-    /// Other attributes, which may name a project property wrapper (`@Clamped`; not applied
-    /// yet, ADR-0007).
-    pub other_attrs: Vec<Str>,
+    /// Other attributes, which may name a project property wrapper (`@Clamped(0...10)`);
+    /// [`Wrapper::Custom`] when one does.
+    pub other_attrs: Vec<Rc<ast::Attribute>>,
     /// Declaring type.
     pub owner: Str,
     /// File.
@@ -166,6 +169,8 @@ pub struct FuncDef {
     pub is_mutating: bool,
     /// `@ViewBuilder` body.
     pub builder: bool,
+    /// Names of the generic parameters.
+    pub generics: Vec<Str>,
     /// File.
     pub file: FileId,
     /// Declaration span.
@@ -213,6 +218,8 @@ pub struct StaticVarDef {
     pub name: Str,
     /// Initial value.
     pub init: Option<Rc<ast::Expr>>,
+    /// Attributes, which may name a project property wrapper (`@Setting("key") static var`).
+    pub attrs: Vec<Rc<ast::Attribute>>,
     /// Declared type.
     pub ty: Option<Ty>,
     /// Declaring type.
@@ -267,6 +274,8 @@ pub enum Member {
 pub struct GlobalVar {
     /// Name.
     pub name: Str,
+    /// `private` to its file.
+    pub private: bool,
     /// Initial value.
     pub init: Option<Rc<ast::Expr>>,
     /// Declared type.
@@ -319,6 +328,8 @@ pub struct TypeDef {
     pub is_view: bool,
     /// Declared with `@propertyWrapper`.
     pub is_property_wrapper: bool,
+    /// `private` to its file.
+    pub private: bool,
 }
 
 impl TypeDef {
@@ -363,6 +374,122 @@ pub struct Program {
     pub(crate) funcs: BTreeMap<Str, Vec<Rc<FuncDef>>>,
     pub(crate) vars: BTreeMap<Str, Rc<GlobalVar>>,
     pub(crate) aliases: BTreeMap<Str, Ty>,
+    /// Top-level names several files declare (`private enum Metrics` in two files, the same
+    /// helper in two packages): which declaration each file means.
+    homonyms: Homonyms,
+    /// Local types by the place they are declared at.
+    locals: BTreeMap<(FileId, u32), Str>,
+    /// Names only a scope resolves: local types and generic parameters.
+    pub(crate) scoped_names: BTreeSet<Str>,
+}
+
+/// Separates a name from the number that tells homonyms apart in type, variable and alias
+/// keys (never shown: see [`display_name`]).
+const HOMONYM: char = '\u{1}';
+
+/// `text` without the marks that tell homonyms apart.
+#[must_use]
+pub(crate) fn display_name(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.contains(HOMONYM) {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == HOMONYM {
+            while chars.next_if(char::is_ascii_digit).is_some() {}
+            // The frame of a local type (`Screen.<frame>.Row`) has no name of its own.
+            if out.is_empty() || out.ends_with('.') {
+                chars.next_if_eq(&'.');
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    std::borrow::Cow::Owned(out)
+}
+
+/// One of several top-level declarations of a name.
+#[derive(Debug, Clone)]
+struct Homonym {
+    file: FileId,
+    private: bool,
+    key: Str,
+}
+
+/// The declarations of the names several files declare, in file order.
+#[derive(Debug, Default)]
+struct Homonyms {
+    types: BTreeMap<Str, Vec<Homonym>>,
+    vars: BTreeMap<Str, Vec<Homonym>>,
+    aliases: BTreeMap<Str, Vec<Homonym>>,
+}
+
+/// The declaration `file` means: its own, else the visible one whose file is the closest in
+/// the folder tree (same module); `None` when the others are private to their files.
+fn pick<'a>(list: &'a [Homonym], file: FileId, files: &[SourceUnit]) -> Option<&'a Str> {
+    if let Some(own) = list.iter().find(|h| h.file == file) {
+        return Some(&own.key);
+    }
+    let key_of = |id: FileId| files.get(id as usize).map_or("", |f| f.key.as_str());
+    let from = key_of(file);
+    let mut best: Option<(usize, &Str)> = None;
+    for h in list.iter().filter(|h| !h.private) {
+        let near = common_folders(from, key_of(h.file));
+        if best.is_none_or(|(n, _)| near > n) {
+            best = Some((near, &h.key));
+        }
+    }
+    best.map(|(_, k)| k)
+}
+
+fn common_folders(a: &str, b: &str) -> usize {
+    let folders = |s: &'_ str| {
+        s.rsplit_once('/')
+            .map_or(String::new(), |(d, _)| d.to_owned())
+    };
+    let (a, b) = (folders(a), folders(b));
+    a.split('/')
+        .zip(b.split('/'))
+        .take_while(|(x, y)| x == y && !x.is_empty())
+        .count()
+}
+
+/// Records one more declaration of `name`; returns the key to declare it under.
+fn homonym_key(
+    map: &mut BTreeMap<Str, Vec<Homonym>>,
+    name: &Str,
+    first: Option<(FileId, bool)>,
+    file: FileId,
+    private: bool,
+) -> Option<Str> {
+    let list = map.entry(Rc::clone(name)).or_default();
+    if let Some((file, private)) = first
+        && !list.iter().any(|h| h.key == *name)
+    {
+        list.insert(
+            0,
+            Homonym {
+                file,
+                private,
+                key: Rc::clone(name),
+            },
+        );
+    }
+    if list.iter().any(|h| h.file == file) {
+        return None; // declared twice in the same file: the first one wins.
+    }
+    let key: Str = Rc::from(format!("{name}{HOMONYM}{}", list.len() + 1));
+    list.push(Homonym {
+        file,
+        private,
+        key: Rc::clone(&key),
+    });
+    Some(key)
+}
+
+fn is_private(decl: &Decl) -> bool {
+    decl.has_modifier("private") || decl.has_modifier("fileprivate")
 }
 
 /// Mutable form of a [`TypeDef`] while building.
@@ -380,6 +507,8 @@ struct TypeBuilder {
     init_in_body: bool,
     cases: Vec<Rc<CaseDef>>,
     property_wrapper: bool,
+    private: bool,
+    generics: Generics,
 }
 
 impl Program {
@@ -448,6 +577,51 @@ impl Program {
         self.types.get(name)
     }
 
+    /// The type a top-level (or dotted) name means in `file`.
+    pub(crate) fn type_in(&self, name: &str, file: FileId) -> Option<&Rc<TypeDef>> {
+        if !self.homonyms.types.is_empty() {
+            let (head, rest) = name
+                .split_once('.')
+                .map_or((name, None), |(h, r)| (h, Some(r)));
+            if let Some(list) = self.homonyms.types.get(head)
+                && let Some(key) = pick(list, file, &self.files)
+            {
+                return match rest {
+                    Some(rest) => self.types.get(format!("{key}.{rest}").as_str()),
+                    None => self.types.get(key),
+                };
+            }
+        }
+        self.types.get(name)
+    }
+
+    /// The global variable `name` means in `file`.
+    pub(crate) fn var_key(&self, name: &str, file: FileId) -> Option<Str> {
+        if let Some(list) = self.homonyms.vars.get(name)
+            && let Some(key) = pick(list, file, &self.files)
+        {
+            return Some(Rc::clone(key));
+        }
+        self.vars.get_key_value(name).map(|(k, _)| Rc::clone(k))
+    }
+
+    /// The type alias `name` means in `file`.
+    pub(crate) fn alias_in(&self, name: &str, file: FileId) -> Option<&Ty> {
+        if let Some(list) = self.homonyms.aliases.get(name)
+            && let Some(key) = pick(list, file, &self.files)
+        {
+            return self.aliases.get(key);
+        }
+        self.aliases.get(name)
+    }
+
+    /// The local type declared at `start` of `file`.
+    pub(crate) fn local_type(&self, file: FileId, start: u32) -> Option<&Rc<TypeDef>> {
+        self.locals
+            .get(&(file, start))
+            .and_then(|k| self.types.get(k))
+    }
+
     /// Declared types (not extension-only ones), in name order.
     pub fn declared_types(&self) -> impl Iterator<Item = &Rc<TypeDef>> {
         self.types.values().filter(|t| t.declared)
@@ -466,24 +640,39 @@ impl Program {
             vars: BTreeMap::new(),
             aliases: BTreeMap::new(),
             extensions: Vec::new(),
+            homonyms: Homonyms::default(),
+            locals: BTreeMap::new(),
+            scoped_names: BTreeSet::new(),
+            alias_files: BTreeMap::new(),
+            files,
         };
-        for (i, file) in files.iter().enumerate() {
+        let parsed: Vec<Arc<ParsedFile>> = b.files.iter().map(|f| Arc::clone(&f.parsed)).collect();
+        for (i, file) in parsed.iter().enumerate() {
             let id = FileId::try_from(i).unwrap_or(FileId::MAX);
-            b.items(id, &file.parsed.ast.items);
+            b.items(id, &file.ast.items);
         }
-        let extensions = std::mem::take(&mut b.extensions);
+        // `extension Outer.Inner` after the extensions that may declare `Inner`.
+        let mut extensions = std::mem::take(&mut b.extensions);
+        extensions.sort_by_key(|(_, decl)| match &decl.kind {
+            DeclKind::Type(t) => crate::eval::strip_module(&t.name.name).matches('.').count(),
+            _ => 0,
+        });
         for (file, decl) in &extensions {
             if let DeclKind::Type(t) = &decl.kind {
                 b.extension(*file, decl, t);
             }
         }
+        b.absolute_types();
         let types = b.finish();
         Self {
-            files,
+            files: b.files,
             types,
             funcs: b.funcs,
             vars: b.vars,
             aliases: b.aliases,
+            homonyms: b.homonyms,
+            locals: b.locals,
+            scoped_names: b.scoped_names,
         }
     }
 }
@@ -509,13 +698,19 @@ fn imports_of(parsed: &ParsedFile) -> Vec<String> {
 }
 
 /// Converts AST parameters to registry-style signatures.
-pub(crate) fn param_specs(params: &[ast::Param]) -> Vec<ParamSpec> {
+///
+/// Generic parameters stand for their constraint: `func style<S: ShapeStyle>(_ s: S)` takes a
+/// `ShapeStyle`, which is what `.style(.tint)` needs to resolve `.tint`.
+pub(crate) fn param_specs(params: &[ast::Param], generics: &Generics) -> Vec<ParamSpec> {
     params
         .iter()
         .map(|p| ParamSpec {
             label: p.call_label().map(str::to_owned),
             name: p.name.name.clone(),
-            ty: p.ty.as_ref().map_or(Ty::Any, Ty::from_ast),
+            ty: p
+                .ty
+                .as_ref()
+                .map_or(Ty::Any, |t| generics.apply(Ty::from_ast(t))),
             default: p.default.as_ref().map(|_| "default".to_owned()),
             variadic: p.variadic,
             inout: p.modifiers.iter().any(|m| m == "inout"),
@@ -524,7 +719,76 @@ pub(crate) fn param_specs(params: &[ast::Param]) -> Vec<ParamSpec> {
         .collect()
 }
 
+/// Generic parameters in scope and the type each stands for (its constraint, or any type).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Generics(Vec<(Str, Ty)>);
+
+impl Generics {
+    fn with(&self, params: &[ast::GenericParam], requirements: &[ast::Requirement]) -> Self {
+        let mut out = self.0.clone();
+        for g in params {
+            let constraint = g.constraint.as_ref().or_else(|| {
+                requirements.iter().find_map(|r| match &r.kind {
+                    ast::RequirementKind::Conforms(t)
+                        if r.subject.dotted_name().as_deref() == Some(g.name.as_str()) =>
+                    {
+                        Some(t)
+                    }
+                    _ => None,
+                })
+            });
+            let ty = constraint.map_or(Ty::Any, Ty::from_ast);
+            // Protocols without members to look up say nothing about a value.
+            let ty = match ty.name() {
+                Some(
+                    "Equatable" | "Hashable" | "Comparable" | "Sendable" | "Codable" | "Decodable"
+                    | "Encodable" | "Identifiable" | "CaseIterable" | "Error" | "RawRepresentable",
+                ) => Ty::Any,
+                _ => ty,
+            };
+            out.insert(0, (Rc::from(g.name.as_str()), ty));
+        }
+        Self(out)
+    }
+
+    /// `ty` with generic parameters replaced.
+    fn apply(&self, ty: Ty) -> Ty {
+        if self.0.is_empty() {
+            return ty;
+        }
+        match ty {
+            Ty::Any => Ty::Any,
+            Ty::Named { name, args } => {
+                if args.is_empty()
+                    && let Some((_, t)) = self.0.iter().find(|(n, _)| **n == *name)
+                {
+                    return t.clone();
+                }
+                Ty::Named {
+                    name,
+                    args: args.into_iter().map(|a| self.apply(a)).collect(),
+                }
+            }
+            Ty::Optional(t) => Ty::Optional(Box::new(self.apply(*t))),
+            Ty::Array(t) => Ty::Array(Box::new(self.apply(*t))),
+            Ty::Dict(k, v) => Ty::Dict(Box::new(self.apply(*k)), Box::new(self.apply(*v))),
+            Ty::Tuple(elems) => {
+                Ty::Tuple(elems.into_iter().map(|(l, t)| (l, self.apply(t))).collect())
+            }
+            Ty::Func { params, result } => Ty::Func {
+                params: params.into_iter().map(|t| self.apply(t)).collect(),
+                result: Box::new(self.apply(*result)),
+            },
+        }
+    }
+}
+
 struct Build {
+    files: Vec<SourceUnit>,
+    homonyms: Homonyms,
+    locals: BTreeMap<(FileId, u32), Str>,
+    scoped_names: BTreeSet<Str>,
+    alias_files: BTreeMap<Str, (FileId, bool)>,
     types: BTreeMap<Str, TypeBuilder>,
     funcs: BTreeMap<Str, Vec<Rc<FuncDef>>>,
     vars: BTreeMap<Str, Rc<GlobalVar>>,
@@ -544,6 +808,11 @@ impl Build {
                         self.items(file, &clause.items);
                     }
                 }
+                StmtKind::Expr(e) => {
+                    if let ast::ExprKind::Macro(m) = &e.kind {
+                        self.macro_types(file, m);
+                    }
+                }
                 _ => {}
             }
         }
@@ -555,8 +824,13 @@ impl Build {
                 self.extensions.push((file, Rc::new(decl.clone())));
             }
             DeclKind::Type(t) => self.type_decl(file, decl, t, None),
+            DeclKind::Macro(m) => self.macro_types(file, m),
             DeclKind::Func(f) => {
-                let def = func_def(file, decl, f, None);
+                self.note_generics(&f.generics);
+                if let Some(body) = &f.body {
+                    self.local_types(file, None, &body.stmts);
+                }
+                let def = func_def(file, decl, f, None, &Generics::default());
                 self.funcs
                     .entry(Rc::clone(&def.name))
                     .or_default()
@@ -567,22 +841,50 @@ impl Build {
                     let Some(name) = binding.pattern.binding_name() else {
                         continue;
                     };
-                    let name: Str = Rc::from(name);
-                    self.vars.entry(Rc::clone(&name)).or_insert_with(|| {
+                    let mut name: Str = Rc::from(name);
+                    if let Some(first) = self.vars.get(&name) {
+                        let first = (first.file, first.private);
+                        match homonym_key(
+                            &mut self.homonyms.vars,
+                            &name,
+                            Some(first),
+                            file,
+                            is_private(decl),
+                        ) {
+                            Some(key) => name = key,
+                            None => continue,
+                        }
+                    }
+                    self.vars.insert(
+                        Rc::clone(&name),
                         Rc::new(GlobalVar {
                             name,
                             init: binding.init.clone().map(Rc::new),
-                            ty: binding.ty.as_ref().map(Ty::from_ast),
+                            ty: declared_type(binding),
+                            private: is_private(decl),
                             file,
                             span: binding.span,
-                        })
-                    });
+                        }),
+                    );
                 }
             }
             DeclKind::TypeAlias(a) => {
-                self.aliases
-                    .entry(Rc::from(a.name.as_str()))
-                    .or_insert_with(|| Ty::from_ast(&a.ty));
+                let mut name: Str = Rc::from(a.name.as_str());
+                if self.aliases.contains_key(&name) || self.homonyms.aliases.contains_key(&name) {
+                    match homonym_key(
+                        &mut self.homonyms.aliases,
+                        &name,
+                        self.alias_files.get(&name).copied(),
+                        file,
+                        is_private(decl),
+                    ) {
+                        Some(key) => name = key,
+                        None => return,
+                    }
+                }
+                self.alias_files
+                    .insert(Rc::clone(&name), (file, is_private(decl)));
+                self.aliases.insert(name, Ty::from_ast(&a.ty));
             }
             DeclKind::IfConfig(config) => {
                 let active = active_clause(config.clauses.iter().map(|c| c.condition.as_deref()));
@@ -597,19 +899,37 @@ impl Build {
     }
 
     fn type_decl(&mut self, file: FileId, decl: &Decl, t: &ast::TypeDecl, parent: Option<&str>) {
-        let name: Str = match parent {
+        let mut name: Str = match parent {
             Some(p) => Rc::from(format!("{p}.{}", t.name.name)),
             None => Rc::from(t.name.as_str()),
         };
-        if self.types.get(&name).is_some_and(|b| b.declared) {
-            return; // duplicate declaration: the first one wins (index: `decl.duplicate`).
+        let private = is_private(decl);
+        let first = self
+            .types
+            .get(&name)
+            .filter(|b| b.declared)
+            .map(|b| (b.file, b.private));
+        // A `private struct Section` hides SwiftUI's in its own file only.
+        let hides = parent.is_none() && private && swiftpeek_api::api().get(&name).is_some();
+        if first.is_some() || hides {
+            if parent.is_some() {
+                return; // duplicate declaration: the first one wins (index: `decl.duplicate`).
+            }
+            match homonym_key(&mut self.homonyms.types, &name, first, file, private) {
+                Some(key) => name = key,
+                None => return,
+            }
         }
+        self.note_generics(&t.generics);
+        let generics = Generics::default().with(&t.generics, &t.requirements);
         let builder = self
             .types
             .entry(Rc::clone(&name))
             .or_insert_with(|| TypeBuilder::new(file, decl.span));
         builder.kind = t.kind;
         builder.declared = true;
+        builder.private = private;
+        builder.generics = generics;
         builder.property_wrapper = decl.attrs.iter().any(|a| a.name.name == "propertyWrapper");
         builder.file = file;
         builder.span = decl.span;
@@ -631,10 +951,15 @@ impl Build {
     }
 
     fn extension(&mut self, file: FileId, decl: &Decl, t: &ast::TypeDecl) {
-        let written = t.name.name.as_str();
-        // `extension Category` may name a nested type; prefer an exact match, then a unique
-        // nested type with that last component.
-        let target: Str = if self.types.contains_key(written) {
+        let written = crate::eval::strip_module(t.name.name.as_str());
+        // `extension Category` may name a nested type; prefer an exact match, then a type of
+        // the system (`extension Color` next to a `Theme.Color`), then a unique nested type
+        // with that last component.
+        let target: Str = if let Some(key) = self.top_key(written, file) {
+            key
+        } else if swiftpeek_api::api().get(written).is_some()
+            || crate::eval::STD_TYPES.contains(&written)
+        {
             Rc::from(written)
         } else {
             let suffix = format!(".{written}");
@@ -658,6 +983,79 @@ impl Build {
         }
         let is_protocol = builder.kind == TypeDeclKind::Protocol;
         self.members(file, &target, &t.members, is_protocol, false);
+    }
+
+    /// The key of the project type `name` (dotted or not) means in `file`.
+    fn top_key(&self, name: &str, file: FileId) -> Option<Str> {
+        let (head, rest) = name
+            .split_once('.')
+            .map_or((name, None), |(h, r)| (h, Some(r)));
+        if let Some(list) = self.homonyms.types.get(head)
+            && let Some(key) = pick(list, file, &self.files)
+        {
+            let full = match rest {
+                Some(rest) => format!("{key}.{rest}"),
+                None => key.to_string(),
+            };
+            return self
+                .types
+                .get_key_value(full.as_str())
+                .map(|(k, _)| Rc::clone(k));
+        }
+        self.types.get_key_value(name).map(|(k, _)| Rc::clone(k))
+    }
+
+    fn note_generics(&mut self, params: &[ast::GenericParam]) {
+        for g in params {
+            self.scoped_names.insert(Rc::from(g.name.as_str()));
+        }
+    }
+
+    /// Types declared in the closures of a macro (`#Preview { struct Host: View { … } … }`).
+    fn macro_types(&mut self, file: FileId, m: &ast::MacroExpansion) {
+        for t in &m.trailing {
+            self.local_types(file, None, &t.closure.body);
+        }
+    }
+
+    /// Declares the types written inside a body. They are members of a nameless frame nested
+    /// in `owner`, so that they see each other and the members of `owner`; the body names
+    /// them through its scope (`Interp::exec_decl`).
+    fn local_types(&mut self, file: FileId, owner: Option<&Str>, stmts: &[Stmt]) {
+        let mut frame: Option<Str> = None;
+        for s in stmts {
+            let StmtKind::Decl(d) = &s.kind else {
+                continue;
+            };
+            match &d.kind {
+                DeclKind::Func(f) => {
+                    self.note_generics(&f.generics);
+                    if let Some(b) = &f.body {
+                        self.local_types(file, owner, &b.stmts);
+                    }
+                }
+                DeclKind::Type(t) if t.kind != TypeDeclKind::Extension => {
+                    let frame = frame.get_or_insert_with(|| {
+                        let dot = if owner.is_some() { "." } else { "" };
+                        let owner = owner.map_or("", |o| &**o);
+                        Rc::from(format!("{owner}{dot}{HOMONYM}{file}{:010}", s.span.start))
+                    });
+                    let frame = Rc::clone(frame);
+                    self.types.entry(Rc::clone(&frame)).or_insert_with(|| {
+                        let mut b = TypeBuilder::new(file, d.span);
+                        b.parent = owner.cloned();
+                        b
+                    });
+                    self.type_decl(file, d, t, Some(&frame));
+                    self.scoped_names.insert(Rc::from(t.name.as_str()));
+                    self.locals.insert(
+                        (file, d.span.start),
+                        Rc::from(format!("{frame}.{}", t.name.name)),
+                    );
+                }
+                _ => {}
+            }
+        }
     }
 
     fn members(
@@ -703,10 +1101,15 @@ impl Build {
                     if in_protocol && !computed {
                         continue; // requirement
                     }
-                    let ty = binding.ty.as_ref().map(Ty::from_ast);
+                    for a in &binding.accessors {
+                        if let Some(body) = &a.body {
+                            self.local_types(file, Some(owner), &body.stmts);
+                        }
+                    }
                     let Some(b) = self.types.get_mut(owner) else {
                         return;
                     };
+                    let ty = declared_type(binding).map(|t| b.generics.apply(t));
                     if computed {
                         let builder = m.has_attr("ViewBuilder")
                             || (&*name == "body" && !is_static && (view_owner || in_protocol));
@@ -729,6 +1132,7 @@ impl Build {
                         let def = Rc::new(StaticVarDef {
                             name: Rc::clone(&name),
                             init: binding.init.clone().map(Rc::new),
+                            attrs: m.attrs.iter().cloned().map(Rc::new).collect(),
                             ty,
                             owner: Rc::clone(owner),
                             file,
@@ -761,7 +1165,7 @@ impl Build {
                                 .attrs
                                 .iter()
                                 .filter(|a| Wrapper::from_attr(&a.name.name).is_none())
-                                .map(|a| Rc::from(a.name.name.as_str()))
+                                .map(|a| Rc::new(a.clone()))
                                 .collect(),
                             owner: Rc::clone(owner),
                             file,
@@ -774,10 +1178,14 @@ impl Build {
                 if in_protocol && f.body.is_none() {
                     return;
                 }
-                let def = func_def(file, m, f, Some(owner));
+                self.note_generics(&f.generics);
+                if let Some(body) = &f.body {
+                    self.local_types(file, Some(owner), &body.stmts);
+                }
                 let Some(b) = self.types.get_mut(owner) else {
                     return;
                 };
+                let def = func_def(file, m, f, Some(owner), &b.generics);
                 let map = if is_static {
                     &mut b.statics
                 } else {
@@ -791,14 +1199,19 @@ impl Build {
                 if in_protocol && i.body.is_none() {
                     return;
                 }
-                let def = Rc::new(InitDef {
-                    decl: Rc::new(i.clone()),
-                    params: param_specs(&i.params),
-                    owner: Rc::clone(owner),
-                    file,
-                    span: m.span,
-                });
+                self.note_generics(&i.generics);
+                if let Some(body) = &i.body {
+                    self.local_types(file, Some(owner), &body.stmts);
+                }
                 if let Some(b) = self.types.get_mut(owner) {
+                    let generics = b.generics.with(&i.generics, &i.requirements);
+                    let def = Rc::new(InitDef {
+                        decl: Rc::new(i.clone()),
+                        params: param_specs(&i.params, &generics),
+                        owner: Rc::clone(owner),
+                        file,
+                        span: m.span,
+                    });
                     b.inits.push(def);
                     if in_body {
                         b.init_in_body = true;
@@ -806,13 +1219,14 @@ impl Build {
                 }
             }
             DeclKind::Subscript(s) => {
-                let def = Rc::new(SubscriptDef {
-                    decl: Rc::new(s.clone()),
-                    params: param_specs(&s.params),
-                    owner: Rc::clone(owner),
-                    file,
-                });
                 if let Some(b) = self.types.get_mut(owner) {
+                    let generics = b.generics.with(&s.generics, &[]);
+                    let def = Rc::new(SubscriptDef {
+                        decl: Rc::new(s.clone()),
+                        params: param_specs(&s.params, &generics),
+                        owner: Rc::clone(owner),
+                        file,
+                    });
                     let map = if is_static {
                         &mut b.statics
                     } else {
@@ -855,6 +1269,145 @@ impl Build {
         }
     }
 
+    /// Makes the types of signatures and properties absolute. `Variant` written in `TierBadge`
+    /// means `TierBadge.Variant` for every caller, whatever the caller calls `Variant`.
+    fn absolute_types(&mut self) {
+        // Names that may mean something else than a top-level type.
+        let mut relative: BTreeSet<Str> = BTreeSet::new();
+        for key in self.types.keys().chain(self.aliases.keys()) {
+            if let Some((_, last)) = key.rsplit_once('.') {
+                relative.insert(Rc::from(last));
+            }
+        }
+        relative.extend(self.homonyms.types.keys().cloned());
+        relative.extend(self.homonyms.aliases.keys().cloned());
+        if relative.is_empty() {
+            return;
+        }
+        let mut types = std::mem::take(&mut self.types);
+        let mut funcs = std::mem::take(&mut self.funcs);
+        let mut vars = std::mem::take(&mut self.vars);
+        let names: BTreeSet<Str> = types.keys().cloned().collect();
+        let absolute = |ty: &Ty, owner: Option<&str>, file: FileId| {
+            crate::infer::map_named(ty, &mut |name| {
+                let head = name.split('.').next().unwrap_or(name);
+                if !relative.contains(head) {
+                    return None;
+                }
+                self.absolute_name(name, owner, file, &names, 0)
+            })
+        };
+        let fix = |ty: &mut Option<Ty>, owner: Option<&str>, file: FileId| {
+            if let Some(t) = ty.as_ref().and_then(|t| absolute(t, owner, file)) {
+                *ty = Some(t);
+            }
+        };
+        let fix_params = |params: &mut [ParamSpec], owner: Option<&str>, file: FileId| {
+            for p in params {
+                if let Some(t) = absolute(&p.ty, owner, file) {
+                    p.ty = t;
+                }
+            }
+        };
+        for (name, b) in &mut types {
+            let owner = Some(&**name);
+            for p in b.stored.iter_mut().filter_map(Rc::get_mut) {
+                fix(&mut p.ty, owner, p.file);
+            }
+            for i in b.inits.iter_mut().filter_map(Rc::get_mut) {
+                fix_params(&mut i.params, owner, i.file);
+            }
+            for c in b.cases.iter_mut().filter_map(Rc::get_mut) {
+                if let Some(params) = &mut c.params {
+                    fix_params(params, owner, c.file);
+                }
+            }
+            let members = b.members.values_mut().chain(b.statics.values_mut());
+            for m in members.flatten() {
+                match m {
+                    Member::Computed(c) => {
+                        if let Some(c) = Rc::get_mut(c) {
+                            fix(&mut c.ty, owner, c.file);
+                        }
+                    }
+                    Member::Method(f) => {
+                        if let Some(f) = Rc::get_mut(f) {
+                            fix(&mut f.result, owner, f.file);
+                            fix_params(&mut f.params, owner, f.file);
+                        }
+                    }
+                    Member::Subscript(s) => {
+                        if let Some(s) = Rc::get_mut(s) {
+                            fix_params(&mut s.params, owner, s.file);
+                        }
+                    }
+                    Member::StaticVar(v) => {
+                        if let Some(v) = Rc::get_mut(v) {
+                            fix(&mut v.ty, owner, v.file);
+                        }
+                    }
+                }
+            }
+        }
+        for f in funcs.values_mut().flatten().filter_map(Rc::get_mut) {
+            fix(&mut f.result, None, f.file);
+            fix_params(&mut f.params, None, f.file);
+        }
+        for v in vars.values_mut().filter_map(Rc::get_mut) {
+            fix(&mut v.ty, None, v.file);
+        }
+        self.types = types;
+        self.funcs = funcs;
+        self.vars = vars;
+    }
+
+    /// What `name`, written in `owner` (in `file`), means if that is not the top-level type of
+    /// the same name.
+    fn absolute_name(
+        &self,
+        name: &str,
+        owner: Option<&str>,
+        file: FileId,
+        types: &BTreeSet<Str>,
+        depth: u8,
+    ) -> Option<Ty> {
+        if depth > 8 || crate::eval::strip_module(name).len() != name.len() {
+            return None;
+        }
+        let mut scope = owner;
+        while let Some(s) = scope {
+            let nested = format!("{s}.{name}");
+            if types.contains(nested.as_str()) {
+                return Some(Ty::named(&nested));
+            }
+            if let Some(target) = self.aliases.get(nested.as_str()) {
+                let mapped = crate::infer::map_named(target, &mut |n| {
+                    (n != name)
+                        .then(|| self.absolute_name(n, Some(s), file, types, depth + 1))
+                        .flatten()
+                });
+                return Some(mapped.unwrap_or_else(|| target.clone()));
+            }
+            scope = s.rsplit_once('.').map(|(h, _)| h);
+        }
+        let (head, rest) = name
+            .split_once('.')
+            .map_or((name, None), |(h, r)| (h, Some(r)));
+        if let Some(list) = self.homonyms.types.get(head)
+            && let Some(key) = pick(list, file, &self.files)
+            && **key != *head
+        {
+            let key = rest.map_or_else(|| key.to_string(), |rest| format!("{key}.{rest}"));
+            return Some(Ty::named(&key));
+        }
+        if let Some(list) = self.homonyms.aliases.get(name)
+            && let Some(key) = pick(list, file, &self.files)
+        {
+            return self.aliases.get(key).cloned();
+        }
+        None
+    }
+
     /// Freezes the builders: inheritance, conformances, raw types.
     fn finish(&mut self) -> BTreeMap<Str, Rc<TypeDef>> {
         let names: Vec<Str> = self.types.keys().cloned().collect();
@@ -884,7 +1437,7 @@ impl Build {
         let mut stored = Vec::new();
         if b.kind == TypeDeclKind::Class
             && let Some(first) = b.inherits.first()
-            && let Some(resolved) = self.resolve_from(first, b.parent.as_deref())
+            && let Some(resolved) = self.resolve_from(first, b.parent.as_deref(), b.file)
             && self
                 .types
                 .get(&resolved)
@@ -894,7 +1447,7 @@ impl Build {
             stored.extend(sup.stored.iter().cloned());
             superclass = Some(resolved);
         }
-        stored.extend(b.stored.iter().cloned());
+        stored.extend(b.stored.iter().map(|p| self.with_custom_wrapper(p, name)));
 
         let conformances = self.conformances(b, superclass.as_ref(), done);
         let is_view = conformances.iter().any(|c| &**c == "View");
@@ -911,7 +1464,7 @@ impl Build {
         } else {
             None
         };
-        let short: Str = Rc::from(name.rsplit('.').next().unwrap_or(name));
+        let short: Str = Rc::from(&*display_name(name.rsplit('.').next().unwrap_or(name)));
         let def = Rc::new(TypeDef {
             name: Rc::clone(name),
             short,
@@ -936,13 +1489,35 @@ impl Build {
             raw_type,
             is_view,
             is_property_wrapper: b.property_wrapper,
+            private: b.private,
         });
         done.insert(Rc::clone(name), Rc::clone(&def));
         Some(def)
     }
 
-    /// Resolves a type name written inside `context` to a project type.
-    fn resolve_from(&self, name: &str, context: Option<&str>) -> Option<Str> {
+    /// `prop` with [`Wrapper::Custom`] when one of its attributes names a property wrapper of
+    /// the project.
+    fn with_custom_wrapper(&self, prop: &Rc<StoredProp>, owner: &Str) -> Rc<StoredProp> {
+        if prop.wrapper.is_some() {
+            return Rc::clone(prop);
+        }
+        let custom = prop.other_attrs.iter().find(|a| {
+            self.resolve_from(&a.name.name, Some(owner), prop.file)
+                .and_then(|k| self.types.get(&k))
+                .is_some_and(|t| t.declared && t.property_wrapper)
+        });
+        match custom {
+            Some(attr) => Rc::new(StoredProp {
+                wrapper: Some(Wrapper::Custom),
+                wrapper_attr: Some(Rc::clone(attr)),
+                ..(**prop).clone()
+            }),
+            None => Rc::clone(prop),
+        }
+    }
+
+    /// Resolves a type name written inside `context` (in `file`) to a project type.
+    fn resolve_from(&self, name: &str, context: Option<&str>, file: FileId) -> Option<Str> {
         let mut ctx = context.map(str::to_owned);
         while let Some(c) = ctx {
             let candidate = format!("{c}.{name}");
@@ -951,7 +1526,7 @@ impl Build {
             }
             ctx = c.rsplit_once('.').map(|(h, _)| h.to_owned());
         }
-        self.types.get_key_value(name).map(|(k, _)| Rc::clone(k))
+        self.top_key(name, file)
     }
 
     fn conformances(
@@ -962,22 +1537,22 @@ impl Build {
     ) -> Vec<Str> {
         let api = swiftpeek_api::api();
         let mut out: Vec<Str> = Vec::new();
-        let mut queue: Vec<(Str, Option<Str>)> = b
+        let mut queue: Vec<(Str, Option<Str>, FileId)> = b
             .inherits
             .iter()
-            .map(|i| (Rc::clone(i), b.parent.clone()))
+            .map(|i| (Rc::clone(i), b.parent.clone(), b.file))
             .collect();
         if let Some(sup) = superclass.and_then(|s| done.get(s)) {
             for c in &sup.conformances {
-                queue.push((Rc::clone(c), None));
+                queue.push((Rc::clone(c), None, b.file));
             }
         }
         let mut i = 0;
-        while let Some((name, ctx)) = queue.get(i).cloned() {
+        while let Some((name, ctx, file)) = queue.get(i).cloned() {
             i += 1;
-            let plain = name.strip_prefix("SwiftUI.").unwrap_or(&name);
+            let plain = crate::eval::strip_module(&name);
             let resolved = self
-                .resolve_from(plain, ctx.as_deref())
+                .resolve_from(plain, ctx.as_deref(), file)
                 .unwrap_or_else(|| Rc::from(plain));
             if out.contains(&resolved) {
                 continue;
@@ -990,12 +1565,12 @@ impl Build {
                 }
                 out.push(Rc::clone(&resolved));
                 for parent in &t.inherits {
-                    queue.push((Rc::clone(parent), t.parent.clone()));
+                    queue.push((Rc::clone(parent), t.parent.clone(), t.file));
                 }
             } else {
                 out.push(Rc::clone(&resolved));
                 for a in api.ancestors(&resolved).into_iter().skip(1) {
-                    queue.push((Rc::from(a), None));
+                    queue.push((Rc::from(a), None, file));
                 }
             }
         }
@@ -1019,25 +1594,86 @@ impl TypeBuilder {
             init_in_body: false,
             cases: Vec::new(),
             property_wrapper: false,
+            private: false,
+            generics: Generics::default(),
         }
+    }
+}
+
+/// The type a variable declares, or the one its initial value spells out: `var ids =
+/// [Item.ID]()` is a `[Item.ID]`.
+pub(crate) fn declared_type(binding: &ast::VarBinding) -> Option<Ty> {
+    if let Some(t) = &binding.ty {
+        return Some(Ty::from_ast(t));
+    }
+    let ast::ExprKind::Call(call) = &binding.init.as_ref()?.kind else {
+        return None;
+    };
+    match type_expr(&call.callee)? {
+        t @ (Ty::Array(_) | Ty::Dict(..)) => Some(t),
+        t @ Ty::Named { .. } if t.name() == Some("Set") => Some(t),
+        _ => None,
+    }
+}
+
+/// A type written as an expression (`[Item.ID]` parses as a literal when the name is
+/// qualified).
+fn type_expr(e: &ast::Expr) -> Option<Ty> {
+    let capitalized = |n: &str| n.starts_with(char::is_uppercase);
+    match &e.kind {
+        ast::ExprKind::Type(t) => Some(Ty::from_ast(t)),
+        ast::ExprKind::Ident(n) if capitalized(n) => Some(Ty::named(n)),
+        ast::ExprKind::Member { base, name } if capitalized(&name.name) => {
+            let base = type_expr(base)?;
+            Some(Ty::named(&format!("{}.{}", base.name()?, name.name)))
+        }
+        ast::ExprKind::Array(items) => match items.as_slice() {
+            [t] => Some(Ty::Array(Box::new(type_expr(t)?))),
+            _ => None,
+        },
+        ast::ExprKind::Dict(pairs) => match pairs.as_slice() {
+            [(k, v)] => Some(Ty::Dict(Box::new(type_expr(k)?), Box::new(type_expr(v)?))),
+            _ => None,
+        },
+        _ => None,
     }
 }
 
 /// A local function (declared in a body).
 pub(crate) fn local_func_def(file: FileId, decl: &Decl, f: &ast::FuncDecl) -> Rc<FuncDef> {
-    func_def(file, decl, f, None)
+    func_def(file, decl, f, None, &Generics::default())
 }
 
-fn func_def(file: FileId, decl: &Decl, f: &ast::FuncDecl, owner: Option<&Str>) -> Rc<FuncDef> {
+fn func_def(
+    file: FileId,
+    decl: &Decl,
+    f: &ast::FuncDecl,
+    owner: Option<&Str>,
+    generics: &Generics,
+) -> Rc<FuncDef> {
+    let generics = generics.with(&f.generics, &f.requirements);
+    // The protocol requirements declared `@ViewBuilder`: `ViewModifier.body(content:)` and
+    // `makeBody(configuration:)` of the style protocols.
+    let implicit_builder = owner.is_some()
+        && match (f.name.as_str(), f.params.as_slice()) {
+            ("body", [p]) => p.call_label() == Some("content"),
+            ("makeBody", [p]) => p.call_label() == Some("configuration"),
+            _ => false,
+        };
     Rc::new(FuncDef {
         name: Rc::from(f.name.as_str()),
         decl: Rc::new(f.clone()),
-        params: param_specs(&f.params),
-        result: f.result.as_ref().map(Ty::from_ast),
+        params: param_specs(&f.params, &generics),
+        result: f.result.as_ref().map(|t| generics.apply(Ty::from_ast(t))),
         owner: owner.cloned(),
         is_static: decl.has_modifier("static") || decl.has_modifier("class"),
         is_mutating: decl.has_modifier("mutating"),
-        builder: decl.has_attr("ViewBuilder"),
+        builder: decl.has_attr("ViewBuilder") || implicit_builder,
+        generics: f
+            .generics
+            .iter()
+            .map(|g| Rc::from(g.name.as_str()))
+            .collect(),
         file,
         span: decl.span,
     })

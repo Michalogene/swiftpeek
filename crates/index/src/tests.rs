@@ -88,6 +88,8 @@ fn scan_skips_hidden_and_build_directories() {
     tmp.write("Sources/fr.lproj/I.swift", "");
     tmp.write("Sources/xcassets/J.swift", "");
     tmp.write("notes.txt", "");
+    tmp.write("target/CACHEDIR.TAG", "");
+    tmp.write("target/K.swift", "");
     assert_eq!(
         swift_files(tmp.path()),
         ["A.swift", "Sources/B.swift", "Sources/xcassets/J.swift"]

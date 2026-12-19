@@ -10,6 +10,7 @@ mod corpus;
 mod faults;
 mod foundation;
 mod lang;
+mod real_code;
 mod strings;
 mod types;
 mod views;

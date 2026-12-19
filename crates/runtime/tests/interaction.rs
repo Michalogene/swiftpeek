@@ -832,3 +832,83 @@ struct SheetBody: View {
         assert!(s.render().shows_text("not focused"));
     });
 }
+
+#[test]
+fn state_inside_a_project_property_wrapper_persists() {
+    run(|| {
+        let mut s = inline(
+            r#"
+import SwiftUI
+@propertyWrapper struct Draft: DynamicProperty {
+    @State private var stored: Int
+    init(wrappedValue: Int) { _stored = State(initialValue: wrappedValue) }
+    var wrappedValue: Int { get { stored } nonmutating set { stored = min(newValue, 2) } }
+    var projectedValue: Binding<Int> { $stored }
+}
+struct Counter: View {
+    @Draft var count = 0
+    var body: some View { Button("count \(count)") { count += 1 } }
+}
+struct Parent: View {
+    @State private var taps = 0
+    var body: some View { VStack { Counter(); Button("taps \(taps)") { taps += 1 } } }
+}
+#Preview { Parent() }
+"#,
+        );
+        s.render();
+        for expected in ["count 1", "count 2", "count 2"] {
+            assert!(s.tap("count"));
+            assert!(s.render().shows_text(expected));
+        }
+        // Re-evaluating the parent keeps the state of the wrapper.
+        assert!(s.tap("taps"));
+        let r = s.render();
+        assert!(r.shows_text("taps 1") && r.shows_text("count 2"));
+        assert!(warnings(&r).is_empty());
+    });
+}
+
+#[test]
+fn a_diagnostic_is_never_shown_as_text() {
+    run(|| {
+        let mut s = inline(
+            r#"
+import SwiftUI
+struct Screen: View {
+    let title: String = Unknown().name
+    var body: some View {
+        VStack {
+            Text(title)
+            Text("Hello \(title)!")
+            Text("Total " + Unknown().x)
+            Label(Unknown().label, systemImage: "star")
+            Button(title) {}
+            Text([title, "b"].joined(separator: ", "))
+        }
+        .navigationTitle(title)
+    }
+}
+#Preview { NavigationStack { Screen() } }
+"#,
+        );
+        let r = s.render();
+        assert!(
+            r.shows_text("Hello …!"),
+            "{}",
+            r.ui_tree_json(&RenderOptions::default())
+        );
+        assert!(r.shows_text("…, b"));
+        assert!(
+            !r.ui_tree_json(&RenderOptions::default())
+                .contains("in scope"),
+            "{}",
+            r.ui_tree_json(&RenderOptions::default())
+        );
+        assert!(
+            r.diagnostics
+                .iter()
+                .any(|d| d.message.contains("`Unknown`"))
+        );
+    });
+}

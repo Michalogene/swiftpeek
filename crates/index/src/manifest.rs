@@ -97,9 +97,9 @@ pub(crate) struct Manifest {
 
 /// Reads the manifest text `source` (parsed on a thread with the front-end stack).
 pub(crate) fn read(source: &str) -> Manifest {
-    let parsed = crate::project::parse_all(vec![source]);
+    let parsed = crate::project::in_parallel(&[source], |s| swiftpeek_syntax::parse_file(s));
     let mut m = Collector::default();
-    if let Some(p) = parsed.first() {
+    if let Some(Some(p)) = parsed.first() {
         visit::walk_file(&mut m, &p.ast);
     }
     m.0

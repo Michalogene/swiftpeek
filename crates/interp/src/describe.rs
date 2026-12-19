@@ -4,6 +4,9 @@ use std::fmt::Write as _;
 
 use crate::value::{PathComp, Value};
 
+/// What a text the engine could not compute shows.
+pub(crate) const UNKNOWN_TEXT: &str = "…";
+
 /// `String(describing: v)` / `"\(v)"` (without user `description` overrides).
 #[must_use]
 pub(crate) fn description(v: &Value) -> String {
@@ -225,9 +228,8 @@ fn write_value(out: &mut String, v: &Value, quoted: bool, depth: usize) {
         }
         Value::Date(t) => out.push_str(&crate::foundation::iso_date(*t)),
         Value::Uuid(n) => out.push_str(&crate::foundation::uuid_string(*n)),
-        Value::Opaque(o) => {
-            let _ = write!(out, "<{}>", o.reason);
-        }
+        // The diagnostic says why; a message is never shown as text of the screen.
+        Value::Opaque(_) => out.push_str(UNKNOWN_TEXT),
     }
 }
 

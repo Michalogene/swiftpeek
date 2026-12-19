@@ -11,12 +11,13 @@ pub mod check;
 mod diagnostic;
 mod file;
 mod manifest;
-pub mod modules;
 pub mod plist;
 mod project;
 mod root;
 mod scope;
 mod xcode;
+
+pub use swiftpeek_syntax::modules;
 
 pub use diagnostic::{Category, Diagnostic, Severity};
 pub use file::{

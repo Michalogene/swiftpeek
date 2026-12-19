@@ -149,6 +149,9 @@ impl Interp {
                 // `.fill.tertiary`: the base of an implicit-member chain is looked up in the
                 // contextual type of the whole chain.
                 let base_exp = if implicit_root(base) { exp } else { None };
+                if let Some(v) = self.module_member(base, name.as_str(), e.span, ctx)? {
+                    return Ok(v);
+                }
                 let recv = self.eval_link(base, ctx, base_exp)?;
                 self.get_member(&recv, name.as_str(), e.span, ctx, exp)
             }
@@ -335,6 +338,36 @@ impl Interp {
         )
     }
 
+    /// `SwiftUI.Font`, `Swift.max`: a name of a system module written with the module.
+    pub(crate) fn module_member(
+        &mut self,
+        base: &Expr,
+        name: &str,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<Option<Value>> {
+        let ExprKind::Ident(module) = &base.kind else {
+            return Ok(None);
+        };
+        if !is_system_module(module)
+            || ctx.scope.lookup(module).is_some()
+            || self.find_user_type(module, ctx).is_some()
+        {
+            return Ok(None);
+        }
+        // Looked up from outside any type of the project: nested homonyms do not count.
+        let outside = self.file_ctx(ctx.file);
+        if let Some(def) = self.prog.types.get(name)
+            && !def.declared
+        {
+            return Ok(Some(Value::Type(TypeRef::Named(Rc::from(name)))));
+        }
+        if let Some(resolved) = self.api.resolve_name(name, None) {
+            return Ok(Some(Value::Type(TypeRef::Named(Rc::from(resolved)))));
+        }
+        self.lookup_ident(name, span, &outside, None).map(Some)
+    }
+
     /// `self` in the current context (the type itself in static code).
     pub(crate) fn self_value(&self, ctx: &Ctx) -> Value {
         if let Some((v, _)) = ctx.scope.lookup("self") {
@@ -396,7 +429,9 @@ impl Interp {
                     };
                     let v = self.eval(&first.value, ctx, None)?;
                     if v.is_opaque() {
-                        return Ok(v);
+                        // The rest of the text is still worth showing.
+                        out.push_str(crate::describe::UNKNOWN_TEXT);
+                        continue;
                     }
                     let spec = args
                         .iter()
@@ -728,6 +763,16 @@ impl Interp {
         match self.find_user_type(name, ctx) {
             Some(def) if def.declared => TypeRef::User(def),
             _ => {
+                if self.prog.scoped_names.contains(name)
+                    && let Some((Value::Type(t), _)) = ctx.scope.lookup(name)
+                {
+                    return t;
+                }
+                if let Some(Ty::Named { name: target, .. }) = self.find_alias(name, ctx)
+                    && target != name
+                {
+                    return self.type_ref(&target, ctx);
+                }
                 let plain = strip_module(name);
                 let resolved = self.api.resolve_name(plain, None).unwrap_or(plain);
                 TypeRef::Named(Rc::from(resolved))
@@ -737,7 +782,11 @@ impl Interp {
 
     /// Finds a type of the project from a name written in `ctx` (nested types first).
     pub(crate) fn find_user_type(&self, name: &str, ctx: &Ctx) -> Option<Rc<TypeDef>> {
-        let name = strip_module(name);
+        let plain = strip_module(name);
+        if plain.len() != name.len() {
+            // `SwiftUI.Color` inside a type that declares its own `Color`.
+            return self.prog.types.get(plain).filter(|t| !t.declared).cloned();
+        }
         if name == "Self" {
             return match self.self_value(ctx) {
                 Value::Struct(s) => Some(Rc::clone(&s.ty)),
@@ -746,25 +795,61 @@ impl Interp {
                 _ => ctx.ty.clone(),
             };
         }
+        // Local types and generic parameters are bound in the scope of the body.
+        let (head, rest) = name
+            .split_once('.')
+            .map_or((name, None), |(h, r)| (h, Some(r)));
+        if self.prog.scoped_names.contains(head)
+            && let Some((Value::Type(TypeRef::User(def)), _)) = ctx.scope.lookup(head)
+        {
+            return match rest {
+                None => Some(def),
+                Some(rest) => {
+                    let full = format!("{}.{rest}", def.name);
+                    self.prog.types.get(full.as_str()).cloned()
+                }
+            };
+        }
         let mut scope_ty = ctx.ty.clone();
         while let Some(t) = scope_ty {
-            if let Some(found) = self.prog.types.get(format!("{}.{name}", t.name).as_str()) {
+            let nested = format!("{}.{name}", t.name);
+            if let Some(found) = self.prog.types.get(nested.as_str()) {
                 return Some(Rc::clone(found));
+            }
+            if let Some(Ty::Named { name: target, .. }) = self.prog.aliases.get(nested.as_str())
+                && target != name
+            {
+                return self.find_user_type(&target.clone(), ctx);
             }
             scope_ty = t
                 .parent
                 .as_ref()
                 .and_then(|p| self.prog.types.get(p).cloned());
         }
-        if let Some(found) = self.prog.types.get(name) {
+        if let Some(found) = self.prog.type_in(name, ctx.file) {
             return Some(Rc::clone(found));
         }
-        if let Some(Ty::Named { name: target, .. }) = self.prog.aliases.get(name)
+        if let Some(Ty::Named { name: target, .. }) = self.prog.alias_in(name, ctx.file)
             && target != name
         {
-            return self.prog.types.get(target.as_str()).cloned();
+            return self.prog.type_in(strip_module(target), ctx.file).cloned();
         }
         None
+    }
+
+    /// The type alias `name` written in `ctx` (nested ones first).
+    pub(crate) fn find_alias(&self, name: &str, ctx: &Ctx) -> Option<Ty> {
+        let mut scope_ty = ctx.ty.clone();
+        while let Some(t) = scope_ty {
+            if let Some(ty) = self.prog.aliases.get(format!("{}.{name}", t.name).as_str()) {
+                return Some(ty.clone());
+            }
+            scope_ty = t
+                .parent
+                .as_ref()
+                .and_then(|p| self.prog.types.get(p).cloned());
+        }
+        self.prog.alias_in(name, ctx.file).cloned()
     }
 
     /// Resolves an identifier.
@@ -835,8 +920,8 @@ impl Interp {
             return Ok(Value::Type(TypeRef::User(def)));
         }
         // Project globals.
-        if self.prog.vars.contains_key(name) {
-            return self.read_global(name, span, ctx);
+        if let Some(key) = self.prog.var_key(name, ctx.file) {
+            return self.read_global(&key, span, ctx);
         }
         if let Some(defs) = self.prog.funcs.get(name) {
             return Ok(Value::Func(Rc::new(Func::User {
@@ -850,7 +935,7 @@ impl Interp {
         {
             return Ok(Value::Type(TypeRef::User(def)));
         }
-        if let Some(ty) = self.prog.aliases.get(name).cloned() {
+        if let Some(ty) = self.find_alias(name, ctx) {
             return Ok(self.type_value(&ty, ctx));
         }
         // Standard library, Foundation, registry.
@@ -920,11 +1005,13 @@ impl Interp {
         ctx: &Ctx,
         exp: Option<&Ty>,
     ) -> R<Value> {
+        let calling = self.calling;
         if let Some(ty) = exp
             && let Some(v) = self.implicit_in(ty.unwrap_optional(), name, span, ctx)?
         {
             return Ok(v);
         }
+        self.calling = false;
         if name == "none" {
             return Ok(Value::Nil);
         }
@@ -947,7 +1034,15 @@ impl Interp {
             .prog
             .types
             .values()
-            .find(|t| t.declared && (t.case(name).is_some() || t.statics.contains_key(name)))
+            .find(|t| {
+                t.declared
+                    && (t.case(name).is_some_and(|c| c.params.is_some() == calling)
+                        || t.statics.get(name).is_some_and(|ms| {
+                            ms.iter()
+                                .any(|m| matches!(m, crate::program::Member::Method(_)) == calling)
+                        }))
+            })
+            .filter(|_| !exp.is_some_and(|t| self.is_known_type(t, ctx)))
             .cloned();
         if let Some(def) = candidate
             && let Some(v) = self.static_member(&TypeRef::User(def), name, span, ctx, None)?
@@ -976,17 +1071,32 @@ impl Interp {
         ))
     }
 
+    /// `true` if `ty` is a type the engine knows every static member of (a project type, a
+    /// registry or standard type): a name it does not have is not looked up elsewhere.
+    fn is_known_type(&self, ty: &Ty, ctx: &Ctx) -> bool {
+        let Some(name) = ty.unwrap_optional().name() else {
+            return false;
+        };
+        let name = strip_module(name);
+        STD_TYPES.contains(&name)
+            || self.find_user_type(name, ctx).is_some_and(|t| t.declared)
+            || self.api.resolve_name(name, None).is_some()
+    }
+
     fn implicit_in(&mut self, ty: &Ty, name: &str, span: Span, ctx: &Ctx) -> R<Option<Value>> {
-        let Ty::Named { name: tn, .. } = ty else {
+        let Ty::Named { name: written, .. } = ty else {
             return Ok(None);
         };
-        let tn = strip_module(tn);
-        if let Some(def) = self.find_user_type(tn, ctx)
+        let tn = strip_module(written);
+        // `SwiftUI.Font` is never the project's own nested `Font`.
+        let system = tn.len() != written.len();
+        if let Some(def) = self.find_user_type(written, ctx)
             && let Some(v) = self.static_member(&TypeRef::User(def), name, span, ctx, None)?
         {
             return Ok(Some(v));
         }
-        if let Some(Ty::Named { name: target, .. }) = self.prog.aliases.get(tn).cloned()
+        if !system
+            && let Some(Ty::Named { name: target, .. }) = self.find_alias(tn, ctx)
             && target != tn
         {
             return self.implicit_in(&Ty::named(&target), name, span, ctx);
@@ -1166,12 +1276,31 @@ impl Interp {
 
 /// Removes `Swift.` / `SwiftUI.` / `Foundation.` prefixes.
 pub(crate) fn strip_module(name: &str) -> &str {
-    for prefix in ["Swift.", "SwiftUI.", "Foundation.", "Observation."] {
-        if let Some(rest) = name.strip_prefix(prefix) {
-            return rest;
-        }
+    match name.split_once('.') {
+        Some((module, rest)) if is_system_module(module) => rest,
+        _ => name,
     }
-    name
+}
+
+/// Modules whose types the registry and the standard library hold together.
+pub(crate) fn is_system_module(name: &str) -> bool {
+    matches!(
+        name,
+        "Swift"
+            | "SwiftUI"
+            | "SwiftUICore"
+            | "Foundation"
+            | "Observation"
+            | "SwiftData"
+            | "Combine"
+            | "UIKit"
+            | "CoreGraphics"
+            | "CoreFoundation"
+            | "Dispatch"
+            | "OSLog"
+            | "PhotosUI"
+            | "Charts"
+    )
 }
 
 fn is_numeric_protocol(name: &str) -> bool {

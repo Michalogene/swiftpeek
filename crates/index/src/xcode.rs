@@ -106,8 +106,14 @@ pub(crate) fn parse(text: &str, project_dir: &Path) -> Option<XcodeProject> {
             }
         }
     }
-    for path in paths.values() {
-        if path.join("Package.swift").is_file() && !local_packages.contains(path) {
+    for (id, path) in &paths {
+        // Only what can be a folder: a disk access for each file of a project of 15,000 files
+        // took seconds.
+        let folder = path.extension().is_none()
+            || obj(id)
+                .and_then(|o| o.str("lastKnownFileType"))
+                .is_some_and(|t| matches!(t, "wrapper" | "folder"));
+        if folder && path.join("Package.swift").is_file() && !local_packages.contains(path) {
             local_packages.push(path.clone());
         }
     }

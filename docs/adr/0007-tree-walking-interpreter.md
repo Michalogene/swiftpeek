@@ -110,8 +110,8 @@ trees, output and diagnostics.
   method is one match arm.
 - No static type errors: code that Swift would reject may evaluate (e.g. `let x: Int = "s"`).
   SwiftPeek is a previewer, not a compiler; Xcode remains the authority.
-- Known gaps (Stage 3 handoff): `lazy` properties are eager, custom `@propertyWrapper`s are not
-  applied (diagnosed `runtime.unsupported`), grapheme clusters are approximated without Unicode
-  tables, `Optional<Optional<T>>` collapses, locals have no static type.
+- Known gaps (Stage 3 handoff): `lazy` properties are eager, grapheme clusters are approximated
+  without Unicode tables, `Optional<Optional<T>>` collapses. Update (Stage 17): custom property
+  wrappers, the declared type of locals and names declared by several files are handled, see ADR-0029.
 - If performance requires it, slots and a resolution pass can replace scopes by name without
   changing the value model or the registry.

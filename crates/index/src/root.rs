@@ -56,6 +56,12 @@ pub(crate) fn skipped_dir(name: &str) -> bool {
             .any(|ext| name.len() > ext.len() && name.ends_with(ext))
 }
 
+/// `true` for a build cache marked with `CACHEDIR.TAG` (<https://bford.info/cachedir/>), like
+/// the `target` directory of Cargo.
+pub(crate) fn is_cache(entries: &[std::fs::DirEntry]) -> bool {
+    entries.iter().any(|e| e.file_name() == "CACHEDIR.TAG")
+}
+
 /// Upper bound on the number of files one scan indexes (protects against scanning a home
 /// directory by mistake).
 pub const MAX_FILES: usize = 10_000;
@@ -79,7 +85,11 @@ pub(crate) fn swift_files_stamped(root: &Path) -> Vec<(String, Option<crate::pro
         let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
         };
-        for entry in entries.flatten() {
+        let entries: Vec<std::fs::DirEntry> = entries.flatten().collect();
+        if dir != root && is_cache(&entries) {
+            continue;
+        }
+        for entry in entries {
             let Ok(file_type) = entry.file_type() else {
                 continue;
             };

@@ -4,16 +4,15 @@
 //! Apple modules, `swift(>=X)` / `compiler(>=X)` up to 6.2, `true`. Anything else is false;
 //! a condition that cannot be parsed is false.
 
-use swiftpeek_index::modules::{ModuleSupport, module_info};
+use crate::modules::{ModuleSupport, module_info};
 
 /// The Swift language version SwiftPeek pretends to be.
 const SWIFT_VERSION: [u32; 3] = [6, 2, 0];
 
 /// Index of the active clause of an `#if` chain whose clauses have `conditions` (`None` for
 /// `#else`), or `None` when no clause is active.
-pub(crate) fn active_clause<'a>(
-    conditions: impl Iterator<Item = Option<&'a str>>,
-) -> Option<usize> {
+#[must_use]
+pub fn active_clause<'a>(conditions: impl Iterator<Item = Option<&'a str>>) -> Option<usize> {
     for (i, cond) in conditions.enumerate() {
         match cond {
             None => return Some(i),
@@ -26,7 +25,8 @@ pub(crate) fn active_clause<'a>(
 
 /// Evaluates one `#if` condition.
 #[must_use]
-pub(crate) fn is_active(condition: &str) -> bool {
+pub fn is_active(condition: &str) -> bool {
+    let condition = condition.split("//").next().unwrap_or_default();
     let tokens = tokenize(condition);
     let mut parser = Parser { tokens, pos: 0 };
     let value = parser.or();
@@ -255,6 +255,7 @@ mod tests {
             ("compiler(<6.0)", false),
             ("arch(x86_64)", false),
             ("(DEBUG && os(iOS)) || false", true),
+            ("os(iOS) // phones", true),
             ("RELEASE", false),
             ("os(", false),
             ("", false),

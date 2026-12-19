@@ -230,6 +230,40 @@ let package = Package(
 }
 
 #[test]
+fn a_file_excluded_from_one_target_stays_in_the_other() {
+    // One synchronized folder, two targets that split its files with exceptions.
+    let tmp = TempDir::new("shared-folder");
+    tmp.write(
+        "App.xcodeproj/project.pbxproj",
+        r#"// !$*UTF8*$!
+{
+  objects = {
+    P = { isa = PBXProject; mainGroup = G; targets = (APP, KIT); };
+    G = { isa = PBXGroup; children = (SRC); sourceTree = "<group>"; };
+    SRC = { isa = PBXFileSystemSynchronizedRootGroup; exceptions = (EAPP, EKIT); path = Sources; sourceTree = "<group>"; };
+    EAPP = { isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (Kit/Card.swift, Old.swift); target = APP; };
+    EKIT = { isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (Screen.swift, Old.swift); target = KIT; };
+    APP = { isa = PBXNativeTarget; name = App; productType = "com.apple.product-type.application"; buildPhases = (); dependencies = (D); fileSystemSynchronizedGroups = (SRC); };
+    KIT = { isa = PBXNativeTarget; name = Kit; productType = "com.apple.product-type.framework"; buildPhases = (); dependencies = (); fileSystemSynchronizedGroups = (SRC); };
+    D = { isa = PBXTargetDependency; target = KIT; };
+  };
+  rootObject = P;
+}"#,
+    );
+    let screen = tmp.write("Sources/Screen.swift", "struct Screen {}");
+    let card = tmp.write("Sources/Kit/Card.swift", "struct Card {}");
+    let old = tmp.write("Sources/Old.swift", "struct Old {}");
+    let s = Scope::detect(&screen).unwrap();
+    assert_eq!(s.target(), Some(("App", TargetKind::App)));
+    assert_eq!(keys(&s), ["Sources/Kit/Card.swift", "Sources/Screen.swift"]);
+    assert_eq!(rel(&s, s.excluded()), ["Sources/Old.swift"; 2]);
+    assert!(s.covers(&screen) && s.covers(&card) && !s.covers(&old));
+    let kit = Scope::detect(&card).unwrap();
+    assert_eq!(kit.target(), Some(("Kit", TargetKind::Library)));
+    assert_eq!(keys(&kit), ["Sources/Kit/Card.swift"]);
+}
+
+#[test]
 fn a_single_target_may_live_directly_in_sources() {
     let tmp = TempDir::new("single");
     tmp.write(

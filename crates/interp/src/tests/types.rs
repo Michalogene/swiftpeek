@@ -411,12 +411,6 @@ print(s.level)
 "#;
 
 #[test]
-#[ignore = "project property wrappers are not applied yet (ADR-0007, known gap)"]
 fn property_wrapper_custom() {
     super::check(CLAMPED, "10\n0");
-}
-
-#[test]
-fn property_wrapper_custom_is_diagnosed() {
-    super::expect_codes(CLAMPED, "50\n-4", &["runtime.unsupported"]);
 }

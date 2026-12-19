@@ -28,8 +28,8 @@ green tests, a handoff, the status table and a commit, then the next one starts 
 | 14 | Real projects at scale | v0.3 | ✅ done (14a asset catalogs, SVG / PDF, project fonts; 14b SwiftPM / Xcode targets, target resources, JPEG, large-project budget; 14c several sessions / windows) |
 | 15 | Ecosystem & community | v0.3 | ✅ done (extension not on the Marketplace yet) |
 | 16 | Release v0.3 | v0.3 | ✅ done (published on GitHub) |
-| 17 | Real code: measure, find every preview, language faults | v0.4 | ⏳ next |
-| 18 | Real code: data and state | v0.4 | — |
+| 17 | Real code: measure, find every preview, language faults | v0.4 | ✅ done |
+| 18 | Real code: data and state | v0.4 | ⏳ next |
 | 19 | Real code: drawing and interaction | v0.4 | — |
 | 20 | Release v0.4 | v0.4 | — |
 

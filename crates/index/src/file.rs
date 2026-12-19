@@ -4,9 +4,10 @@
 use std::collections::BTreeSet;
 
 use swiftpeek_syntax::ast::{
-    AccessorKind, Attribute, Call, Decl, DeclKind, Expr, ExprKind, MacroExpansion, Stmt, StmtKind,
-    Type, TypeDecl, TypeDeclKind, TypeKind,
+    AccessorKind, Attribute, Call, ConditionKind, Decl, DeclKind, ElseBranch, Expr, ExprKind,
+    IfStmt, MacroExpansion, Stmt, StmtKind, Type, TypeDecl, TypeDeclKind, TypeKind,
 };
+use swiftpeek_syntax::ifconfig::active_clause;
 use swiftpeek_syntax::visit::{self, Visitor};
 use swiftpeek_syntax::{ParsedFile, Range, Span};
 
@@ -416,21 +417,14 @@ impl Extractor<'_> {
         let Some(body) = t.members.iter().find_map(previews_body) else {
             return;
         };
-        let Some(root) = result_expr(body) else {
-            return;
-        };
-        // `Group { A(); B() }` lists one preview per child; anything else is a single preview.
-        let children: Vec<&Expr> = match group_children(root) {
-            Some(children) if !children.is_empty() => children,
-            _ => vec![root],
-        };
+        let children = provider_previews(body);
         let base_label = type_name
             .strip_suffix("_Previews")
             .unwrap_or(type_name)
             .to_owned();
         let many = children.len() > 1;
-        for (i, child) in children.into_iter().enumerate() {
-            let name = display_name(child);
+        for (i, (span, child)) in children.into_iter().enumerate() {
+            let name = child.and_then(display_name);
             let label = name.clone().unwrap_or_else(|| {
                 if many {
                     format!("{base_label} {}", i + 1)
@@ -447,9 +441,9 @@ impl Extractor<'_> {
                 label,
                 traits: Vec::new(),
                 previewables: Vec::new(),
-                span: child.span,
-                range: self.range(child.span),
-                body: child.span,
+                span,
+                range: self.range(span),
+                body: span,
             });
         }
     }
@@ -525,14 +519,59 @@ fn previews_body(member: &Decl) -> Option<&[Stmt]> {
         .map(|b| b.stmts.as_slice())
 }
 
-/// The value a body evaluates to: its single expression, or the expression of its last
-/// `return`.
-fn result_expr(stmts: &[Stmt]) -> Option<&Expr> {
-    stmts.iter().rev().find_map(|s| match &s.kind {
-        StmtKind::Expr(e) => Some(e),
-        StmtKind::Return(Some(e)) => Some(e),
-        _ => None,
-    })
+/// The previews of a `previews` body, as Xcode lists them: one per view statement, and one per
+/// child of a `Group { … }`. `if #available` and `#if` stand for their active branch; any
+/// other control flow is a single preview.
+fn provider_previews(body: &[Stmt]) -> Vec<(Span, Option<&Expr>)> {
+    fn collect<'a>(stmts: &'a [Stmt], groups: bool, out: &mut Vec<(Span, Option<&'a Expr>)>) {
+        for s in stmts {
+            match &s.kind {
+                StmtKind::Expr(e) | StmtKind::Return(Some(e)) => {
+                    let before = out.len();
+                    if groups && let Some(children) = group_body(e) {
+                        collect(children, false, out);
+                    }
+                    if out.len() == before {
+                        out.push((e.span, Some(e)));
+                    }
+                }
+                StmtKind::IfConfig(c) => {
+                    let active = active_clause(c.clauses.iter().map(|c| c.condition.as_deref()));
+                    if let Some(clause) = active.and_then(|i| c.clauses.get(i)) {
+                        collect(&clause.items, groups, out);
+                    }
+                }
+                StmtKind::If(i) => match available_branch(i) {
+                    Some(branch) => collect(branch, groups, out),
+                    None => out.push((s.span, None)),
+                },
+                StmtKind::Switch(_) | StmtKind::For(_) => out.push((s.span, None)),
+                _ => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    collect(body, true, &mut out);
+    out
+}
+
+/// The branch an `if` with only availability conditions takes: every `#available` holds.
+fn available_branch(i: &IfStmt) -> Option<&[Stmt]> {
+    let mut holds = true;
+    for c in &i.conditions {
+        match &c.kind {
+            ConditionKind::Availability { unavailable, .. } => holds &= !unavailable,
+            _ => return None,
+        }
+    }
+    if holds {
+        return Some(&i.then.stmts);
+    }
+    match &i.else_branch {
+        Some(ElseBranch::Block(b)) => Some(&b.stmts),
+        Some(ElseBranch::If(next)) => available_branch(next),
+        None => Some(&[]),
+    }
 }
 
 /// The base call of a modifier chain: `Group { … }.padding()` → the `Group { … }` call.
@@ -550,23 +589,13 @@ fn base_call(expr: &Expr) -> Option<&Call> {
     }
 }
 
-/// The expression statements of a `Group { … }` (possibly with modifiers).
-fn group_children(expr: &Expr) -> Option<Vec<&Expr>> {
+/// The body of a `Group { … }` (possibly with modifiers).
+fn group_body(expr: &Expr) -> Option<&[Stmt]> {
     let call = base_call(expr)?;
     if call.callee.as_ident() != Some("Group") {
         return None;
     }
-    let closure = &call.trailing.first()?.closure;
-    Some(
-        closure
-            .body
-            .iter()
-            .filter_map(|s| match &s.kind {
-                StmtKind::Expr(e) => Some(e),
-                _ => None,
-            })
-            .collect(),
-    )
+    Some(&call.trailing.first()?.closure.body)
 }
 
 /// The argument of `.previewDisplayName("…")` anywhere in a modifier chain.
