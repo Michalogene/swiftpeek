@@ -80,7 +80,8 @@ pub fn check_project(dir: &Path, kind: ProjectInput, bytes: &[u8]) -> Result<(),
         ProjectInput::Package => write(dir.join("Package.swift"), bytes)?,
         ProjectInput::Pbxproj => write(dir.join("App.xcodeproj/project.pbxproj"), bytes)?,
     }
-    let base = std::path::absolute(dir).map_err(|e| e.to_string())?;
+    // Like `Scope::detect`: `absolute` resolves `..` on Windows only.
+    let base = crate::scope::normalize(&std::path::absolute(dir).map_err(|e| e.to_string())?);
     for file in FILES {
         let path = base.join(file);
         // A file in no target is previewed with a folder scope (as the engine does).

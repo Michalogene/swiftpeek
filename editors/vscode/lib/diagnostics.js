@@ -37,6 +37,20 @@ function position(p) {
 }
 
 /**
+ * The project root as the editor spells it. SwiftPeek answers with the canonical root, but the editor
+ * may have opened the folder through a link or a short name (`C:\\Users\\RUNNER~1`): its files
+ * must keep the paths it knows. `file` is the previewed file relative to that root.
+ */
+function editorRoot(previewed, file, root, p = path) {
+  const parts = file.split("/");
+  const own = previewed.split(p.sep);
+  const same = (a, b) => a === b || (p.sep === "\\" && a.toLowerCase() === b.toLowerCase());
+  const tail = own.slice(-parts.length);
+  if (own.length <= parts.length || !parts.every((part, i) => same(part, tail[i]))) return root;
+  return own.slice(0, -parts.length).join(p.sep) || p.sep;
+}
+
+/**
  * Runs `refresh(file)` one at a time; requests for a file that arrive while it is waiting are
  * merged (ten quick saves make at most two refreshes).
  */
@@ -64,4 +78,4 @@ class RefreshQueue {
   }
 }
 
-module.exports = { byFile, RefreshQueue };
+module.exports = { byFile, editorRoot, RefreshQueue };

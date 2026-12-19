@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const test = require("node:test");
 const { findExecutable, run } = require("../lib/cli.js");
-const { byFile, RefreshQueue } = require("../lib/diagnostics.js");
+const { byFile, editorRoot, RefreshQueue } = require("../lib/diagnostics.js");
 const { McpClient } = require("../lib/mcp.js");
 
 test("the executable comes from the setting, else from PATH", () => {
@@ -67,6 +67,16 @@ test("diagnostics are grouped by file with 0-based ranges", () => {
   assert.deepEqual(empty.end, { line: 3, character: 1 });
   assert.deepEqual(files.get("C:\\proj\\App\\B.swift")[0].start, { line: 0, character: 0 });
   assert.equal(byFile(undefined, "/", "/a").size, 0);
+});
+
+test("files keep the path the editor opened them with", () => {
+  const win = (previewed, file) => editorRoot(previewed, file, "C:\\canonical", path.win32);
+  assert.equal(win("C:\\Users\\RUNNER~1\\p\\App\\B.swift", "App/B.swift"), "C:\\Users\\RUNNER~1\\p");
+  assert.equal(win("c:\\p\\app\\b.swift", "App/B.swift"), "c:\\p");
+  // The file itself is a link to another name: the canonical root is all there is.
+  assert.equal(win("C:\\links\\Other.swift", "App/B.swift"), "C:\\canonical");
+  assert.equal(editorRoot("/tmp/link/B.swift", "B.swift", "/private/p", path.posix), "/tmp/link");
+  assert.equal(editorRoot("/B.swift", "B.swift", "/", path.posix), "/");
 });
 
 test("quick saves are merged and refreshes never overlap", async () => {

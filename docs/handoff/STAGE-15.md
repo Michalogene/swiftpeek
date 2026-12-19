@@ -52,8 +52,13 @@ only. `swiftpeek.exe` links none of them. No npm dependency anywhere.
   With only the profile added, two tests failed and named what was missing.
 
 ## Known issues / debt
-- **Never run on GitHub**: `site.yml`, `triage.yml`, the new CI steps and the VSIX step of
-  `release.yml` need a push. The triage script is tested against a fake GitHub only.
+- **Never run on GitHub**: `site.yml`, `triage.yml` and the VSIX step of `release.yml`. The triage
+  script is tested against a fake GitHub only.
+- The first push (commits 13d to 15) failed CI twice, fixed in the next commit: on Linux, the
+  project fuzz check of 14b compared with a path that kept its `..`; on Windows, the extension
+  attached diagnostics to the canonical path when the folder was opened by a short name or a link.
+  `cargo test` stopped at that crate, so the crates after `index` have **not run on Linux since
+  13c**: CI now uses `--no-fail-fast`, and its next run may show more.
 - The `--import` step of the symbol guide was not run (it downloads two npm packages); the package
   names, versions and inner paths were checked against the registry.
 - VS Code itself and Cursor were not tried (not installed); checklist rows W27–W28 cover them. Rows
@@ -74,15 +79,14 @@ Windows 11, Rust 1.100.0, 2026-12-19:
 - Rust tests: **927 passed**, 2 ignored, 0 failed (915 in 14c): 12 new ones in `xtask` (generated pages,
   links and anchors, self-contained and reproducible site, VSIX, versions, plugin, devices). fmt and
   clippy `-D warnings` clean.
-- JavaScript tests: **21 passed** (12 extension, 2 of them against the real engine; 9 triage).
+- JavaScript tests: **22 passed** (13 extension, 2 of them against the real engine; 9 triage).
 - Site: 47 files, 1.1 MB. VSIX: 14 807 bytes, 8 files.
 - Release `swiftpeek.exe` was not rebuilt: the only change in it is the corrected characters (15.90 MiB
   in 14c, budget 20 MiB).
 
 ## Pointers for what comes next
 The roadmap has no Stage 16. The natural next step is releasing v0.3:
-1. Push the local commits (13d, 14a, 14b, 14c, 15) with the user's OK, and watch the first CI run of the
-   new steps; run `triage.yml` by hand once to create the labels.
+1. Get CI green on both systems (see Known issues); run `triage.yml` by hand once to create the labels.
 2. Bump the version in `Cargo.toml`, `editors/vscode/package.json` and
    `plugins/swiftpeek/.claude-plugin/plugin.json` (a test compares them), refresh the README, close the
    `[Unreleased]` section of the changelog.

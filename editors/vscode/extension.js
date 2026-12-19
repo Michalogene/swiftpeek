@@ -4,7 +4,7 @@
 const path = require("node:path");
 const vscode = require("vscode");
 const { findExecutable, run } = require("./lib/cli.js");
-const { byFile, RefreshQueue } = require("./lib/diagnostics.js");
+const { byFile, editorRoot, RefreshQueue } = require("./lib/diagnostics.js");
 const { McpClient } = require("./lib/mcp.js");
 
 const INSTALL_URL = "https://github.com/Michalogene/swiftpeek#quickstart-60-seconds";
@@ -93,7 +93,8 @@ function activate(context) {
           client = undefined;
         },
       });
-      const { root } = await client.call("open_preview", { path: file });
+      const opened = await client.call("open_preview", { path: file });
+      const root = editorRoot(file, opened.file, opened.root);
       const { diagnostics } = await client.call("get_diagnostics");
       show(file, byFile(diagnostics, root, file));
     } catch (e) {

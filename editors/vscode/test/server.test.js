@@ -6,7 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
 const { run } = require("../lib/cli.js");
-const { byFile } = require("../lib/diagnostics.js");
+const { byFile, editorRoot } = require("../lib/diagnostics.js");
 const { McpClient } = require("../lib/mcp.js");
 
 const exe = process.env.SWIFTPEEK_EXE && path.resolve(process.env.SWIFTPEEK_EXE);
@@ -21,7 +21,8 @@ test("diagnostics of a preview follow the file", { skip }, async () => {
   let exits = 0;
   const client = new McpClient(exe, { version: "test", onExit: () => exits++ });
   const refresh = async () => {
-    const { root } = await client.call("open_preview", { path: file });
+    const opened = await client.call("open_preview", { path: file });
+    const root = editorRoot(file, opened.file, opened.root);
     const { diagnostics } = await client.call("get_diagnostics");
     return byFile(diagnostics, root, file).get(file) ?? [];
   };
