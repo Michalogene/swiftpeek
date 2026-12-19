@@ -60,7 +60,8 @@ Windows 11, 2026-12-19. Debug tests: **1 046 passed**, 1 ignored, 0 failed. fmt 
 
 Older code (111 files): 38 grey, 13 clean (42 and 12 in Stage 17). Against 0.3.0: 111 files better, 12 worse.
 
-Fuzzing, 4 jobs: `eval` and `project` 60 s each, no failure; `render` found the endless view above.
+Fuzzing, 4 jobs: `eval` and `project` 60 s each, no failure; `render` found the endless
+view above, then ran 60 s without a failure. CI is green on Windows and Linux, release budgets included.
 
 Times with the `survey` profile (no LTO), one process at a time, against the Stage 17 executable:
 - `swiftpeek render` of a small screen: 161 → 167 ms (median of 30). Parsed as a single text the larger prelude
