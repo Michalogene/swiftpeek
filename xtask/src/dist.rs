@@ -7,6 +7,8 @@
 //!   archive (what winget's and Scoop's portable installs expect). The archive is reproducible:
 //!   fixed file order and timestamps (1980-01-01), deflate at level 9;
 //! - `<zip>.sha256` (`<hash>  <file name>`, as `sha256sum` writes it);
+//! - `release-notes.md`: the section of `CHANGELOG.md` about this version, the text of the draft
+//!   release. A changelog without that section is an error;
 //! - `scoop/swiftpeek.json` and `winget/<id>.*.yaml`, filled in from the templates in
 //!   `packaging/` with the version, the download URL (`--repo owner/name`, the GitHub
 //!   repository the release lives in) and the hash.
@@ -59,6 +61,7 @@ pub(crate) const PAYLOAD: &[(&str, &str)] = &[
     ("LICENSE-APACHE", "LICENSE-APACHE"),
     ("THIRD_PARTY_NOTICES.md", "THIRD_PARTY_NOTICES.md"),
     ("licenses/Inter-OFL.txt", "assets/fonts/inter/LICENSE.txt"),
+    ("licenses/Noto-OFL.txt", "assets/fonts/noto/LICENSE.txt"),
     (
         "licenses/Phosphor-LICENSE.txt",
         "assets/symbols/phosphor/LICENSE",
@@ -89,6 +92,10 @@ pub(crate) fn run(root: &Path, o: &DistOptions) -> Result<(), String> {
         let bytes = std::fs::read(root.join(src)).map_err(|e| format!("cannot read {src}: {e}"))?;
         files.push(((*name).to_owned(), bytes));
     }
+    let changelog = std::fs::read_to_string(root.join("CHANGELOG.md"))
+        .map_err(|e| format!("cannot read CHANGELOG.md: {e}"))?;
+    let notes = release_notes(&changelog, VERSION)
+        .ok_or_else(|| format!("CHANGELOG.md has no `## [{VERSION}]` section"))?;
     let zip = write_zip(&files);
     let name = format!("swiftpeek-{VERSION}-{}.zip", o.target);
     std::fs::create_dir_all(&o.out)
@@ -102,6 +109,8 @@ pub(crate) fn run(root: &Path, o: &DistOptions) -> Result<(), String> {
         format!("{hash}  {name}\n"),
     )
     .map_err(|e| format!("cannot write the checksum: {e}"))?;
+    std::fs::write(o.out.join("release-notes.md"), notes)
+        .map_err(|e| format!("cannot write the release notes: {e}"))?;
     let url = format!(
         "https://github.com/{}/releases/download/v{VERSION}/{name}",
         o.repo
@@ -148,6 +157,21 @@ pub(crate) fn run(root: &Path, o: &DistOptions) -> Result<(), String> {
         println!("note: manifests point to github.com/OWNER/swiftpeek; pass --repo owner/name");
     }
     Ok(())
+}
+
+/// The body of the `## [version]` section of `changelog`, without its heading; `None` when there
+/// is no such section or it is empty.
+pub(crate) fn release_notes(changelog: &str, version: &str) -> Option<String> {
+    let heading = format!("## [{version}]");
+    let body: Vec<&str> = changelog
+        .lines()
+        .skip_while(|l| !l.starts_with(&heading))
+        .skip(1)
+        .take_while(|l| !l.starts_with("## ") && !l.starts_with('['))
+        .collect();
+    let body = body.join("\n");
+    let body = body.trim();
+    (!body.is_empty()).then(|| format!("{body}\n"))
 }
 
 /// Replaces every `{{key}}` of `vars` in `text`.
@@ -447,6 +471,53 @@ mod tests {
             u32::from_le_bytes([z[14], z[15], z[16], z[17]]),
             crc32fast::hash(&files[0].1)
         );
+    }
+
+    /// What the draft release says, and the archive the README tells people to download.
+    #[test]
+    fn changelog_and_readme_describe_this_version() {
+        let root = crate::workspace_root();
+        let read = |p: &str| std::fs::read_to_string(root.join(p)).unwrap();
+        let changelog = read("CHANGELOG.md");
+        let notes = release_notes(&changelog, VERSION).expect("a section for this version");
+        assert!(notes.starts_with("### ") || notes.len() > 40, "{notes}");
+        assert!(!notes.contains("\n## "), "only this version");
+        assert!(changelog.contains(&format!("[{VERSION}]: https://github.com/")));
+        assert!(!changelog.contains("OWNER"), "placeholder repository");
+        let archive = format!("swiftpeek-{VERSION}-x86_64-pc-windows-msvc.zip");
+        assert!(read("README.md").contains(&archive), "README: {archive}");
+    }
+
+    #[test]
+    fn release_notes_are_one_section() {
+        let log = "# Log\n\n## [0.2.0] - x\n\n### Added\n- b\n\n## [0.1.0]\n- a\n\n[0.1.0]: u\n";
+        assert_eq!(
+            release_notes(log, "0.2.0").as_deref(),
+            Some("### Added\n- b\n")
+        );
+        assert_eq!(release_notes(log, "0.1.0").as_deref(), Some("- a\n"));
+        assert_eq!(release_notes(log, "0.3.0"), None);
+        assert_eq!(
+            release_notes("## [0.3.0]\n\n## [0.2.0]\n- b", "0.3.0"),
+            None
+        );
+    }
+
+    /// Every font and icon set embedded in the executable ships its license in the archive.
+    #[test]
+    fn bundled_assets_ship_their_license() {
+        let root = crate::workspace_root();
+        for kind in ["assets/fonts", "assets/symbols"] {
+            for e in std::fs::read_dir(root.join(kind)).unwrap().flatten() {
+                if !e.path().is_dir() {
+                    continue;
+                }
+                let dir = format!("{kind}/{}/", e.file_name().to_string_lossy());
+                let shipped = PAYLOAD.iter().find(|(_, src)| src.starts_with(&dir));
+                let (_, src) = shipped.unwrap_or_else(|| panic!("no license of {dir}"));
+                assert!(root.join(src).is_file(), "{src}");
+            }
+        }
     }
 
     #[test]

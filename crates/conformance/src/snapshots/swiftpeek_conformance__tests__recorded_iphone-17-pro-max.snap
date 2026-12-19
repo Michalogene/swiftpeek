@@ -8,7 +8,7 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | device | system | previews | views | exact | text | drift | accepted | missing-swiftpeek | missing-simulator | offscreen |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `iphone-17-pro-max` | iOS 26.2 · SwiftPeek conformance iphone-17-pro-max · Xcode 26.3 | 59 | 383 | 226 | 125 | 0 | 32 | 0 | 0 | 0 |
+| `iphone-17-pro-max` | iOS 26.2 · SwiftPeek conformance iphone-17-pro-max · Xcode 26.3 | 59 | 383 | 234 | 127 | 0 | 22 | 0 | 0 | 0 |
 
 ## iPhone 17 Pro Max (`iphone-17-pro-max`)
 
@@ -447,18 +447,8 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `star` | accepted · text | 378 224.33 22×20.33 | 378 230 22×20 | 0 | -5.67 | 0 | 0.33 |
-| `hello` | accepted · text | 334 224.33 36×20.33 | 333 229.83 37×20.33 | 1 | -5.5 | -1 | 0 |
-| `number` | accepted · text | 40 224.33 57×20.33 | 40 229.83 55.67×20.33 | 0 | -5.5 | 1.33 | 0 |
-| `toggle` | accepted · text | 40 276.33 360×20.33 | 40 281.83 360×20.33 | 0 | -5.5 | 0 | 0 |
-| `slider` | accepted | 40 327.33 360×22 | 40 333 360×22 | 0 | -5.67 | 0 | 0 |
-| `progress` | accepted | 40 388.33 360×4 | 40 394 360×4 | 0 | -5.67 | 0 | 0 |
-| `link` | accepted · text | 40 432.33 360×20.33 | 40 437.83 360×20.33 | 0 | -5.5 | 0 | 0 |
-| `ltr-a` | accepted · text | 370 519.67 11.33×20.33 | 369.67 524.83 11.33×20.33 | 0.33 | -5.17 | 0 | 0 |
-| `ltr-b` | accepted · text | 389.33 519.67 10.67×20.33 | 389 524.83 11×20.33 | 0.33 | -5.17 | -0.33 | 0 |
-| `padded` | accepted · text | 309.33 571.33 90.67×20.33 | 309.67 576.83 90.33×20.33 | -0.33 | -5.5 | 0.33 | 0 |
-
-- Accepted (`star`, `hello`, `number`, `toggle`, `slider`, `progress`, `link`, `ltr-a`, `ltr-b`, `padded`): y follows the Arabic large title and section header, 5.5 pt taller in UIKit (SF Arabic line metrics) than with the Noto Sans Arabic fallback; x and sizes match
+| `hello` | text | 334 230 36×20.33 | 333 229.83 37×20.33 | 1 | 0.17 | -1 | 0 |
+| `number` | text | 40 230 57×20.33 | 40 229.83 55.67×20.33 | 0 | 0.17 | 1.33 | 0 |
 
 #### layout/L38_RightToLeft.swift #1
 

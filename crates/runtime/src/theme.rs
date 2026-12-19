@@ -159,8 +159,12 @@ pub(crate) struct ControlMetrics {
 pub(crate) struct BarMetrics {
     /// Height of the navigation bar below the status bar.
     pub(crate) nav_bar_height: f32,
-    /// Padding of the large title.
-    pub(crate) large_title_insets: Insets,
+    /// Horizontal padding of the large title (leading, trailing).
+    pub(crate) large_title_margin: f32,
+    /// Height of the large title's view around its label at the default text size.
+    pub(crate) large_title_height: f32,
+    /// How far above the centre of that view the label sits.
+    pub(crate) large_title_lift: f32,
     /// Horizontal padding of the toolbar items in the bar.
     pub(crate) bar_item_margin: f32,
     /// Spacing between toolbar items of one placement.
@@ -454,7 +458,11 @@ pub(crate) const IOS18: Theme = Theme {
     },
     bar: BarMetrics {
         nav_bar_height: 44.0,
-        large_title_insets: Insets::new(3.0, 16.0, 8.0, 16.0),
+        large_title_margin: 16.0,
+        // Recorded (`navigationBarLarge`, iOS 18.6 and 26.2): a 52 pt view whose 40.67 pt label
+        // starts at 3.67 (3×), or whose 41 pt label starts at 3.5 (2×).
+        large_title_height: 52.0,
+        large_title_lift: 2.0,
         bar_item_margin: 16.0,
         bar_item_spacing: 16.0,
         tab_bar_height: 49.0,
@@ -558,7 +566,6 @@ pub(crate) const IOS26: Theme = Theme {
     // sheet's content starts at the top safe-area inset (hig/TopLayer).
     bar: BarMetrics {
         sheet_top: 0.0,
-        large_title_insets: Insets::new(11.0 / 3.0, 16.0, 23.0 / 3.0, 16.0),
         bar_item_margin: 16.0,
         bar_item_spacing: 12.0,
         glass: Some(GlassBars {

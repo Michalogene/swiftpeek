@@ -499,8 +499,7 @@ impl<'a> Builder<'a> {
             } else {
                 margin
             };
-            b.large_title_insets.leading = margin;
-            b.large_title_insets.trailing = margin;
+            b.large_title_margin = margin;
             b.search.insets.leading = margin;
             b.search.insets.trailing = margin;
         }

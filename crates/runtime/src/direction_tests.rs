@@ -313,3 +313,64 @@ struct V: View {
     })
     .unwrap();
 }
+
+/// The y of the first text under a large title `title`.
+fn under_title(title: &str, device: &str, ios: Option<u8>, modifier: &str) -> f32 {
+    let src = format!(
+        r#"
+import SwiftUI
+struct V: View {{
+    var body: some View {{
+        NavigationStack {{
+            VStack(spacing: 0) {{
+                Text("content")
+                Spacer()
+            }}
+            .navigationTitle("{title}")
+            {modifier}
+        }}
+    }}
+}}
+#Preview {{ V() }}
+"#
+    );
+    let options = RenderOptions {
+        device: swiftpeek_devices::by_id(device).unwrap(),
+        ios,
+        ..RenderOptions::default()
+    };
+    text(&render(&src, options), "content").y
+}
+
+#[test]
+fn a_large_title_takes_52_points_and_more_in_arabic_script() {
+    let inline = ".navigationBarTitleDisplayMode(.inline)";
+    for (device, growth) in [
+        ("iphone-16-pro", 17.0 / 3.0),
+        ("iphone-16e", 17.0 / 3.0),
+        ("iphone-17-pro", 17.0 / 3.0),
+        ("iphone-se-3", 5.5),
+    ] {
+        for ios in [Some(18), Some(26)] {
+            let bar = under_title("Title", device, ios, inline);
+            let latin = under_title("Title", device, ios, "");
+            let arabic = under_title("العنوان", device, ios, "");
+            let case = format!("{device} {ios:?}: {bar} {latin} {arabic}");
+            assert!((latin - bar - 52.0).abs() < 0.01, "{case}");
+            assert!((arabic - latin - growth).abs() < 0.01, "{case}");
+            // An inline title stays in the 44 pt bar.
+            let inline_arabic = under_title("العنوان", device, ios, inline);
+            assert!((inline_arabic - bar).abs() < 0.01, "{case}");
+        }
+    }
+}
+
+#[test]
+fn a_swiftui_text_keeps_its_line_height_in_arabic_script() {
+    let src = r#"
+import SwiftUI
+#Preview { VStack { Text("Hello"); Text("مرحبا") } }
+"#;
+    let r = render(src, RenderOptions::default());
+    assert_eq!(text(&r, "Hello").height, text(&r, "مرحبا").height);
+}

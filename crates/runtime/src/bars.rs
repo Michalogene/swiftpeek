@@ -7,7 +7,10 @@ use swiftpeek_interp::Value;
 use swiftpeek_interp::value::NativeValue;
 use swiftpeek_layout::{Alignment, Edges, FlexFrame, HAlign, Insets, Kind, VAlign};
 use swiftpeek_render::Color;
-use swiftpeek_text::{DynamicTypeSize, TextStyle};
+use swiftpeek_text::{
+    DynamicTypeSize, SF_ARABIC_LABEL_LINE_HEIGHT, SF_LINE_HEIGHT, TextStyle, has_arabic_script,
+    style_spec,
+};
 
 use crate::build::{
     Builder, Env, NavCtx, Search, ToolbarEntry, member_name, quote, text_of_value, type_key,
@@ -259,7 +262,8 @@ impl Builder<'_> {
             };
             te.line_limit = Some(1);
             let text = self.text_node(t, &te, &format!("{p}/title"));
-            let padded = self.padded(text, b.large_title_insets);
+            let insets = self.large_title_insets(t, te.font_spec().size);
+            let padded = self.padded(text, insets);
             let full = self.wrap(
                 padded,
                 "LargeTitle",
@@ -317,6 +321,26 @@ impl Builder<'_> {
             Edges::ALL,
             "NavigationBackground",
         )
+    }
+
+    /// The padding of the large title `title` set at `size` points. The label is a `UILabel`:
+    /// the space around it is what its line leaves of the title view at the default text size,
+    /// and a line in Arabic script is taller ([`SF_ARABIC_LABEL_LINE_HEIGHT`]). That growth goes
+    /// below the text, whose baseline stays where a Latin title has it (not recorded).
+    fn large_title_insets(&self, title: &str, size: f32) -> Insets {
+        let b = self.bar();
+        let scale = self.scale.max(1.0);
+        let line = |size: f32, per_em: f32| (size * per_em * scale).ceil() / scale;
+        let default_size = style_spec(TextStyle::LargeTitle).size;
+        let space = (b.large_title_height - line(default_size, SF_LINE_HEIGHT)).max(0.0);
+        let top = (space / 2.0 - b.large_title_lift).max(0.0);
+        let growth = if has_arabic_script(title) {
+            line(size, SF_ARABIC_LABEL_LINE_HEIGHT) - line(size, SF_LINE_HEIGHT)
+        } else {
+            0.0
+        };
+        let margin = b.large_title_margin;
+        Insets::new(top, margin, space - top + growth, margin)
     }
 
     /// Builds one screen of a navigation stack in `scope`, collecting its title, toolbar,

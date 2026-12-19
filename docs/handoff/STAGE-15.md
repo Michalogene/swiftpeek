@@ -52,6 +52,11 @@ only. `swiftpeek.exe` links none of them. No npm dependency anywhere.
   With only the profile added, two tests failed and named what was missing.
 
 ## Known issues / debt
+> **Outdated since 2026-12-19** (see STAGE-16): after this handoff, CI passed on Windows and Linux at
+> 9edab71, `site.yml` deployed the site (run 50479097798, Pages source set to GitHub Actions) and
+> `triage.yml` ran by hand and created the labels. The first two entries below are kept as history, and
+> the README was rewritten in Stage 16. Only the VSIX step of `release.yml` has still never run.
+
 - **Never run on GitHub**: `site.yml`, `triage.yml` and the VSIX step of `release.yml`. The triage
   script is tested against a fake GitHub only.
 - The first push (commits 13d to 15) failed CI twice, fixed in the next commit: on Linux, the

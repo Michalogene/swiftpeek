@@ -15,9 +15,9 @@ hig.contrast warning [2.81:1] ProfileView.swift:32:29 | Text “JA” has a cont
 ## corpus/04_profile_header/ProfileView.swift #0 dark
 hig.contrast warning [2.65:1] ProfileView.swift:32:29 | Text “JA” has a contrast ratio of 2.65:1 against what is drawn behind it; large text needs at least 3:1.
 ## corpus/05_todo_observable/TodoListView.swift #0 light
-hig.contrast warning [2.23:1] TodoListView.swift:95:17 | Text “Review pull request” has a contrast ratio of 2.23:1 against what is drawn behind it; 17 pt text needs at least 4.5:1.
+hig.contrast warning [1.96:1] TodoListView.swift:95:17 | Text “Review pull request” has a contrast ratio of 1.96:1 against what is drawn behind it; 17 pt text needs at least 4.5:1.
 ## corpus/05_todo_observable/TodoListView.swift #0 dark
-hig.contrast warning [2.43:1] TodoListView.swift:95:17 | Text “Review pull request” has a contrast ratio of 2.43:1 against what is drawn behind it; 17 pt text needs at least 4.5:1.
+hig.contrast warning [1.93:1] TodoListView.swift:95:17 | Text “Review pull request” has a contrast ratio of 1.93:1 against what is drawn behind it; 17 pt text needs at least 4.5:1.
 ## corpus/06_weather_card/WeatherView.swift #0 light
 hig.contrast warning [1.41:1] WeatherView.swift:47:21 | Text “HOURLY FORECAST” has a contrast ratio of 1.41:1 against what is drawn behind it; 12 pt text needs at least 4.5:1.
 hig.contrast warning [1.61:1] WeatherView.swift:56:37 | Text “Now” has a contrast ratio of 1.61:1 against what is drawn behind it; 15 pt text needs at least 4.5:1.

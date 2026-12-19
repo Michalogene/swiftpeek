@@ -6,7 +6,29 @@ All notable changes to SwiftPeek are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-19
+
+First public release. It holds everything since 0.1.0, which was never published.
+
 ### Added
+- Devices: iPhone 16e, 17 Pro, 17 Pro Max and Air next to the 16 Pro and the SE, all of them in
+  landscape (`--landscape`, Ctrl+L, `set_environment {orientation}`).
+- The iOS 26 look (Liquid Glass bars, floating tab bar, capsule controls, new metrics and colors) on
+  the devices that ship with iOS 26; iOS 18 on the others. `--theme` and `set_environment {theme}`
+  force either. `glassEffect` and the glass button styles are drawn as flat translucent paint.
+- Dynamic Type: the twelve text sizes, scaled custom fonts and `@Environment(\.dynamicTypeSize)`.
+- Right to left and ten locales (English, French, German, Spanish, Italian, Portuguese, Japanese,
+  Arabic, Hebrew): mirrored layout and controls, localized numbers, currencies and dates, Noto Sans
+  Arabic and Hebrew.
+- Accessibility: labels, values, hints and traits in the UI tree, and an inspector in the window
+  (Ctrl+I) and over MCP (`get_ui_tree {include: ["accessibility"]}`).
+- Project resources (ADR-0025): asset catalogs (color and image sets with appearances; PNG, JPEG, SVG
+  and PDF), generated asset symbols (`Color(.brand)`, `Image(.logo)`), `Bundle.module` /
+  `Bundle.main` resources and the project's own fonts (`Font.custom`).
+- Real projects (ADR-0026): the preview sees the SwiftPM or Xcode target of its file and the local
+  targets it imports; reloads read only what changed.
+- Layout: `Grid`, `ViewThatFits`, custom `Layout` types, `AnyLayout`, `GeometryReader` with
+  coordinate spaces, `position`; `AsyncImage` shows its placeholder (nothing is downloaded).
 - VS Code extension (`editors/vscode/`): open a preview from the editor, SwiftPeek's diagnostics in
   the Problems panel on save, the MCP server for the editor's agent, and agent setup.
 - Claude Code plugin and agent skill (`plugins/swiftpeek/`), installable from this repository with
@@ -37,8 +59,8 @@ All notable changes to SwiftPeek are listed here. The format follows
 - Differential conformance against real SwiftUI: an iOS Simulator harness
   (`conformance/`, `cargo xtask conformance prepare | run | compare`, macOS CI workflow)
   records the frames of the fixtures' identified views, the safe area, bars and text metrics,
-  and a report lists where SwiftPeek's layout drifts. The first references (iOS 18.6,
-  iPhone 16 Pro and iPhone SE 3) are committed in `fixtures/conformance/`.
+  and a report lists where SwiftPeek's layout drifts. The references of six devices (iOS 18.6
+  and 26.2) are committed in `fixtures/conformance/`.
 - Gestures (ADR-0018): `DragGesture` (`onChanged`, `onEnded`, `updating` with
   `@GestureState`, minimum distance, velocities on the virtual clock), `LongPressGesture` and
   `onLongPressGesture` (`onPressingChanged`), `TapGesture` and `onTapGesture(count:)` /
@@ -53,7 +75,13 @@ All notable changes to SwiftPeek are listed here. The format follows
 - The conformance harness records SF Symbol metrics (sizes, insets, baselines — numbers only).
 - Corpus screens 30–33: gesture board, animated settings, sales charts, async feed.
 
+### Changed
+- The executable may be up to 20 MiB (15 before, ADR-0023): more fonts, symbols and decoders.
+
 ### Fixed
+- The large title of the navigation bar takes 52 pt on 3× iOS 18 devices (0.33 pt were missing), and
+  the taller line UIKit gives a title in Arabic script: content below it was 5.5 to 6 pt too high.
+- The release archive and `THIRD_PARTY_NOTICES.md` include the license of the Noto fonts.
 - The `drag` tool's schema showed a garbled character in the description of `to`.
 - A closure that reads a binding into a `@State` collection while that collection is mutated
   (`items.removeAll { $0.id == item.id }` in `ForEach($items)`) now sees the current value.
@@ -64,9 +92,9 @@ All notable changes to SwiftPeek are listed here. The format follows
 - `ignoresSafeArea()` on a container now lays its content out in the extended frame: its
   children reach the screen edges, as in SwiftUI (only the container's frame grew before).
 
-## [0.1.0] — 2026-12-13
+## [0.1.0] — 2026-12-13 (not published)
 
-First public release: preview SwiftUI screens on Windows and let AI agents drive them.
+First version: preview SwiftUI screens on Windows and let AI agents drive them.
 
 ### The window
 - `swiftpeek <file.swift>` opens a floating, always-on-top iPhone window (iPhone 16 Pro,
@@ -109,4 +137,4 @@ First public release: preview SwiftUI screens on Windows and let AI agents drive
 - The executable is not code-signed yet (SmartScreen may warn).
 - See `docs/handoff/STAGE-09.md` for the known issues.
 
-[0.1.0]: https://github.com/OWNER/swiftpeek/releases/tag/v0.1.0
+[0.3.0]: https://github.com/Michalogene/swiftpeek/releases/tag/v0.3.0

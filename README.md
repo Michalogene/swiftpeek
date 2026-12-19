@@ -1,7 +1,7 @@
 # SwiftPeek
 
 **Preview SwiftUI screens on Windows — and let your AI agent see and drive them.**
-No Mac, no WSL, no cloud, no Swift toolchain: one portable `swiftpeek.exe` (14 MB).
+No Mac, no WSL, no cloud, no Swift toolchain: one portable `swiftpeek.exe` (17 MB).
 
 ![SwiftPeek: an agent opens a two-screen SwiftUI app, types, taps and navigates](docs/assets/swiftpeek-demo.gif)
 
@@ -17,7 +17,7 @@ uses, a re-implementation of SwiftUI's runtime and layout, and a deterministic C
 Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Quickstart (60 seconds)
-1. **Install** — download `swiftpeek-0.1.0-x86_64-pc-windows-msvc.zip` from the Releases page,
+1. **Install** — download `swiftpeek-0.3.0-x86_64-pc-windows-msvc.zip` from the Releases page,
    extract it to a folder of your choice (for example `C:\Tools\SwiftPeek`) and add that folder
    to your `PATH`. (Scoop and winget packages follow the first release.)
 2. **Preview** — open a SwiftUI file that has a `#Preview` (or a `PreviewProvider`):
@@ -42,14 +42,15 @@ swiftpeek mcp                         # MCP server for agents, driving that wind
 swiftpeek mcp --headless              # the same tools without a window (CI, remote agents)
 swiftpeek setup claude|cursor|codex   # add the MCP server to an agent (--project, --exe, --dry-run)
 swiftpeek doctor [--json] [file]      # check the engine, the app and agent configurations
-swiftpeek render <file.swift> -o out.png [--device iphone-se-3] [--dark] [--landscape] [--dynamic-type ax3]
+swiftpeek render <file.swift> -o out.png [--device iphone-17-pro] [--dark] [--landscape]
+                                      [--dynamic-type ax3] [--theme ios26] [--locale ar]
 swiftpeek eval <file.swift>           # view tree of the first #Preview
 swiftpeek parse | index ...           # front-end inspection (see `swiftpeek --help`)
 swiftpeek quit                        # close the window app (every window)
 ```
 In the window: hover for the toolbar (previews, device, appearance, reset, pin, zoom), right
-click for the menu; Ctrl+D dark / light, Ctrl+R reset state, Ctrl+T always on top, Ctrl+H HIG overlay, Ctrl+L landscape, Ctrl+C copy
-the screen, Ctrl+V paste into a field, Ctrl+= / Ctrl+− / Ctrl+0 zoom, Esc back, Ctrl+N the same
+click for the menu; Ctrl+D dark / light, Ctrl+R reset state, Ctrl+T always on top, Ctrl+H HIG
+overlay, Ctrl+I accessibility inspector, Ctrl+L landscape, Ctrl+C copy the screen, Ctrl+V paste into a field, Ctrl+= / Ctrl+− / Ctrl+0 zoom, Esc back, Ctrl+N the same
 preview in a new window, Ctrl+W close the window. Each `swiftpeek <file>` of another file opens
 its own window (one session per window, addressed by agents with `session`).
 
@@ -57,12 +58,25 @@ More: [using it with agents](docs/agents.md), [MCP server](docs/mcp.md) and
 [tool reference](docs/tools.md), [diagnostics](docs/diagnostics.md),
 [what is supported](docs/compatibility.md).
 
-## What to expect from v0.1
-SwiftPeek targets the SwiftUI that app screens use: stacks, lists, forms, navigation, sheets
-and alerts, controls, `@State` / `@Observable` / `@Binding` / `@AppStorage`, SF Symbols (1 310
-mapped to open icon sets), light and dark, iPhone 16 Pro and iPhone SE. It is an approximation of
-iOS, not a simulator: fonts are Inter (no Apple fonts are shipped), and layout follows SwiftUI's
-rules as observed. Unsupported APIs degrade instead of failing; please
+## What to expect from v0.3
+- **SwiftUI**: stacks, grids, custom layouts, lists, forms, navigation, tabs, sheets and alerts,
+  controls, gestures, static Swift Charts, `@State` / `@Observable` / `@Binding` / `@AppStorage`, and
+  1 310 SF Symbols mapped to open icon sets. Full list: [compatibility](docs/compatibility.md).
+- **Six iPhones**, portrait and landscape: 16 Pro, 16e and SE with the iOS 18 look; 17 Pro,
+  17 Pro Max and Air with the iOS 26 (Liquid Glass) look. Light and dark, the twelve Dynamic Type
+  sizes, ten locales, right to left.
+- **Your project**: the SwiftPM or Xcode target of the file, its asset catalogs (PNG, JPEG, SVG,
+  PDF), its resources and its fonts.
+- **Checks**: touch targets, contrast, safe areas, truncated text and overlaps, with the element and
+  frame concerned; an accessibility inspector.
+
+It is an approximation of iOS, not a simulator. Layout is [compared with real
+SwiftUI](fixtures/conformance/README.md) in the iOS Simulator for all six devices, and the known
+differences are listed there. Text is set in Inter (no Apple font is shipped), so widths differ by
+a percent or two; glass is flat translucent paint; many animations show only their final state. The
+executable is not code-signed yet: SmartScreen may warn on the first run.
+
+Unsupported APIs degrade instead of failing; please
 [report them](.github/ISSUE_TEMPLATE/swiftui_support.yml) with a small example. When something
 goes wrong, `swiftpeek doctor --json` is the first thing to attach to an issue.
 

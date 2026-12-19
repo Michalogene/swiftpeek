@@ -12,37 +12,37 @@ GestureBoardView @ 0 62 402×778
               HStack @ 16 78.33 0×0
               Spacer @ 16 78.33 370×0
               HStack @ 386 78.33 0×0
-        LargeTitle @ 0 100.33 402×51.67
-          .padding @ 0 100.33 126.33×51.67
-            Text("Board") @ 16 103.33 94.33×40.67
-        Content @ 0 152 402×688
-          .padding(32, 0, 0, 0) @ 77 152 248×688
-            VStack(spacing: 24) @ 77 184 248×656
-              .gesture(gestures: drag) #card @ 91 184 220×140
-                .offset(0, 0) @ 91 184 220×140
-                  .overlay @ 91 184 220×140
-                    .frame(width: 220, height: 140) @ 91 184 220×140
-                      RoundedRectangle(cornerRadius: 20, fill: #5856d6ff) @ 91 184 220×140
-                    Text("Drag me") @ 158 241 86.33×26.33
-              HStack(spacing: 16) @ 77 348 248×72
-                .onLongPressGesture(gestures: longPress) #sticker-1 @ 77 348 72×72
-                  .onTapGesture(gestures: tap×2) @ 77 348 72×72
-                    .background @ 77 348 72×72
-                      .frame(width: 72, height: 72) @ 77 348 72×72
+        LargeTitle @ 0 100.33 402×52
+          .padding @ 0 100.33 126.33×52
+            Text("Board") @ 16 104 94.33×40.67
+        Content @ 0 152.33 402×687.67
+          .padding(32, 0, 0, 0) @ 77 152.33 248×687.67
+            VStack(spacing: 24) @ 77 184.33 248×655.67
+              .gesture(gestures: drag) #card @ 91 184.33 220×140
+                .offset(0, 0) @ 91 184.33 220×140
+                  .overlay @ 91 184.33 220×140
+                    .frame(width: 220, height: 140) @ 91 184.33 220×140
+                      RoundedRectangle(cornerRadius: 20, fill: #5856d6ff) @ 91 184.33 220×140
+                    Text("Drag me") @ 158 241.33 86.33×26.33
+              HStack(spacing: 16) @ 77 348.33 248×72
+                .onLongPressGesture(gestures: longPress) #sticker-1 @ 77 348.33 72×72
+                  .onTapGesture(gestures: tap×2) @ 77 348.33 72×72
+                    .background @ 77 348.33 72×72
+                      .frame(width: 72, height: 72) @ 77 348.33 72×72
                         Image(systemName: "leaf.fill") @ 93.33 367.33 39.67×33.67
-                      Fill(cornerRadius: 16) @ 77 348 72×72
-                .onLongPressGesture(gestures: longPress) #sticker-2 @ 165 348 72×72
-                  .onTapGesture(gestures: tap×2) @ 165 348 72×72
-                    .background @ 165 348 72×72
-                      .frame(width: 72, height: 72) @ 165 348 72×72
-                        Image(systemName: "sun.max.fill") @ 181.33 364.67 39.67×38.67
-                      Fill(cornerRadius: 16) @ 165 348 72×72
-                .onLongPressGesture(gestures: longPress) #sticker-3 @ 253 348 72×72
-                  .onTapGesture(gestures: tap×2) @ 253 348 72×72
-                    .background @ 253 348 72×72
-                      .frame(width: 72, height: 72) @ 253 348 72×72
-                        Image(systemName: "star.fill") @ 268.33 365 41.33×38
-                      Fill(cornerRadius: 16) @ 253 348 72×72
-              Text("Drag the card or tap a sticker") #status @ 96.67 444 209×19.33
-              Spacer @ 201 487.33 0×352.67
+                      Fill(cornerRadius: 16) @ 77 348.33 72×72
+                .onLongPressGesture(gestures: longPress) #sticker-2 @ 165 348.33 72×72
+                  .onTapGesture(gestures: tap×2) @ 165 348.33 72×72
+                    .background @ 165 348.33 72×72
+                      .frame(width: 72, height: 72) @ 165 348.33 72×72
+                        Image(systemName: "sun.max.fill") @ 181.33 365 39.67×38.67
+                      Fill(cornerRadius: 16) @ 165 348.33 72×72
+                .onLongPressGesture(gestures: longPress) #sticker-3 @ 253 348.33 72×72
+                  .onTapGesture(gestures: tap×2) @ 253 348.33 72×72
+                    .background @ 253 348.33 72×72
+                      .frame(width: 72, height: 72) @ 253 348.33 72×72
+                        Image(systemName: "star.fill") @ 268.33 365.33 41.33×38
+                      Fill(cornerRadius: 16) @ 253 348.33 72×72
+              Text("Drag the card or tap a sticker") #status @ 96.67 444.33 209×19.33
+              Spacer @ 201 487.67 0×352.33
     NavigationBackground @ 0 0 402×874

@@ -65,6 +65,26 @@ pub const SF_ASCENT: f32 = 1950.0 / 2048.0;
 /// SF Pro's line height per point of size ((1950 + 494) / 2048 em, `UIFont.lineHeight`).
 pub const SF_LINE_HEIGHT: f32 = (1950.0 + 494.0) / 2048.0;
 
+/// Line height per point of size of a one-line `UILabel` set in Arabic script, where UIKit adds
+/// the line metrics of the SF Arabic fallback. Deduced from the large title of
+/// `L38_RightToLeft` on six simulators (iOS 18.6 and 26.2): its label grows by 5.67 pt at 3× and
+/// 5.5 pt at 2×, so the line of 34 pt is between 46.0 and 46.33 pt high. A SwiftUI `Text` does
+/// not grow: its Arabic lines are [`SF_LINE_HEIGHT`] high, as recorded in the same fixture.
+pub const SF_ARABIC_LABEL_LINE_HEIGHT: f32 = 46.2 / 34.0;
+
+/// Whether `text` has a character of the Arabic script blocks, which SF Pro leaves to SF Arabic.
+#[must_use]
+pub fn has_arabic_script(text: &str) -> bool {
+    text.chars().any(|c| {
+        matches!(c,
+            '\u{0600}'..='\u{06FF}'
+            | '\u{0750}'..='\u{077F}'
+            | '\u{0870}'..='\u{08FF}'
+            | '\u{FB50}'..='\u{FDFF}'
+            | '\u{FE70}'..='\u{FEFC}')
+    })
+}
+
 /// Longest text laid out (longer strings are cut, the layout stays bounded).
 pub const MAX_TEXT_BYTES: usize = 64 * 1024;
 

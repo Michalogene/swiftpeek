@@ -12,68 +12,68 @@ AsyncFeedView @ 0 62 402×778
               HStack @ 16 78.33 0×0
               Spacer @ 16 78.33 370×0
               HStack @ 386 78.33 0×0
-        LargeTitle @ 0 100.33 402×51.67
-          .padding @ 0 100.33 110.67×51.67
-            Text("Feed") @ 16 103.33 78.67×40.67
-        Content @ 0 152 402×688
-          .refreshable @ 0 152 402×688
-            .overlay @ 0 152 402×688
-              .background @ 0 152 402×688
-                List(style: insetGrouped) @ 0 152 402×688
-                  .padding @ 0 152 402×458.67
-                    VStack @ 0 152 402×438.67
-                      .padding @ 0 152 402×438.67
-                        Section @ 20 152 362×438.67
-                          .padding @ 20 152 94.67×38.67
-                            Text("6 POSTS") #status @ 40 169 54.67×15.67
-                          .clipShape @ 20 190.67 362×400
-                            .background @ 20 190.67 362×400
-                              VStack @ 20 190.67 362×400
-                                .overlay @ 20 190.67 362×66.67
-                                  Row @ 20 190.67 362×66.67
-                                    .padding @ 20 190.67 176.67×66.67
-                                      VStack(spacing: 4) #post-1 @ 40 201.67 136.67×44.67
-                                        Text("Ava") @ 40 201.67 30×20.33
-                                        Text("Post 1 from page 1") @ 40 226 136.67×20.33
-                                  .padding @ 20 257 362×0.33
-                                    Divider @ 40 257 342×0.33
-                                .overlay @ 20 257.33 362×66.67
-                                  Row @ 20 257.33 362×66.67
-                                    .padding @ 20 257.33 180×66.67
-                                      VStack(spacing: 4) #post-2 @ 40 268.33 140×44.67
-                                        Text("Ben") @ 40 268.33 31×20.33
-                                        Text("Post 2 from page 1") @ 40 292.67 140×20.33
-                                  .padding @ 20 323.67 362×0.33
-                                    Divider @ 40 323.67 342×0.33
-                                .overlay @ 20 324 362×66.67
-                                  Row @ 20 324 362×66.67
-                                    .padding @ 20 324 180.33×66.67
-                                      VStack(spacing: 4) #post-3 @ 40 335 140.33×44.67
-                                        Text("Chloé") @ 40 335 46.67×20.33
-                                        Text("Post 3 from page 1") @ 40 359.33 140.33×20.33
-                                  .padding @ 20 390.33 362×0.33
-                                    Divider @ 40 390.33 342×0.33
-                                .overlay @ 20 390.67 362×66.67
-                                  Row @ 20 390.67 362×66.67
-                                    .padding @ 20 390.67 184.33×66.67
-                                      VStack(spacing: 4) #post-4 @ 40 401.67 144.33×44.67
-                                        Text("Ava") @ 40 401.67 30×20.33
-                                        Text("Post 4 from page 2") @ 40 426 144.33×20.33
-                                  .padding @ 20 457 362×0.33
-                                    Divider @ 40 457 342×0.33
-                                .overlay @ 20 457.33 362×66.67
-                                  Row @ 20 457.33 362×66.67
-                                    .padding @ 20 457.33 183.33×66.67
-                                      VStack(spacing: 4) #post-5 @ 40 468.33 143.33×44.67
-                                        Text("Ben") @ 40 468.33 31×20.33
-                                        Text("Post 5 from page 2") @ 40 492.67 143.33×20.33
-                                  .padding @ 20 523.67 362×0.33
-                                    Divider @ 40 523.67 342×0.33
-                                Row @ 20 524 362×66.67
-                                  .padding @ 20 524 183.67×66.67
-                                    VStack(spacing: 4) #post-6 @ 40 535 143.67×44.67
-                                      Text("Chloé") @ 40 535 46.67×20.33
-                                      Text("Post 6 from page 2") @ 40 559.33 143.67×20.33
-                              SectionBackground(cornerRadius: 10) @ 20 190.67 362×400
-                ListBackground @ 0 152 402×722
+        LargeTitle @ 0 100.33 402×52
+          .padding @ 0 100.33 110.67×52
+            Text("Feed") @ 16 104 78.67×40.67
+        Content @ 0 152.33 402×687.67
+          .refreshable @ 0 152.33 402×687.67
+            .overlay @ 0 152.33 402×687.67
+              .background @ 0 152.33 402×687.67
+                List(style: insetGrouped) @ 0 152.33 402×687.67
+                  .padding @ 0 152.33 402×458.67
+                    VStack @ 0 152.33 402×438.67
+                      .padding @ 0 152.33 402×438.67
+                        Section @ 20 152.33 362×438.67
+                          .padding @ 20 152.33 94.67×38.67
+                            Text("6 POSTS") #status @ 40 169.33 54.67×15.67
+                          .clipShape @ 20 191 362×400
+                            .background @ 20 191 362×400
+                              VStack @ 20 191 362×400
+                                .overlay @ 20 191 362×66.67
+                                  Row @ 20 191 362×66.67
+                                    .padding @ 20 191 176.67×66.67
+                                      VStack(spacing: 4) #post-1 @ 40 202 136.67×44.67
+                                        Text("Ava") @ 40 202 30×20.33
+                                        Text("Post 1 from page 1") @ 40 226.33 136.67×20.33
+                                  .padding @ 20 257.33 362×0.33
+                                    Divider @ 40 257.33 342×0.33
+                                .overlay @ 20 257.67 362×66.67
+                                  Row @ 20 257.67 362×66.67
+                                    .padding @ 20 257.67 180×66.67
+                                      VStack(spacing: 4) #post-2 @ 40 268.67 140×44.67
+                                        Text("Ben") @ 40 268.67 31×20.33
+                                        Text("Post 2 from page 1") @ 40 293 140×20.33
+                                  .padding @ 20 324 362×0.33
+                                    Divider @ 40 324 342×0.33
+                                .overlay @ 20 324.33 362×66.67
+                                  Row @ 20 324.33 362×66.67
+                                    .padding @ 20 324.33 180.33×66.67
+                                      VStack(spacing: 4) #post-3 @ 40 335.33 140.33×44.67
+                                        Text("Chloé") @ 40 335.33 46.67×20.33
+                                        Text("Post 3 from page 1") @ 40 359.67 140.33×20.33
+                                  .padding @ 20 390.67 362×0.33
+                                    Divider @ 40 390.67 342×0.33
+                                .overlay @ 20 391 362×66.67
+                                  Row @ 20 391 362×66.67
+                                    .padding @ 20 391 184.33×66.67
+                                      VStack(spacing: 4) #post-4 @ 40 402 144.33×44.67
+                                        Text("Ava") @ 40 402 30×20.33
+                                        Text("Post 4 from page 2") @ 40 426.33 144.33×20.33
+                                  .padding @ 20 457.33 362×0.33
+                                    Divider @ 40 457.33 342×0.33
+                                .overlay @ 20 457.67 362×66.67
+                                  Row @ 20 457.67 362×66.67
+                                    .padding @ 20 457.67 183.33×66.67
+                                      VStack(spacing: 4) #post-5 @ 40 468.67 143.33×44.67
+                                        Text("Ben") @ 40 468.67 31×20.33
+                                        Text("Post 5 from page 2") @ 40 493 143.33×20.33
+                                  .padding @ 20 524 362×0.33
+                                    Divider @ 40 524 342×0.33
+                                Row @ 20 524.33 362×66.67
+                                  .padding @ 20 524.33 183.67×66.67
+                                    VStack(spacing: 4) #post-6 @ 40 535.33 143.67×44.67
+                                      Text("Chloé") @ 40 535.33 46.67×20.33
+                                      Text("Post 6 from page 2") @ 40 559.67 143.67×20.33
+                              SectionBackground(cornerRadius: 10) @ 20 191 362×400
+                ListBackground @ 0 152.33 402×721.67
     NavigationBackground @ 0 0 402×874

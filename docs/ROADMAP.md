@@ -24,6 +24,7 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | 13 | iOS 26 chrome, devices, Dynamic Type, localization | v0.3 | ✅ done (13a devices, landscape, Dynamic Type; 13b RTL, locales, accessibility inspector, iOS 18 references; 13c Liquid Glass theme; 13d iOS 26 references, landscape glass bars, Inter tracking) |
 | 14 | Real projects at scale | v0.3 | ✅ done (14a asset catalogs, SVG / PDF, project fonts; 14b SwiftPM / Xcode targets, target resources, JPEG, large-project budget; 14c several sessions / windows) |
 | 15 | Ecosystem & community | v0.3 | ✅ done (not published: awaiting OK) |
+| 16 | Release v0.3 | v0.3 | ✅ done (not published: awaiting OK) |
 
 ## v0.1 acceptance criteria (the target of stages 1–9)
 
@@ -347,3 +348,31 @@ devices, issue triage automation. Decisions: ADR-0028.
 - The steps of the symbol and device guides were carried out once as written.
 
 Publishing (push, Pages, Marketplace, Open VSX, labels) stays with the maintainer: `docs/release.md`.
+
+## Stage 16 — Release v0.3
+Everything needed to publish v0.3.0, up to (not including) the tag. No new feature: fix what blocks
+the release, bring the public documentation up to date, build and measure.
+
+- Conformance: explain and fix the `L38_RightToLeft` drifts of the iOS 18 run 50475789815, and commit
+  its references, so that `cargo test` covers right to left on every device.
+- Version 0.3.0 in `Cargo.toml`, the VS Code extension and the agent plugin.
+- README for v0.3; the `[Unreleased]` section of the changelog closed as `[0.3.0]`; outdated notes of
+  earlier handoffs marked as such.
+- `docs/release.md` section 1 on the release build; what `release.yml` will run (the VSIX step has
+  never run there) rehearsed locally.
+- The rows of `docs/manual-checklist.md` still to do by hand, listed for the maintainer.
+
+**Delivered**: the large title rules recorded on six devices (52 pt view, taller line in Arabic script),
+the iOS 18 references of run 50475789815, 0.3.0 everywhere, README and changelog, the Noto license in the
+archive, release notes cut from the changelog. See `docs/handoff/STAGE-16.md`.
+
+**Done when**
+- `cargo xtask conformance compare --fail-on-drift` passes on the references of the six devices, with
+  no `*` entry for `L38_RightToLeft` in `accepted.txt`.
+- fmt, clippy, `cargo test --workspace` and the JavaScript tests pass; a test checks that the changelog
+  has a section for the workspace version and that the README names its archive.
+- The release `swiftpeek.exe` is at most 20 MiB and passes `xtask budgets`; `xtask fuzz` finds nothing;
+  `xtask dist` and `xtask vsix` write the files that `release.yml` attaches to the draft release.
+- The handoff lists what is left to the maintainer: checklist rows, live acceptance, tag, publication.
+
+Pushing, tagging and publishing need the maintainer's explicit OK (`docs/release.md`, sections 2 and 3).

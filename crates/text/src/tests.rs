@@ -444,3 +444,13 @@ fn project_fonts_shape_with_their_own_metrics_and_no_calibration() {
     );
     assert_eq!(unknown.width, inter.width);
 }
+
+#[test]
+fn arabic_script_is_detected_by_its_blocks() {
+    for s in ["العنوان", "Title ٣", "a\u{0750}", "\u{FEFC}"] {
+        assert!(has_arabic_script(s), "{s}");
+    }
+    for s in ["", "Title 3", "כותרת", "日本語", "é…", "\u{FEFF}"] {
+        assert!(!has_arabic_script(s), "{s}");
+    }
+}

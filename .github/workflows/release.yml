@@ -76,5 +76,5 @@ jobs:
           $zip = Get-ChildItem target/dist/*.zip
           $vsix = Get-ChildItem target/dist/*.vsix
           gh release create "${{ github.ref_name }}" --draft --verify-tag `
-            --title "SwiftPeek ${{ github.ref_name }}" --notes-file CHANGELOG.md `
+            --title "SwiftPeek ${{ github.ref_name }}" --notes-file target/dist/release-notes.md `
             $zip.FullName "$($zip.FullName).sha256" $vsix.FullName

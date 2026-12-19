@@ -73,6 +73,14 @@ per-size tracking only needs numbers recorded by the harness.
   (17 Pro / Pro Max / Air) and 168 / 166 / 193 → 187 / 187 / 223 (16 Pro / 16e / SE).
   Remaining iOS 26 differences are accepted with reasons (Arabic line metrics in L38, the
   xxLarge `Label` row, text cascades, the simulator's pixel grid).
+- *Update (Stage 16)*: the L38 difference was not the line metrics of every Arabic text. In the
+  recorded frames a SwiftUI `Text` in Arabic keeps SF Pro's line height (20.33 pt at 17 pt); only the
+  large title, a `UILabel`, grows: by 5.67 pt at 3× and 5.5 pt at 2×, on iOS 18.6 and 26.2, which one
+  line height of 1.353 to 1.363 em explains (`SF_ARABIC_LABEL_LINE_HEIGHT`). On iOS 18 at 3× another
+  0.33 pt came from our title insets (3 + 8 pt around 40.67 pt): the title view is 52 pt high on both
+  systems, as recorded in `navigationBarLarge`. Both are modelled in `Builder::large_title_insets` and
+  the L38 entries left `accepted.txt`. Not recorded: where the Arabic baseline sits in the taller
+  label (SwiftPeek keeps the Latin one), and Hebrew titles (no growth).
 - Every golden image with large or bold text changes slightly (re-blessed and reviewed).
 - The glass paint (fill, rim, shadow), the card radius and the knob shapes are still
   screenshot measurements; a harness screenshot fix is needed to revisit them.

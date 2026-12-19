@@ -35,12 +35,13 @@ dependencies, with the same versions (ADR-0025).
 ## Release archive
 The `swiftpeek-<version>-<target>.zip` built by `cargo xtask dist` ships this file, both
 SwiftPeek licenses and the font and icon licenses (`licenses/Inter-OFL.txt`,
-`licenses/Phosphor-LICENSE.txt`, `licenses/Lucide-LICENSE.txt`) next to `swiftpeek.exe`.
+`licenses/Noto-OFL.txt`, `licenses/Phosphor-LICENSE.txt`, `licenses/Lucide-LICENSE.txt`) next to `swiftpeek.exe`.
 
 ## Bundled fonts
 | Asset | License | Where |
 |---|---|---|
 | Inter 4.1 variable (`InterVariable.ttf`, Rasmus Andersson, from github.com/rsms/inter tag v4.1) | SIL Open Font License 1.1 | `assets/fonts/inter/` (license text in `LICENSE.txt`), embedded in `swiftpeek.exe` |
+| Noto Sans Arabic and Noto Sans Hebrew (subsets; The Noto Project Authors, from github.com/google/fonts) | SIL Open Font License 1.1 | `assets/fonts/noto/` (license text in `LICENSE.txt`, how they were reduced in `README.md`), embedded in `swiftpeek.exe` |
 
 ## Bundled icons (Stage 5)
 Only the SVG files used by `crates/symbols/mapping.txt` are vendored; `cargo xtask symbols`

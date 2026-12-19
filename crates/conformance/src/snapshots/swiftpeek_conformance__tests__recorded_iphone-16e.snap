@@ -8,7 +8,7 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | device | system | previews | views | exact | text | drift | accepted | missing-swiftpeek | missing-simulator | offscreen |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `iphone-16e` | iOS 18.6 · SwiftPeek conformance iphone-16e · Xcode 16.4 | 54 | 329 | 187 | 127 | 0 | 15 | 0 | 0 | 0 |
+| `iphone-16e` | iOS 18.6 · SwiftPeek conformance iphone-16e · Xcode 16.4 | 59 | 383 | 237 | 131 | 0 | 15 | 0 | 0 | 0 |
 
 ## iPhone 16e (`iphone-16e`)
 
@@ -76,8 +76,8 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `sign-out` | text | 32 360.67 65×20.33 | 32 360.83 66×20.33 | 0 | -0.17 | -1 | 0 |
-| `footer` | text | 32 398.67 202.67×15.67 | 32 399 201.33×15.67 | 0 | -0.33 | 1.33 | 0 |
+| `sign-out` | text | 32 361 65×20.33 | 32 360.83 66×20.33 | 0 | 0.17 | -1 | 0 |
+| `footer` | text | 32 399 202.67×15.67 | 32 399 201.33×15.67 | 0 | 0 | 1.33 | 0 |
 
 #### hig/Contrast.swift #0
 
@@ -435,4 +435,23 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 - Accepted (`bar`): a flexible Color beside a text takes the width the text leaves; "Trailing" is 0.67 pt narrower in Inter
 
-13 of 54 previews have every view within the strict tolerance.
+#### layout/L38_RightToLeft.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `hello` | text | 292 199.33 36×20 | 291 199.17 37×20.33 | 1 | 0.17 | -1 | -0.33 |
+| `number` | text | 32 199.33 57×20 | 32 199.17 55.67×20.33 | 0 | 0.17 | 1.33 | -0.33 |
+
+#### layout/L38_RightToLeft.swift #1
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `leading` | text | 281.33 414.33 92.67×20.33 | 280.33 414.17 93.67×20.33 | 1 | 0.17 | -1 | 0 |
+
+#### layout/L39_TextWidths.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `r17` | text | 16 286.33 95×20.33 | 16 286.17 95.67×20.33 | 0 | 0.17 | -0.67 | 0 |
+
+15 of 59 previews have every view within the strict tolerance.

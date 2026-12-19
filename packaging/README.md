@@ -9,7 +9,7 @@ Templates filled in by `cargo xtask dist <swiftpeek.exe> --repo <owner/name>` (p
 | GitHub Releases | — | `.github/workflows/release.yml` builds, gates and uploads to a **draft** release; publishing the draft is manual |
 | Scoop | `scoop/swiftpeek.json` | a bucket repository (`scoop bucket add swiftpeek https://github.com/<owner>/scoop-swiftpeek`), or a PR to `ScoopInstaller/Extras` once the project is known |
 | winget | `winget/SwiftPeek.SwiftPeek*.yaml` | `winget validate --manifest target/dist/winget`, then a PR to `microsoft/winget-pkgs` (`manifests/s/SwiftPeek/SwiftPeek/<version>/`), e.g. with `wingetcreate submit` |
-| crates.io | — | not in v0.1 (`publish = false`; the binary needs MSVC and is distributed prebuilt) |
+| crates.io | — | not published (`publish = false`; the binary needs MSVC and is distributed prebuilt) |
 
 The archive holds `swiftpeek.exe` at its root (winget `NestedInstallerType: portable`, Scoop
 `bin`), the README, both licenses, `THIRD_PARTY_NOTICES.md` and the font / icon licenses under

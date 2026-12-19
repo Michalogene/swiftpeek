@@ -37,9 +37,6 @@ layout/L28_TabsDark.swift unavailable SwiftUI leaves ContentUnavailableView off 
 layout/L28_TabsDark.swift group-box follows the unrounded height of the ContentUnavailableView above it
 
 # iOS 26.2 references (Stage 13d): the 17 Pro, 17 Pro Max and Air under the IOS26 theme.
-layout/L38_RightToLeft.swift * [iphone-17-pro] y follows the Arabic large title and section header, 5.5 pt taller in UIKit (SF Arabic line metrics) than with the Noto Sans Arabic fallback; x and sizes match
-layout/L38_RightToLeft.swift * [iphone-17-pro-max] y follows the Arabic large title and section header, 5.5 pt taller in UIKit (SF Arabic line metrics) than with the Noto Sans Arabic fallback; x and sizes match
-layout/L38_RightToLeft.swift * [iphone-air] y follows the Arabic large title and section header, 5.5 pt taller in UIKit (SF Arabic line metrics) than with the Noto Sans Arabic fallback; x and sizes match
 layout/L36_DynamicType.swift label-row [iphone-17-pro] at xxLarge an iOS 26 Label row grows to its icon (60 pt) while the label keeps its title's height; SwiftPeek centres the icon on the title without growing the row (1 pt)
 layout/L36_DynamicType.swift label-row [iphone-17-pro-max] at xxLarge an iOS 26 Label row grows to its icon (60 pt) while the label keeps its title's height; SwiftPeek centres the icon on the title without growing the row (1 pt)
 layout/L36_DynamicType.swift label-row [iphone-air] at xxLarge an iOS 26 Label row grows to its icon (60 pt) while the label keeps its title's height; SwiftPeek centres the icon on the title without growing the row (1 pt)

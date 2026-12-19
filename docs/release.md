@@ -37,11 +37,12 @@ git push origin v<version>          # needs the maintainer's explicit OK
 ```
 `.github/workflows/release.yml` checks the tag against the workspace version, builds, runs the
 budgets (1 s startup hard limit on shared runners), signs when SignPath is configured, runs
-`xtask dist` and creates the draft release with the zip and its `.sha256`. The `dist`
+`xtask dist` and `xtask vsix`, and creates the draft release with the zip, its `.sha256` and the
+VSIX. Its text is the changelog section of the version (`target/dist/release-notes.md`). The `dist`
 artifact of the run also holds the filled-in Scoop and winget manifests.
 
 ## 3. Publish (explicit OK)
-1. Review the draft release notes (from `CHANGELOG.md`) and publish the draft.
+1. Review the draft release notes (the version's section of `CHANGELOG.md`) and publish the draft.
 2. Scoop: commit `scoop/swiftpeek.json` to the bucket repository.
 3. winget: `winget validate --manifest <dir>` then a PR to `microsoft/winget-pkgs` under
    `manifests/s/SwiftPeek/SwiftPeek/<version>/` (for example with `wingetcreate submit`).
