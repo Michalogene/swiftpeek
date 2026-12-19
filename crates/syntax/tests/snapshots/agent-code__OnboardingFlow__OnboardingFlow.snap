@@ -1,0 +1,13 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 5614  lines: 184
+nodes: 1804 (1193 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  enum OnboardingPage
+    48  struct OnboardingFlow
+   177  #Preview
+   181  #Preview Dark
+diagnostics: none

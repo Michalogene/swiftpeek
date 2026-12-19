@@ -1,0 +1,14 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 9855  lines: 316
+nodes: 3378 (2238 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  struct Track
+    20  class PlayerModel
+   126  struct MusicPlayer
+   309  #Preview
+   313  #Preview Queue
+diagnostics: none

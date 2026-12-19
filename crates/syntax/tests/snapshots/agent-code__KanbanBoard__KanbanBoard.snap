@@ -1,0 +1,17 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 8037  lines: 241
+nodes: 2737 (1807 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     2  import UniformTypeIdentifiers
+     4  enum Priority
+    26  enum KanbanStatus
+    53  struct KanbanCard
+    76  class KanbanBoardModel
+   101  struct KanbanBoard
+   234  #Preview
+   238  #Preview Dark
+diagnostics: none

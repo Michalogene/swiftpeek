@@ -1,0 +1,340 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(import PhotosUI @2:1)
+(struct ProfileFields @4:1
+  (: Equatable)
+  (var @5:5 firstName = "Maya")
+  (var @6:5 lastName = "Lindqvist")
+  (var @7:5 username = "maya.l")
+  (var @8:5 email = "maya@example.com")
+  (var @9:5 website = "")
+  (var @10:5 bio = "Product designer. Coffee first.")
+  (var @12:5 firstNameError : String?
+    (get
+      (?:
+        (. (call (. firstName trimmingCharacters) (in: .whitespaces)) isEmpty)
+        "First name is required."
+        nil)))
+  (var @16:5 lastNameError : String?
+    (get
+      (?:
+        (. (call (. lastName trimmingCharacters) (in: .whitespaces)) isEmpty)
+        "Last name is required."
+        nil)))
+  (var @20:5 usernameError : String?
+    (get
+      (?:
+        (== (call (. (call (. username lowercased)) wholeMatch) (of: (regex "/[a-z0-9._]{3,20}/"))) nil)
+        "Use 3 to 20 letters, numbers, dots or underscores."
+        nil)))
+  (var @26:5 emailError : String?
+    (get
+      (?:
+        (== (call (. email wholeMatch) (of: (regex "/[^@\\s]+@[^@\\s]+\\.[^@\\s]+/"))) nil)
+        "Enter a valid email address."
+        nil)))
+  (var @30:5 websiteError : String?
+    (get
+      (guard @31:9 (cond (prefix! (. website isEmpty))) (else (return nil)))
+      (guard @32:9
+        (cond (let? url = (call URL (string: website))) (== (. url scheme) "https") (!= (. url host) nil))
+        (else (return "Use a full https:// address.")))
+      (return nil)))
+  (var @38:5 bioError : String?
+    (get (?: (> (. bio count) 160) "Keep your bio under 160 characters." nil)))
+  (var @42:5 isValid : Bool
+    (get
+      (call
+        (. (array firstNameError lastNameError usernameError emailError websiteError bioError) allSatisfy)
+        (trailing (closure (== $0 nil)))))))
+(struct ProfileEditor @48:1
+  (: View)
+  (enum Field @49:5
+    (: Hashable CaseIterable)
+    (case @50:9 (firstName) (lastName) (username) (email) (website) (bio)))
+  (var @53:5 (@Environment \.dismiss) private dismiss)
+  (var @54:5 @State private fields = (call ProfileFields))
+  (var @55:5 @State private avatar : Image?)
+  (var @56:5 @State private photoItem : PhotosPickerItem?)
+  (var @57:5 @State private showErrors = false)
+  (var @58:5 @State private isSaving = false)
+  (var @59:5 @FocusState private focus : Field?)
+  (var @61:5 private isDirty : Bool (get (!= fields (call ProfileFields))))
+  (var @65:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call Form
+                                      (trailing
+                                        (closure
+                                          (call (. (call Section (trailing (closure avatarHeader))) listRowBackground) (. Color clear))
+                                          (call Section "Name"
+                                            (trailing
+                                              (closure
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call
+                                                          (.
+                                                            (call (. (call TextField "First name" (text: (. $fields firstName))) textContentType) .givenName)
+                                                            focused)
+                                                          $focus
+                                                          (equals: .firstName))
+                                                        submitLabel)
+                                                      .next)
+                                                    onSubmit)
+                                                  (trailing (closure (call move (from: .firstName)))))
+                                                (call fieldError (. fields firstNameError))
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call
+                                                          (.
+                                                            (call (. (call TextField "Last name" (text: (. $fields lastName))) textContentType) .familyName)
+                                                            focused)
+                                                          $focus
+                                                          (equals: .lastName))
+                                                        submitLabel)
+                                                      .next)
+                                                    onSubmit)
+                                                  (trailing (closure (call move (from: .lastName)))))
+                                                (call fieldError (. fields lastNameError)))))
+                                          (call Section
+                                            (trailing
+                                              (closure
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call
+                                                          (.
+                                                            (call
+                                                              (.
+                                                                (call
+                                                                  (. (call TextField "Username" (text: (. $fields username))) textInputAutocapitalization)
+                                                                  .never)
+                                                                autocorrectionDisabled))
+                                                            focused)
+                                                          $focus
+                                                          (equals: .username))
+                                                        submitLabel)
+                                                      .next)
+                                                    onSubmit)
+                                                  (trailing (closure (call move (from: .username)))))
+                                                (call fieldError (. fields usernameError))
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call
+                                                          (.
+                                                            (call
+                                                              (.
+                                                                (call
+                                                                  (.
+                                                                    (call (. (call TextField "Email" (text: (. $fields email))) textContentType) .emailAddress)
+                                                                    keyboardType)
+                                                                  .emailAddress)
+                                                                textInputAutocapitalization)
+                                                              .never)
+                                                            focused)
+                                                          $focus
+                                                          (equals: .email))
+                                                        submitLabel)
+                                                      .next)
+                                                    onSubmit)
+                                                  (trailing (closure (call move (from: .email)))))
+                                                (call fieldError (. fields emailError))))
+                                            (trailing header: (closure (call Text "Account")))
+                                            (trailing footer: (closure (call Text "Your email is never shown publicly."))))
+                                          (call Section "Profile"
+                                            (trailing
+                                              (closure
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call
+                                                          (.
+                                                            (call
+                                                              (.
+                                                                (call
+                                                                  (.
+                                                                    (call (. (call TextField "Website" (text: (. $fields website))) keyboardType) .URL)
+                                                                    textContentType)
+                                                                  .URL)
+                                                                textInputAutocapitalization)
+                                                              .never)
+                                                            focused)
+                                                          $focus
+                                                          (equals: .website))
+                                                        submitLabel)
+                                                      .next)
+                                                    onSubmit)
+                                                  (trailing (closure (call move (from: .website)))))
+                                                (call fieldError (. fields websiteError))
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call (. (call TextField "Bio" (text: (. $fields bio)) (axis: .vertical)) lineLimit) (... 3 6))
+                                                        focused)
+                                                      $focus
+                                                      (equals: .bio))
+                                                    submitLabel)
+                                                  .done)
+                                                (call HStack
+                                                  (trailing
+                                                    (closure
+                                                      (call fieldError (. fields bioError))
+                                                      (call Spacer)
+                                                      (call
+                                                        (.
+                                                          (call
+                                                            (. (call Text (str (\ (. (. fields bio) count)) "/160")) font)
+                                                            (call (. .caption monospacedDigit)))
+                                                          foregroundStyle)
+                                                        .secondary))))))))))
+                                    scrollDismissesKeyboard)
+                                  .interactively)
+                                animation)
+                              .smooth
+                              (value: showErrors))
+                            navigationTitle)
+                          "Edit Profile")
+                        navigationBarTitleDisplayMode)
+                      .inline)
+                    interactiveDismissDisabled)
+                  (&& isDirty (prefix! isSaving)))
+                toolbar)
+              (trailing
+                (closure
+                  (call ToolbarItem
+                    (placement: .cancellationAction)
+                    (trailing (closure (call Button "Cancel" (trailing (closure (call dismiss)))))))
+                  (call ToolbarItem
+                    (placement: .confirmationAction)
+                    (trailing
+                      (closure
+                        (call
+                          (.
+                            (call Button
+                              (action: save)
+                              (trailing
+                                (closure (if @142:25 (cond isSaving) (then (call ProgressView)) (else (call Text "Save"))))))
+                            disabled)
+                          isSaving))))))))))))
+  (var @154:5 private avatarHeader : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call VStack
+                (spacing: 12)
+                (trailing
+                  (closure
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call Group
+                              (trailing
+                                (closure
+                                  (if @157:17
+                                    (cond (let? avatar))
+                                    (then (call (. (call (. avatar resizable)) scaledToFill)))
+                                    (else
+                                      (call
+                                        (. (call (. (call Image (systemName: "person.crop.circle.fill")) resizable)) foregroundStyle)
+                                        .tertiary))))))
+                            frame)
+                          (width: 104)
+                          (height: 104))
+                        clipShape)
+                      (call Circle))
+                    (call PhotosPicker
+                      (selection: $photoItem)
+                      (matching: .images)
+                      (trailing (closure (call Label "Change photo" (systemImage: "photo.on.rectangle"))))))))
+              frame)
+            (maxWidth: .infinity))
+          onChange)
+        (of: photoItem)
+        (trailing
+          (closure (params (_) (newItem)) (call Task (trailing (closure (await (call loadPhoto newItem))))))))))
+  (func fieldError @181:5 @ViewBuilder private
+    (params (_ message : String?))
+    ->
+    some View
+    (body
+      (if @183:9
+        (cond showErrors (let? message))
+        (then
+          (call
+            (.
+              (call
+                (.
+                  (call (. (call Label message (systemImage: "exclamationmark.circle.fill")) font) .caption)
+                  foregroundStyle)
+                .red)
+              transition)
+            (call (. .opacity combined) (with: (call .move (edge: .top)))))))))
+  (func loadPhoto @191:5 private
+    (params (_ item : PhotosPickerItem?))
+    async
+    (body
+      (guard @192:9
+        (cond
+          (let? item)
+          (let? data = (try? (await (call (. item loadTransferable) (type: (. Data self))))))
+          (let? uiImage = (call UIImage (data: data))))
+        (else (return)))
+      (= avatar (call Image (uiImage: uiImage)))))
+  (func move @198:5 private
+    (params (from field : Field))
+    (body
+      (let @199:9 all = (. Field allCases))
+      (guard @200:9
+        (cond (let? index = (call (. all firstIndex) (of: field))) (< (+ index 1) (. all count)))
+        (else (= focus nil) (return)))
+      (= focus (subscript all (+ index 1)))))
+  (var @207:5 private firstInvalidField : Field
+    (get
+      (if @208:9 (cond (!= (. fields firstNameError) nil)) (then (return .firstName)))
+      (if @209:9 (cond (!= (. fields lastNameError) nil)) (then (return .lastName)))
+      (if @210:9 (cond (!= (. fields usernameError) nil)) (then (return .username)))
+      (if @211:9 (cond (!= (. fields emailError) nil)) (then (return .email)))
+      (if @212:9 (cond (!= (. fields websiteError) nil)) (then (return .website)))
+      (return .bio)))
+  (func save @216:5 private
+    (params)
+    (body
+      (= showErrors true)
+      (guard @218:9 (cond (. fields isValid)) (else (= focus firstInvalidField) (return)))
+      (= isSaving true)
+      (call Task
+        (trailing
+          (closure
+            (try? (await (call (. Task sleep) (for: (call .seconds 1)))))
+            (= isSaving false)
+            (call dismiss)))))))
+(#Preview (trailing (closure (call ProfileEditor))))
+(#Preview "Dark" (trailing (closure (call (. (call ProfileEditor) preferredColorScheme) .dark))))

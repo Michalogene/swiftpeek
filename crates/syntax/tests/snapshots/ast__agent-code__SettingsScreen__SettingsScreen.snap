@@ -1,0 +1,322 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(enum AppTheme @3:1
+  (: String CaseIterable Identifiable)
+  (case @4:5 (system = "System"))
+  (case @5:5 (light = "Light"))
+  (case @6:5 (dark = "Dark"))
+  (var @8:5 id : String (get rawValue))
+  (var @10:5 colorScheme : ColorScheme?
+    (get
+      (switch @11:9 self (case (.system) (do nil)) (case (.light) (do .light)) (case (.dark) (do .dark))))))
+(enum SettingsRoute @19:1
+  (: Hashable)
+  (case @20:5 (account))
+  (case @21:5 (notifications))
+  (case @22:5 (appearance))
+  (case @23:5 (privacy))
+  (case @24:5 (about)))
+(struct SettingsScreen @27:1
+  (: View)
+  (var @28:5 (@AppStorage "theme") private theme : AppTheme = .system)
+  (var @29:5 (@AppStorage "username") private username = "Maya Lindqvist")
+  (var @30:5 (@AppStorage "email") private email = "maya@example.com")
+  (var @31:5 (@AppStorage "notificationsEnabled") private notificationsEnabled = true)
+  (var @32:5 (@AppStorage "weeklyDigestHour") private digestHour = 9)
+  (var @33:5 (@AppStorage "fontScale") private fontScale = 1.0)
+  (var @34:5 (@AppStorage "analyticsOptIn") private analyticsOptIn = false)
+  (var @35:5 @State private path : [SettingsRoute] = (array))
+  (var @36:5 @State private isConfirmingSignOut = false)
+  (var @38:5 body : some View
+    (get
+      (call
+        (.
+          (call NavigationStack
+            (path: $path)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call Form
+                              (trailing
+                                (closure
+                                  (call Section
+                                    (trailing
+                                      (closure (call NavigationLink (value: (. SettingsRoute account)) (trailing (closure profileRow))))))
+                                  (call Section "Preferences"
+                                    (trailing
+                                      (closure
+                                        (call NavigationLink
+                                          (value: (. SettingsRoute notifications))
+                                          (trailing (closure (call Label "Notifications" (systemImage: "bell.badge")))))
+                                        (call NavigationLink
+                                          (value: (. SettingsRoute appearance))
+                                          (trailing
+                                            (closure (call (. (call Label "Appearance" (systemImage: "paintbrush")) badge) (. theme rawValue))))))))
+                                  (call Section "Privacy"
+                                    (trailing
+                                      (closure
+                                        (call Toggle "Share anonymous usage" (isOn: $analyticsOptIn))
+                                        (call NavigationLink
+                                          (value: (. SettingsRoute privacy))
+                                          (trailing (closure (call Label "Data & Privacy" (systemImage: "hand.raised"))))))))
+                                  (call Section
+                                    (trailing
+                                      (closure
+                                        (call NavigationLink
+                                          (value: (. SettingsRoute about))
+                                          (trailing (closure (call Label "About" (systemImage: "info.circle")))))
+                                        (call LabeledContent "Version" (value: "4.2.1 (318)")))))
+                                  (call Section
+                                    (trailing
+                                      (closure
+                                        (call Button "Sign out" (role: .destructive) (trailing (closure (= isConfirmingSignOut true))))))))))
+                            navigationTitle)
+                          "Settings")
+                        navigationDestination)
+                      (for: (. SettingsRoute self))
+                      (trailing (closure (params (route)) (call destination (for: route)))))
+                    confirmationDialog)
+                  "Sign out of Tidewater?"
+                  (isPresented: $isConfirmingSignOut)
+                  (titleVisibility: .visible)
+                  (trailing
+                    (closure
+                      (call Button "Sign out" (role: .destructive) (trailing (closure (call (. path removeAll)))))
+                      (call Button "Cancel" (role: .cancel) (trailing (closure)))))))))
+          preferredColorScheme)
+        (. theme colorScheme))))
+  (var @91:5 private profileRow : some View
+    (get
+      (call
+        (.
+          (call HStack
+            (spacing: 14)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call (. (call (. (call Text initials) font) (call (. .title3 bold))) foregroundStyle) .white)
+                        frame)
+                      (width: 56)
+                      (height: 56))
+                    background)
+                  (call LinearGradient
+                    (colors: (array .teal .indigo))
+                    (startPoint: .topLeading)
+                    (endPoint: .bottomTrailing))
+                  (in: (call Circle)))
+                (call VStack
+                  (alignment: .leading)
+                  (spacing: 2)
+                  (trailing
+                    (closure
+                      (call (. (call Text username) font) .headline)
+                      (call (. (call (. (call Text email) font) .subheadline) foregroundStyle) .secondary)))))))
+          padding)
+        .vertical
+        4)))
+  (var @112:5 private initials : String
+    (get
+      (call
+        (.
+          (call
+            (. (call (. (call (. username split) (separator: " ")) compactMap) \.first) map)
+            (trailing (closure (call String $0))))
+          joined))))
+  (func destination @120:5 @ViewBuilder private
+    (params (for route : SettingsRoute))
+    ->
+    some View
+    (body
+      (switch @122:9 route
+        (case (.account) (do (call AccountSettings (username: $username) (email: $email))))
+        (case
+          (.notifications)
+          (do (call NotificationSettings (enabled: $notificationsEnabled) (digestHour: $digestHour))))
+        (case (.appearance) (do (call AppearanceSettings (theme: $theme) (fontScale: $fontScale))))
+        (case (.privacy) (do (call PrivacySettings)))
+        (case (.about) (do (call AboutSettings)))))))
+(struct AccountSettings @137:1 private
+  (: View)
+  (var @138:5 @Binding username : String)
+  (var @139:5 @Binding email : String)
+  (var @141:5 body : some View
+    (get
+      (call
+        (.
+          (call Form
+            (trailing
+              (closure
+                (call Section "Profile"
+                  (trailing
+                    (closure
+                      (call (. (call TextField "Name" (text: $username)) textContentType) .name)
+                      (call
+                        (.
+                          (call
+                            (. (call (. (call TextField "Email" (text: $email)) textContentType) .emailAddress) keyboardType)
+                            .emailAddress)
+                          textInputAutocapitalization)
+                        .never))))
+                (call Section "Account"
+                  (trailing (closure (call NavigationLink "Manage devices" (trailing (closure (call DevicesList))))))))))
+          navigationTitle)
+        "Account"))))
+(struct DevicesList @161:1 private
+  (: View)
+  (let @162:5 private devices = (array "iPhone 16 Pro" "iPad Air" "MacBook Pro"))
+  (var @164:5 body : some View
+    (get
+      (call
+        (.
+          (call List devices
+            (id: \.self)
+            (trailing
+              (closure
+                (params (device))
+                (call Label device (systemImage: (?: (call (. device hasPrefix) "Mac") "laptopcomputer" "iphone"))))))
+          navigationTitle)
+        "Devices"))))
+(struct NotificationSettings @172:1 private
+  (: View)
+  (var @173:5 @Binding enabled : Bool)
+  (var @174:5 @Binding digestHour : Int)
+  (var @176:5 body : some View
+    (get
+      (call
+        (.
+          (call Form
+            (trailing
+              (closure
+                (call Section
+                  (trailing (closure (call Toggle "Allow notifications" (isOn: $enabled))))
+                  (trailing footer:
+                    (closure (call Text "You can change which alerts appear in Notification Center."))))
+                (call Section "Weekly digest"
+                  (trailing
+                    (closure
+                      (call
+                        (. (call Stepper (str "Send at " (\ hourLabel)) (value: $digestHour) (in: (... 5 11))) disabled)
+                        (prefix! enabled))))))))
+          navigationTitle)
+        "Notifications")))
+  (var @191:5 private hourLabel : String
+    (get
+      (??
+        (call
+          (.
+            (?
+              (call (. (. Calendar current) date) (bySettingHour: digestHour) (minute: 0) (second: 0) (of: .now)))
+            formatted)
+          (date: .omitted)
+          (time: .shortened))
+        (str (\ digestHour) ":00")))))
+(struct AppearanceSettings @197:1 private
+  (: View)
+  (var @198:5 @Binding theme : AppTheme)
+  (var @199:5 @Binding fontScale : Double)
+  (var @201:5 body : some View
+    (get
+      (call
+        (.
+          (call Form
+            (trailing
+              (closure
+                (call Section "Theme"
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call Picker "Theme"
+                                (selection: $theme)
+                                (trailing
+                                  (closure
+                                    (call ForEach
+                                      (. AppTheme allCases)
+                                      (trailing (closure (params (option)) (call (. (call Text (. option rawValue)) tag) option)))))))
+                              pickerStyle)
+                            .inline)
+                          labelsHidden)))))
+                (call Section "Text size"
+                  (trailing
+                    (closure
+                      (call Slider
+                        (value: $fontScale)
+                        (in: (... 0.85 1.3))
+                        (step: 0.05)
+                        (trailing (closure (call Text "Scale")))
+                        (trailing minimumValueLabel: (closure (call (. (call Text "A") font) .caption)))
+                        (trailing maximumValueLabel: (closure (call (. (call Text "A") font) .title))))
+                      (call
+                        (. (call Text "The quick brown fox jumps over the lazy dog.") font)
+                        (call .system (size: (* 17 fontScale))))))))))
+          navigationTitle)
+        "Appearance"))))
+(struct PrivacySettings @228:1 private
+  (: View)
+  (var @229:5 (@AppStorage "iCloudSync") private iCloudSync = true)
+  (var @230:5 (@AppStorage "biometricLock") private biometricLock = false)
+  (var @232:5 body : some View
+    (get
+      (call
+        (.
+          (call Form
+            (trailing
+              (closure
+                (call Section
+                  (trailing
+                    (closure
+                      (call Toggle "Sync with iCloud" (isOn: $iCloudSync))
+                      (call Toggle "Require Face ID to open" (isOn: $biometricLock))))
+                  (trailing footer: (closure (call Text "Data is encrypted on device before it is synced."))))
+                (call Section
+                  (trailing
+                    (closure (call NavigationLink "Export my data" (trailing (closure (call ExportDataView))))))))))
+          navigationTitle)
+        "Data & Privacy"))))
+(struct ExportDataView @250:1 private
+  (: View)
+  (var @251:5 body : some View
+    (get
+      (call
+        (.
+          (call ContentUnavailableView "Export ready in 24 hours"
+            (systemImage: "square.and.arrow.up")
+            (description: (call Text "We'll notify you when your archive is ready to download.")))
+          navigationTitle)
+        "Export"))))
+(struct AboutSettings @261:1 private
+  (: View)
+  (var @262:5 body : some View
+    (get
+      (call
+        (.
+          (call List
+            (trailing
+              (closure
+                (call Section
+                  (trailing
+                    (closure
+                      (call LabeledContent "App" (value: "Tidewater"))
+                      (call LabeledContent "Build" (value: "318"))
+                      (call LabeledContent "Last update" (value: "Dec 4, 2026")))))
+                (call Section "Legal"
+                  (trailing
+                    (closure
+                      (call Link "Terms of Service" (destination: (! (call URL (string: "https://example.com/terms")))))
+                      (call Link "Privacy Policy" (destination: (! (call URL (string: "https://example.com/privacy")))))))))))
+          navigationTitle)
+        "About"))))
+(#Preview (trailing (closure (call SettingsScreen))))
+(#Preview "Dark" (trailing (closure (call (. (call SettingsScreen) preferredColorScheme) .dark))))

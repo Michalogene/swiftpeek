@@ -4,6 +4,9 @@ Each stage is done in **its own Claude Code conversation**. A stage ends with gr
 handoff note in `docs/handoff/STAGE-NN.md`, an updated status table below, a commit, and the
 prompt that starts the next stage (protocol in `CLAUDE.md`).
 
+Stages 17 to 20 (v0.4) are the exception: the maintainer wants one autonomous run. Each still ends with
+green tests, a handoff, the status table and a commit, then the next one starts in the same conversation.
+
 ## Status
 
 | # | Stage | Milestone | Status |
@@ -25,6 +28,10 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | 14 | Real projects at scale | v0.3 | ✅ done (14a asset catalogs, SVG / PDF, project fonts; 14b SwiftPM / Xcode targets, target resources, JPEG, large-project budget; 14c several sessions / windows) |
 | 15 | Ecosystem & community | v0.3 | ✅ done (extension not on the Marketplace yet) |
 | 16 | Release v0.3 | v0.3 | ✅ done (published on GitHub) |
+| 17 | Real code: measure, find every preview, language faults | v0.4 | ⏳ next |
+| 18 | Real code: data and state | v0.4 | — |
+| 19 | Real code: drawing and interaction | v0.4 | — |
+| 20 | Release v0.4 | v0.4 | — |
 
 ## v0.1 acceptance criteria (the target of stages 1–9)
 
@@ -376,3 +383,80 @@ archive, release notes cut from the changelog. See `docs/handoff/STAGE-16.md`.
 - The handoff lists what is left to the maintainer: checklist rows, live acceptance, tag, publication.
 
 Pushing, tagging and publishing need the maintainer's explicit OK (`docs/release.md`, sections 2 and 3).
+
+## v0.4 — Modern SwiftUI as people and agents write it (stages 17–20)
+0.3.0 never crashed on 528 files of real projects, but 152 of the 417 recent ones came out as a grey
+placeholder. v0.4 has one goal: the modern SwiftUI that developers and AI agents write today (iOS 17 and
+18, `#Preview`, `@Observable`, SwiftData, async loading) previews correctly. Baseline, causes and method:
+`docs/real-code.md`.
+
+**Priorities**, in this order when two things compete: the screens of `fixtures/agent-code/`; causes found
+in several recent projects; causes found in one. Count files and projects, not diagnostics. Work on the
+general cause, never on one project's names.
+
+**Out of scope**: drawing UIKit, MapKit or web content; the network; sources of remote packages; APIs that
+only old code uses, unless they cost a line in the registry; iOS 26 finishing touches; Windows on ARM.
+MovieSwiftUI and ACHNBrowserUI stay in the survey as a regression check, not as a target.
+
+**For every stage**: the golden rules hold (total stages, determinism, 20 MiB and startup budgets, an ADR
+for architectural changes). New values must stay deterministic: fixed clock, seeded randomness, no disk and
+no network. Where there is no Simulator reference, say "unverified" in the handoff.
+
+## Stage 17 — Real code: measure, find every preview, language faults (v0.4)
+- `cargo xtask real-code`: fetch the pinned projects into `target/`, render the listed files in parallel,
+  print the table of `docs/real-code.md`, rank causes by files and projects, compare with a baseline file.
+  First check that it reproduces the 0.3.0 numbers. It needs the network, so it is not part of `cargo test`.
+- `fixtures/agent-code/` in `cargo test`: no panic, diagnostics in a snapshot, goldens once a screen is right.
+- Every preview is found: the files that the project index loses (Home Assistant), `previews` with
+  `if #available`.
+- Language: integer literals next to `%` and in mixed `Int` / `Double` expressions, `.member` lookup with
+  the right contextual type, "not callable" values, `#if` inside modifier chains, supported modifiers
+  refused on valid receivers, custom property wrappers with their projected value.
+- A diagnostic is never drawn as the text of a screen.
+- Cold open of a very large repository: measure alone, find what dominates, fix it if it is ours.
+
+**Done when**: `xtask real-code` is committed with the reproduced baseline; no file of the sample with a live
+preview answers "0 preview(s)"; each language case of `docs/real-code.md` has a test and passes.
+
+## Stage 18 — Real code: data and state (v0.4)
+- Foundation as screens use it: `Data`, `JSONDecoder` / `JSONEncoder` with `Codable` synthesis and the
+  common strategies, `Decimal`, `Measurement`, `DateFormatter` and friends, `NSLocalizedString`,
+  `String.LocalizationValue`, seeded `srand48` / `drand48`.
+- SwiftData in memory: `@Model`, `ModelContainer`, `ModelConfiguration`, `modelContext` (insert, delete,
+  save, fetch), `@Query` with sort and filter, `.modelContainer`, relationships as plain references.
+- State: custom `EnvironmentKey` and `@Entry`, `StateObject(wrappedValue:)`, the Combine subset that view
+  models use (`PassthroughSubject`, `CurrentValueSubject`, `sink`, `assign`, `onReceive`).
+- Inert but harmless: `Logger`, `NSLock`, `Mutex`, `NotificationCenter`, `DispatchQueue.main` on virtual
+  time, `URLSession` failing like a device that is offline.
+
+**Done when**: ExpenseList, ProductCatalog and WeatherHome show their content, and adding an expense in the
+first one updates the list; each data and state case of `docs/real-code.md` has a test and passes.
+
+## Stage 19 — Real code: drawing and interaction (v0.4)
+- `rotationEffect`, `mask`, `blur`, `blendMode`, `Canvas` (paths, text, images), `TimelineView` on virtual
+  time, `visualEffect`, preferences and anchors, `ModifiedContent`, more `ContentUnavailableView` and
+  toolbar forms.
+- `draggable` / `dropDestination`, `scrollTargetBehavior(.viewAligned)`, options of symbol effects and
+  haptics accepted without a warning, `PhotosPicker` drawn as its label.
+- Colors and images that come through UIKit: `UIColor` initializers and system colors, `Color(uiColor:)`,
+  `Image(uiImage:)` from project assets.
+- Then whatever `xtask real-code` ranks first.
+
+**Done when**: the twelve agent screens have no grey area, no error and no warning about a public SwiftUI
+API, each one reviewed by eye and covered by a golden; cases added to the conformance harness for the new
+drawing, recorded if a macOS run is possible.
+
+## Stage 20 — Release v0.4 (v0.4)
+- Held-out check, against overfitting: 12 new screens written by an agent that does not know SwiftPeek, and
+  3 recent projects that are not in the baseline. Measure once, report as is, fix general causes only.
+- Version 0.4.0, changelog, README and `docs/compatibility.md`; measured results and limits stated honestly
+  in the README; `docs/release.md` section 1 on the release build; live acceptance.
+- Distribution files ready to submit (Scoop, winget, an original icon for the extension and the plugin).
+
+**Done when** (v0.4 as a whole)
+- Recent projects: grey files at most **15 %** (36 % in 0.3.0) and clean files at least **35 %** (10 %). If a
+  target is missed, the handoff lists the files left with their cause; the target and the sample do not move.
+- The held-out screens: at least 10 of 12 right by eye. The held-out projects: results published as measured.
+- Nothing lost: no drift in conformance, no golden changed without a reviewed reason, budgets met, fuzzing
+  finds nothing.
+- Everything is committed and CI is green. Tagging and publishing need the maintainer's explicit OK.

@@ -1,0 +1,259 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(enum OnboardingPage @3:1
+  (: Int CaseIterable Identifiable)
+  (case @4:5 (welcome))
+  (case @5:5 (focus))
+  (case @6:5 (reminders))
+  (case @7:5 (privacy))
+  (var @9:5 id : Int (get rawValue))
+  (var @11:5 title : String
+    (get
+      (switch @12:9 self
+        (case (.welcome) (do "Welcome to Tidewater"))
+        (case (.focus) (do "Stay on what matters"))
+        (case (.reminders) (do "Gentle reminders"))
+        (case (.privacy) (do "Your data stays yours")))))
+  (var @20:5 message : String
+    (get
+      (switch @21:9 self
+        (case
+          (.welcome)
+          (do "Plan your week, track the work that moves you, and finish with a clear head."))
+        (case (.focus) (do "Pin up to three priorities each morning and see your progress at a glance."))
+        (case
+          (.reminders)
+          (do "Choose when Tidewater nudges you, from a single daily check-in to hourly pulses."))
+        (case
+          (.privacy)
+          (do "Everything is stored on your device. Sync is optional and end-to-end encrypted.")))))
+  (var @29:5 symbol : String
+    (get
+      (switch @30:9 self
+        (case (.welcome) (do "water.waves"))
+        (case (.focus) (do "scope"))
+        (case (.reminders) (do "bell.badge.fill"))
+        (case (.privacy) (do "lock.shield.fill")))))
+  (var @38:5 tint : Color
+    (get
+      (switch @39:9 self
+        (case (.welcome) (do .teal))
+        (case (.focus) (do .indigo))
+        (case (.reminders) (do .orange))
+        (case (.privacy) (do .green))))))
+(struct OnboardingFlow @48:1
+  (: View)
+  (var @49:5 onFinish : () -> Void = (closure))
+  (var @51:5 @State private current : OnboardingPage = .welcome)
+  (var @52:5 @State private notificationsEnabled = true)
+  (var @53:5 @State private name = "")
+  (var @55:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call VStack
+                    (spacing: 0)
+                    (trailing
+                      (closure topBar
+                        (call
+                          (.
+                            (call TabView
+                              (selection: $current)
+                              (trailing
+                                (closure
+                                  (call ForEach
+                                    (. OnboardingPage allCases)
+                                    (trailing (closure (params (page)) (call (. (call pageView page) tag) page)))))))
+                            tabViewStyle)
+                          (call .page (indexDisplayMode: .never)))
+                        pageIndicator
+                        actionButton)))
+                  padding)
+                24)
+              background)
+            (call
+              (.
+                (call LinearGradient
+                  (colors: (array (call (. (. current tint) opacity) 0.25) (call Color (uiColor: .systemBackground))))
+                  (startPoint: .top)
+                  (endPoint: .center))
+                ignoresSafeArea)))
+          animation)
+        (call .easeInOut (duration: 0.6))
+        (value: current))))
+  (var @80:5 private topBar : some View
+    (get
+      (call
+        (.
+          (call HStack
+            (trailing
+              (closure
+                (call
+                  (. (call Button "Skip" (trailing (closure (call onFinish)))) opacity)
+                  (?: (== current .privacy) 0 1))
+                (call Spacer)
+                (call (. (call Text "Tidewater") font) .headline)
+                (call Spacer)
+                (call (. (. Color clear) frame) (width: 44)))))
+          padding)
+        .bottom
+        8)))
+  (func pageView @95:5 private
+    (params (_ page : OnboardingPage))
+    ->
+    some View
+    (body
+      (call VStack
+        (spacing: 32)
+        (trailing
+          (closure
+            (call Spacer)
+            (call
+              (.
+                (call ZStack
+                  (trailing
+                    (closure
+                      (call
+                        (. (call (. (call Circle) fill) (call (. (. page tint) opacity) 0.15)) frame)
+                        (width: 220)
+                        (height: 220))
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (. (call Image (systemName: (. page symbol))) font)
+                                (call .system (size: 88) (weight: .medium)))
+                              foregroundStyle)
+                            (. (. page tint) gradient))
+                          symbolEffect)
+                        .bounce
+                        (value: (== current page))))))
+                phaseAnimator)
+              (array false true)
+              (trailing (closure (params (content) (phase)) (call (. content scaleEffect) (?: phase 1.04 1.0))))
+              (trailing animation: (closure (params (_)) (call .easeInOut (duration: 2.4)))))
+            (call
+              (.
+                (call VStack
+                  (spacing: 12)
+                  (trailing
+                    (closure
+                      (call
+                        (. (call (. (call Text (. page title)) font) (call (. .title bold))) multilineTextAlignment)
+                        .center)
+                      (call
+                        (.
+                          (call (. (call (. (call Text (. page message)) font) .body) foregroundStyle) .secondary)
+                          multilineTextAlignment)
+                        .center))))
+                padding)
+              .horizontal)
+            (if @122:13
+              (cond (== page .reminders))
+              (then
+                (call
+                  (.
+                    (call
+                      (. (call Toggle "Daily check-in at 8 a.m." (isOn: $notificationsEnabled)) padding)
+                      .horizontal
+                      40)
+                    transition)
+                  (call (. (call .move (edge: .bottom)) combined) (with: .opacity)))))
+            (if @127:13
+              (cond (== page .welcome))
+              (then
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call (. (call TextField "What should we call you?" (text: $name)) textFieldStyle) .roundedBorder)
+                            padding)
+                          .horizontal
+                          40)
+                        submitLabel)
+                      .next)
+                    transition)
+                  .opacity)))
+            (call Spacer))))))
+  (var @138:5 private pageIndicator : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call HStack
+                (spacing: 8)
+                (trailing
+                  (closure
+                    (call ForEach
+                      (. OnboardingPage allCases)
+                      (trailing
+                        (closure
+                          (params (page))
+                          (call
+                            (.
+                              (call
+                                (. (call Capsule) fill)
+                                (?: (== page current) (. page tint) (call (. (. Color secondary) opacity) 0.3)))
+                              frame)
+                            (width: (?: (== page current) 24 8))
+                            (height: 8))))))))
+              animation)
+            (call .spring (duration: 0.4))
+            (value: current))
+          padding)
+        .vertical
+        20)))
+  (var @150:5 private actionButton : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call Button
+                        (trailing (closure (call advance)))
+                        (trailing label:
+                          (closure
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call
+                                      (. (call (. (call Text (?: (== current .privacy) "Get started" "Continue")) font) .headline) frame)
+                                      (maxWidth: .infinity))
+                                    padding)
+                                  .vertical
+                                  16)
+                                contentTransition)
+                              .interpolate))))
+                      buttonStyle)
+                    .borderedProminent)
+                  tint)
+                (. current tint))
+              controlSize)
+            .large)
+          sensoryFeedback)
+        .success
+        (trigger: (== current .privacy)))))
+  (func advance @166:5 private
+    (params)
+    (body
+      (if @167:9
+        (cond (let? next = (call OnboardingPage (rawValue: (+ (. current rawValue) 1)))))
+        (then (call withAnimation (call .smooth (duration: 0.55)) (trailing (closure (= current next)))))
+        (else (call onFinish))))))
+(#Preview (trailing (closure (call OnboardingFlow))))
+(#Preview "Dark" (trailing (closure (call (. (call OnboardingFlow) preferredColorScheme) .dark))))

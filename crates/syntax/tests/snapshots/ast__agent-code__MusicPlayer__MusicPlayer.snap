@@ -1,0 +1,404 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct Track @3:1
+  (: Identifiable Hashable)
+  (let @4:5 id = (call UUID))
+  (let @5:5 title : String)
+  (let @6:5 artist : String)
+  (let @7:5 album : String)
+  (let @8:5 durationSeconds : Int)
+  (let @9:5 colors : [Color])
+  (let @11:5 static queue : [Track] =
+    (array
+      (call Track
+        (title: "Midnight Harbor")
+        (artist: "Lena Vos")
+        (album: "Tidal Lines")
+        (durationSeconds: 214)
+        (colors: (array .teal .indigo)))
+      (call Track
+        (title: "Paper Lanterns")
+        (artist: "Osei & the Rivers")
+        (album: "Small Hours")
+        (durationSeconds: 187)
+        (colors: (array .orange .pink)))
+      (call Track
+        (title: "Glass Orchard")
+        (artist: "Marta Kovač")
+        (album: "Glass Orchard")
+        (durationSeconds: 252)
+        (colors: (array .green .mint)))
+      (call Track
+        (title: "Night Bus to Kraków")
+        (artist: "Jonas Reyes")
+        (album: "City Static")
+        (durationSeconds: 199)
+        (colors: (array .purple .blue)))
+      (call Track
+        (title: "Slow Thunder")
+        (artist: "The Lowlights")
+        (album: "Weather Report")
+        (durationSeconds: 231)
+        (colors: (array .gray .indigo))))))
+(class PlayerModel @20:1 @Observable @MainActor final
+  (enum RepeatMode @23:5 (: CaseIterable) (case @24:9 (off)) (case @25:9 (all)) (case @26:9 (one)))
+  (var @29:5 private(set) queue : [Track] = (. Track queue))
+  (var @30:5 private(set) currentIndex = 0)
+  (var @31:5 private(set) isPlaying = false)
+  (var @32:5 private(set) elapsed : Double = 42)
+  (var @33:5 isShuffling = false)
+  (var @34:5 repeatMode : RepeatMode = .off)
+  (var @35:5 private ticker : Task<Void, Never>?)
+  (var @37:5 current : Track (get (subscript queue currentIndex)))
+  (var @41:5 progress : Double (get (/ elapsed (call Double (. current durationSeconds)))))
+  (func togglePlayback @45:5
+    (params)
+    (body (if @46:9 (cond isPlaying) (then (call pause)) (else (call play)))))
+  (func play @53:5
+    (params)
+    (body
+      (= isPlaying true)
+      (call (. (? ticker) cancel))
+      (= ticker
+        (call Task
+          (trailing
+            (closure
+              (capture (weak self))
+              (while @57:13
+                (cond (prefix! (. Task isCancelled)))
+                (do
+                  (try? (await (call (. Task sleep) (for: (call .seconds 1)))))
+                  (guard @59:17 (cond (let? self) (prefix! (. Task isCancelled))) (else (return)))
+                  (call (. self tick))))))))))
+  (func pause @65:5 (params) (body (= isPlaying false) (call (. (? ticker) cancel))))
+  (func next @70:5 (params) (body (call advance (by: 1))))
+  (func previous @74:5
+    (params)
+    (body (if @75:9 (cond (> elapsed 3)) (then (= elapsed 0)) (else (call advance (by: (prefix- 1)))))))
+  (func select @82:5 (params (_ index : Int)) (body (= currentIndex index) (= elapsed 0) (call play)))
+  (func seek @88:5
+    (params (to fraction : Double))
+    (body (= elapsed (* fraction (call Double (. current durationSeconds))))))
+  (func cycleRepeat @92:5
+    (params)
+    (body
+      (let @93:9 modes = (. RepeatMode allCases))
+      (let @94:9 index = (?? (call (. modes firstIndex) (of: repeatMode)) 0))
+      (= repeatMode (subscript modes (% (+ index 1) (. modes count))))))
+  (func advance @98:5 private
+    (params (by step : Int))
+    (body
+      (let @99:9 count = (. queue count))
+      (if @100:9
+        (cond (&& isShuffling (> step 0)))
+        (then (= currentIndex (call (. Int random) (in: (..< 0 count)))))
+        (else (= currentIndex (% (+ (+ currentIndex step) count) count))))
+      (= elapsed 0)))
+  (func tick @108:5 private
+    (params)
+    (body
+      (+= elapsed 1)
+      (guard @110:9 (cond (>= elapsed (call Double (. current durationSeconds)))) (else (return)))
+      (switch @111:9 repeatMode
+        (case (.one) (do (= elapsed 0)))
+        (case (.all) (do (call next)))
+        (case
+          (.off)
+          (do
+            (if @117:13 (cond (== currentIndex (- (. queue count) 1))) (then (call pause)) (else (call next)))))))))
+(struct MusicPlayer @126:1
+  (: View)
+  (var @127:5 @State private model = (call PlayerModel))
+  (var @128:5 @State private showingQueue = false)
+  (var @130:5 body : some View
+    (get
+      (call
+        (.
+          (call ZStack
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call LinearGradient
+                          (colors: (+ (. (. model current) colors) (array (call (. (. Color black) opacity) 0.6))))
+                          (startPoint: .top)
+                          (endPoint: .bottom))
+                        ignoresSafeArea))
+                    animation)
+                  (call .easeInOut (duration: 0.8))
+                  (value: (. model current)))
+                (call
+                  (.
+                    (call
+                      (.
+                        (call VStack
+                          (spacing: 28)
+                          (trailing (closure grabber artwork trackInfo scrubber transportControls secondaryControls)))
+                        padding)
+                      24)
+                    foregroundStyle)
+                  .white))))
+          sheet)
+        (isPresented: $showingQueue)
+        (trailing (closure (call (. queueSheet presentationDetents) (array .medium .large)))))))
+  (var @156:5 private grabber : some View
+    (get
+      (call
+        (. (call (. (call Capsule) fill) (call (. (. Color white) opacity) 0.4)) frame)
+        (width: 40)
+        (height: 5))))
+  (var @162:5 private artwork : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (. (call RoundedRectangle (cornerRadius: 32) (style: .continuous)) fill)
+                                    (call LinearGradient
+                                      (colors: (. (. model current) colors))
+                                      (startPoint: .topLeading)
+                                      (endPoint: .bottomTrailing)))
+                                  overlay)
+                                (trailing
+                                  (closure
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call (. (call Image (systemName: "waveform")) font) (call .system (size: 96) (weight: .light)))
+                                            symbolEffect)
+                                          (. .variableColor iterative)
+                                          (isActive: (. model isPlaying)))
+                                        foregroundStyle)
+                                      (call (. .white opacity) 0.9)))))
+                              aspectRatio)
+                            1
+                            (contentMode: .fit))
+                          scaleEffect)
+                        (?: (. model isPlaying) 1 0.86))
+                      shadow)
+                    (color: (call (. .black opacity) 0.35))
+                    (radius: 30)
+                    (y: 16))
+                  animation)
+                (call .spring (duration: 0.6) (bounce: 0.3))
+                (value: (. model isPlaying)))
+              id)
+            (. (. model current) id))
+          transition)
+        (call (. .opacity combined) (with: (call .scale (scale: 0.9)))))))
+  (var @181:5 private trackInfo : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call VStack
+                (spacing: 6)
+                (trailing
+                  (closure
+                    (call
+                      (.
+                        (call (. (call Text (. (. model current) title)) font) (call (. .title2 bold)))
+                        contentTransition)
+                      .opacity)
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (. (call Text (str (\ (. (. model current) artist)) " · " (\ (. (. model current) album)))) font)
+                              .body)
+                            opacity)
+                          0.75)
+                        lineLimit)
+                      1))))
+              frame)
+            (maxWidth: .infinity))
+          animation)
+        .smooth
+        (value: (. model current)))))
+  (var @195:5 private scrubber : some View
+    (get
+      (call VStack
+        (spacing: 6)
+        (trailing
+          (closure
+            (call
+              (.
+                (call Slider
+                  (value:
+                    (call Binding (get: (closure (. model progress))) (set: (closure (call (. model seek) (to: $0)))))))
+                tint)
+              .white)
+            (call
+              (.
+                (call
+                  (.
+                    (call HStack
+                      (trailing
+                        (closure
+                          (call Text (call timeString (. model elapsed)))
+                          (call Spacer)
+                          (call Text
+                            (+ "-" (call timeString (- (call Double (. (. model current) durationSeconds)) (. model elapsed))))))))
+                    font)
+                  (call (. .caption monospacedDigit)))
+                opacity)
+              0.8))))))
+  (var @209:5 private transportControls : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call HStack
+                (spacing: 44)
+                (trailing
+                  (closure
+                    (call Button
+                      (trailing (closure (call (. model previous))))
+                      (trailing label: (closure (call (. (call Image (systemName: "backward.fill")) font) .title))))
+                    (call Button
+                      (trailing
+                        (closure (call withAnimation .snappy (trailing (closure (call (. model togglePlayback)))))))
+                      (trailing label:
+                        (closure
+                          (call
+                            (.
+                              (call
+                                (. (call Image (systemName: (?: (. model isPlaying) "pause.circle.fill" "play.circle.fill"))) font)
+                                (call .system (size: 76)))
+                              contentTransition)
+                            (call .symbolEffect (. .replace downUp))))))
+                    (call Button
+                      (trailing (closure (call (. model next))))
+                      (trailing label: (closure (call (. (call Image (systemName: "forward.fill")) font) .title)))))))
+              buttonStyle)
+            .plain)
+          sensoryFeedback)
+        (call .impact (flexibility: .soft))
+        (trigger: (. model isPlaying)))))
+  (var @237:5 private secondaryControls : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call HStack
+                    (trailing
+                      (closure
+                        (call Button
+                          (trailing (closure (call (. (. model isShuffling) toggle))))
+                          (trailing label:
+                            (closure
+                              (call
+                                (. (call Image (systemName: "shuffle")) foregroundStyle)
+                                (?: (. model isShuffling) (. Color green) (call (. (. Color white) opacity) 0.6))))))
+                        (call Spacer)
+                        (call Button
+                          (trailing (closure (= showingQueue true)))
+                          (trailing label: (closure (call Image (systemName: "list.bullet")))))
+                        (call Spacer)
+                        (call Button
+                          (trailing (closure (call (. model cycleRepeat))))
+                          (trailing label:
+                            (closure
+                              (call
+                                (.
+                                  (call
+                                    (. (call Image (systemName: repeatSymbol)) foregroundStyle)
+                                    (?: (== (. model repeatMode) .off) (call (. (. Color white) opacity) 0.6) (. Color white)))
+                                  contentTransition)
+                                (call .symbolEffect .replace))))))))
+                  font)
+                .title3)
+              buttonStyle)
+            .plain)
+          padding)
+        .horizontal
+        20)))
+  (var @265:5 private repeatSymbol : String
+    (get (?: (== (. model repeatMode) .one) "repeat.1" "repeat")))
+  (var @269:5 private queueSheet : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call List
+                      (trailing
+                        (closure
+                          (call ForEach
+                            (call Array (call (. (. model queue) enumerated)))
+                            (id: \.element.id)
+                            (trailing
+                              (closure
+                                (params (index) (track))
+                                (call
+                                  (.
+                                    (call Button
+                                      (trailing (closure (call (. model select) index)))
+                                      (trailing label:
+                                        (closure
+                                          (call HStack
+                                            (spacing: 12)
+                                            (trailing
+                                              (closure
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (. (call RoundedRectangle (cornerRadius: 8)) fill)
+                                                      (call LinearGradient (colors: (. track colors)) (startPoint: .top) (endPoint: .bottom)))
+                                                    frame)
+                                                  (width: 44)
+                                                  (height: 44))
+                                                (call VStack
+                                                  (alignment: .leading)
+                                                  (trailing
+                                                    (closure
+                                                      (call (. (call Text (. track title)) font) (call (. .body weight) .medium))
+                                                      (call (. (call (. (call Text (. track artist)) font) .caption) foregroundStyle) .secondary))))
+                                                (call Spacer)
+                                                (if @288:29
+                                                  (cond (== index (. model currentIndex)))
+                                                  (then
+                                                    (call
+                                                      (. (call (. (call Image (systemName: "waveform")) foregroundStyle) .tint) symbolEffect)
+                                                      (. .variableColor iterative)
+                                                      (isActive: (. model isPlaying)))))))))))
+                                    buttonStyle)
+                                  .plain)))))))
+                    navigationTitle)
+                  "Up Next")
+                navigationBarTitleDisplayMode)
+              .inline))))))
+  (func timeString @303:5 private
+    (params (_ seconds : Double))
+    ->
+    String
+    (body
+      (let @304:9 total = (call max 0 (call Int (call (. seconds rounded) .up))))
+      (return (call String (format: "%d:%02d") (/ total 60) (% total 60))))))
+(#Preview (trailing (closure (call MusicPlayer))))
+(#Preview "Queue" (trailing (closure (call (. (call MusicPlayer) preferredColorScheme) .dark))))

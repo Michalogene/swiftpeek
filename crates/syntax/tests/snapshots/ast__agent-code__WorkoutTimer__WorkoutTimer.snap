@@ -1,0 +1,323 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(enum WorkoutPhase @3:1
+  (: CaseIterable)
+  (case @4:5 (warmUp))
+  (case @5:5 (work))
+  (case @6:5 (rest))
+  (case @7:5 (cooldown))
+  (var @9:5 title : String
+    (get
+      (switch @10:9 self
+        (case (.warmUp) (do "Warm up"))
+        (case (.work) (do "Work"))
+        (case (.rest) (do "Rest"))
+        (case (.cooldown) (do "Cool down")))))
+  (var @18:5 seconds : Int
+    (get
+      (switch @19:9 self
+        (case (.warmUp) (do 60))
+        (case (.work) (do 40))
+        (case (.rest) (do 20))
+        (case (.cooldown) (do 45)))))
+  (var @27:5 tint : Color
+    (get
+      (switch @28:9 self
+        (case (.warmUp) (do .yellow))
+        (case (.work) (do .red))
+        (case (.rest) (do .mint))
+        (case (.cooldown) (do .blue))))))
+(struct ProgressArc @37:1
+  (: Shape)
+  (var @38:5 progress : Double)
+  (var @40:5 animatableData : Double (get progress) (set (= progress newValue)))
+  (func path @45:5
+    (params (in rect : CGRect))
+    ->
+    Path
+    (body
+      (var @46:9 path = (call Path))
+      (call
+        (. path addArc)
+        (center: (call CGPoint (x: (. rect midX)) (y: (. rect midY))))
+        (radius: (- (/ (call min (. rect width) (. rect height)) 2) 9))
+        (startAngle: (call .degrees (prefix- 90)))
+        (endAngle: (call .degrees (prefix- (+ 90 (* 360 (call min (call max progress 0) 1))))))
+        (clockwise: false))
+      (return path))))
+(class IntervalTimer @58:1 @Observable @MainActor final
+  (var @61:5 private(set) steps : [WorkoutPhase] =
+    (call
+      (closure
+        (var @62:9 list : [WorkoutPhase] = (array .warmUp))
+        (for @63:9 _ (in (..< 0 4)) (do (call (. list append) .work) (call (. list append) .rest)))
+        (call (. list append) .cooldown)
+        (return list))))
+  (var @70:5 private(set) stepIndex = 0)
+  (var @71:5 private(set) remaining : Double = 60)
+  (var @72:5 private(set) isRunning = false)
+  (var @73:5 private(set) completedWork = 0)
+  (var @74:5 private task : Task<Void, Never>?)
+  (var @76:5 currentPhase : WorkoutPhase (get (subscript steps stepIndex)))
+  (var @80:5 phaseDuration : Double (get (call Double (. currentPhase seconds))))
+  (var @84:5 progress : Double (get (- 1 (/ remaining phaseDuration))))
+  (var @88:5 totalSeconds : Int
+    (get (call (. steps reduce) 0 (trailing (closure (+ $0 (. $1 seconds)))))))
+  (var @92:5 isFinished : Bool (get (&& (== stepIndex (- (. steps count) 1)) (<= remaining 0))))
+  (func toggle @96:5
+    (params)
+    (body (if @97:9 (cond isRunning) (then (call stop)) (else (call start)))))
+  (func start @104:5
+    (params)
+    (body
+      (guard @105:9 (cond (prefix! isFinished)) (else (return)))
+      (= isRunning true)
+      (call (. (? task) cancel))
+      (= task
+        (call Task
+          (trailing
+            (closure
+              (capture (weak self))
+              (while @109:13
+                (cond (prefix! (. Task isCancelled)))
+                (do
+                  (try? (await (call (. Task sleep) (for: (call .milliseconds 100)))))
+                  (guard @111:17 (cond (let? self) (prefix! (. Task isCancelled))) (else (return)))
+                  (call (. self tick) 0.1)))))))))
+  (func stop @117:5 (params) (body (= isRunning false) (call (. (? task) cancel))))
+  (func reset @122:5
+    (params)
+    (body (call stop) (= stepIndex 0) (= remaining phaseDuration) (= completedWork 0)))
+  (func skip @129:5 (params) (body (call advance)))
+  (func tick @133:5 private
+    (params (_ delta : Double))
+    (body
+      (guard @134:9 (cond isRunning) (else (return)))
+      (-= remaining delta)
+      (if @136:9 (cond (<= remaining 0)) (then (call advance)))))
+  (func advance @141:5 private
+    (params)
+    (body
+      (if @142:9 (cond (== currentPhase .work)) (then (+= completedWork 1)))
+      (if @145:9
+        (cond (< (+ stepIndex 1) (. steps count)))
+        (then (+= stepIndex 1) (= remaining phaseDuration))
+        (else (= remaining 0) (call stop))))))
+(struct WorkoutTimer @155:1
+  (: View)
+  (var @156:5 @State private timer = (call IntervalTimer))
+  (var @158:5 body : some View
+    (get
+      (call ZStack
+        (trailing
+          (closure
+            (call
+              (. (call (. (call (. (. (. timer currentPhase) tint) opacity) 0.12) ignoresSafeArea)) animation)
+              (call .easeInOut (duration: 0.8))
+              (value: (. timer currentPhase)))
+            (call
+              (. (call VStack (spacing: 32) (trailing (closure header clockFace roundDots controls))) padding)
+              28))))))
+  (var @173:5 private header : some View
+    (get
+      (call VStack
+        (spacing: 4)
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (. (call Text (call (. (. (. timer currentPhase) title) uppercased))) font)
+                          (call (. .caption weight) .heavy))
+                        tracking)
+                      2)
+                    foregroundStyle)
+                  (. (. timer currentPhase) tint))
+                contentTransition)
+              .opacity)
+            (call (. (call Text "Interval Session") font) (call (. .title2 bold)))
+            (call
+              (.
+                (call (. (call Text (str (\ (/ (. timer totalSeconds) 60)) " min total")) font) .footnote)
+                foregroundStyle)
+              .secondary))))))
+  (var @188:5 private clockFace : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call ZStack
+                (trailing
+                  (closure
+                    (call (. (call Circle) stroke) (call (. (. Color secondary) opacity) 0.2) (lineWidth: 18))
+                    (call
+                      (. (call ProgressArc (progress: (. timer progress))) stroke)
+                      (. (. (. timer currentPhase) tint) gradient)
+                      (style: (call StrokeStyle (lineWidth: 18) (lineCap: .round))))
+                    (call ForEach
+                      (..< 0 60)
+                      (id: \.self)
+                      (trailing
+                        (closure
+                          (params (tick))
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (. (call (. (call Capsule) fill) (call (. (. Color secondary) opacity) 0.5)) frame)
+                                    (width: 2)
+                                    (height: (?: (== (% tick 5) 0) 14 7)))
+                                  offset)
+                                (y: (prefix- 128)))
+                              rotationEffect)
+                            (call .degrees (* (call Double tick) 6))))))
+                    (call VStack
+                      (spacing: 8)
+                      (trailing
+                        (closure
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call
+                                        (. (call Image (systemName: (?: (. timer isRunning) "figure.run" "pause"))) font)
+                                        (call .system (size: 44) (weight: .semibold)))
+                                      foregroundStyle)
+                                    (. (. (. timer currentPhase) tint) gradient))
+                                  symbolEffect)
+                                .bounce
+                                (value: (. timer currentPhase)))
+                              contentTransition)
+                            (call .symbolEffect .replace))
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (. (call Text (call timeString (. timer remaining))) font)
+                                    (call (. (call .system (size: 60) (weight: .semibold) (design: .rounded)) monospacedDigit)))
+                                  contentTransition)
+                                (call .numericText (countsDown: true)))
+                              animation)
+                            .snappy
+                            (value: (call (. (. timer remaining) rounded) .up)))))))))
+              frame)
+            (width: 290)
+            (height: 290))
+          animation)
+        (call .linear (duration: 0.1))
+        (value: (. timer progress)))))
+  (var @217:5 private roundDots : some View
+    (get
+      (call HStack
+        (spacing: 8)
+        (trailing
+          (closure
+            (call ForEach
+              (..< 0 4)
+              (id: \.self)
+              (trailing
+                (closure
+                  (params (index))
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call
+                            (. (call Capsule) fill)
+                            (?: (< index (. timer completedWork)) (. Color red) (call (. (. Color secondary) opacity) 0.25)))
+                          frame)
+                        (width: 28)
+                        (height: 8))
+                      animation)
+                    .spring
+                    (value: (. timer completedWork)))))))))))
+  (var @228:5 private controls : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call HStack
+                (spacing: 40)
+                (trailing
+                  (closure
+                    (call Button
+                      (trailing (closure (call (. timer reset))))
+                      (trailing label:
+                        (closure
+                          (call
+                            (.
+                              (call
+                                (. (call (. (call Image (systemName: "arrow.counterclockwise")) font) .title2) frame)
+                                (width: 56)
+                                (height: 56))
+                              background)
+                            .thinMaterial
+                            (in: (call Circle))))))
+                    (call
+                      (.
+                        (call Button
+                          (trailing (closure (call withAnimation .bouncy (trailing (closure (call (. timer toggle)))))))
+                          (trailing label:
+                            (closure
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call
+                                                (. (call Image (systemName: (?: (. timer isRunning) "pause.fill" "play.fill"))) font)
+                                                .largeTitle)
+                                              foregroundStyle)
+                                            .white)
+                                          frame)
+                                        (width: 84)
+                                        (height: 84))
+                                      background)
+                                    (. (. (. timer currentPhase) tint) gradient)
+                                    (in: (call Circle)))
+                                  contentTransition)
+                                (call .symbolEffect .replace)))))
+                        disabled)
+                      (. timer isFinished))
+                    (call Button
+                      (trailing (closure (call (. timer skip))))
+                      (trailing label:
+                        (closure
+                          (call
+                            (.
+                              (call
+                                (. (call (. (call Image (systemName: "forward.end.fill")) font) .title2) frame)
+                                (width: 56)
+                                (height: 56))
+                              background)
+                            .thinMaterial
+                            (in: (call Circle)))))))))
+              buttonStyle)
+            .plain)
+          sensoryFeedback)
+        (call .impact (weight: .medium))
+        (trigger: (. timer currentPhase)))))
+  (func timeString @264:5 private
+    (params (_ seconds : Double))
+    ->
+    String
+    (body
+      (let @265:9 total = (call max 0 (call Int (call (. seconds rounded) .up))))
+      (return (call String (format: "%02d:%02d") (/ total 60) (% total 60))))))
+(#Preview (trailing (closure (call WorkoutTimer))))
+(#Preview "Dark" (trailing (closure (call (. (call WorkoutTimer) preferredColorScheme) .dark))))

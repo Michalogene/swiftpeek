@@ -1,0 +1,15 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 7700  lines: 277
+nodes: 2789 (1856 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  enum WorkoutPhase
+    37  struct ProgressArc
+    58  class IntervalTimer
+   155  struct WorkoutTimer
+   270  #Preview
+   274  #Preview Dark
+diagnostics: none

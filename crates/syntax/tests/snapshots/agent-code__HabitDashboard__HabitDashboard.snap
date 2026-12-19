@@ -1,0 +1,16 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 8732  lines: 235
+nodes: 3009 (2031 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     2  import Charts
+     4  enum ChartRange
+    18  struct Habit
+    39  struct DayProgress
+    55  struct HabitDashboard
+   228  #Preview
+   232  #Preview Dark
+diagnostics: none

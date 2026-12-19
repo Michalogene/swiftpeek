@@ -1,0 +1,400 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(import Charts @2:1)
+(enum ChartRange @4:1
+  (: String CaseIterable Identifiable)
+  (case @5:5 (week = "7 Days"))
+  (case @6:5 (month = "30 Days"))
+  (var @8:5 id : String (get rawValue))
+  (var @10:5 dayCount : Int (get (switch @11:9 self (case (.week) (do 7)) (case (.month) (do 30))))))
+(struct Habit @18:1
+  (: Identifiable Hashable)
+  (let @19:5 id = (call UUID))
+  (let @20:5 name : String)
+  (let @21:5 symbol : String)
+  (let @22:5 tint : Color)
+  (let @23:5 target : Int)
+  (var @24:5 todayDone : Int)
+  (var @25:5 streak : Int)
+  (var @26:5 weekCompleted : Int)
+  (var @28:5 isDoneToday : Bool (get (>= todayDone target)))
+  (var @29:5 weeklyProgress : Double (get (call min (/ (call Double weekCompleted) 7.0) 1.0)))
+  (let @31:5 static sample : [Habit] =
+    (array
+      (call Habit
+        (name: "Meditate")
+        (symbol: "brain.head.profile")
+        (tint: .indigo)
+        (target: 1)
+        (todayDone: 1)
+        (streak: 12)
+        (weekCompleted: 6))
+      (call Habit
+        (name: "Read 20 pages")
+        (symbol: "book.fill")
+        (tint: .teal)
+        (target: 1)
+        (todayDone: 0)
+        (streak: 4)
+        (weekCompleted: 5))
+      (call Habit
+        (name: "Run 5 km")
+        (symbol: "figure.run")
+        (tint: .orange)
+        (target: 1)
+        (todayDone: 0)
+        (streak: 2)
+        (weekCompleted: 3))
+      (call Habit
+        (name: "Drink water")
+        (symbol: "drop.fill")
+        (tint: .blue)
+        (target: 8)
+        (todayDone: 5)
+        (streak: 21)
+        (weekCompleted: 7)))))
+(struct DayProgress @39:1
+  (: Identifiable)
+  (let @40:5 id = (call UUID))
+  (let @41:5 date : Date)
+  (let @42:5 completed : Int)
+  (let @43:5 goal : Int)
+  (func series @45:5 static
+    (params (count : Int))
+    ->
+    [DayProgress]
+    (body
+      (let @46:9 calendar = (. Calendar current))
+      (let @47:9 pattern = (array 3 4 2 5 4 6 3 5 4 2 6 4 3 5))
+      (return
+        (call
+          (. (..< 0 count) map)
+          (trailing
+            (closure
+              (params (offset))
+              (let @49:13 date =
+                (?? (call (. calendar date) (byAdding: .day) (value: (+ (- offset count) 1)) (to: .now)) .now))
+              (return
+                (call DayProgress
+                  (date: date)
+                  (completed: (subscript pattern (% offset (. pattern count))))
+                  (goal: 4))))))))))
+(struct HabitDashboard @55:1
+  (: View)
+  (var @56:5 @State private habits : [Habit] = (. Habit sample))
+  (var @57:5 @State private range : ChartRange = .week)
+  (var @58:5 @State private selectedDate : Date?)
+  (var @60:5 private days : [DayProgress]
+    (get (call (. DayProgress series) (count: (. range dayCount)))))
+  (var @64:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call ScrollView
+                          (trailing
+                            (closure
+                              (call
+                                (.
+                                  (call VStack
+                                    (alignment: .leading)
+                                    (spacing: 24)
+                                    (trailing (closure ringsSection streakSection chartSection checklistSection)))
+                                  padding)))))
+                        background)
+                      (call Color (uiColor: .systemGroupedBackground)))
+                    navigationTitle)
+                  "Habits")
+                toolbar)
+              (trailing
+                (closure
+                  (call ToolbarItem
+                    (placement: .topBarTrailing)
+                    (trailing
+                      (closure
+                        (call
+                          (.
+                            (call Picker "Range"
+                              (selection: $range)
+                              (trailing
+                                (closure
+                                  (call ForEach
+                                    (. ChartRange allCases)
+                                    (trailing (closure (params (option)) (call (. (call Text (. option rawValue)) tag) option)))))))
+                            pickerStyle)
+                          .menu))))))))))))
+  (var @90:5 private ringsSection : some View
+    (get
+      (call HStack
+        (spacing: 20)
+        (trailing
+          (closure
+            (call ForEach
+              (call (. habits prefix) 3)
+              (trailing
+                (closure
+                  (params (habit))
+                  (call
+                    (.
+                      (call VStack
+                        (spacing: 8)
+                        (trailing
+                          (closure
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call ZStack
+                                      (trailing
+                                        (closure
+                                          (call (. (call Circle) stroke) (call (. (. habit tint) opacity) 0.2) (lineWidth: 10))
+                                          (call
+                                            (.
+                                              (call
+                                                (. (call (. (call Circle) trim) (from: 0) (to: (. habit weeklyProgress))) stroke)
+                                                (. (. habit tint) gradient)
+                                                (style: (call StrokeStyle (lineWidth: 10) (lineCap: .round))))
+                                              rotationEffect)
+                                            (call .degrees (prefix- 90)))
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call Text
+                                                    (. habit weeklyProgress)
+                                                    (format: (call (. .percent precision) (call .fractionLength 0))))
+                                                  font)
+                                                (call (. .headline monospacedDigit)))
+                                              contentTransition)
+                                            (call .numericText (value: (. habit weeklyProgress)))))))
+                                    frame)
+                                  (width: 88)
+                                  (height: 88))
+                                animation)
+                              (call .spring (duration: 0.8))
+                              (value: (. habit weeklyProgress)))
+                            (call (. (call (. (call Text (. habit name)) font) .caption) lineLimit) 1))))
+                      frame)
+                    (maxWidth: .infinity))))))))))
+  (var @116:5 private streakSection : some View
+    (get
+      (call
+        (.
+          (call ScrollView .horizontal
+            (showsIndicators: false)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call HStack
+                      (spacing: 12)
+                      (trailing
+                        (closure
+                          (call ForEach habits
+                            (trailing
+                              (closure
+                                (params (habit))
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call VStack
+                                              (alignment: .leading)
+                                              (spacing: 6)
+                                              (trailing
+                                                (closure
+                                                  (call
+                                                    (.
+                                                      (call
+                                                        (.
+                                                          (call
+                                                            (. (call Label (str (\ (. habit streak)) " day streak") (systemImage: "flame.fill")) font)
+                                                            (call (. .subheadline bold)))
+                                                          foregroundStyle)
+                                                        .orange)
+                                                      symbolEffect)
+                                                    .bounce
+                                                    (value: (. habit streak)))
+                                                  (call (. (call (. (call Text (. habit name)) font) .footnote) foregroundStyle) .secondary))))
+                                            padding))
+                                        frame)
+                                      (width: 170)
+                                      (alignment: .leading))
+                                    background)
+                                  (call Color (uiColor: .secondarySystemGroupedBackground))
+                                  (in: (call RoundedRectangle (cornerRadius: 16))))))))))
+                    padding)
+                  .horizontal
+                  2))))
+          scrollIndicators)
+        .hidden)))
+  (var @139:5 private chartSection : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call VStack
+                (alignment: .leading)
+                (spacing: 12)
+                (trailing
+                  (closure
+                    (call (. (call Text "Completions") font) .headline)
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call Chart
+                                      (trailing
+                                        (closure
+                                          (call ForEach days
+                                            (trailing
+                                              (closure
+                                                (params (day))
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call BarMark
+                                                          (x: (call .value "Day" (. day date) (unit: .day)))
+                                                          (y: (call .value "Completed" (. day completed))))
+                                                        foregroundStyle)
+                                                      (?: (>= (. day completed) (. day goal)) (. (. Color green) gradient) (. (. Color blue) gradient)))
+                                                    cornerRadius)
+                                                  6))))
+                                          (call
+                                            (. (call (. (call RuleMark (y: (call .value "Goal" 4))) foregroundStyle) .secondary) lineStyle)
+                                            (call StrokeStyle (lineWidth: 1) (dash: (array 4)))))))
+                                    chartYScale)
+                                  (domain: (... 0 7)))
+                                chartXAxis)
+                              (trailing
+                                (closure
+                                  (call AxisMarks
+                                    (values: (call .stride (by: .day) (count: (?: (== range .week) 1 7))))
+                                    (trailing
+                                      (closure (params (_)) (call AxisValueLabel (format: (call (. .dateTime weekday) .abbreviated)))))))))
+                            chartXSelection)
+                          (value: $selectedDate))
+                        frame)
+                      (height: 200))
+                    (call
+                      (.
+                        (call (. (call (. (call Text selectionSummary) font) .caption) foregroundStyle) .secondary)
+                        contentTransition)
+                      (call .numericText)))))
+              padding))
+          background)
+        (call Color (uiColor: .secondarySystemGroupedBackground))
+        (in: (call RoundedRectangle (cornerRadius: 16))))))
+  (var @173:5 private selectionSummary : String
+    (get
+      (guard @174:9
+        (cond
+          (let? selectedDate)
+          (let? day =
+            (call
+              (. days min)
+              (by:
+                (closure
+                  (<
+                    (call abs (call (. (. $0 date) timeIntervalSince) selectedDate))
+                    (call abs (call (. (. $1 date) timeIntervalSince) selectedDate))))))))
+        (else (return "Select a bar to inspect a day")))
+      (return (str (\ (. day completed)) " of " (\ (. day goal)) " habits completed"))))
+  (var @181:5 private checklistSection : some View
+    (get
+      (call VStack
+        (alignment: .leading)
+        (spacing: 12)
+        (trailing
+          (closure
+            (call (. (call Text "Today") font) .headline)
+            (call ForEach habits
+              (trailing
+                (closure
+                  (params (habit))
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call HStack
+                            (spacing: 14)
+                            (trailing
+                              (closure
+                                (call
+                                  (.
+                                    (call
+                                      (. (call (. (call Image (systemName: (. habit symbol))) font) .title3) foregroundStyle)
+                                      (. habit tint))
+                                    frame)
+                                  (width: 32))
+                                (call VStack
+                                  (alignment: .leading)
+                                  (spacing: 2)
+                                  (trailing
+                                    (closure
+                                      (call (. (call Text (. habit name)) font) (call (. .body weight) .medium))
+                                      (call
+                                        (.
+                                          (call
+                                            (. (call Text (str (\ (. habit todayDone)) " of " (\ (. habit target)) " today")) font)
+                                            .caption)
+                                          foregroundStyle)
+                                        .secondary))))
+                                (call Spacer)
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call Button
+                                          (trailing (closure (call advance habit)))
+                                          (trailing label:
+                                            (closure
+                                              (call
+                                                (.
+                                                  (call
+                                                    (.
+                                                      (call
+                                                        (. (call Image (systemName: (?: (. habit isDoneToday) "checkmark.circle.fill" "circle"))) font)
+                                                        .title2)
+                                                      foregroundStyle)
+                                                    (?: (. habit isDoneToday) .green .secondary))
+                                                  contentTransition)
+                                                (call .symbolEffect .replace)))))
+                                        buttonStyle)
+                                      .plain)
+                                    sensoryFeedback)
+                                  .success
+                                  (trigger: (. habit isDoneToday))))))
+                          padding))
+                      background)
+                    (call Color (uiColor: .secondarySystemGroupedBackground))
+                    (in: (call RoundedRectangle (cornerRadius: 16))))))))))))
+  (func advance @216:5 private
+    (params (_ habit : Habit))
+    (body
+      (guard @217:9 (cond (let? index = (call (. habits firstIndex) (of: habit)))) (else (return)))
+      (call withAnimation .snappy
+        (trailing
+          (closure
+            (if @219:13
+              (cond (. (subscript habits index) isDoneToday))
+              (then (= (. (subscript habits index) todayDone) 0))
+              (else (+= (. (subscript habits index) todayDone) 1)))))))))
+(#Preview (trailing (closure (call HabitDashboard))))
+(#Preview "Dark" (trailing (closure (call (. (call HabitDashboard) preferredColorScheme) .dark))))

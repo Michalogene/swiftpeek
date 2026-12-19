@@ -1,0 +1,17 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 6603  lines: 196
+nodes: 2101 (1407 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  enum ChatRole
+     8  struct ChatMessage
+    15  class ChatStore
+    51  struct ChatScreen
+   130  struct MessageBubble
+   169  struct TypingIndicator
+   189  #Preview
+   193  #Preview Dark
+diagnostics: none

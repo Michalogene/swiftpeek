@@ -1,0 +1,383 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct Forecast @3:1
+  (: Equatable Sendable)
+  (struct Hour @4:5
+    (: Identifiable Equatable Sendable)
+    (let @5:9 id : Int)
+    (let @6:9 date : Date)
+    (let @7:9 temperature : Double)
+    (let @8:9 symbol : String)
+    (let @9:9 precipitationChance : Double))
+  (let @12:5 city : String)
+  (let @13:5 currentTemperature : Double)
+  (let @14:5 feelsLike : Double)
+  (let @15:5 condition : String)
+  (let @16:5 symbol : String)
+  (let @17:5 high : Double)
+  (let @18:5 low : Double)
+  (let @19:5 humidity : Double)
+  (let @20:5 windSpeed : Double)
+  (let @21:5 hours : [Hour]))
+(enum WeatherError @24:1
+  (: LocalizedError)
+  (case @25:5 (offline))
+  (var @27:5 errorDescription : String? (get "You appear to be offline.")))
+(protocol WeatherProviding @32:1
+  (: Sendable)
+  (func forecast @33:5 (params (for city : String)) async throws -> Forecast))
+(struct SampleWeatherService @36:1
+  (: WeatherProviding)
+  (func forecast @37:5
+    (params (for city : String))
+    async
+    throws
+    ->
+    Forecast
+    (body
+      (try (await (call (. Task sleep) (for: (call .seconds 1.6)))))
+      (let @39:9 now = (. Date now))
+      (let @40:9 calendar = (. Calendar current))
+      (let @41:9 symbols =
+        (array "sun.max.fill" "sun.max.fill" "cloud.sun.fill" "cloud.sun.fill" "cloud.rain.fill" "cloud.rain.fill" "cloud.fill" "cloud.fill" "sun.max.fill" "sun.max.fill" "moon.stars.fill" "moon.fill"))
+      (let @46:9 hours =
+        (call
+          (. (..< 0 12) map)
+          (trailing
+            (closure
+              (params (index))
+              (call
+                (. Forecast Hour)
+                (id: index)
+                (date: (?? (call (. calendar date) (byAdding: .hour) (value: index) (to: now)) now))
+                (temperature: (+ 18 (* (call Double (% index 6)) 1.5)))
+                (symbol: (subscript symbols index))
+                (precipitationChance: (?: (== (% index 4) 2) 0.6 0.1)))))))
+      (return
+        (call Forecast
+          (city: city)
+          (currentTemperature: 26)
+          (feelsLike: 27)
+          (condition: "Mostly sunny")
+          (symbol: "sun.max.fill")
+          (high: 28)
+          (low: 17)
+          (humidity: 0.42)
+          (windSpeed: 14)
+          (hours: hours))))))
+(struct FailingWeatherService @70:1
+  (: WeatherProviding)
+  (func forecast @71:5
+    (params (for city : String))
+    async
+    throws
+    ->
+    Forecast
+    (body
+      (try (await (call (. Task sleep) (for: (call .seconds 1.0)))))
+      (throw (. WeatherError offline)))))
+(enum LoadState <Value> @77:1
+  (case @78:5 (idle))
+  (case @79:5 (loading))
+  (case @80:5 (loaded (Value)))
+  (case @81:5 (failed (String))))
+(class WeatherModel @84:1 @Observable @MainActor final
+  (var @87:5 private(set) state : LoadState<Forecast> = .idle)
+  (var @88:5 city = "Lisbon")
+  (let @89:5 private service : any WeatherProviding)
+  (var @91:5 hasForecast : Bool
+    (get (if @92:9 (cond (case (.loaded) = state)) (then (return true))) (return false)))
+  (init @98:5
+    (params (service : any WeatherProviding = (call SampleWeatherService)))
+    (body (= (. self service) service)))
+  (func load @102:5
+    (params)
+    async
+    (body
+      (if @103:9 (cond (prefix! hasForecast)) (then (= state .loading)))
+      (do @106:9
+        (body
+          (let @107:13 forecast = (try (await (call (. service forecast) (for: city)))))
+          (= state (call .loaded forecast)))
+        (catch (= state (call .failed (. error localizedDescription))))))))
+(struct WeatherHome @115:1
+  (: View)
+  (var @116:5 @State private model : WeatherModel)
+  (init @118:5
+    (params (service : any WeatherProviding = (call SampleWeatherService)))
+    (body (= _model (call State (initialValue: (call WeatherModel (service: service)))))))
+  (var @122:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call ZStack
+                    (trailing
+                      (closure backgroundGradient
+                        (switch @125:13
+                          (. model state)
+                          (case (.idle) (.loading) (do loadingView))
+                          (case (.loaded (let forecast)) (do (call content forecast)))
+                          (case
+                            (.failed (let message))
+                            (do
+                              (call
+                                (.
+                                  (call ContentUnavailableView
+                                    (trailing (closure (call Label "Couldn't load weather" (systemImage: "cloud.bolt.rain"))))
+                                    (trailing description: (closure (call Text message)))
+                                    (trailing actions:
+                                      (closure
+                                        (call
+                                          (.
+                                            (call Button "Try again"
+                                              (trailing (closure (call Task (trailing (closure (await (call (. model load)))))))))
+                                            buttonStyle)
+                                          .borderedProminent))))
+                                  foregroundStyle)
+                                .white)))))))
+                  ignoresSafeArea))
+              animation)
+            .smooth
+            (value: (. model hasForecast)))
+          task)
+        (trailing (closure (await (call (. model load))))))))
+  (var @151:5 private backgroundGradient : some View
+    (get
+      (call
+        (. (call LinearGradient (colors: gradientColors) (startPoint: .top) (endPoint: .bottom)) animation)
+        (call .easeInOut (duration: 1.2))
+        (value: (. model hasForecast)))))
+  (var @156:5 private gradientColors : [Color]
+    (get
+      (if @157:9
+        (cond (case (.loaded (let forecast)) = (. model state)) (>= (. forecast currentTemperature) 24))
+        (then (return (array (. Color orange) (call Color (red: 0.95) (green: 0.45) (blue: 0.30))))))
+      (return
+        (array
+          (call Color (red: 0.25) (green: 0.55) (blue: 0.95))
+          (call Color (red: 0.55) (green: 0.80) (blue: 1.0))))))
+  (var @163:5 private loadingView : some View
+    (get
+      (call VStack
+        (spacing: 16)
+        (trailing
+          (closure
+            (call (. (call (. (call ProgressView) controlSize) .large) tint) .white)
+            (call
+              (. (call (. (call Text "Fetching the latest forecast") font) .subheadline) foregroundStyle)
+              (call (. .white opacity) 0.8)))))))
+  (func content @174:5 private
+    (params (_ forecast : Forecast))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call
+            (.
+              (call ScrollView
+                (trailing
+                  (closure
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call VStack
+                                      (alignment: .leading)
+                                      (spacing: 28)
+                                      (trailing
+                                        (closure (call header forecast) (call hourlyStrip (. forecast hours)) (call detailGrid forecast))))
+                                    foregroundStyle)
+                                  .white)
+                                padding)
+                              .horizontal
+                              20)
+                            padding)
+                          .top
+                          80)
+                        padding)
+                      .bottom
+                      40))))
+              scrollIndicators)
+            .hidden)
+          refreshable)
+        (trailing (closure (await (call (. model load))))))))
+  (func header @192:5 private
+    (params (_ forecast : Forecast))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call VStack
+            (spacing: 4)
+            (trailing
+              (closure
+                (call (. (call Text (. forecast city)) font) (call (. .title2 weight) .semibold))
+                (call
+                  (.
+                    (call
+                      (. (call Text (str (\ (call Int (call (. (. forecast currentTemperature) rounded)))) "°")) font)
+                      (call .system (size: 96) (weight: .thin)))
+                    contentTransition)
+                  (call .numericText))
+                (call (. (call Label (. forecast condition) (systemImage: (. forecast symbol))) font) .title3)
+                (call
+                  (.
+                    (call
+                      (.
+                        (call Text
+                          (str "H:" (\ (call Int (. forecast high))) "°  L:" (\ (call Int (. forecast low))) "°"))
+                        font)
+                      (call (. .subheadline monospacedDigit)))
+                    opacity)
+                  0.85))))
+          frame)
+        (maxWidth: .infinity))))
+  (func hourlyStrip @208:5 private
+    (params (_ hours : [Forecast.Hour]))
+    ->
+    some View
+    (body
+      (call VStack
+        (alignment: .leading)
+        (spacing: 12)
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (. (call Label "Hourly forecast" (systemImage: "clock")) font)
+                      (call (. .footnote weight) .semibold))
+                    textCase)
+                  .uppercase)
+                opacity)
+              0.8)
+            (call
+              (.
+                (call ScrollView .horizontal
+                  (showsIndicators: false)
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call HStack
+                            (spacing: 14)
+                            (trailing
+                              (closure
+                                (call ForEach hours
+                                  (trailing
+                                    (closure
+                                      (params (hour))
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call VStack
+                                                    (spacing: 10)
+                                                    (trailing
+                                                      (closure
+                                                        (call
+                                                          (. (call Text (. hour date) (format: (call (. .dateTime hour)))) font)
+                                                          (call (. .caption weight) .medium))
+                                                        (call
+                                                          (. (call (. (call Image (systemName: (. hour symbol))) symbolRenderingMode) .multicolor) font)
+                                                          .title2)
+                                                        (call
+                                                          (. (call Text (str (\ (call Int (. hour temperature))) "°")) font)
+                                                          (call (. .headline monospacedDigit)))
+                                                        (call
+                                                          (.
+                                                            (call
+                                                              (.
+                                                                (call Text
+                                                                  (. hour precipitationChance)
+                                                                  (format: (call (. .percent precision) (call .fractionLength 0))))
+                                                                font)
+                                                              .caption2)
+                                                            opacity)
+                                                          (?: (> (. hour precipitationChance) 0.3) 1 0.4)))))
+                                                  frame)
+                                                (width: 64))
+                                              padding)
+                                            .vertical
+                                            14)
+                                          background)
+                                        (call (. (. Color white) opacity) 0.14)
+                                        (in: (call RoundedRectangle (cornerRadius: 20))))))))))
+                          scrollTargetLayout)))))
+                scrollTargetBehavior)
+              .viewAligned))))))
+  (func detailGrid @240:5 private
+    (params (_ forecast : Forecast))
+    ->
+    some View
+    (body
+      (call LazyVGrid
+        (columns: (array (call GridItem (call .flexible)) (call GridItem (call .flexible))))
+        (spacing: 14)
+        (trailing
+          (closure
+            (call detailTile
+              (title: "Feels like")
+              (value: (str (\ (call Int (. forecast feelsLike))) "°"))
+              (symbol: "thermometer.medium"))
+            (call detailTile
+              (title: "Humidity")
+              (value:
+                (call (. (. forecast humidity) formatted) (call (. .percent precision) (call .fractionLength 0))))
+              (symbol: "humidity.fill"))
+            (call detailTile
+              (title: "Wind")
+              (value: (str (\ (call Int (. forecast windSpeed))) " km/h"))
+              (symbol: "wind"))
+            (call detailTile
+              (title: "Range")
+              (value: (str (\ (call Int (. forecast low))) "° to " (\ (call Int (. forecast high))) "°"))
+              (symbol: "arrow.up.arrow.down")))))))
+  (func detailTile @253:5 private
+    (params (title : String) (value : String) (symbol : String))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call VStack
+                    (alignment: .leading)
+                    (spacing: 8)
+                    (trailing
+                      (closure
+                        (call
+                          (.
+                            (call (. (call Label title (systemImage: symbol)) font) (call (. .footnote weight) .semibold))
+                            opacity)
+                          0.8)
+                        (call (. (call Text value) font) (call (. .title2 weight) .medium)))))
+                  frame)
+                (maxWidth: .infinity)
+                (alignment: .leading))
+              padding)
+            16)
+          background)
+        (call (. (. Color white) opacity) 0.14)
+        (in: (call RoundedRectangle (cornerRadius: 20)))))))
+(#Preview (trailing (closure (call WeatherHome))))
+(#Preview "Offline" (trailing (closure (call WeatherHome (service: (call FailingWeatherService))))))

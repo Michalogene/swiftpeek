@@ -1,0 +1,362 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(import UniformTypeIdentifiers @2:1)
+(enum Priority @4:1
+  (: String Codable CaseIterable)
+  (case @5:5 (low))
+  (case @6:5 (medium))
+  (case @7:5 (high))
+  (var @9:5 title : String
+    (get
+      (switch @10:9 self
+        (case (.low) (do "Low"))
+        (case (.medium) (do "Medium"))
+        (case (.high) (do "High")))))
+  (var @17:5 tint : Color
+    (get
+      (switch @18:9 self (case (.low) (do .green)) (case (.medium) (do .orange)) (case (.high) (do .red))))))
+(enum KanbanStatus @26:1
+  (: String Codable CaseIterable Identifiable)
+  (case @27:5 (backlog))
+  (case @28:5 (inProgress))
+  (case @29:5 (review))
+  (case @30:5 (done))
+  (var @32:5 id : String (get rawValue))
+  (var @34:5 title : String
+    (get
+      (switch @35:9 self
+        (case (.backlog) (do "Backlog"))
+        (case (.inProgress) (do "In progress"))
+        (case (.review) (do "Review"))
+        (case (.done) (do "Done")))))
+  (var @43:5 tint : Color
+    (get
+      (switch @44:9 self
+        (case (.backlog) (do .gray))
+        (case (.inProgress) (do .blue))
+        (case (.review) (do .purple))
+        (case (.done) (do .green))))))
+(struct KanbanCard @53:1
+  (: Identifiable Codable Hashable Transferable)
+  (var @54:5 id : UUID)
+  (var @55:5 title : String)
+  (var @56:5 detail : String)
+  (var @57:5 priority : Priority)
+  (var @58:5 status : KanbanStatus)
+  (var @60:5 static transferRepresentation : some TransferRepresentation
+    (get (call CodableRepresentation (contentType: .json))))
+  (let @64:5 static samples : [KanbanCard] =
+    (array
+      (call KanbanCard
+        (id: (call UUID))
+        (title: "Audit onboarding copy")
+        (detail: "Check tone and legal lines with Priya")
+        (priority: .medium)
+        (status: .backlog))
+      (call KanbanCard
+        (id: (call UUID))
+        (title: "Draft pricing page")
+        (detail: "Three tiers with an annual toggle")
+        (priority: .high)
+        (status: .backlog))
+      (call KanbanCard
+        (id: (call UUID))
+        (title: "Sync offline queue")
+        (detail: "Retry with exponential backoff")
+        (priority: .high)
+        (status: .inProgress))
+      (call KanbanCard
+        (id: (call UUID))
+        (title: "Empty state illustrations")
+        (detail: "Start with SF Symbols placeholders")
+        (priority: .low)
+        (status: .inProgress))
+      (call KanbanCard
+        (id: (call UUID))
+        (title: "Fix date picker crash on iPad")
+        (detail: "Reproduced on iPadOS 18.2")
+        (priority: .high)
+        (status: .review))
+      (call KanbanCard
+        (id: (call UUID))
+        (title: "Accessibility audit")
+        (detail: "VoiceOver pass on checkout")
+        (priority: .medium)
+        (status: .review))
+      (call KanbanCard
+        (id: (call UUID))
+        (title: "Release notes 4.2")
+        (detail: "Draft is in the shared doc")
+        (priority: .low)
+        (status: .done))
+      (call KanbanCard
+        (id: (call UUID))
+        (title: "Dark mode contrast pass")
+        (detail: "Shipped in 4.1")
+        (priority: .medium)
+        (status: .done)))))
+(class KanbanBoardModel @76:1 @Observable final
+  (var @78:5 cards : [KanbanCard] = (. KanbanCard samples))
+  (func cards @80:5
+    (params (in status : KanbanStatus))
+    ->
+    [KanbanCard]
+    (body (call (. cards filter) (trailing (closure (== (. $0 status) status))))))
+  (func move @84:5
+    (params (_ incoming : [KanbanCard]) (to status : KanbanStatus) (before target : KanbanCard? = nil))
+    (body
+      (for @85:9 card
+        (in incoming)
+        (do
+          (if @86:13 (cond (let? target) (== (. target id) (. card id))) (then continue))
+          (call (. cards removeAll) (trailing (closure (== (. $0 id) (. card id)))))
+          (var @90:13 moved = card)
+          (= (. moved status) status)
+          (if @92:13
+            (cond
+              (let? target)
+              (let? index = (call (. cards firstIndex) (where: (closure (== (. $0 id) (. target id)))))))
+            (then (call (. cards insert) moved (at: index)))
+            (else (call (. cards append) moved))))))))
+(struct KanbanBoard @101:1
+  (: View)
+  (var @102:5 @State private model = (call KanbanBoardModel))
+  (var @103:5 @State private targetedStatus : KanbanStatus?)
+  (var @105:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call ScrollView .horizontal
+                              (trailing
+                                (closure
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call HStack
+                                            (alignment: .top)
+                                            (spacing: 16)
+                                            (trailing
+                                              (closure
+                                                (call ForEach (. KanbanStatus allCases) (trailing (closure (params (status)) (call column status)))))))
+                                          padding))
+                                      scrollTargetLayout)))))
+                            scrollTargetBehavior)
+                          .viewAligned)
+                        background)
+                      (call Color (uiColor: .systemGroupedBackground)))
+                    navigationTitle)
+                  "Sprint 14")
+                toolbar)
+              (trailing
+                (closure
+                  (call ToolbarItem
+                    (placement: .topBarTrailing)
+                    (trailing
+                      (closure (call Button "New card" (systemImage: "plus") (trailing (closure (call addCard)))))))))))))))
+  (func column @129:5 private
+    (params (_ status : KanbanStatus))
+    ->
+    some View
+    (body
+      (let @130:9 cards = (call (. model cards) (in: status)))
+      (return
+        (call
+          (.
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call VStack
+                                      (alignment: .leading)
+                                      (spacing: 12)
+                                      (trailing
+                                        (closure
+                                          (call
+                                            (.
+                                              (call HStack
+                                                (trailing
+                                                  (closure
+                                                    (call (. (call (. (call Circle) fill) (. status tint)) frame) (width: 10) (height: 10))
+                                                    (call (. (call Text (. status title)) font) .headline)
+                                                    (call
+                                                      (.
+                                                        (call
+                                                          (.
+                                                            (call
+                                                              (. (call (. (call Text (str (\ (. cards count)))) font) (call (. .caption bold))) padding)
+                                                              .horizontal
+                                                              8)
+                                                            padding)
+                                                          .vertical
+                                                          2)
+                                                        background)
+                                                      .quaternary
+                                                      (in: (call Capsule)))
+                                                    (call Spacer))))
+                                              padding)
+                                            .horizontal
+                                            4)
+                                          (call ForEach cards (trailing (closure (params (card)) (call cardView card))))
+                                          (if @149:13
+                                            (cond (. cards isEmpty))
+                                            (then
+                                              (call
+                                                (.
+                                                  (call
+                                                    (.
+                                                      (call (. (call (. (call Text "Drop cards here") font) .footnote) foregroundStyle) .secondary)
+                                                      frame)
+                                                    (maxWidth: .infinity)
+                                                    (minHeight: 80))
+                                                  overlay)
+                                                (trailing
+                                                  (closure
+                                                    (call
+                                                      (.
+                                                        (call
+                                                          (. (call RoundedRectangle (cornerRadius: 14)) strokeBorder)
+                                                          (style: (call StrokeStyle (lineWidth: 1) (dash: (array 6)))))
+                                                        foregroundStyle)
+                                                      .secondary)))))))))
+                                    padding)
+                                  12)
+                                frame)
+                              (width: 280)
+                              (alignment: .top))
+                            frame)
+                          (maxHeight: .infinity)
+                          (alignment: .top))
+                        background)
+                      (?:
+                        (== targetedStatus status)
+                        (call (. (. status tint) opacity) 0.15)
+                        (call Color (uiColor: .secondarySystemGroupedBackground)))
+                      (in: (call RoundedRectangle (cornerRadius: 20))))
+                    overlay)
+                  (trailing
+                    (closure
+                      (call
+                        (. (call RoundedRectangle (cornerRadius: 20)) stroke)
+                        (. status tint)
+                        (lineWidth: (?: (== targetedStatus status) 2 0))))))
+                dropDestination)
+              (for: (. KanbanCard self))
+              (trailing (closure (params (items) (_)) (call (. model move) items (to: status)) (return true)))
+              (trailing isTargeted:
+                (closure
+                  (params (isTargeted))
+                  (if @176:13
+                    (cond isTargeted)
+                    (then (= targetedStatus status))
+                    (else (if @178:20 (cond (== targetedStatus status)) (then (= targetedStatus nil))))))))
+            animation)
+          .snappy
+          (value: targetedStatus)))))
+  (func cardView @185:5 private
+    (params (_ card : KanbanCard))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call VStack
+                                    (alignment: .leading)
+                                    (spacing: 8)
+                                    (trailing
+                                      (closure
+                                        (call HStack
+                                          (trailing
+                                            (closure
+                                              (call
+                                                (.
+                                                  (call (. (call Text (. (. card priority) title)) font) (call (. .caption2 bold)))
+                                                  foregroundStyle)
+                                                (. (. card priority) tint))
+                                              (call Spacer)
+                                              (call (. (call Image (systemName: "line.3.horizontal")) foregroundStyle) .tertiary))))
+                                        (call
+                                          (.
+                                            (call (. (call Text (. card title)) font) (call (. .subheadline weight) .semibold))
+                                            multilineTextAlignment)
+                                          .leading)
+                                        (call
+                                          (.
+                                            (call (. (call (. (call Text (. card detail)) font) .caption) foregroundStyle) .secondary)
+                                            lineLimit)
+                                          2))))
+                                  padding)
+                                14)
+                              frame)
+                            (maxWidth: .infinity)
+                            (alignment: .leading))
+                          background)
+                        (call Color (uiColor: .systemBackground))
+                        (in: (call RoundedRectangle (cornerRadius: 14))))
+                      shadow)
+                    (color: (call (. .black opacity) 0.06))
+                    (radius: 6)
+                    (y: 3))
+                  contentShape)
+                .rect)
+              draggable)
+            card
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call (. (call (. (call Text (. card title)) font) (call (. .subheadline bold))) padding) 12)
+                    background)
+                  (call Color (uiColor: .systemBackground))
+                  (in: (call RoundedRectangle (cornerRadius: 12)))))))
+          dropDestination)
+        (for: (. KanbanCard self))
+        (trailing
+          (closure
+            (params (items) (_))
+            (call (. model move) items (to: (. card status)) (before: card))
+            (return true))))))
+  (func addCard @220:5 private
+    (params)
+    (body
+      (let @221:9 card =
+        (call KanbanCard
+          (id: (call UUID))
+          (title: "Untitled task")
+          (detail: "Add a description")
+          (priority: .low)
+          (status: .backlog)))
+      (call withAnimation .snappy (trailing (closure (call (. (. model cards) append) card)))))))
+(#Preview (trailing (closure (call KanbanBoard))))
+(#Preview "Dark" (trailing (closure (call (. (call KanbanBoard) preferredColorScheme) .dark))))

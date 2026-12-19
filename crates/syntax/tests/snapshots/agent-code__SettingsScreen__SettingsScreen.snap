@@ -1,0 +1,21 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 9062  lines: 285
+nodes: 2746 (1779 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  enum AppTheme
+    19  enum SettingsRoute
+    27  struct SettingsScreen
+   137  struct AccountSettings
+   161  struct DevicesList
+   172  struct NotificationSettings
+   197  struct AppearanceSettings
+   228  struct PrivacySettings
+   250  struct ExportDataView
+   261  struct AboutSettings
+   278  #Preview
+   282  #Preview Dark
+diagnostics: none

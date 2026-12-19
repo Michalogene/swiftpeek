@@ -1,0 +1,449 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(enum RecipeTab @3:1
+  (: String CaseIterable Identifiable)
+  (case @4:5 (ingredients = "Ingredients"))
+  (case @5:5 (method = "Method"))
+  (var @7:5 id : String (get rawValue)))
+(struct Ingredient @10:1
+  (: Identifiable Hashable)
+  (let @11:5 id = (call UUID))
+  (let @12:5 amount : String)
+  (let @13:5 name : String))
+(struct RecipeStep @16:1
+  (: Identifiable Hashable)
+  (let @17:5 id = (call UUID))
+  (let @18:5 number : Int)
+  (let @19:5 text : String)
+  (let @20:5 minutes : Int?))
+(struct Recipe @23:1
+  (: Identifiable Hashable)
+  (let @24:5 id = (call UUID))
+  (let @25:5 title : String)
+  (let @26:5 subtitle : String)
+  (let @27:5 cuisine : String)
+  (let @28:5 rating : Double)
+  (let @29:5 prepMinutes : Int)
+  (let @30:5 cookMinutes : Int)
+  (let @31:5 servings : Int)
+  (let @32:5 heroColors : [Color])
+  (let @33:5 heroSymbol : String)
+  (let @34:5 ingredients : [Ingredient])
+  (let @35:5 steps : [RecipeStep])
+  (let @37:5 static sample =
+    (call Recipe
+      (title: "Miso Glazed Salmon")
+      (subtitle: "Sticky, glossy, and ready in under thirty minutes")
+      (cuisine: "Japanese")
+      (rating: 4.8)
+      (prepMinutes: 10)
+      (cookMinutes: 18)
+      (servings: 2)
+      (heroColors:
+        (array
+          (call Color (red: 0.98) (green: 0.62) (blue: 0.35))
+          (call Color (red: 0.55) (green: 0.18) (blue: 0.20))))
+      (heroSymbol: "fish.fill")
+      (ingredients:
+        (array
+          (call Ingredient (amount: "2 fillets") (name: "Salmon, skin on"))
+          (call Ingredient (amount: "3 tbsp") (name: "White miso paste"))
+          (call Ingredient (amount: "2 tbsp") (name: "Mirin"))
+          (call Ingredient (amount: "1 tbsp") (name: "Soy sauce"))
+          (call Ingredient (amount: "1 tsp") (name: "Grated ginger"))
+          (call Ingredient (amount: "1 bunch") (name: "Scallions, sliced"))))
+      (steps:
+        (array
+          (call RecipeStep
+            (number: 1)
+            (text: "Whisk miso, mirin, soy and ginger until smooth.")
+            (minutes: nil))
+          (call RecipeStep
+            (number: 2)
+            (text: "Pat salmon dry and brush the glaze over the flesh side.")
+            (minutes: 3))
+          (call RecipeStep
+            (number: 3)
+            (text: "Rest 10 minutes in the fridge so the glaze sets.")
+            (minutes: 10))
+          (call RecipeStep
+            (number: 4)
+            (text: "Broil skin side up until the glaze caramelises and bubbles.")
+            (minutes: 8))
+          (call RecipeStep
+            (number: 5)
+            (text: "Scatter scallions and serve over steamed rice.")
+            (minutes: nil)))))))
+(struct RecipeDetail @68:1
+  (: View)
+  (let @69:5 recipe : Recipe)
+  (var @70:5 @Namespace private tabNamespace)
+  (var @71:5 @State private selectedTab : RecipeTab = .ingredients)
+  (var @72:5 @State private servings : Int)
+  (var @73:5 @State private isFavorite = false)
+  (var @74:5 @State private checkedSteps : Set<UUID> = (array))
+  (init @76:5
+    (params (recipe : Recipe = .sample))
+    (body (= (. self recipe) recipe) (= _servings (call State (initialValue: (. recipe servings))))))
+  (var @81:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call ScrollView
+                            (trailing
+                              (closure
+                                (call VStack
+                                  (spacing: 0)
+                                  (trailing
+                                    (closure parallaxHeader
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call VStack
+                                                (alignment: .leading)
+                                                (spacing: 20)
+                                                (trailing (closure titleBlock statsRow servingsStepper tabPicker tabContent)))
+                                              padding)
+                                            20)
+                                          background)
+                                        (call Color (uiColor: .systemBackground)))))))))
+                          ignoresSafeArea)
+                        (edges: .top))
+                      background)
+                    (call Color (uiColor: .systemBackground)))
+                  toolbar)
+                (trailing
+                  (closure
+                    (call ToolbarItem
+                      (placement: .topBarTrailing)
+                      (trailing
+                        (closure
+                          (call Button
+                            (trailing (closure (call withAnimation .spring (trailing (closure (call (. isFavorite toggle)))))))
+                            (trailing label:
+                              (closure
+                                (call
+                                  (.
+                                    (call
+                                      (. (call Image (systemName: (?: isFavorite "heart.fill" "heart"))) contentTransition)
+                                      (call .symbolEffect .replace))
+                                    foregroundStyle)
+                                  (?: isFavorite (. Color red) (. Color primary))))))))))))
+              toolbarBackground)
+            .hidden
+            (for: .navigationBar))
+          sensoryFeedback)
+        .selection
+        (trigger: selectedTab))))
+  (var @115:5 private parallaxHeader : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call ZStack
+                    (alignment: .bottomLeading)
+                    (trailing
+                      (closure
+                        (call LinearGradient
+                          (colors: (. recipe heroColors))
+                          (startPoint: .topLeading)
+                          (endPoint: .bottomTrailing))
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (. (call Image (systemName: (. recipe heroSymbol))) font)
+                                  (call .system (size: 120) (weight: .thin)))
+                                foregroundStyle)
+                              (call (. .white opacity) 0.35))
+                            frame)
+                          (maxWidth: .infinity)
+                          (maxHeight: .infinity))
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call (. (call Text (call (. (. recipe cuisine) uppercased))) font) (call (. .caption bold)))
+                                        foregroundStyle)
+                                      .white)
+                                    padding)
+                                  8)
+                                background)
+                              (call (. .black opacity) 0.25)
+                              (in: (call Capsule)))
+                            padding)
+                          20))))
+                  frame)
+                (height: 340))
+              visualEffect)
+            (trailing
+              (closure
+                (params (content) (proxy))
+                (let @131:13 minY = (. (call (. proxy frame) (in: (call .scrollView (axis: .vertical)))) minY))
+                (return
+                  (call
+                    (. (call (. content offset) (y: (?: (> minY 0) (prefix- (* minY 0.5)) 0))) scaleEffect)
+                    (?: (> minY 0) (+ 1 (/ minY 500)) 1)
+                    (anchor: .bottom))))))
+          clipped))))
+  (var @139:5 private titleBlock : some View
+    (get
+      (call VStack
+        (alignment: .leading)
+        (spacing: 6)
+        (trailing
+          (closure
+            (call (. (call Text (. recipe title)) font) (call (. .largeTitle bold)))
+            (call (. (call (. (call Text (. recipe subtitle)) font) .subheadline) foregroundStyle) .secondary)
+            (call
+              (.
+                (call
+                  (.
+                    (call Label
+                      (call (. (. recipe rating) formatted) (call (. .number precision) (call .fractionLength 1)))
+                      (systemImage: "star.fill"))
+                    font)
+                  (call (. .footnote weight) .semibold))
+                foregroundStyle)
+              .yellow))))))
+  (var @152:5 private statsRow : some View
+    (get
+      (call HStack
+        (spacing: 10)
+        (trailing
+          (closure
+            (call statCell (title: "Prep") (value: (str (\ (. recipe prepMinutes)) " min")) (symbol: "timer"))
+            (call statCell (title: "Cook") (value: (str (\ (. recipe cookMinutes)) " min")) (symbol: "flame"))
+            (call statCell (title: "Serves") (value: (str (\ servings))) (symbol: "person.2")))))))
+  (func statCell @160:5 private
+    (params (title : String) (value : String) (symbol : String))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call VStack
+                    (spacing: 4)
+                    (trailing
+                      (closure
+                        (call (. (call Image (systemName: symbol)) foregroundStyle) .orange)
+                        (call
+                          (. (call (. (call Text value) font) (call (. .headline monospacedDigit))) contentTransition)
+                          (call .numericText))
+                        (call (. (call (. (call Text title) font) .caption) foregroundStyle) .secondary))))
+                  frame)
+                (maxWidth: .infinity))
+              padding)
+            .vertical
+            12)
+          background)
+        (call Color (uiColor: .secondarySystemBackground))
+        (in: (call RoundedRectangle (cornerRadius: 14))))))
+  (var @176:5 private servingsStepper : some View
+    (get
+      (call
+        (. (call Stepper (str "Servings: " (\ servings)) (value: $servings) (in: (... 1 12))) animation)
+        .snappy
+        (value: servings))))
+  (var @181:5 private tabPicker : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call HStack
+                (spacing: 0)
+                (trailing
+                  (closure
+                    (call ForEach
+                      (. RecipeTab allCases)
+                      (trailing
+                        (closure
+                          (params (tab))
+                          (call
+                            (.
+                              (call Button
+                                (trailing
+                                  (closure
+                                    (call withAnimation
+                                      (call .spring (duration: 0.45) (bounce: 0.2))
+                                      (trailing (closure (= selectedTab tab))))))
+                                (trailing label:
+                                  (closure
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call
+                                              (.
+                                                (call
+                                                  (.
+                                                    (call (. (call Text (. tab rawValue)) font) (call (. .subheadline weight) .semibold))
+                                                    foregroundStyle)
+                                                  (?: (== selectedTab tab) (. Color white) (. Color secondary)))
+                                                frame)
+                                              (maxWidth: .infinity))
+                                            padding)
+                                          .vertical
+                                          10)
+                                        background)
+                                      (trailing
+                                        (closure
+                                          (if @195:29
+                                            (cond (== selectedTab tab))
+                                            (then
+                                              (call
+                                                (. (call (. (call Capsule) fill) (. Color accentColor)) matchedGeometryEffect)
+                                                (id: "tabIndicator")
+                                                (in: tabNamespace))))))))))
+                              buttonStyle)
+                            .plain)))))))
+              padding)
+            4)
+          background)
+        (call Color (uiColor: .tertiarySystemFill))
+        (in: (call Capsule)))))
+  (var @209:5 @ViewBuilder private tabContent : some View
+    (get
+      (switch @211:9 selectedTab
+        (case
+          (.ingredients)
+          (do
+            (call
+              (.
+                (call VStack
+                  (alignment: .leading)
+                  (spacing: 12)
+                  (trailing
+                    (closure
+                      (call ForEach
+                        (. recipe ingredients)
+                        (trailing
+                          (closure
+                            (params (ingredient))
+                            (call HStack
+                              (trailing
+                                (closure
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call (. (call Text (. ingredient amount)) font) (call (. .body monospacedDigit)))
+                                          foregroundStyle)
+                                        .secondary)
+                                      frame)
+                                    (width: 110)
+                                    (alignment: .leading))
+                                  (call Text (. ingredient name))
+                                  (call Spacer))))))))))
+                transition)
+              (call (. .opacity combined) (with: (call .move (edge: .leading)))))))
+        (case
+          (.method)
+          (do
+            (call
+              (.
+                (call VStack
+                  (alignment: .leading)
+                  (spacing: 16)
+                  (trailing
+                    (closure (call ForEach (. recipe steps) (trailing (closure (params (step)) (call stepRow step)))))))
+                transition)
+              (call (. .opacity combined) (with: (call .move (edge: .trailing))))))))))
+  (func stepRow @236:5 private
+    (params (_ step : RecipeStep))
+    ->
+    some View
+    (body
+      (let @237:9 isChecked = (call (. checkedSteps contains) (. step id)))
+      (return
+        (call
+          (.
+            (call
+              (.
+                (call HStack
+                  (alignment: .top)
+                  (spacing: 14)
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call (. (call (. (call Text (str (\ (. step number)))) font) .headline) foregroundStyle) .white)
+                              frame)
+                            (width: 30)
+                            (height: 30))
+                          background)
+                        (. (. Color accentColor) gradient)
+                        (in: (call Circle)))
+                      (call VStack
+                        (alignment: .leading)
+                        (spacing: 4)
+                        (trailing
+                          (closure
+                            (call
+                              (. (call (. (call Text (. step text)) strikethrough) isChecked) foregroundStyle)
+                              (?: isChecked (. Color secondary) (. Color primary)))
+                            (if @248:17
+                              (cond (let? minutes = (. step minutes)))
+                              (then
+                                (call
+                                  (.
+                                    (call (. (call Label (str (\ minutes) " min") (systemImage: "clock")) font) .caption)
+                                    foregroundStyle)
+                                  .secondary))))))
+                      (call Spacer)
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call (. (call Image (systemName: (?: isChecked "checkmark.circle.fill" "circle"))) font) .title3)
+                              foregroundStyle)
+                            (?: isChecked (. Color green) (. Color secondary)))
+                          contentTransition)
+                        (call .symbolEffect .replace)))))
+                contentShape)
+              .rect)
+            onTapGesture)
+          (trailing
+            (closure
+              (call withAnimation .snappy
+                (trailing
+                  (closure
+                    (if @263:17
+                      (cond isChecked)
+                      (then (call (. checkedSteps remove) (. step id)))
+                      (else (call (. checkedSteps insert) (. step id))))))))))))))
+(#Preview (trailing (closure (call NavigationStack (trailing (closure (call RecipeDetail)))))))
+(#Preview "Dark"
+  (trailing
+    (closure
+      (call
+        (.
+          (call NavigationStack (trailing (closure (call RecipeDetail (recipe: .sample)))))
+          preferredColorScheme)
+        .dark))))

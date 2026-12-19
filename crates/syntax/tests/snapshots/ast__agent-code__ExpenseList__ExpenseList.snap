@@ -1,0 +1,431 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(import SwiftData @2:1)
+(enum ExpenseCategory @4:1
+  (: String Codable CaseIterable Identifiable)
+  (case @5:5 (food) (transport) (housing) (entertainment) (health) (shopping))
+  (var @7:5 id : String (get rawValue))
+  (var @9:5 symbol : String
+    (get
+      (switch @10:9 self
+        (case (.food) (do "fork.knife"))
+        (case (.transport) (do "tram.fill"))
+        (case (.housing) (do "house.fill"))
+        (case (.entertainment) (do "popcorn.fill"))
+        (case (.health) (do "cross.case.fill"))
+        (case (.shopping) (do "bag.fill")))))
+  (var @20:5 tint : Color
+    (get
+      (switch @21:9 self
+        (case (.food) (do .orange))
+        (case (.transport) (do .blue))
+        (case (.housing) (do .brown))
+        (case (.entertainment) (do .purple))
+        (case (.health) (do .red))
+        (case (.shopping) (do .pink))))))
+(class Expense @32:1 @Model final
+  (var @34:5 title : String)
+  (var @35:5 amount : Decimal)
+  (var @36:5 date : Date)
+  (var @37:5 category : ExpenseCategory)
+  (var @38:5 note : String)
+  (init @40:5
+    (params
+      (title : String)
+      (amount : Decimal)
+      (date : Date)
+      (category : ExpenseCategory)
+      (note : String = ""))
+    (body
+      (= (. self title) title)
+      (= (. self amount) amount)
+      (= (. self date) date)
+      (= (. self category) category)
+      (= (. self note) note)))
+  (func samples @48:5 static
+    (params (calendar : Calendar = .current))
+    ->
+    [Expense]
+    (body
+      (let @49:9 now = (. Date now))
+      (func daysAgo @50:9
+        (params (_ n : Int))
+        ->
+        Date
+        (body (?? (call (. calendar date) (byAdding: .day) (value: (prefix- n)) (to: now)) now)))
+      (return
+        (array
+          (call Expense
+            (title: "Blue Bottle Coffee")
+            (amount: 5.75)
+            (date: (call daysAgo 0))
+            (category: .food))
+          (call Expense
+            (title: "Metro Card Top-up")
+            (amount: 33.00)
+            (date: (call daysAgo 1))
+            (category: .transport))
+          (call Expense
+            (title: "Whole Foods")
+            (amount: 128.40)
+            (date: (call daysAgo 2))
+            (category: .food)
+            (note: "Weekly groceries"))
+          (call Expense
+            (title: "Netflix")
+            (amount: 15.49)
+            (date: (call daysAgo 3))
+            (category: .entertainment))
+          (call Expense (title: "Pharmacy") (amount: 22.10) (date: (call daysAgo 5)) (category: .health))
+          (call Expense (title: "Rent share") (amount: 850.00) (date: (call daysAgo 8)) (category: .housing))
+          (call Expense
+            (title: "Uniqlo")
+            (amount: 64.90)
+            (date: (call daysAgo 9))
+            (category: .shopping)
+            (note: "Winter layers"))
+          (call Expense
+            (title: "Uber to airport")
+            (amount: 46.25)
+            (date: (call daysAgo 12))
+            (category: .transport)))))))
+(struct MonthGroup @66:1
+  (: Identifiable)
+  (let @67:5 start : Date)
+  (let @68:5 expenses : [Expense])
+  (var @70:5 id : Date (get start))
+  (var @72:5 total : Decimal
+    (get (call (. expenses reduce) 0 (trailing (closure (+ $0 (. $1 amount))))))))
+(struct ExpenseList @77:1
+  (: View)
+  (var @78:5 (@Environment \.modelContext) private context)
+  (var @79:5 (@Query (sort: \Expense.date) (order: .reverse)) private expenses : [Expense])
+  (var @80:5 @State private showingAdd = false)
+  (var @81:5 @State private searchText = "")
+  (var @82:5 @State private categoryFilter : ExpenseCategory?)
+  (var @84:5 private filtered : [Expense]
+    (get
+      (call
+        (. expenses filter)
+        (trailing
+          (closure
+            (params (expense))
+            (let @86:13 matchesText =
+              (|| (. searchText isEmpty) (call (. (. expense title) localizedCaseInsensitiveContains) searchText)))
+            (let @87:13 matchesCategory = (|| (== categoryFilter nil) (== (. expense category) categoryFilter)))
+            (return (&& matchesText matchesCategory)))))))
+  (var @92:5 private groups : [MonthGroup]
+    (get
+      (let @93:9 calendar = (. Calendar current))
+      (let @94:9 buckets =
+        (call Dictionary
+          (grouping: filtered)
+          (trailing
+            (closure
+              (params (expense))
+              (??
+                (. (? (call (. calendar dateInterval) (of: .month) (for: (. expense date)))) start)
+                (. expense date))))))
+      (return
+        (call
+          (.
+            (call
+              (. buckets map)
+              (trailing (closure (call MonthGroup (start: (. $0 key)) (expenses: (. $0 value))))))
+            sorted)
+          (trailing (closure (> (. $0 start) (. $1 start))))))))
+  (var @102:5 private total : Decimal
+    (get (call (. filtered reduce) 0 (trailing (closure (+ $0 (. $1 amount)))))))
+  (var @106:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call Group
+                              (trailing
+                                (closure
+                                  (if @109:17
+                                    (cond (. expenses isEmpty))
+                                    (then
+                                      (call ContentUnavailableView "No expenses yet"
+                                        (systemImage: "creditcard")
+                                        (description: (call Text "Tap + to log your first purchase."))))
+                                    (else
+                                      (call
+                                        (.
+                                          (call List
+                                            (trailing
+                                              (closure
+                                                (call Section (trailing (closure filterRow)))
+                                                (call ForEach groups
+                                                  (trailing
+                                                    (closure
+                                                      (params (group))
+                                                      (call Section
+                                                        (trailing
+                                                          (closure
+                                                            (call
+                                                              (.
+                                                                (call ForEach
+                                                                  (. group expenses)
+                                                                  (trailing (closure (params (expense)) (call ExpenseRow (expense: expense)))))
+                                                                onDelete)
+                                                              (trailing (closure (params (offsets)) (call delete offsets (in: group)))))))
+                                                        (trailing header:
+                                                          (closure
+                                                            (call HStack
+                                                              (trailing
+                                                                (closure
+                                                                  (call Text (. group start) (format: (call (. (call (. .dateTime month) .wide) year))))
+                                                                  (call Spacer)
+                                                                  (call Text (. group total) (format: (call .currency (code: "USD"))))))))))))))))
+                                          searchable)
+                                        (text: $searchText)
+                                        (prompt: "Search expenses")))))))
+                            navigationTitle)
+                          "Expenses")
+                        toolbar)
+                      (trailing
+                        (closure
+                          (call ToolbarItem
+                            (placement: .topBarTrailing)
+                            (trailing
+                              (closure (call Button "Add" (systemImage: "plus") (trailing (closure (= showingAdd true))))))))))
+                    sheet)
+                  (isPresented: $showingAdd)
+                  (trailing (closure (call (. (call AddExpenseSheet) presentationDetents) (array .medium .large)))))
+                safeAreaInset)
+              (edge: .bottom)
+              (trailing (closure totalBar))))))))
+  (var @158:5 private filterRow : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call ScrollView .horizontal
+                (showsIndicators: false)
+                (trailing
+                  (closure
+                    (call
+                      (.
+                        (call HStack
+                          (spacing: 8)
+                          (trailing
+                            (closure
+                              (call filterChip nil (title: "All"))
+                              (call ForEach
+                                (. ExpenseCategory allCases)
+                                (trailing
+                                  (closure
+                                    (params (category))
+                                    (call filterChip category (title: (. (. category rawValue) capitalized)))))))))
+                        padding)
+                      .horizontal))))
+              listRowInsets)
+            (call EdgeInsets))
+          listRowBackground)
+        (. Color clear))))
+  (func filterChip @172:5 private
+    (params (_ category : ExpenseCategory?) (title : String))
+    ->
+    some View
+    (body
+      (let @173:9 selected = (== categoryFilter category))
+      (return
+        (call
+          (.
+            (call Button
+              (trailing (closure (call withAnimation .snappy (trailing (closure (= categoryFilter category))))))
+              (trailing label:
+                (closure
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (. (call Label title (systemImage: (?? (. (? category) symbol) "square.grid.2x2"))) font)
+                                    (call (. .subheadline weight) .medium))
+                                  padding)
+                                .horizontal
+                                12)
+                              padding)
+                            .vertical
+                            8)
+                          background)
+                        (?: selected (. Color accentColor) (call Color (uiColor: .tertiarySystemFill)))
+                        (in: (call Capsule)))
+                      foregroundStyle)
+                    (?: selected (. Color white) (. Color primary))))))
+            buttonStyle)
+          .plain))))
+  (var @189:5 private totalBar : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call HStack
+                (trailing
+                  (closure
+                    (call (. (call Text (str (\ (. filtered count)) " items")) foregroundStyle) .secondary)
+                    (call Spacer)
+                    (call
+                      (.
+                        (call
+                          (. (call Text total (format: (call .currency (code: "USD")))) font)
+                          (call (. .headline monospacedDigit)))
+                        contentTransition)
+                      (call .numericText)))))
+              padding))
+          background)
+        .bar)))
+  (func delete @202:5 private
+    (params (_ offsets : IndexSet) (in group : MonthGroup))
+    (body
+      (for @203:9 index (in offsets) (do (call (. context delete) (subscript (. group expenses) index)))))))
+(struct ExpenseRow @209:1 private
+  (: View)
+  (let @210:5 expense : Expense)
+  (var @212:5 body : some View
+    (get
+      (call HStack
+        (spacing: 12)
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call (. (call Image (systemName: (. (. expense category) symbol))) foregroundStyle) .white)
+                    frame)
+                  (width: 36)
+                  (height: 36))
+                background)
+              (. (. (. expense category) tint) gradient)
+              (in: (call Circle)))
+            (call VStack
+              (alignment: .leading)
+              (spacing: 2)
+              (trailing
+                (closure
+                  (call (. (call Text (. expense title)) font) (call (. .body weight) .medium))
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call Text (. expense date) (format: (call (. (call (. .dateTime day)) month) .abbreviated)))
+                          font)
+                        .caption)
+                      foregroundStyle)
+                    .secondary))))
+            (call Spacer)
+            (call
+              (. (call Text (. expense amount) (format: (call .currency (code: "USD")))) font)
+              (call (. .body monospacedDigit)))))))))
+(struct AddExpenseSheet @232:1
+  (: View)
+  (var @233:5 (@Environment \.modelContext) private context)
+  (var @234:5 (@Environment \.dismiss) private dismiss)
+  (var @235:5 @State private title = "")
+  (var @236:5 @State private amountText = "")
+  (var @237:5 @State private date = (. Date now))
+  (var @238:5 @State private category : ExpenseCategory = .food)
+  (var @239:5 @State private note = "")
+  (var @241:5 private amount : Decimal?
+    (get (call Decimal (string: (call (. amountText replacingOccurrences) (of: ",") (with: "."))))))
+  (var @245:5 private canSave : Bool
+    (get
+      (&&
+        (prefix! (. (call (. title trimmingCharacters) (in: .whitespaces)) isEmpty))
+        (> (?? amount 0) 0))))
+  (var @249:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call Form
+                          (trailing
+                            (closure
+                              (call Section "Details"
+                                (trailing
+                                  (closure
+                                    (call TextField "Title" (text: $title))
+                                    (call (. (call TextField "Amount" (text: $amountText)) keyboardType) .decimalPad)
+                                    (call DatePicker "Date" (selection: $date) (displayedComponents: .date))
+                                    (call Picker "Category"
+                                      (selection: $category)
+                                      (trailing
+                                        (closure
+                                          (call ForEach
+                                            (. ExpenseCategory allCases)
+                                            (trailing
+                                              (closure
+                                                (params (option))
+                                                (call
+                                                  (. (call Label (. (. option rawValue) capitalized) (systemImage: (. option symbol))) tag)
+                                                  option))))))))))
+                              (call Section "Note"
+                                (trailing
+                                  (closure (call (. (call TextField "Optional" (text: $note) (axis: .vertical)) lineLimit) (... 2 4))))))))
+                        navigationTitle)
+                      "New Expense")
+                    navigationBarTitleDisplayMode)
+                  .inline)
+                toolbar)
+              (trailing
+                (closure
+                  (call ToolbarItem
+                    (placement: .cancellationAction)
+                    (trailing (closure (call Button "Cancel" (trailing (closure (call dismiss)))))))
+                  (call ToolbarItem
+                    (placement: .confirmationAction)
+                    (trailing (closure (call (. (call Button "Save" (action: save)) disabled) (prefix! canSave)))))))))))))
+  (func save @285:5 private
+    (params)
+    (body
+      (guard @286:9 (cond (let? amount) canSave) (else (return)))
+      (let @287:9 expense =
+        (call Expense
+          (title: (call (. title trimmingCharacters) (in: .whitespaces)))
+          (amount: amount)
+          (date: date)
+          (category: category)
+          (note: note)))
+      (call (. context insert) expense)
+      (call dismiss))))
+(#Preview "Expenses"
+  (trailing
+    (closure
+      (let @300:5 container =
+        (try!
+          (call ModelContainer
+            (for: (. Expense self))
+            (configurations: (call ModelConfiguration (isStoredInMemoryOnly: true))))))
+      (call
+        (. (call (. Expense samples)) forEach)
+        (trailing (closure (call (. (. container mainContext) insert) $0))))
+      (return (call (. (call ExpenseList) modelContainer) container)))))
+(#Preview "Add"
+  (trailing
+    (closure (call (. (call AddExpenseSheet) modelContainer) (for: (. Expense self)) (inMemory: true)))))

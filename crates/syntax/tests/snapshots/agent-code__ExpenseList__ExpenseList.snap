@@ -1,0 +1,18 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 10722  lines: 312
+nodes: 3560 (2363 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     2  import SwiftData
+     4  enum ExpenseCategory
+    32  class Expense
+    66  struct MonthGroup
+    77  struct ExpenseList
+   209  struct ExpenseRow
+   232  struct AddExpenseSheet
+   299  #Preview Expenses
+   309  #Preview Add
+diagnostics: none

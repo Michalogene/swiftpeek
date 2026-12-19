@@ -1,0 +1,19 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 8984  lines: 273
+nodes: 3081 (2035 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  struct Forecast
+    24  enum WeatherError
+    32  protocol WeatherProviding
+    36  struct SampleWeatherService
+    70  struct FailingWeatherService
+    77  enum LoadState
+    84  class WeatherModel
+   115  struct WeatherHome
+   267  #Preview
+   271  #Preview Offline
+diagnostics: none

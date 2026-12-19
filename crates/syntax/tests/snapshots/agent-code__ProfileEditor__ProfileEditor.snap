@@ -1,0 +1,14 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 8283  lines: 238
+nodes: 2447 (1622 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     2  import PhotosUI
+     4  struct ProfileFields
+    48  struct ProfileEditor
+   231  #Preview
+   235  #Preview Dark
+diagnostics: none

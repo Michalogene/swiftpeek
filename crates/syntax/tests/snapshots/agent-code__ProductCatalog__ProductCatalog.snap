@@ -1,0 +1,19 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 12450  lines: 306
+nodes: 3945 (2545 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  struct Product
+    16  enum CatalogSort
+    25  enum CatalogLoader
+    48  class CatalogModel
+    87  struct ProductCatalog
+   152  struct ProductCard
+   199  struct FilterSheet
+   248  struct ProductDetailSheet
+   300  #Preview
+   304  #Preview Detail
+diagnostics: none

@@ -1,0 +1,423 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct Product @3:1
+  (: Identifiable Codable Hashable)
+  (let @4:5 id : Int)
+  (let @5:5 name : String)
+  (let @6:5 brand : String)
+  (let @7:5 category : String)
+  (let @8:5 price : Double)
+  (let @9:5 rating : Double)
+  (let @10:5 reviewCount : Int)
+  (let @11:5 inStock : Bool)
+  (let @12:5 symbol : String)
+  (let @13:5 tags : [String]))
+(enum CatalogSort @16:1
+  (: String CaseIterable Identifiable)
+  (case @17:5 (featured = "Featured"))
+  (case @18:5 (priceLow = "Price: low to high"))
+  (case @19:5 (priceHigh = "Price: high to low"))
+  (case @20:5 (rating = "Top rated"))
+  (var @22:5 id : String (get rawValue)))
+(enum CatalogLoader @25:1
+  (func load @26:5 static
+    (params)
+    throws
+    ->
+    [Product]
+    (body
+      (let @27:9 decoder = (call JSONDecoder))
+      (= (. decoder keyDecodingStrategy) .convertFromSnakeCase)
+      (return
+        (try (call (. decoder decode) (. (type [Product]) self) (from: (call Data (. sampleJSON utf8))))))))
+  (let @32:5 static sampleJSON =
+    (str """ "[\n  {\"id\": 1, \"name\": \"Aeropress Go\", \"brand\": \"Aerobie\", \"category\": \"Kitchen\", \"price\": 44.95, \"rating\": 4.7, \"review_count\": 1832, \"in_stock\": true, \"symbol\": \"cup.and.saucer.fill\", \"tags\": [\"coffee\", \"travel\"]},\n  {\"id\": 2, \"name\": \"Merino Crew Sweater\", \"brand\": \"Northfold\", \"category\": \"Apparel\", \"price\": 118.00, \"rating\": 4.5, \"review_count\": 642, \"in_stock\": true, \"symbol\": \"tshirt.fill\", \"tags\": [\"wool\", \"winter\"]},\n  {\"id\": 3, \"name\": \"Canvas Field Bag\", \"brand\": \"Hollis & Dane\", \"category\": \"Bags\", \"price\": 89.00, \"rating\": 4.8, \"review_count\": 311, \"in_stock\": false, \"symbol\": \"bag.fill\", \"tags\": [\"canvas\", \"everyday\"]},\n  {\"id\": 4, \"name\": \"Cast Iron Skillet\", \"brand\": \"Ferrum\", \"category\": \"Kitchen\", \"price\": 62.50, \"rating\": 4.9, \"review_count\": 2904, \"in_stock\": true, \"symbol\": \"frying.pan.fill\", \"tags\": [\"cookware\", \"heavy\"]},\n  {\"id\": 5, \"name\": \"Noise-Cancel Pro\", \"brand\": \"Quietmark\", \"category\": \"Electronics\", \"price\": 299.00, \"rating\": 4.4, \"review_count\": 987, \"in_stock\": true, \"symbol\": \"headphones\", \"tags\": [\"audio\", \"wireless\"]},\n  {\"id\": 6, \"name\": \"Trail Runner 2\", \"brand\": \"Stride Labs\", \"category\": \"Footwear\", \"price\": 139.99, \"rating\": 4.3, \"review_count\": 455, \"in_stock\": true, \"symbol\": \"figure.run\", \"tags\": [\"running\", \"trail\"]},\n  {\"id\": 7, \"name\": \"Linen Throw Blanket\", \"brand\": \"Casa Vell\", \"category\": \"Home\", \"price\": 58.00, \"rating\": 4.6, \"review_count\": 208, \"in_stock\": true, \"symbol\": \"bed.double.fill\", \"tags\": [\"linen\", \"bedroom\"]},\n  {\"id\": 8, \"name\": \"Pocket Field Notebook\", \"brand\": \"Paperwise\", \"category\": \"Stationery\", \"price\": 12.50, \"rating\": 4.8, \"review_count\": 3120, \"in_stock\": true, \"symbol\": \"book.closed.fill\", \"tags\": [\"paper\", \"travel\"]},\n  {\"id\": 9, \"name\": \"Ceramic Pour-Over\", \"brand\": \"Ferrum\", \"category\": \"Kitchen\", \"price\": 36.00, \"rating\": 4.4, \"review_count\": 176, \"in_stock\": false, \"symbol\": \"drop.fill\", \"tags\": [\"coffee\", \"ceramic\"]},\n  {\"id\": 10, \"name\": \"Smart Desk Lamp\", \"brand\": \"Lumen & Co\", \"category\": \"Home\", \"price\": 129.00, \"rating\": 4.2, \"review_count\": 530, \"in_stock\": true, \"symbol\": \"lamp.desk.fill\", \"tags\": [\"lighting\", \"office\"]}\n]")))
+(class CatalogModel @48:1 @Observable @MainActor final
+  (var @51:5 products : [Product] = (array))
+  (var @52:5 query = "")
+  (var @53:5 category : String?)
+  (var @54:5 maxPrice : Double = 350)
+  (var @55:5 inStockOnly = false)
+  (var @56:5 sort : CatalogSort = .featured)
+  (var @58:5 categories : [String]
+    (get (call (. (call Array (call Set (call (. products map) \.category))) sorted))))
+  (var @62:5 results : [Product]
+    (get
+      (let @63:9 filtered = (call (. products filter) matches))
+      (switch @64:9 sort
+        (case (.featured) (do (return filtered)))
+        (case
+          (.priceLow)
+          (do (return (call (. filtered sorted) (trailing (closure (< (. $0 price) (. $1 price))))))))
+        (case
+          (.priceHigh)
+          (do (return (call (. filtered sorted) (trailing (closure (> (. $0 price) (. $1 price))))))))
+        (case
+          (.rating)
+          (do (return (call (. filtered sorted) (trailing (closure (> (. $0 rating) (. $1 rating)))))))))))
+  (func load @72:5
+    (params)
+    (body
+      (guard @73:9 (cond (. products isEmpty)) (else (return)))
+      (= products (?? (try? (call (. CatalogLoader load))) (array)))))
+  (func matches @77:5 private
+    (params (_ product : Product))
+    ->
+    Bool
+    (body
+      (let @78:9 textMatch =
+        (||
+          (|| (. query isEmpty) (call (. (. product name) localizedCaseInsensitiveContains) query))
+          (call
+            (. (. product tags) contains)
+            (trailing (closure (call (. $0 localizedCaseInsensitiveContains) query))))))
+      (let @81:9 categoryMatch = (|| (== category nil) (== (. product category) category)))
+      (let @82:9 stockMatch = (|| (prefix! inStockOnly) (. product inStock)))
+      (return (&& (&& (&& textMatch categoryMatch) stockMatch) (<= (. product price) maxPrice))))))
+(struct ProductCatalog @87:1
+  (: View)
+  (var @88:5 @State private model = (call CatalogModel))
+  (var @89:5 @State private showingFilters = false)
+  (var @90:5 @State private selected : Product?)
+  (let @92:5 private columns = (array (call GridItem (call .adaptive (minimum: 160)) (spacing: 16))))
+  (var @94:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call ScrollView
+                                          (trailing
+                                            (closure
+                                              (if @97:17
+                                                (cond (. (. model results) isEmpty))
+                                                (then (call (. (call (. ContentUnavailableView search) (text: (. model query))) padding) .top 60))
+                                                (else
+                                                  (call
+                                                    (.
+                                                      (call
+                                                        (.
+                                                          (call LazyVGrid
+                                                            (columns: columns)
+                                                            (spacing: 16)
+                                                            (trailing
+                                                              (closure
+                                                                (call ForEach
+                                                                  (. model results)
+                                                                  (trailing
+                                                                    (closure
+                                                                      (params (product))
+                                                                      (call
+                                                                        (. (call ProductCard (product: product)) onTapGesture)
+                                                                        (trailing (closure (= selected product))))))))))
+                                                          padding))
+                                                      animation)
+                                                    .smooth
+                                                    (value: (. model results))))))))
+                                        background)
+                                      (call Color (uiColor: .systemGroupedBackground)))
+                                    navigationTitle)
+                                  "Shop")
+                                searchable)
+                              (text: (. $model query))
+                              (prompt: "Search products or tags"))
+                            toolbar)
+                          (trailing
+                            (closure
+                              (call ToolbarItem (placement: .topBarLeading) (trailing (closure sortMenu)))
+                              (call ToolbarItem
+                                (placement: .topBarTrailing)
+                                (trailing
+                                  (closure
+                                    (call Button "Filters"
+                                      (systemImage: "line.3.horizontal.decrease.circle")
+                                      (trailing (closure (= showingFilters true))))))))))
+                        sheet)
+                      (isPresented: $showingFilters)
+                      (trailing
+                        (closure (call (. (call FilterSheet (model: model)) presentationDetents) (array .medium)))))
+                    sheet)
+                  (item: $selected)
+                  (trailing (closure (params (product)) (call ProductDetailSheet (product: product)))))
+                task)
+              (trailing (closure (call (. model load))))))))))
+  (var @139:5 private sortMenu : some View
+    (get
+      (call Menu
+        (trailing
+          (closure
+            (call Picker "Sort"
+              (selection: (. $model sort))
+              (trailing
+                (closure
+                  (call ForEach
+                    (. CatalogSort allCases)
+                    (trailing (closure (params (option)) (call (. (call Text (. option rawValue)) tag) option)))))))))
+        (trailing label: (closure (call Label "Sort" (systemImage: "arrow.up.arrow.down"))))))))
+(struct ProductCard @152:1 private
+  (: View)
+  (let @153:5 product : Product)
+  (var @155:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call VStack
+                    (alignment: .leading)
+                    (spacing: 10)
+                    (trailing
+                      (closure
+                        (call ZStack
+                          (alignment: .topTrailing)
+                          (trailing
+                            (closure
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call
+                                        (. (call RoundedRectangle (cornerRadius: 16) (style: .continuous)) fill)
+                                        (call Color (uiColor: .tertiarySystemFill)))
+                                      aspectRatio)
+                                    1
+                                    (contentMode: .fit))
+                                  overlay)
+                                (trailing
+                                  (closure
+                                    (call
+                                      (.
+                                        (call (. (call Image (systemName: (. product symbol))) font) (call .system (size: 52)))
+                                        foregroundStyle)
+                                      .secondary))))
+                              (if @166:17
+                                (cond (prefix! (. product inStock)))
+                                (then
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call (. (call (. (call Text "Sold out") font) (call (. .caption2 bold))) padding) .horizontal 8)
+                                              padding)
+                                            .vertical
+                                            4)
+                                          background)
+                                        .regularMaterial
+                                        (in: (call Capsule)))
+                                      padding)
+                                    8))))))
+                        (call
+                          (.
+                            (call
+                              (. (call Text (call (. (. product brand) uppercased))) font)
+                              (call (. .caption2 weight) .semibold))
+                            foregroundStyle)
+                          .secondary)
+                        (call
+                          (. (call (. (call Text (. product name)) font) (call (. .subheadline weight) .medium)) lineLimit)
+                          2)
+                        (call HStack
+                          (trailing
+                            (closure
+                              (call
+                                (. (call Text (. product price) (format: (call .currency (code: "USD")))) font)
+                                (call (. .headline monospacedDigit)))
+                              (call Spacer)
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call Label
+                                        (call (. (. product rating) formatted) (call (. .number precision) (call .fractionLength 1)))
+                                        (systemImage: "star.fill"))
+                                      font)
+                                    .caption)
+                                  foregroundStyle)
+                                .orange)))))))
+                  padding)
+                12)
+              background)
+            (call Color (uiColor: .secondarySystemGroupedBackground))
+            (in: (call RoundedRectangle (cornerRadius: 20) (style: .continuous))))
+          opacity)
+        (?: (. product inStock) 1 0.6)))))
+(struct FilterSheet @199:1 private
+  (: View)
+  (var @200:5 @Bindable model : CatalogModel)
+  (var @201:5 (@Environment \.dismiss) private dismiss)
+  (var @203:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call Form
+                      (trailing
+                        (closure
+                          (call Section "Category"
+                            (trailing
+                              (closure
+                                (call Picker "Category"
+                                  (selection: (. $model category))
+                                  (trailing
+                                    (closure
+                                      (call (. (call Text "All") tag) (. (? String) none))
+                                      (call ForEach
+                                        (. model categories)
+                                        (id: \.self)
+                                        (trailing (closure (params (name)) (call (. (call Text name) tag) (call Optional name)))))))))))
+                          (call Section "Price"
+                            (trailing
+                              (closure
+                                (call LabeledContent "Up to"
+                                  (trailing
+                                    (closure
+                                      (call (. (call Text (. model maxPrice) (format: (call .currency (code: "USD")))) monospacedDigit)))))
+                                (call Slider (value: (. $model maxPrice)) (in: (... 10 350)) (step: 5)))))
+                          (call Section (trailing (closure (call Toggle "In stock only" (isOn: (. $model inStockOnly)))))))))
+                    navigationTitle)
+                  "Filters")
+                toolbar)
+              (trailing
+                (closure
+                  (call ToolbarItem
+                    (placement: .cancellationAction)
+                    (trailing (closure (call Button "Reset" (role: .destructive) (trailing (closure (call reset)))))))
+                  (call ToolbarItem
+                    (placement: .confirmationAction)
+                    (trailing (closure (call Button "Done" (trailing (closure (call dismiss)))))))))))))))
+  (func reset @241:5 private
+    (params)
+    (body (= (. model category) nil) (= (. model maxPrice) 350) (= (. model inStockOnly) false))))
+(struct ProductDetailSheet @248:1 private
+  (: View)
+  (let @249:5 product : Product)
+  (var @250:5 @State private addedToBag = false)
+  (var @252:5 body : some View
+    (get
+      (call
+        (.
+          (call NavigationStack
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call ScrollView
+                          (trailing
+                            (closure
+                              (call
+                                (.
+                                  (call VStack
+                                    (alignment: .leading)
+                                    (spacing: 16)
+                                    (trailing
+                                      (closure
+                                        (call
+                                          (.
+                                            (call
+                                              (.
+                                                (call
+                                                  (. (call (. (call Image (systemName: (. product symbol))) font) (call .system (size: 96))) frame)
+                                                  (maxWidth: .infinity))
+                                                padding)
+                                              40)
+                                            background)
+                                          (call Color (uiColor: .tertiarySystemFill))
+                                          (in: (call RoundedRectangle (cornerRadius: 24))))
+                                        (call (. (call Text (. product name)) font) (call (. .title bold)))
+                                        (call
+                                          (.
+                                            (call Text (str (\ (. product brand)) " · " (\ (. product reviewCount)) " reviews"))
+                                            foregroundStyle)
+                                          .secondary)
+                                        (call
+                                          (. (call Text (. product price) (format: (call .currency (code: "USD")))) font)
+                                          (call (. .title2 monospacedDigit)))
+                                        (call ScrollView .horizontal
+                                          (showsIndicators: false)
+                                          (trailing
+                                            (closure
+                                              (call HStack
+                                                (trailing
+                                                  (closure
+                                                    (call ForEach
+                                                      (. product tags)
+                                                      (id: \.self)
+                                                      (trailing
+                                                        (closure
+                                                          (params (tag))
+                                                          (call
+                                                            (.
+                                                              (call
+                                                                (.
+                                                                  (call
+                                                                    (. (call (. (call Text (str "#" (\ tag))) font) (call (. .caption weight) .medium)) padding)
+                                                                    .horizontal
+                                                                    10)
+                                                                  padding)
+                                                                .vertical
+                                                                6)
+                                                              background)
+                                                            (call (. (. Color accentColor) opacity) 0.12)
+                                                            (in: (call Capsule))))))))))))
+                                        (call
+                                          (.
+                                            (call Label
+                                              (?: (. product inStock) "In stock, ships today" "Back in stock soon")
+                                              (systemImage: (?: (. product inStock) "shippingbox.fill" "clock")))
+                                            foregroundStyle)
+                                          (?: (. product inStock) (. Color green) (. Color orange)))
+                                        (call
+                                          (.
+                                            (call
+                                              (.
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call Button
+                                                          (?: addedToBag "Added to bag" (?: (. product inStock) "Add to bag" "Notify me"))
+                                                          (trailing (closure (call (. addedToBag toggle)))))
+                                                        buttonStyle)
+                                                      .borderedProminent)
+                                                    controlSize)
+                                                  .large)
+                                                frame)
+                                              (maxWidth: .infinity))
+                                            disabled)
+                                          (prefix! (. product inStock))))))
+                                  padding)))))
+                        navigationTitle)
+                      "Details")
+                    navigationBarTitleDisplayMode)
+                  .inline))))
+          presentationDragIndicator)
+        .visible))))
+(#Preview (trailing (closure (call ProductCatalog))))
+(#Preview "Detail"
+  (trailing
+    (closure (call ProductDetailSheet (product: (subscript (try! (call (. CatalogLoader load))) 0))))))

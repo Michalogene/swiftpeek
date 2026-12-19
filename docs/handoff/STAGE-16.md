@@ -96,6 +96,10 @@ new recording, with 0 drift on the 16 Pro, 16e and SE (run 50482658347).
 3. Code signing (SignPath).
 
 ## Pointers for what comes next
-The roadmap ends here. Candidates for a next stage: code signing, the Arabic and Hebrew title fixture,
+**Update (2026-12-19, after the release)**: 0.3.0 was tried on real projects and on screens written by an
+agent. Results in `docs/real-code.md`; the next stages are 17 to 20 of `docs/ROADMAP.md` (v0.4), which come
+before the candidates below. The repository has no change of code since the tag `v0.3.0`.
+
+Other candidates, not planned: code signing, the Arabic and Hebrew title fixture,
 the xxLarge `Label` row (last iOS 26 metric accepted as not modelled), an icon for the extension and
 the plugin, Windows on ARM.

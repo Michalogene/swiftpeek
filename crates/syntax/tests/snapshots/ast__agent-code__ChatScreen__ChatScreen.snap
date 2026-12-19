@@ -1,0 +1,280 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(enum ChatRole @3:1 (: Hashable) (case @4:5 (user)) (case @5:5 (assistant)))
+(struct ChatMessage @8:1
+  (: Identifiable Hashable)
+  (let @9:5 id = (call UUID))
+  (let @10:5 role : ChatRole)
+  (let @11:5 text : String)
+  (let @12:5 sentAt : Date))
+(class ChatStore @15:1 @Observable @MainActor final
+  (var @18:5 private(set) messages : [ChatMessage])
+  (var @19:5 private(set) isTyping = false)
+  (var @20:5 draft = "")
+  (let @22:5 private replies =
+    (array "Here's a draft schedule: deck work 9 to 12 on Tuesday, admin 2 to 3 p.m." "Got it. I'll remind you Monday at 7:45 a.m." "Two of the decks share a template, so you can batch the layout work."))
+  (var @27:5 private replyIndex = 0)
+  (init @29:5
+    (params)
+    (body
+      (= messages
+        (array
+          (call ChatMessage
+            (role: .assistant)
+            (text: "Hi Maya, I can help you plan your week. What's on your list?")
+            (sentAt: (call (. .now addingTimeInterval) (prefix- 3600))))
+          (call ChatMessage
+            (role: .user)
+            (text: "Need to prep three client decks and book the dentist.")
+            (sentAt: (call (. .now addingTimeInterval) (prefix- 3500))))
+          (call ChatMessage
+            (role: .assistant)
+            (text: "Let's block Tuesday morning for the decks and try the dentist's online portal on Monday, since they usually open slots at 8 a.m.")
+            (sentAt: (call (. .now addingTimeInterval) (prefix- 3400))))))))
+  (func send @37:5
+    (params)
+    async
+    (body
+      (let @38:9 text = (call (. draft trimmingCharacters) (in: .whitespacesAndNewlines)))
+      (guard @39:9 (cond (prefix! (. text isEmpty))) (else (return)))
+      (= draft "")
+      (call (. messages append) (call ChatMessage (role: .user) (text: text) (sentAt: .now)))
+      (= isTyping true)
+      (try? (await (call (. Task sleep) (for: (call .seconds 1.4)))))
+      (let @44:9 reply = (subscript replies (% replyIndex (. replies count))))
+      (+= replyIndex 1)
+      (= isTyping false)
+      (call (. messages append) (call ChatMessage (role: .assistant) (text: reply) (sentAt: .now))))))
+(struct ChatScreen @51:1
+  (: View)
+  (var @52:5 @State private store = (call ChatStore))
+  (var @53:5 @FocusState private inputFocused : Bool)
+  (var @55:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call ScrollViewReader
+                              (trailing
+                                (closure
+                                  (params (proxy))
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call ScrollView
+                                                    (trailing
+                                                      (closure
+                                                        (call
+                                                          (.
+                                                            (call
+                                                              (.
+                                                                (call LazyVStack
+                                                                  (spacing: 12)
+                                                                  (trailing
+                                                                    (closure
+                                                                      (call ForEach
+                                                                        (. store messages)
+                                                                        (trailing
+                                                                          (closure (params (message)) (call (. (call MessageBubble (message: message)) id) (. message id)))))
+                                                                      (if @64:25
+                                                                        (cond (. store isTyping))
+                                                                        (then
+                                                                          (call
+                                                                            (. (call (. (call TypingIndicator) frame) (maxWidth: .infinity) (alignment: .leading)) id)
+                                                                            "typing"))))))
+                                                                padding)
+                                                              .horizontal)
+                                                            padding)
+                                                          .vertical
+                                                          12))))
+                                                  defaultScrollAnchor)
+                                                .bottom)
+                                              scrollDismissesKeyboard)
+                                            .interactively)
+                                          onChange)
+                                        (of: (. (. store messages) count))
+                                        (trailing
+                                          (closure
+                                            (call withAnimation .smooth
+                                              (trailing
+                                                (closure (call (. proxy scrollTo) (. (? (. (. store messages) last)) id) (anchor: .bottom))))))))
+                                      onChange)
+                                    (of: (. store isTyping))
+                                    (trailing
+                                      (closure
+                                        (params (_) (typing))
+                                        (if @81:21
+                                          (cond typing)
+                                          (then
+                                            (call withAnimation (trailing (closure (call (. proxy scrollTo) "typing" (anchor: .bottom)))))))))))))
+                            navigationTitle)
+                          "Assistant")
+                        navigationBarTitleDisplayMode)
+                      .inline)
+                    safeAreaInset)
+                  (edge: .bottom)
+                  (trailing (closure inputBar)))
+                background)
+              (call Color (uiColor: .systemBackground))))))))
+  (var @97:5 private inputBar : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call HStack
+                    (alignment: .bottom)
+                    (spacing: 10)
+                    (trailing
+                      (closure
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call (. (call TextField "Message" (text: (. $store draft)) (axis: .vertical)) lineLimit) (... 1 5))
+                                            padding)
+                                          .horizontal
+                                          14)
+                                        padding)
+                                      .vertical
+                                      10)
+                                    background)
+                                  (call Color (uiColor: .secondarySystemBackground))
+                                  (in: (call RoundedRectangle (cornerRadius: 20))))
+                                focused)
+                              $inputFocused)
+                            onSubmit)
+                          (trailing (closure (call send))))
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call Button
+                                  (trailing (closure (call send)))
+                                  (trailing label:
+                                    (closure
+                                      (call
+                                        (.
+                                          (call (. (call Image (systemName: "arrow.up.circle.fill")) font) (call .system (size: 32)))
+                                          symbolRenderingMode)
+                                        .hierarchical))))
+                                disabled)
+                              (|| (. (call (. (. store draft) trimmingCharacters) (in: .whitespaces)) isEmpty) (. store isTyping)))
+                            sensoryFeedback)
+                          (call .impact (weight: .light))
+                          (trigger: (. (. store messages) count))))))
+                  padding)
+                .horizontal)
+              padding)
+            .vertical
+            8)
+          background)
+        .bar)))
+  (func send @123:5 private
+    (params)
+    (body (call Task (trailing (closure (await (call (. store send)))))))))
+(struct MessageBubble @130:1 private
+  (: View)
+  (let @131:5 message : ChatMessage)
+  (var @133:5 private isUser : Bool (get (== (. message role) .user)))
+  (var @137:5 body : some View
+    (get
+      (call
+        (.
+          (call HStack
+            (trailing
+              (closure
+                (if @139:13 (cond isUser) (then (call Spacer (minLength: 48))))
+                (call VStack
+                  (alignment: (?: isUser .trailing .leading))
+                  (spacing: 4)
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (. (call (. (call (. (call Text (. message text)) font) .body) padding) .horizontal 14) padding)
+                                .vertical
+                                10)
+                              foregroundStyle)
+                            (?: isUser (. Color white) (. Color primary)))
+                          background)
+                        (?: isUser (. Color accentColor) (call Color (uiColor: .secondarySystemBackground)))
+                        (in: (call RoundedRectangle (cornerRadius: 18))))
+                      (call
+                        (.
+                          (call
+                            (. (call Text (. message sentAt) (format: (call (. (call (. .dateTime hour)) minute)))) font)
+                            .caption2)
+                          foregroundStyle)
+                        .secondary))))
+                (if @156:13 (cond (prefix! isUser)) (then (call Spacer (minLength: 48)))))))
+          transition)
+        (call .asymmetric
+          (insertion:
+            (call (. (call .move (edge: (?: isUser .trailing .leading))) combined) (with: .opacity)))
+          (removal: .opacity))))))
+(struct TypingIndicator @169:1 private
+  (: View)
+  (var @170:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call HStack
+                    (spacing: 5)
+                    (trailing
+                      (closure
+                        (call ForEach
+                          (..< 0 3)
+                          (id: \.self)
+                          (trailing
+                            (closure
+                              (params (index))
+                              (call
+                                (. (call (. (call (. (call Circle) fill) .secondary) frame) (width: 8) (height: 8)) phaseAnimator)
+                                (array 0.3 1.0)
+                                (trailing (closure (params (content) (phase)) (call (. content opacity) phase)))
+                                (trailing animation:
+                                  (closure
+                                    (params (_))
+                                    (call (. (call .easeInOut (duration: 0.5)) delay) (* (call Double index) 0.15)))))))))))
+                  padding)
+                .horizontal
+                14)
+              padding)
+            .vertical
+            12)
+          background)
+        (call Color (uiColor: .secondarySystemBackground))
+        (in: (call RoundedRectangle (cornerRadius: 18)))))))
+(#Preview (trailing (closure (call ChatScreen))))
+(#Preview "Dark" (trailing (closure (call (. (call ChatScreen) preferredColorScheme) .dark))))
