@@ -7,7 +7,8 @@ body:
       value: |
         SwiftPeek interprets the slice of Swift and SwiftUI that UI code uses. Tell us what your
         screens need: the diagnostics (`get_diagnostics` through MCP, or `swiftpeek eval <file>`)
-        name the unsupported API.
+        name the unsupported API. What this version knows is listed in
+        [Compatibility](https://github.com/Michalogene/swiftpeek/blob/main/docs/compatibility.md).
   - type: input
     id: api
     attributes:

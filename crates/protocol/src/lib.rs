@@ -242,7 +242,7 @@ pub enum Command {
     Tap {
         /// What to tap.
         target: Target,
-        /// Taps in a row (1â€“3; `onTapGesture(count:)`).
+        /// Taps in a row (1–3; `onTapGesture(count:)`).
         count: u32,
         /// Press for this many seconds instead (a long press).
         duration: Option<f64>,
@@ -792,7 +792,7 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
                             dx: dx.unwrap_or(0.0).clamp(-1e5, 1e5) as f32,
                             dy: dy.unwrap_or(0.0).clamp(-1e5, 1e5) as f32,
                         },
-                        _ => return Err(a.bad("by", "an object {\"dx\": â€¦, \"dy\": â€¦}")),
+                        _ => return Err(a.bad("by", "an object {\"dx\": …, \"dy\": …}")),
                     }
                 }
                 _ => {

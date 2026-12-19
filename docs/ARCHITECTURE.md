@@ -443,8 +443,10 @@ swiftpeek/
 ├─ conformance/  iOS Simulator harness app (XcodeGen spec, Swift sources) — macOS CI only
 ├─ tests/        end-to-end MCP sessions
 ├─ fuzz/         cargo-fuzz targets
+├─ editors/      vscode/: the VS Code extension (plain JavaScript, no dependency)
+├─ plugins/      swiftpeek/: the agent plugin (MCP server entry and skill)
 ├─ packaging/    Scoop and winget manifest templates (filled in by `xtask dist`)
-├─ xtask/        codegen, fuzzing, parse/size reports, budgets gate, release dist
+├─ xtask/        codegen, fuzzing, parse/size reports, budgets gate, release dist, docs site, VSIX
 └─ docs/         ARCHITECTURE, ROADMAP, adr/, handoff/, diagnostics, compatibility
 ```
 
@@ -488,8 +490,13 @@ Rules: `#![forbid(unsafe_code)]` in every crate except `shell-win`; every crate 
   `<exe> mcp`; edits are format-preserving, shown as a diff, idempotent, and a different
   existing entry is only replaced with `--force` (ADR-0013). `swiftpeek doctor` checks the
   engine, the running app (without launching it) and every agent configuration.
-- A short `AGENTS.md`-style guide teaching agents the efficient loop:
-  `open_preview → screenshot(both) → get_ui_tree → act → get_diagnostics`.
+- Agent guide: the skill `plugins/swiftpeek/skills/swiftpeek/SKILL.md` teaches the efficient loop
+  (`open_preview → screenshot(both) → get_ui_tree → act → get_diagnostics`); the repository is a
+  Claude Code marketplace that installs it with the MCP server (ADR-0028, `docs/agents.md`).
+- VS Code extension (`editors/vscode/`): the window through the CLI, the Problems panel through
+  `mcp --headless`, the MCP server for the editor's agent; packaged by `cargo xtask vsix`.
+- Docs site: `cargo xtask site` renders the repository's Markdown to static HTML; `docs/tools.md` and
+  `docs/compatibility.md` are generated from the code by `cargo xtask docs`.
 
 ## 8. Legal
 

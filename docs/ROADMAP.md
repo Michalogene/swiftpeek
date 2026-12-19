@@ -23,7 +23,7 @@ prompt that starts the next stage (protocol in `CLAUDE.md`).
 | 12 | API coverage II | v0.2 | ✅ done (12a, 12b, 12c) |
 | 13 | iOS 26 chrome, devices, Dynamic Type, localization | v0.3 | ✅ done (13a devices, landscape, Dynamic Type; 13b RTL, locales, accessibility inspector, iOS 18 references; 13c Liquid Glass theme; 13d iOS 26 references, landscape glass bars, Inter tracking) |
 | 14 | Real projects at scale | v0.3 | ✅ done (14a asset catalogs, SVG / PDF, project fonts; 14b SwiftPM / Xcode targets, target resources, JPEG, large-project budget; 14c several sessions / windows) |
-| 15 | Ecosystem & community | v0.3 | ⬜ |
+| 15 | Ecosystem & community | v0.3 | ✅ done (not published: awaiting OK) |
 
 ## v0.1 acceptance criteria (the target of stages 1–9)
 
@@ -325,4 +325,25 @@ Split in three parts:
 
 ## Stage 15 — Ecosystem & community (v0.3)
 Docs site, agent skill/plugin packaging, VS Code extension, contribution guides for symbols and
-devices, issue triage automation.
+devices, issue triage automation. Decisions: ADR-0028.
+
+**Delivered**
+- `cargo xtask docs`: committed reference pages `docs/tools.md` and `docs/compatibility.md`, checked by
+  a test. `cargo xtask site`: the repository's Markdown as static HTML; `site.yml` deploys it by hand.
+- `plugins/swiftpeek/` (Claude Code plugin: MCP server and skill), with the repository as its
+  marketplace; `docs/agents.md`.
+- `editors/vscode/`: preview command, Problems panel, MCP server provider, agent setup;
+  `cargo xtask vsix` packages it.
+- `docs/contributing/symbols.md`, `devices.md` and `triage.md`; issue forms for symbols and devices.
+- `triage.yml` and `.github/scripts/triage.mjs`: labels, missing information, what is already
+  supported, related requests.
+
+**Done when** (defined in this stage; the plan gave none)
+- Generated pages, links and anchors of every Markdown file, manifest versions and device
+  declarations are checked by `cargo test`.
+- The plugin passes `claude plugin validate --strict`; the VSIX installs in a VS Code-based editor and
+  the extension opens a preview and reports its diagnostics there.
+- The JavaScript tests pass, the extension's against the real engine, and run in CI.
+- The steps of the symbol and device guides were carried out once as written.
+
+Publishing (push, Pages, Marketplace, Open VSX, labels) stays with the maintainer: `docs/release.md`.

@@ -1,0 +1,29 @@
+name: Missing SF Symbol
+description: A symbol name drawn with a neutral or wrong glyph
+labels: ["symbols"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        SwiftPeek draws SF Symbol names with open-source icons (Phosphor, Lucide). The mapped names
+        are in [SF Symbols coverage](https://github.com/Michalogene/swiftpeek/blob/main/docs/symbols.md),
+        and [adding one](https://github.com/Michalogene/swiftpeek/blob/main/docs/contributing/symbols.md)
+        is a good first contribution. Please do not attach Apple's artwork.
+  - type: input
+    id: name
+    attributes:
+      label: Symbol name
+      description: One name, or several separated by commas.
+      placeholder: bell.badge.waveform
+    validations:
+      required: true
+  - type: input
+    id: glyph
+    attributes:
+      label: Suggested icon
+      description: The Phosphor or Lucide icon that says the same thing, if you found one.
+      placeholder: "Phosphor: bell-ringing"
+  - type: textarea
+    id: use
+    attributes:
+      label: Where do you use it?

@@ -1,0 +1,40 @@
+# Issue triage (docs/contributing/triage.md, ADR-0028): labels, missing information and related
+# requests. The issue reaches the script only through the event file, never through a command
+# line. Run by hand to create or update the labels of .github/labels.json.
+name: Triage
+
+on:
+  issues:
+    types: [opened, edited, reopened]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: triage-${{ github.event.issue.number || 'labels' }}
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # The comments and labels of bots do not come back here.
+    if: github.event_name == 'workflow_dispatch' || github.event.sender.type != 'Bot'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            docs
+      - name: Create or update the labels
+        if: github.event_name == 'workflow_dispatch'
+        run: node .github/scripts/triage.mjs --sync-labels
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - name: Triage the issue
+        if: github.event_name == 'issues'
+        run: node .github/scripts/triage.mjs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}

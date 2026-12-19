@@ -371,7 +371,7 @@ impl Interp {
     }
 
     /// Calls closure `f` with `args` where parameter `inout` is `inout` (SwiftUI's
-    /// `updating($state) { value, state, transaction in â€¦ }`): returns the parameter's final
+    /// `updating($state) { value, state, transaction in … }`): returns the parameter's final
     /// value, or `None` when `f` is not a closure literal or it faulted (a placeholder
     /// diagnostic is recorded).
     pub fn call_closure_inout(

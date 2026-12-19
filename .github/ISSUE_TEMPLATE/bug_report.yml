@@ -51,6 +51,7 @@ body:
         - MCP headless (swiftpeek mcp --headless)
         - CLI render / eval / parse
         - swiftpeek setup / doctor
+        - VS Code extension
   - type: input
     id: agent
     attributes:

@@ -40,6 +40,10 @@ cargo run -p swiftpeek -- render <file.swift>       # PNG of the first preview (
 SWIFTPEEK_BLESS=1 INSTA_UPDATE=always cargo test -p swiftpeek-runtime  # re-bless goldens + layout snapshots, then review
 cargo xtask parse-report [dir]                      # parse quality table over fixtures/
 cargo xtask symbols [--check]                       # recompile SF Symbol equivalents (crates/symbols/mapping.txt)
+cargo xtask docs [--check]                          # regenerate docs/tools.md and docs/compatibility.md (after a tool / view / modifier / device / symbol change)
+cargo xtask site                                    # docs site in target/site (links are checked by cargo test -p xtask)
+cargo xtask vsix                                    # VS Code extension package in target/dist
+node --test ".github/scripts/*.test.mjs" "editors/vscode/test/*.test.js"  # JS tests (SWIFTPEEK_EXE=<exe> adds the end-to-end ones)
 cargo xtask conformance prepare|compare <ref.json>  # differential conformance (run: macOS only, conformance/README.md)
 cargo build --release -p swiftpeek                  # release (LTO); only when measuring
 cargo xtask size-report target/release/swiftpeek.exe --budget-mb 20

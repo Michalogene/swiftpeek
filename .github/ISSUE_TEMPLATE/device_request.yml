@@ -1,0 +1,23 @@
+name: Device profile
+description: A device to add, or a measurement to correct
+labels: ["devices"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Profiles and their sources are in
+        [Device profiles](https://github.com/Michalogene/swiftpeek/blob/main/docs/devices.md);
+        [adding one](https://github.com/Michalogene/swiftpeek/blob/main/docs/contributing/devices.md)
+        explains what is needed. Please do not attach Apple's bezel images or simulator files.
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      placeholder: iPhone 17
+    validations:
+      required: true
+  - type: textarea
+    id: numbers
+    attributes:
+      label: Numbers and sources
+      description: Screen in points and pixels, safe areas, corner radius… each with a link or "measured in the Simulator (iOS version)".

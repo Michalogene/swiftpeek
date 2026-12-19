@@ -26,6 +26,19 @@ cargo test --workspace
 Snapshot changes: review the `.snap.new` files (or run tests with `INSTA_UPDATE=always` and
 review the diff in git) — never accept snapshots blindly.
 
+Changing a tool, view, modifier, module or device also changes generated pages: run
+`cargo xtask docs`. Links in Markdown files are checked by `cargo test -p xtask`. JavaScript (the VS
+Code extension and the triage script) has no dependency; its tests need only Node:
+```text
+node --test ".github/scripts/*.test.mjs" "editors/vscode/test/*.test.js"
+```
+
+## Good places to start
+- [Adding SF Symbols](docs/contributing/symbols.md): no Rust needed.
+- [Adding a device](docs/contributing/devices.md): mostly finding trustworthy numbers.
+- Adding a corpus screen, below.
+- Issues labelled `good first issue` ([how issues are triaged](docs/contributing/triage.md)).
+
 ## Adding a corpus screen
 Create `fixtures/corpus/NN_name/` with one or more `.swift` files and an `EXPECTED.md` that
 describes the look, the behaviour, the APIs exercised and the expected diagnostics. Real-world

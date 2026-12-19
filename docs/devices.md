@@ -120,8 +120,4 @@ until the harness's `landscape` section is recorded). See ADR-0020.
    bar capsule; in landscape a 54 pt bar 24 pt below the top and a 44 pt tab bar).
 
 ## Adding a device
-Add a `DeviceProfile` constant with its sources, append it to `ALL_PORTRAIT` (its landscape
-profile follows), add it to `DEVICES` in `crates/conformance/src/lib.rs` with the first iOS
-major whose simulator runtime has it, and extend this table. The
-unit tests check that pixels = points × scale and that every cutout and indicator lies inside the
-screen and the safe areas.
+See [Adding a device](contributing/devices.md).

@@ -7,6 +7,13 @@ All notable changes to SwiftPeek are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- VS Code extension (`editors/vscode/`): open a preview from the editor, SwiftPeek's diagnostics in
+  the Problems panel on save, the MCP server for the editor's agent, and agent setup.
+- Claude Code plugin and agent skill (`plugins/swiftpeek/`), installable from this repository with
+  `/plugin marketplace add`; guide in `docs/agents.md`.
+- Generated reference pages: every MCP tool argument (`docs/tools.md`) and the supported modules,
+  views and modifiers (`docs/compatibility.md`); a documentation site (`cargo xtask site`).
+- Guides to add SF Symbols and devices, issue forms for both, and automated issue triage (ADR-0028).
 - Several previews at once (ADR-0027): preview sessions (`s1`, `s2`…) with their own state,
   refs, generation and environment. `open_preview` returns `session` and takes `session` or
   `new_session: true`; every other tool takes `session` (default: the session opened last);
@@ -47,6 +54,7 @@ All notable changes to SwiftPeek are listed here. The format follows
 - Corpus screens 30–33: gesture board, animated settings, sales charts, async feed.
 
 ### Fixed
+- The `drag` tool's schema showed a garbled character in the description of `to`.
 - A closure that reads a binding into a `@State` collection while that collection is mutated
   (`items.removeAll { $0.id == item.id }` in `ForEach($items)`) now sees the current value.
 - `.easeInOut(duration:).delay(_:)` and other static methods that share a name with a static

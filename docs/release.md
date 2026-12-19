@@ -8,6 +8,7 @@ The maintainer's checklist (ADR-0014). Nothing here publishes by itself: a tag p
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+node --test ".github/scripts/*.test.mjs" "editors/vscode/test/*.test.js"
 cargo build --release -p swiftpeek -p xtask
 target/release/xtask budgets target/release/swiftpeek.exe          # 300 ms startup budget
 target/release/xtask fuzz --seconds 600 --jobs 2 --target all      # no failure
@@ -47,6 +48,17 @@ artifact of the run also holds the filled-in Scoop and winget manifests.
 4. Check the installs: `scoop install swiftpeek` / `winget install SwiftPeek.SwiftPeek`, then
    `swiftpeek doctor` and `swiftpeek setup claude` (the Scoop entry must use the `current`
    path).
+
+## VS Code extension and docs site (explicit OK)
+- `cargo xtask vsix` writes `target/dist/swiftpeek-vscode-<version>.vsix`; the release workflow attaches
+  it to the draft. Anyone can install it with `code --install-extension <file>`. To publish that same
+  file: `npx @vscode/vsce publish --packagePath <file>` (Marketplace, publisher `swiftpeek`, to be
+  created once) and `npx ovsx publish <file>` (Open VSX: Cursor, VSCodium…).
+- Docs site: in the repository settings, choose GitHub Actions as the Pages source (once), then
+  `gh workflow run site.yml`. Preview it locally with `cargo xtask site` (`target/site/index.html`).
+- Triage labels: `gh workflow run triage.yml` (once, and after changing `.github/labels.json`).
+- Bump `version` in `editors/vscode/package.json` and `plugins/swiftpeek/.claude-plugin/plugin.json`
+  with the workspace version (a test compares them).
 
 ## Code signing (once)
 Apply to [SignPath Foundation](https://signpath.org/) with the public repository; then set the

@@ -1,0 +1,88 @@
+{
+  "name": "swiftpeek",
+  "displayName": "SwiftPeek — SwiftUI previews on Windows",
+  "description": "Open SwiftUI previews in SwiftPeek's floating iPhone window, see its diagnostics in the Problems panel, and give your agent its MCP tools. No Mac needed.",
+  "version": "0.1.0",
+  "publisher": "swiftpeek",
+  "license": "MIT OR Apache-2.0",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Michalogene/swiftpeek.git",
+    "directory": "editors/vscode"
+  },
+  "bugs": {
+    "url": "https://github.com/Michalogene/swiftpeek/issues"
+  },
+  "engines": {
+    "vscode": "^1.101.0"
+  },
+  "categories": ["Other", "Programming Languages"],
+  "keywords": ["swift", "swiftui", "preview", "ios", "mcp"],
+  "main": "./extension.js",
+  "activationEvents": [],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": true },
+    "virtualWorkspaces": {
+      "supported": false,
+      "description": "SwiftPeek reads the project from disk."
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "swiftpeek.openPreview",
+        "title": "Open Preview",
+        "category": "SwiftPeek",
+        "icon": "$(device-mobile)"
+      },
+      { "command": "swiftpeek.quit", "title": "Close All Preview Windows", "category": "SwiftPeek" },
+      { "command": "swiftpeek.doctor", "title": "Check the Installation", "category": "SwiftPeek" },
+      { "command": "swiftpeek.setupAgent", "title": "Connect an Agent (MCP)", "category": "SwiftPeek" }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "swiftpeek.openPreview",
+          "when": "resourceExtname == .swift && resourceScheme == file",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "swiftpeek.openPreview",
+          "when": "resourceExtname == .swift && resourceScheme == file",
+          "group": "navigation@50"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "swiftpeek.openPreview",
+          "when": "resourceExtname == .swift && resourceScheme == file"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "SwiftPeek",
+      "properties": {
+        "swiftpeek.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "Absolute path of `swiftpeek.exe`. Empty: the `swiftpeek` found on `PATH`."
+        },
+        "swiftpeek.diagnostics": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Show SwiftPeek's diagnostics in the Problems panel for the files you preview, refreshed on save."
+        }
+      }
+    },
+    "mcpServerDefinitionProviders": [
+      { "id": "swiftpeek.mcp", "label": "SwiftPeek" }
+    ]
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}

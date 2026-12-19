@@ -161,7 +161,7 @@ pub fn tool_specs() -> Vec<Json> {
             "Drag a finger from an element (its centre) or a point to another element or point, or by a distance: drives DragGesture (onChanged on every step, then onEnded; @GestureState resets), scrolls the scroll view under the finger otherwise, and a pull of 60 pt or more on a scroll view at its top runs refreshable. Each step is one frame of virtual time. Answers like tap.",
             json!({
                 "from": target_schema("Where the finger goes down"),
-                "to": target_schema("Where it ends (an element's centre or {\"point\": â€¦})"),
+                "to": target_schema("Where it ends (an element's centre or {\"point\": …})"),
                 "by": { "type": "object", "properties": { "dx": { "type": "number" }, "dy": { "type": "number" } }, "additionalProperties": false, "description": "Instead of to: the distance in points (positive dy moves down)." },
                 "steps": { "type": "integer", "minimum": 1, "maximum": 120, "description": "Moves along the way. Default: one per 10 pt, 2 to 30." },
                 "screenshot": shot()

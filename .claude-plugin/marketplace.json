@@ -1,0 +1,13 @@
+{
+  "name": "swiftpeek",
+  "description": "SwiftUI previews on Windows for coding agents.",
+  "owner": { "name": "SwiftPeek contributors", "url": "https://github.com/Michalogene/swiftpeek" },
+  "plugins": [
+    {
+      "name": "swiftpeek",
+      "source": "./plugins/swiftpeek",
+      "description": "See and drive SwiftUI previews on Windows: screenshots, UI tree, taps, diagnostics.",
+      "category": "development"
+    }
+  ]
+}

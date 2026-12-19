@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "swiftpeek": { "command": "swiftpeek", "args": ["mcp"] }
+  }
+}

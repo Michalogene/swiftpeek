@@ -64,6 +64,9 @@ crc32fast = "=1.5.6"
 # Stage 14b (ADR-0026): JPEG image assets and loose target images. Built without its SIMD
 # features (`x86`, `neon`): scalar integer paths only, the same pixels on every machine.
 zune-jpeg = { version = "=0.5.15", default-features = false, features = ["std"] }
+# Stage 15 (ADR-0028): Markdown to HTML for `cargo xtask site` (xtask only, never in the
+# product binary; MIT, two small crates).
+pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["html"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

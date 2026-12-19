@@ -62,6 +62,7 @@ jobs:
         run: echo "::warning::SignPath is not configured; the executable is unsigned (SmartScreen will warn)."
 
       - run: cargo xtask dist target/release/swiftpeek.exe --repo ${{ github.repository }}
+      - run: cargo xtask vsix
       - uses: actions/upload-artifact@v4
         with:
           name: dist
@@ -73,6 +74,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $zip = Get-ChildItem target/dist/*.zip
+          $vsix = Get-ChildItem target/dist/*.vsix
           gh release create "${{ github.ref_name }}" --draft --verify-tag `
             --title "SwiftPeek ${{ github.ref_name }}" --notes-file CHANGELOG.md `
-            $zip.FullName "$($zip.FullName).sha256"
+            $zip.FullName "$($zip.FullName).sha256" $vsix.FullName

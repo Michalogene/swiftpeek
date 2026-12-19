@@ -234,7 +234,7 @@ pub(crate) struct Env {
     pub(crate) close: Option<String>,
     /// Objects from `.environmentObject(_:)` / `.environment(_:)`, by type name.
     pub(crate) objects: Vec<(Rc<str>, Value)>,
-    /// Options of the `chartâ€¦` modifiers.
+    /// Options of the `chart…` modifiers.
     pub(crate) chart: Option<Rc<crate::chart::ChartOpts>>,
     /// `\.layoutDirection` is right to left.
     pub(crate) rtl: bool,

@@ -30,6 +30,8 @@ Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
    swiftpeek setup claude      # or: cursor, codex (prints the change it makes; --dry-run)
    swiftpeek doctor            # checks the engine, the window and the agent configuration
    ```
+   In VS Code, the [extension](editors/vscode/README.md) does it all from the editor. Claude Code
+   can also install the [plugin](docs/agents.md#the-claude-code-plugin), which adds a skill.
    Then ask, for example: *"Open ContentView.swift in SwiftPeek, take light and dark
    screenshots, add an item called Milk and check it appears in the list."*
 
@@ -49,8 +51,11 @@ In the window: hover for the toolbar (previews, device, appearance, reset, pin, 
 click for the menu; Ctrl+D dark / light, Ctrl+R reset state, Ctrl+T always on top, Ctrl+H HIG overlay, Ctrl+L landscape, Ctrl+C copy
 the screen, Ctrl+V paste into a field, Ctrl+= / Ctrl+− / Ctrl+0 zoom, Esc back, Ctrl+N the same
 preview in a new window, Ctrl+W close the window. Each `swiftpeek <file>` of another file opens
-its own window (one session per window, addressed by agents with `session`). MCP tools and
-error codes: [`docs/mcp.md`](docs/mcp.md); diagnostics: [`docs/diagnostics.md`](docs/diagnostics.md).
+its own window (one session per window, addressed by agents with `session`).
+
+More: [using it with agents](docs/agents.md), [MCP server](docs/mcp.md) and
+[tool reference](docs/tools.md), [diagnostics](docs/diagnostics.md),
+[what is supported](docs/compatibility.md).
 
 ## What to expect from v0.1
 SwiftPeek targets the SwiftUI that app screens use: stacks, lists, forms, navigation, sheets
@@ -75,7 +80,8 @@ Releases: [`docs/release.md`](docs/release.md) and [`CHANGELOG.md`](CHANGELOG.md
 ## Project layout
 `crates/` (engine crates, platform-independent and `#![forbid(unsafe_code)]`; `shell-win` is
 the only Win32 crate), `fixtures/` (acceptance scenarios and a corpus of realistic screens, each
-with an `EXPECTED.md`), `packaging/` (Scoop and winget templates), `spikes/` (Stage 1
+with an `EXPECTED.md`), `editors/vscode/` (the VS Code extension), `plugins/` (the agent plugin and
+skill), `packaging/` (Scoop and winget templates), `spikes/` (Stage 1
 measurements behind ADR-0003..0005), `docs/` (architecture, ADRs, roadmap, stage handoffs).
 
 ## Contributing

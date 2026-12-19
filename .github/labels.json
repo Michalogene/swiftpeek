@@ -1,0 +1,15 @@
+[
+  { "name": "bug", "color": "d73a4a", "description": "Something is wrong" },
+  { "name": "crash", "color": "b60205", "description": "A crash or a hang: always a bug" },
+  { "name": "enhancement", "color": "a2eeef", "description": "An idea for the window, the tools or the CLI" },
+  { "name": "api-coverage", "color": "5319e7", "description": "A SwiftUI view, modifier or Swift construct to support" },
+  { "name": "symbols", "color": "7057ff", "description": "An SF Symbol name to map to an open-source glyph" },
+  { "name": "devices", "color": "7057ff", "description": "A device profile to add or correct" },
+  { "name": "area: window", "color": "c5def5", "description": "The floating preview window" },
+  { "name": "area: mcp", "color": "c5def5", "description": "The MCP server and its tools" },
+  { "name": "area: cli", "color": "c5def5", "description": "render, eval, parse and index" },
+  { "name": "area: setup", "color": "c5def5", "description": "setup, doctor and installation" },
+  { "name": "area: vscode", "color": "c5def5", "description": "The VS Code extension" },
+  { "name": "needs-info", "color": "fbca04", "description": "Waiting for information from the reporter" },
+  { "name": "good first issue", "color": "0e8a16", "description": "Small, with a guide to follow" }
+]

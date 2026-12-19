@@ -1,0 +1,330 @@
+//! `cargo xtask docs [--check]`: the reference pages generated from the code (ADR-0028).
+//!
+//! - `docs/tools.md` — the MCP tools, from the schemas `tools/list` answers with
+//!   (`swiftpeek_protocol::tool_specs`);
+//! - `docs/compatibility.md` — modules, views, modifiers and devices, from the MCP
+//!   `capabilities` answer.
+//!
+//! Both are committed (GitHub readers, the docs site and the issue triage script read them
+//! without building anything); `--check` and a unit test fail when they are stale.
+
+use std::fmt::Write as _;
+use std::path::Path;
+
+use swiftpeek_protocol::{Json, Request, parse_request, tool_specs};
+
+/// The generated files: path relative to the repository, content.
+pub(crate) fn generated() -> Result<Vec<(&'static str, String)>, String> {
+    let request: Request = parse_request("capabilities", &Json::Object(Default::default()))
+        .map_err(|e| format!("capabilities: {e:?}"))?;
+    let mut engine = swiftpeek_engine::Engine::new(std::path::PathBuf::from("."));
+    let capabilities = engine.execute(request).data;
+    Ok(vec![
+        ("docs/tools.md", tools_page(&tool_specs())),
+        ("docs/compatibility.md", compatibility_page(&capabilities)),
+    ])
+}
+
+/// Writes the generated pages, or (with `check`) lists the stale ones as an error.
+pub(crate) fn run(root: &Path, check: bool) -> Result<String, String> {
+    let pages = generated()?;
+    let mut stale = Vec::new();
+    for (path, text) in &pages {
+        let file = root.join(path);
+        let old = std::fs::read_to_string(&file)
+            .unwrap_or_default()
+            .replace("\r\n", "\n");
+        if old == *text {
+            continue;
+        }
+        stale.push(*path);
+        if !check {
+            std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
+        }
+    }
+    match (stale.is_empty(), check) {
+        (true, _) => Ok(format!("{} generated pages up to date", pages.len())),
+        (false, false) => Ok(format!("wrote {}", stale.join(", "))),
+        (false, true) => Err(format!(
+            "{} stale; run `cargo xtask docs`",
+            stale.join(", ")
+        )),
+    }
+}
+
+fn str_of<'a>(v: &'a Json, key: &str) -> &'a str {
+    v.get(key).and_then(Json::as_str).unwrap_or_default()
+}
+
+fn items<'a>(v: &'a Json, key: &str) -> &'a [Json] {
+    v.get(key)
+        .and_then(Json::as_array)
+        .map_or(&[], Vec::as_slice)
+}
+
+/// Text of a table cell: one line, `|` escaped, its code spans kept, and no other character
+/// read as markup (`<`, `*`, `_`…).
+fn cell(text: &str) -> String {
+    let spans = text.matches('`').count().is_multiple_of(2);
+    let mut code = false;
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\n' => out.push(' '),
+            '`' if spans => {
+                code = !code;
+                out.push(c);
+            }
+            '|' => out.push_str("\\|"),
+            '<' | '>' | '*' | '_' | '[' | ']' | '`' | '\\' if !code => {
+                out.push('\\');
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// A readable type for an argument's JSON schema.
+fn type_of(schema: &Json) -> String {
+    if let Some(any) = schema.get("anyOf").and_then(Json::as_array) {
+        return any.iter().map(type_of).collect::<Vec<_>>().join(" or ");
+    }
+    let values = items(schema, "enum");
+    if !values.is_empty() {
+        return values
+            .iter()
+            .filter_map(Json::as_str)
+            .map(|v| format!("`{v}`"))
+            .collect::<Vec<_>>()
+            .join(", ");
+    }
+    match str_of(schema, "type") {
+        "array" => format!(
+            "array of {}",
+            schema
+                .get("items")
+                .map_or_else(|| "values".to_owned(), type_of)
+        ),
+        "object" => {
+            let keys: Vec<String> = schema
+                .get("properties")
+                .and_then(Json::as_object)
+                .map(|p| p.keys().map(|k| format!("`{k}`")).collect())
+                .unwrap_or_default();
+            if keys.is_empty() {
+                "object".to_owned()
+            } else {
+                format!("object ({})", keys.join(", "))
+            }
+        }
+        kind @ ("integer" | "number") => {
+            let bound = |key: &str| schema.get(key).map(Json::to_string);
+            match (
+                bound("minimum"),
+                bound("maximum"),
+                bound("exclusiveMinimum"),
+            ) {
+                (Some(a), Some(b), _) => format!("{kind}, {a} to {b}"),
+                (Some(a), None, _) => format!("{kind} ≥ {a}"),
+                (None, _, Some(a)) => format!("{kind} > {a}"),
+                _ => kind.to_owned(),
+            }
+        }
+        kind => kind.to_owned(),
+    }
+}
+
+/// `docs/tools.md`.
+pub(crate) fn tools_page(specs: &[Json]) -> String {
+    let mut out = String::from(
+        "# MCP tool reference\n\n\
+         Generated by `cargo xtask docs` from the schemas of `tools/list` \
+         (`crates/protocol/src/tools.rs`); do not edit.\n\n\
+         Results, sessions, targets and error codes are described in [the MCP server](mcp.md). \
+         Argument types marked **target** accept every form of [Targets](mcp.md#targets).\n\n",
+    );
+    for t in specs {
+        let name = str_of(t, "name");
+        let _ = writeln!(out, "- [`{name}`](#{name}) — {}", str_of(t, "title"));
+    }
+    for t in specs {
+        let _ = write!(
+            out,
+            "\n## `{}`\n{}\n",
+            str_of(t, "name"),
+            cell(str_of(t, "description"))
+        );
+        let schema = t.get("inputSchema").unwrap_or(&Json::Null);
+        let required: Vec<&str> = items(schema, "required")
+            .iter()
+            .filter_map(Json::as_str)
+            .collect();
+        let properties = schema.get("properties").and_then(Json::as_object);
+        let Some(properties) = properties.filter(|p| !p.is_empty()) else {
+            out.push_str("\nNo arguments.\n");
+            continue;
+        };
+        out.push_str("\n| Argument | Type | Required | Description |\n|---|---|---|---|\n");
+        // Required arguments first, then by name.
+        let mut rows: Vec<(&String, &Json)> = properties.iter().collect();
+        rows.sort_by_key(|(k, _)| (!required.contains(&k.as_str()), k.as_str().to_owned()));
+        for (key, schema) in rows {
+            let description = str_of(schema, "description");
+            // Every target argument repeats the accepted forms: the page says them once.
+            let target = description.split_once(": an element ref from get_ui_tree");
+            let (kind, description) = match target {
+                Some((what, _)) => ("**target**".to_owned(), format!("{what}.")),
+                None => (type_of(schema), description.to_owned()),
+            };
+            let _ = writeln!(
+                out,
+                "| `{key}` | {kind} | {} | {} |",
+                if required.contains(&key.as_str()) {
+                    "yes"
+                } else {
+                    "no"
+                },
+                cell(&description)
+            );
+        }
+    }
+    out
+}
+
+/// `docs/compatibility.md`. The triage script (`.github/scripts/triage.mjs`) reads the
+/// "Modules", "Views" and "Modifiers" sections: every name is a code span.
+pub(crate) fn compatibility_page(c: &Json) -> String {
+    let mut out = String::from(
+        "# Compatibility\n\n\
+         Generated by `cargo xtask docs` from the MCP `capabilities` answer; do not edit.\n\n\
+         SwiftPeek knows the modules, views and modifiers below. A listed name may still be \
+         approximated or have options that are not drawn: the preview then keeps rendering and \
+         says so in a [diagnostic](diagnostics.md). Anything else shows a labelled placeholder \
+         (views) or is ignored (modifiers), also with a diagnostic.\n\n\
+         Missing something your screens use? Open an *Unsupported SwiftUI API* issue with a \
+         short example.\n\n\
+         ## Modules\n\
+         Symbols of unsupported modules listed as stubs render as labelled placeholders or \
+         inert values.\n\n\
+         | Module | Support | Notes | Stubbed symbols |\n|---|---|---|---|\n",
+    );
+    for m in items(c, "modules") {
+        let stubs: Vec<String> = items(m, "stubs")
+            .iter()
+            .filter_map(Json::as_str)
+            .map(|s| format!("`{s}`"))
+            .collect();
+        let _ = writeln!(
+            out,
+            "| `{}` | {} | {} | {} |",
+            str_of(m, "name"),
+            str_of(m, "support"),
+            cell(str_of(m, "note")),
+            stubs.join(", ")
+        );
+    }
+    for (title, key, what) in [
+        ("Views", "views", "views, shapes and view protocols"),
+        ("Modifiers", "modifiers", "modifiers"),
+    ] {
+        let names = items(c, key);
+        let _ = write!(out, "\n## {title}\n{} {what}:\n\n", names.len());
+        // Grouped by first letter: short lines, small diffs.
+        let mut letter = None;
+        for name in names.iter().filter_map(Json::as_str) {
+            let first = name.chars().next().map(|c| c.to_ascii_uppercase());
+            if first == letter {
+                let _ = write!(out, ", `{name}`");
+            } else {
+                if letter.is_some() {
+                    out.push('\n');
+                }
+                let _ = write!(out, "- `{name}`");
+                letter = first;
+            }
+        }
+        out.push('\n');
+    }
+    out.push_str(
+        "\n## Devices\nMeasurements and sources: [device profiles](devices.md).\n\n\
+         | Id | Device | Screen (pt) | Scale | Cutout | Default look |\n|---|---|---|---|---|---|\n",
+    );
+    for d in items(c, "devices") {
+        let points: Vec<String> = items(d, "points")
+            .iter()
+            .filter_map(Json::as_f64)
+            .map(|v| format!("{v}"))
+            .collect();
+        let _ = writeln!(
+            out,
+            "| `{}` | {} | {} | @{}x | {} | `{}` |",
+            str_of(d, "id"),
+            cell(str_of(d, "name")),
+            points.join(" × "),
+            d.get("scale").and_then(Json::as_u64).unwrap_or(0),
+            str_of(d, "cutout"),
+            str_of(d, "theme"),
+        );
+    }
+    let mapped = c
+        .pointer("/symbols/mapped")
+        .and_then(Json::as_u64)
+        .unwrap_or(0);
+    let _ = write!(
+        out,
+        "\n## SF Symbols\n{mapped} names are drawn with open-source glyphs: \
+         [SF Symbols coverage](symbols.md).\n"
+    );
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use swiftpeek_protocol::{TOOL_NAMES, json};
+
+    #[test]
+    fn committed_reference_pages_are_up_to_date() {
+        run(&crate::workspace_root(), true).unwrap();
+    }
+
+    #[test]
+    fn types_are_readable() {
+        assert_eq!(
+            type_of(&json!({ "type": "integer", "minimum": 0 })),
+            "integer ≥ 0"
+        );
+        assert_eq!(
+            type_of(
+                &json!({ "anyOf": [{ "type": "string", "enum": ["a", "b"] }, { "type": "array", "items": { "type": "string" } }] })
+            ),
+            "`a`, `b` or array of string"
+        );
+        assert_eq!(
+            type_of(&json!({ "type": "object", "properties": { "dx": {}, "dy": {} } })),
+            "object (`dx`, `dy`)"
+        );
+        assert_eq!(cell("a|b <c>\nd_e"), "a\\|b \\<c\\> d\\_e");
+        assert_eq!(
+            cell("pass `new_session` or a_b"),
+            "pass `new_session` or a\\_b"
+        );
+    }
+
+    /// The hand-written pages that teach the tools name every one of them.
+    #[test]
+    fn every_tool_is_documented() {
+        let root = crate::workspace_root();
+        for page in ["docs/mcp.md", "plugins/swiftpeek/skills/swiftpeek/SKILL.md"] {
+            let text = std::fs::read_to_string(root.join(page)).unwrap();
+            for tool in TOOL_NAMES {
+                assert!(
+                    text.contains(&format!("`{tool}")),
+                    "{page} never mentions `{tool}`"
+                );
+            }
+        }
+    }
+}

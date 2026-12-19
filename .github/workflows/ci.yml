@@ -37,6 +37,13 @@ jobs:
         env:
           INSTA_UPDATE: "no"
       - run: cargo xtask parse-report
+      # The VS Code extension (against the debug build) and the triage script: plain Node.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: node --test "editors/vscode/test/*.test.js" ".github/scripts/*.test.mjs"
+        env:
+          SWIFTPEEK_EXE: target/debug/swiftpeek${{ runner.os == 'Windows' && '.exe' || '' }}
 
   deny:
     runs-on: ubuntu-latest

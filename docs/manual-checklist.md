@@ -48,3 +48,5 @@ the same features: `crates/shell-win/src/tests.rs`, `crates/swiftpeek/tests/app_
 | W24 | Windows | Edit and save the other file; then the first file | Only the window(s) of the edited project reload (the others keep their state and do not flicker); both windows of the first file reload together |
 | W25 | Windows | Agent: `list_sessions`, `tap {session: "s2"}`, `open_preview {new_session: true}`, `close_session {session: "s3"}` | The sessions match the window titles; the tap happens in window s2; a new window appears, then closes |
 | W26 | Windows | Ctrl+W in each window in turn | Each closes its window; closing the last one quits the app |
+| W27 | VS Code | Install `target/dist/swiftpeek-vscode-<version>.vsix`, open a `.swift` file with a `#Preview`, click the phone button of the editor | The floating window opens beside the editor; diagnostics appear in the Problems panel at the right lines, and change on save |
+| W28 | VS Code | **SwiftPeek: Connect an Agent** → Cursor; then agent mode → tools | The dialog shows the diff and writes only after "Add"; the SwiftPeek server is listed and its tools run |

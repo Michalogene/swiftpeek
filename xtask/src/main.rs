@@ -1,5 +1,10 @@
 //! Developer tasks: `cargo xtask <task>`.
 //!
+//! - `docs [--check]` — the reference pages generated from the code, `docs/tools.md` and
+//!   `docs/compatibility.md` (see `docs.rs`, ADR-0028).
+//! - `site [--out dir] [--repo owner/name] [--check]` — the static documentation site, and the
+//!   link check of every Markdown file (see `site.rs`).
+//! - `vsix [--out dir]` — the VS Code extension package (see `vsix.rs`).
 //! - `parse-report [dir]` — parse every `.swift` file under `dir` (default `fixtures/`) and print
 //!   a Markdown table: lines, `ERROR` / `MISSING` nodes, clean-byte ratio, median parse time.
 //! - `size-report <exe> [--budget-mb N]` — print the size of a binary and fail above the budget
@@ -31,13 +36,27 @@ mod bench_project;
 mod budgets;
 mod conformance;
 mod dist;
+mod docs;
 mod fuzz;
+mod site;
 mod symbols;
+mod vsix;
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     match args.as_slice() {
+        ["docs"] => exit_with("docs", docs::run(&workspace_root(), false)),
+        ["docs", "--check"] => exit_with("docs", docs::run(&workspace_root(), true)),
+        ["site", rest @ ..] => match site::SiteOptions::parse(&workspace_root(), rest) {
+            Some(o) => exit_with("site", site::run(&workspace_root(), &o)),
+            None => usage(),
+        },
+        ["vsix"] => exit_with(
+            "vsix",
+            vsix::run(&workspace_root(), &workspace_root().join("target/dist")),
+        ),
+        ["vsix", "--out", dir] => exit_with("vsix", vsix::run(&workspace_root(), Path::new(dir))),
         ["parse-report"] => parse_report(&workspace_root().join("fixtures")),
         ["parse-report", dir] => parse_report(Path::new(dir)),
         ["size-report", exe] => size_report(Path::new(exe), 20.0),
@@ -96,6 +115,20 @@ fn main() -> ExitCode {
     }
 }
 
+/// Prints the summary or the error of a task.
+fn exit_with(task: &str, result: Result<String, String>) -> ExitCode {
+    match result {
+        Ok(summary) => {
+            println!("{summary}");
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            eprintln!("{task}: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn exit_for(failures: usize) -> ExitCode {
     if failures == 0 {
         ExitCode::SUCCESS
@@ -131,7 +164,9 @@ fn fuzz_options(args: &[&str]) -> Option<fuzz::FuzzOptions> {
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: cargo xtask parse-report [dir] | size-report <exe> [--budget-mb N]\n       \
+        "usage: cargo xtask docs [--check] | site [--out dir] [--repo owner/name] [--check]\n       \
+         | vsix [--out dir]\n       \
+         | parse-report [dir] | size-report <exe> [--budget-mb N]\n       \
          | budgets <exe> [--runs N] [--startup-ms MS] [--idle-seconds S] [--idle-cpu-ms MS]\n       \
            [--ram-mb MB] [--size-mb MB] [--settle-ms MS] [--fixture file.swift] [--hidden]\n       \
          | bench-project [--files N] [--runs R] [--budget] [--dir D]\n       \

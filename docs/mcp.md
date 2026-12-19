@@ -70,6 +70,9 @@ ADR-0027.
   else in the empty window, else in a new window.
 
 ## Tools
+Arguments in full, generated from the schemas: [MCP tool reference](tools.md). How to make an agent use
+them well: [Using SwiftPeek with agents](agents.md).
+
 Every tool result has a text block (a one-line summary, then the data as compact JSON),
 `structuredContent` (the same data) and `isError`. Actions (`tap`, `drag`, `type_text`, `scroll`,
 `navigate_back`, `set_environment`, `reset_state`) settle before returning and accept
