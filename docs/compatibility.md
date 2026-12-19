@@ -17,16 +17,20 @@ Symbols of unsupported modules listed as stubs render as labelled placeholders o
 | `Combine` | partial | ObservableObject and @Published are supported; publishers are inert | `AnyCancellable`, `PassthroughSubject`, `CurrentValueSubject`, `Just` |
 | `CoreData` | unsupported | persistence is not simulated | `FetchRequest`, `NSManagedObject`, `NSManagedObjectContext`, `NSPersistentContainer`, `NSFetchRequest` |
 | `CoreLocation` | unsupported | location services are not simulated | `CLLocationCoordinate2D`, `CLLocation`, `CLLocationManager` |
-| `Foundation` | supported | deterministic subset (dates, UUIDs, formatting) |  |
+| `Dispatch` | supported | queued work runs on the virtual clock |  |
+| `Foundation` | supported | deterministic subset (dates, UUIDs, data, JSON, decimals, units, formatters, localization defaults); no network and an empty disk |  |
 | `MapKit` | unsupported | maps render as placeholders | `Map`, `Marker`, `Annotation`, `MapPolyline`, `MapCameraPosition`, `MKCoordinateRegion`, `MKCoordinateSpan`, `CLLocationCoordinate2D`, `mapStyle`, `mapControls` |
+| `OSLog` | supported | log calls are accepted and do nothing |  |
 | `Observation` | supported | @Observable and @Bindable are supported |  |
 | `PhotosUI` | unsupported | the photo picker is not simulated | `PhotosPicker`, `PhotosPickerItem` |
 | `SafariServices` | unsupported | web content is not rendered | `SFSafariViewController` |
 | `StoreKit` | unsupported | purchases are not simulated | `ProductView`, `StoreView`, `SubscriptionStoreView`, `Product`, `storeButton` |
 | `SwiftData` | unsupported | persistence is not simulated; models behave as plain classes | `Model`, `Query`, `Attribute`, `Relationship`, `ModelContainer`, `ModelContext`, `FetchDescriptor`, `SortDescriptor`, `modelContainer` |
 | `SwiftUI` | supported | the SwiftPeek runtime |  |
+| `Synchronization` | partial | `Mutex` runs its closure; atomics are not modelled | `Atomic`, `AtomicLazyReference` |
 | `UIKit` | unsupported | UIKit views are not rendered; UIKit color names used from SwiftUI are supported | `UIImage`, `UIColor`, `UIFont`, `UIApplication`, `UIDevice`, `UIScreen`, `UIPasteboard`, `UIImpactFeedbackGenerator`, `UINotificationFeedbackGenerator`, `UISelectionFeedbackGenerator`, `UIViewRepresentable`, `UIViewControllerRepresentable` |
 | `WebKit` | unsupported | web content is not rendered | `WebView`, `WKWebView` |
+| `os` | supported | log calls are accepted and do nothing; locks run their closure |  |
 
 ## Views
 76 views, shapes and view protocols:

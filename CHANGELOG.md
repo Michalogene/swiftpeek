@@ -6,6 +6,23 @@ All notable changes to SwiftPeek are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `cargo xtask real-code`: a survey of pinned open-source projects (`docs/real-code.md`).
+- Data (ADR-0030): `Data`, `Codable` with `JSONDecoder` / `JSONEncoder` and XML property lists, exact
+  `Decimal`, `Measurement` and units, `DateFormatter`, `NumberFormatter` and the other formatters,
+  `NSLocalizedString`, `String.LocalizationValue`, `srand48` / `drand48`.
+- Services that answer like an idle offline device: `Logger`, locks, `NotificationCenter`, `DispatchQueue`,
+  `FileManager`, `UserDefaults`, `URLSession` (every request fails with "not connected to the internet").
+- Resources of the project are found by `Bundle.url(forResource:)` and can be decoded.
+
+### Fixed
+- Every live preview of the surveyed projects is found (previews in extensions, under `if #available`…).
+- Language: `#if` in modifier chains, names seen from a file, local types, custom property wrappers, `lazy`
+  and computed globals, extensions of aliased and nested types, module-qualified names (ADR-0029).
+- A view that contains itself no longer takes up to a minute when its inputs hold unknown values.
+- A value that cannot be computed shows `…` instead of a diagnostic drawn as text.
+- Large projects open faster (DuckDuckGo: 4.2 s to 2.7 s when measured for Stage 17).
+
 ## [0.3.0] — 2026-12-19
 
 First public release. It holds everything since 0.1.0, which was never published.

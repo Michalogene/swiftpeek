@@ -28,12 +28,9 @@ const FOUNDATION_NATIVES: &[&str] = &[
     "Locale",
     "TimeZone",
     "DispatchQueue",
-    "UserDefaults",
     "Task",
-    "FileManager",
     "Bundle",
-    "ProcessInfo",
-    "NotificationCenter",
+    "Duration",
 ];
 
 /// `true` for Foundation objects represented as natives and implemented here.
@@ -55,27 +52,20 @@ pub(crate) fn is_method(ty: &str, name: &str) -> bool {
                 | "isDateInWeekend"
                 | "isDate"
                 | "dateComponents"
+                | "range"
+                | "ordinality"
+                | "compare"
+                | "dateInterval"
         ),
-        "UserDefaults" => matches!(
+        "Duration" => name == "formatted",
+        "TimeZone" => matches!(
             name,
-            "integer"
-                | "double"
-                | "bool"
-                | "string"
-                | "object"
-                | "array"
-                | "dictionary"
-                | "data"
-                | "url"
-                | "set"
-                | "removeObject"
-                | "register"
-                | "synchronize"
-                | "setValue"
-                | "addSuite"
-                | "removePersistentDomain"
+            "secondsFromGMT" | "abbreviation" | "isDaylightSavingTime"
         ),
-        "DispatchQueue" => matches!(name, "async" | "asyncAfter" | "sync"),
+        "DispatchQueue" => matches!(
+            name,
+            "async" | "asyncAfter" | "sync" | "global" | "concurrentPerform"
+        ),
         "DispatchTime" | "DispatchWallTime" => name == "now",
         "Task" => matches!(name, "cancel" | "sleep" | "checkCancellation" | "detached"),
         "Bundle" => matches!(
@@ -102,7 +92,7 @@ pub(crate) fn property_exists(v: &Value, name: &str) -> bool {
 }
 
 /// Seconds between 1970 and 2001 (`timeIntervalSinceReferenceDate`).
-const REFERENCE_DATE: f64 = 978_307_200.0;
+pub(crate) const REFERENCE_DATE: f64 = 978_307_200.0;
 
 /// Properties of `Date` and `UUID`.
 pub(crate) fn property(interp: &Interp, v: &Value, name: &str) -> Option<Value> {
@@ -111,7 +101,7 @@ pub(crate) fn property(interp: &Interp, v: &Value, name: &str) -> Option<Value> 
         (Value::Date(t), "timeIntervalSinceNow") => Value::Double(t - interp.now()),
         (Value::Date(t), "timeIntervalSinceReferenceDate") => Value::Double(t - REFERENCE_DATE),
         (Value::Date(t), "description") => Value::str(&iso_date(*t)),
-        (Value::Uuid(n), "uuidString" | "description") => Value::str(&uuid_string(*n)),
+        (Value::Uuid(n), "uuidString" | "description") => Value::str(&uuid_string(**n)),
         _ => return None,
     })
 }
@@ -124,9 +114,8 @@ pub(crate) fn static_exists(ty: &str, name: &str) -> bool {
             | ("Calendar", "current" | "autoupdatingCurrent")
             | ("Locale", "current" | "autoupdatingCurrent")
             | ("TimeZone", "current" | "autoupdatingCurrent" | "gmt")
-            | ("DispatchQueue", "main" | "global")
+            | ("DispatchQueue", "main" | "global" | "concurrentPerform")
             | ("DispatchTime" | "DispatchWallTime", "now")
-            | ("UserDefaults", "standard")
             | ("Bundle", "main" | "module")
             | (
                 "Task",
@@ -142,8 +131,9 @@ pub(crate) fn static_member(interp: &Interp, ty: &str, name: &str) -> Option<Val
         ("Date", "now") => Value::Date(interp.now()),
         ("Date", "distantPast") => Value::Date(-62_135_769_600.0),
         ("Date", "distantFuture") => Value::Date(64_092_211_200.0),
-        ("Calendar" | "Locale" | "TimeZone" | "UserDefaults" | "Bundle", _)
-        | ("DispatchQueue", "main") => Value::native(ty, name, None, Vec::new()),
+        ("Calendar" | "Locale" | "TimeZone" | "Bundle", _) | ("DispatchQueue", "main") => {
+            Value::native(ty, name, None, Vec::new())
+        }
         ("Task", "isCancelled") => Value::Bool(interp.cancelled),
         ("DispatchQueue" | "Task" | "DispatchTime" | "DispatchWallTime", _) => {
             Value::Func(Rc::new(crate::value::Func::Builtin {
@@ -159,9 +149,20 @@ pub(crate) fn static_member(interp: &Interp, ty: &str, name: &str) -> Option<Val
 pub(crate) fn constructs(name: &str) -> bool {
     matches!(
         name,
-        "Date" | "UUID" | "Task" | "DateComponents" | "Calendar" | "Locale" | "TimeZone" | "Bundle"
+        "Date"
+            | "UUID"
+            | "Task"
+            | "DateComponents"
+            | "Calendar"
+            | "Locale"
+            | "TimeZone"
+            | "Bundle"
+            | "DispatchQueue"
     )
 }
+
+/// Where the files of the bundle are said to be.
+pub(crate) const BUNDLE_ROOT: &str = "/SwiftPeek/Preview.app";
 
 /// The members of a `Bundle` (Stage 14b, ADR-0026). Every bundle — `.main`, `.module`,
 /// `Bundle(for:)`, `Bundle(identifier:)` — is the previewed target's: its resource files are
@@ -184,7 +185,7 @@ fn bundle(interp: &Interp, recv: Option<&Value>, member: &str, args: &Args) -> V
         Some(Value::Native(n)) if &*n.member == "module" => "module",
         _ => "main",
     };
-    const ROOT: &str = "/SwiftPeek/Preview.app";
+    const ROOT: &str = BUNDLE_ROOT;
     let id = if which == "module" {
         "swiftpeek.preview.module"
     } else {
@@ -223,6 +224,34 @@ fn bundle(interp: &Interp, recv: Option<&Value>, member: &str, args: &Args) -> V
             .filter(|v| !v.is_empty())
             .or_else(|| get("forKey"))
             .map_or(Value::str(""), |s| Value::str(&s)),
+        "urls" | "paths" => {
+            let ext = get("forResourcesWithExtension").or_else(|| get("forResourcesOfType"));
+            let dir = get("subdirectory").or_else(|| get("inDirectory"));
+            let files = interp.asset_symbols.files.iter().filter(|f| {
+                let (parent, name) = f.rsplit_once('/').unwrap_or(("", f));
+                parent == dir.as_deref().unwrap_or("")
+                    && ext
+                        .as_ref()
+                        .is_none_or(|e| name.ends_with(&format!(".{e}")))
+            });
+            Value::array(
+                files
+                    .map(|f| match member {
+                        "urls" => url_value(&format!("{ROOT}/{f}")),
+                        _ => Value::str(&format!("{ROOT}/{f}")),
+                    })
+                    .collect(),
+            )
+        }
+        "object" => match get("forInfoDictionaryKey").as_deref() {
+            Some("CFBundleShortVersionString") => Value::str("1.0"),
+            Some("CFBundleVersion") => Value::str("1"),
+            Some("CFBundleName" | "CFBundleDisplayName") => Value::str("Preview"),
+            _ => Value::Nil,
+        },
+        "preferredLocalizations" | "localizations" => {
+            Value::array(vec![Value::str(interp.config.locale.language())])
+        }
         "infoDictionary" => Value::Dict(Rc::new(crate::value::Dict {
             entries: Vec::new(),
         })),
@@ -286,11 +315,11 @@ pub(crate) fn construct(
         }
         "UUID" => {
             if let Some(Value::Str(s)) = get("uuidString") {
-                return Ok(parse_uuid(&s).map_or(Value::Nil, Value::Uuid));
+                return Ok(parse_uuid(&s).map_or(Value::Nil, |u| Value::Uuid(Rc::new(u))));
             }
             let n = interp.next_uuid;
             interp.next_uuid += 1;
-            Value::Uuid(n)
+            Value::Uuid(Rc::new(generated_uuid(n)))
         }
         "DateComponents" => Value::tuple(args.into_iter().filter(|(l, _)| l.is_some()).collect()),
         "Task" => {
@@ -307,7 +336,10 @@ pub(crate) fn construct(
             }
             _ => Value::native(name, "current", None, Vec::new()),
         },
-        "Calendar" | "TimeZone" => Value::native(name, "current", None, Vec::new()),
+        "TimeZone" => Value::native(name, "current", None, named_args(args)),
+        // `DispatchQueue(label:)`: its work runs like on the main queue.
+        "DispatchQueue" => Value::native(name, "init", None, named_args(args)),
+        "Calendar" => Value::native(name, "current", None, Vec::new()),
         // `Bundle(for: Self.self)`, `Bundle(identifier:)`: the previewed target's bundle.
         "Bundle" => Value::native("Bundle", "module", None, Vec::new()),
         _ => {
@@ -379,6 +411,16 @@ pub(crate) fn call(
                         .as_ref()
                         .and_then(date_arg)
                         .unwrap_or(interp.now());
+                    // `date(byAdding: DateComponents(day: -1), to: date)`.
+                    if let Value::Tuple(parts) = &c {
+                        let mut t = Some(base);
+                        for (label, v) in &parts.0 {
+                            if let (Some(l), Value::Int(n)) = (label, v) {
+                                t = t.and_then(|t| add_component(t, l, *n));
+                            }
+                        }
+                        return Ok(t.map_or(Value::Nil, Value::Date));
+                    }
                     match (component(&c), n) {
                         (Some(comp), Some(n)) => {
                             add_component(base, &comp, n).map_or(Value::Nil, Value::Date)
@@ -449,10 +491,16 @@ pub(crate) fn call(
             "isDate" => {
                 let a = date_arg(&first).unwrap_or(0.0);
                 let b = get("inSameDayAs")
+                    .or_else(|| get("equalTo"))
                     .as_ref()
                     .and_then(date_arg)
                     .unwrap_or(0.0);
-                Value::Bool((a / 86_400.0).floor() == (b / 86_400.0).floor())
+                let unit = get("toGranularity")
+                    .as_ref()
+                    .and_then(component)
+                    .unwrap_or_default();
+                let order = interval(a, &unit).0.total_cmp(&interval(b, &unit).0);
+                Value::Bool(order.is_eq())
             }
             "dateComponents" => {
                 let comps: Vec<String> = match &first {
@@ -482,6 +530,76 @@ pub(crate) fn call(
                 };
                 Value::tuple(fields)
             }
+            "range" | "ordinality" => {
+                let of = get("of").as_ref().or(Some(&first)).and_then(component);
+                let inside = get("in").as_ref().and_then(component).unwrap_or_default();
+                let of = of.unwrap_or_default();
+                let d = get("for")
+                    .as_ref()
+                    .and_then(date_arg)
+                    .unwrap_or(interp.now());
+                if method == "ordinality" {
+                    let unit = match (of.as_str(), inside.as_str()) {
+                        ("day", "year") => "dayOfYear",
+                        (c, _) => c,
+                    };
+                    return Ok(Value::Int(component_of(d, unit)));
+                }
+                let (y, m) = (component_of(d, "year"), component_of(d, "month"));
+                let count = match (of.as_str(), inside.as_str()) {
+                    ("day", "year") => days_from_civil(y + 1, 1, 1) - days_from_civil(y, 1, 1),
+                    ("day", "weekOfYear" | "weekOfMonth") => 7,
+                    ("day", _) => days_in_month(y, m),
+                    ("month", _) => 12,
+                    ("weekOfMonth", _) => {
+                        let last = days_from_civil(y, m, days_in_month(y, m));
+                        component_of(to_f64(last) * 86_400.0, "weekOfMonth")
+                    }
+                    ("hour", _) => 24,
+                    _ => 60,
+                };
+                let first = i64::from(!matches!(of.as_str(), "hour" | "minute" | "second"));
+                Value::Range(Rc::new(crate::value::RangeValue {
+                    lower: Some(Value::Int(first)),
+                    upper: Some(Value::Int(first + count)),
+                    closed: false,
+                }))
+            }
+            "dateInterval" => {
+                let unit = get("of").as_ref().and_then(component).unwrap_or_default();
+                let d = get("for")
+                    .as_ref()
+                    .and_then(date_arg)
+                    .unwrap_or(interp.now());
+                let (start, end) = interval(d, &unit);
+                let args = vec![("start", Value::Date(start)), ("end", Value::Date(end))];
+                interp.prelude_value("DateInterval", args, span, ctx)?
+            }
+            "compare" => {
+                let a = date_arg(&first).unwrap_or(0.0);
+                let b = get("to").as_ref().and_then(date_arg).unwrap_or(a);
+                let unit = get("toGranularity")
+                    .as_ref()
+                    .and_then(component)
+                    .unwrap_or_default();
+                let order = interval(a, &unit).0.total_cmp(&interval(b, &unit).0);
+                let case = match order {
+                    std::cmp::Ordering::Less => "orderedAscending",
+                    std::cmp::Ordering::Equal => "orderedSame",
+                    std::cmp::Ordering::Greater => "orderedDescending",
+                };
+                Value::native("ComparisonResult", case, None, Vec::new())
+            }
+            "firstWeekday" | "minimumDaysInFirstWeek" => Value::Int(1),
+            "locale" => Value::native("Locale", "current", None, Vec::new()),
+            "timeZone" => Value::native("TimeZone", "current", None, Vec::new()),
+            "shortStandaloneWeekdaySymbols" => symbols(interp.config.locale, "shortWeekdaySymbols"),
+            "standaloneWeekdaySymbols" => symbols(interp.config.locale, "weekdaySymbols"),
+            "veryShortStandaloneWeekdaySymbols" => {
+                symbols(interp.config.locale, "veryShortWeekdaySymbols")
+            }
+            "standaloneMonthSymbols" => symbols(interp.config.locale, "monthSymbols"),
+            "shortStandaloneMonthSymbols" => symbols(interp.config.locale, "shortMonthSymbols"),
             "shortWeekdaySymbols"
             | "weekdaySymbols"
             | "monthSymbols"
@@ -494,13 +612,37 @@ pub(crate) fn call(
             "languageCode" => Value::str(locale_of(interp, recv).0.split('_').next().unwrap_or("")),
             _ => Value::Void,
         }),
-        ("UserDefaults", _) => Ok(match method {
-            "integer" => Value::Int(0),
-            "double" => Value::Double(0.0),
-            "bool" => Value::Bool(false),
-            "string" | "object" | "array" | "dictionary" | "data" | "url" => Value::Nil,
-            _ => Value::Void,
+        ("TimeZone", recv) => Ok(match method {
+            "identifier" => match recv {
+                Some(Value::Native(n)) => n
+                    .arg("identifier")
+                    .or_else(|| n.arg("abbreviation"))
+                    .cloned()
+                    .unwrap_or_else(|| Value::str("GMT")),
+                _ => Value::str("GMT"),
+            },
+            "abbreviation" => Value::str("GMT"),
+            "secondsFromGMT" => Value::Int(0),
+            _ => Value::Bool(false),
         }),
+        ("URL", Some(Value::Native(n))) => Ok(crate::url::call(n, method, &args)),
+        ("Duration", Some(d)) => {
+            let secs = duration_seconds(d).unwrap_or(0.0);
+            Ok(match method {
+                "components" => {
+                    #[allow(clippy::cast_possible_truncation)]
+                    let (s, f) = (secs.trunc() as i64, (secs.fract() * 1e18) as i64);
+                    Value::tuple(vec![
+                        (Some(Rc::from("seconds")), Value::Int(s)),
+                        (Some(Rc::from("attoseconds")), Value::Int(f)),
+                    ])
+                }
+                "formatted" => {
+                    Value::str(&interp.format_duration(secs, args.first().map(|(_, v)| v)))
+                }
+                _ => Value::Void,
+            })
+        }
         // `DispatchTime.now()`: the virtual clock, in seconds (`.now() + 1.5`).
         ("DispatchTime" | "DispatchWallTime", _) if method == "now" => {
             Ok(Value::Double(interp.clock))
@@ -525,7 +667,37 @@ pub(crate) fn call(
                 .rev()
                 .find(|(_, v)| matches!(v, Value::Func(_)))
                 .map(|(_, v)| v.clone());
+            // `async(execute: item)`.
+            let item = args
+                .iter()
+                .find(|(l, _)| l.as_deref() == Some("execute"))
+                .map(|(_, v)| v.clone());
+            let work = match (work, item) {
+                (None, Some(item @ Value::Object(_))) => {
+                    Some(interp.get_member(&item, "perform", span, ctx, None)?)
+                }
+                (work, _) => work,
+            };
             match (method, work) {
+                ("global", _) => Ok(Value::native("DispatchQueue", "global", None, Vec::new())),
+                ("label", _) => Ok(match recv {
+                    Some(Value::Native(n)) => n
+                        .arg("label")
+                        .cloned()
+                        .unwrap_or_else(|| Value::str("main")),
+                    _ => Value::str(""),
+                }),
+                ("concurrentPerform", Some(w)) => {
+                    let n = match get("iterations") {
+                        Some(Value::Int(n)) => n,
+                        _ => 0,
+                    };
+                    for i in 0..n {
+                        interp.tick(ctx.file, span)?;
+                        interp.call_func(&w, vec![Value::Int(i)], span, ctx)?;
+                    }
+                    Ok(Value::Void)
+                }
                 ("sync", Some(w)) => interp.call_func(&w, Vec::new(), span, ctx),
                 ("async", Some(w)) => {
                     interp.schedule(interp.clock, w);
@@ -546,7 +718,6 @@ pub(crate) fn call(
             }
         }
         ("Bundle", recv) => Ok(bundle(interp, recv, method, &args)),
-        ("FileManager" | "ProcessInfo" | "NotificationCenter", _) => Ok(Value::Void),
         _ => Ok(interp.opaque(
             ctx.file,
             span,
@@ -607,12 +778,34 @@ fn component(v: &Value) -> Option<String> {
     }
 }
 
+/// The start and the end of the year, month, week, hour… (a day by default) around `t`.
+fn interval(t: f64, unit: &str) -> (f64, f64) {
+    let day = (t / 86_400.0).floor() * 86_400.0;
+    let (start, unit) = match unit {
+        "second" => (t.floor(), unit),
+        "minute" => ((t / 60.0).floor() * 60.0, unit),
+        "hour" => ((t / 3600.0).floor() * 3600.0, unit),
+        "weekOfYear" | "weekOfMonth" => {
+            let before = to_f64(component_of(t, "weekday") - 1);
+            (day - before * 86_400.0, unit)
+        }
+        "month" => (day - to_f64(component_of(t, "day") - 1) * 86_400.0, unit),
+        "year" => {
+            let jan1 = days_from_civil(component_of(t, "year"), 1, 1);
+            (to_f64(jan1) * 86_400.0, unit)
+        }
+        _ => (day, "day"),
+    };
+    (start, add_component(start, unit, 1).unwrap_or(start))
+}
+
 fn add_component(base: f64, comp: &str, n: i64) -> Option<f64> {
     let secs = match comp {
-        "second" | "nanosecond" => Some(1.0),
+        "second" => Some(1.0),
+        "nanosecond" => Some(1e-9),
         "minute" => Some(60.0),
         "hour" => Some(3600.0),
-        "day" | "weekday" => Some(86_400.0),
+        "day" | "weekday" | "dayOfYear" => Some(86_400.0),
         "weekOfYear" | "weekOfMonth" => Some(604_800.0),
         _ => None,
     };
@@ -621,7 +814,8 @@ fn add_component(base: f64, comp: &str, n: i64) -> Option<f64> {
     }
     let months = match comp {
         "month" => n,
-        "year" => n.checked_mul(12)?,
+        "quarter" => n.checked_mul(3)?,
+        "year" | "yearForWeekOfYear" => n.checked_mul(12)?,
         _ => return None,
     };
     let days = (base / 86_400.0).floor();
@@ -635,7 +829,7 @@ fn add_component(base: f64, comp: &str, n: i64) -> Option<f64> {
     Some(to_f64(days_from_civil(ny, nm, nd)) * 86_400.0 + tod)
 }
 
-fn difference(from: f64, to: f64, comp: &str) -> i64 {
+pub(crate) fn difference(from: f64, to: f64, comp: &str) -> i64 {
     let delta = to - from;
     #[allow(clippy::cast_possible_truncation)]
     let by = |unit: f64| (delta / unit).trunc() as i64;
@@ -645,17 +839,30 @@ fn difference(from: f64, to: f64, comp: &str) -> i64 {
         "hour" => by(3600.0),
         "day" => by(86_400.0),
         "weekOfYear" => by(604_800.0),
-        "month" | "year" => {
+        // Whole months: from June 30th to July 1st there is none.
+        "month" | "year" | "quarter" => {
             let a = component_of(from, "year") * 12 + component_of(from, "month");
             let b = component_of(to, "year") * 12 + component_of(to, "month");
-            if comp == "month" { b - a } else { (b - a) / 12 }
+            let mut n = b - a;
+            if let Some(reached) = add_component(from, "month", n) {
+                if n > 0 && reached > to {
+                    n -= 1;
+                } else if n < 0 && reached < to {
+                    n += 1;
+                }
+            }
+            match comp {
+                "month" => n,
+                "quarter" => n / 3,
+                _ => n / 12,
+            }
         }
         _ => 0,
     }
 }
 
 /// A component of a date (UTC Gregorian calendar).
-fn component_of(t: f64, comp: &str) -> i64 {
+pub(crate) fn component_of(t: f64, comp: &str) -> i64 {
     let days = (t / 86_400.0).floor();
     #[allow(clippy::cast_possible_truncation)]
     let secs = (t - days * 86_400.0) as i64;
@@ -671,6 +878,26 @@ fn component_of(t: f64, comp: &str) -> i64 {
         "second" => secs % 60,
         // 1 = Sunday.
         "weekday" => (days + 4).rem_euclid(7) + 1,
+        "quarter" => (m + 2) / 3,
+        "dayOfYear" => days - days_from_civil(y, 1, 1) + 1,
+        "weekOfMonth" => {
+            let first = (days - d + 1 + 4).rem_euclid(7);
+            (d - 1 + first) / 7 + 1
+        }
+        // Weeks start on Sunday and the first one contains January 1st.
+        "weekOfYear" | "yearForWeekOfYear" => {
+            let jan1 = days_from_civil(y, 1, 1);
+            let next = days_from_civil(y + 1, 1, 1);
+            let in_next = days >= next - (next + 4).rem_euclid(7);
+            match (comp, in_next) {
+                ("weekOfYear", true) => 1,
+                ("weekOfYear", false) => (days - jan1 + (jan1 + 4).rem_euclid(7)) / 7 + 1,
+                (_, true) => y + 1,
+                _ => y,
+            }
+        }
+        "weekdayOrdinal" => (d - 1) / 7 + 1,
+        "era" => 1,
         _ => 0,
     }
 }
@@ -690,7 +917,7 @@ fn civil_from_days(z: i64) -> (i64, i64, i64) {
 }
 
 /// (year, month, day) → days since 1970-01-01.
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+pub(crate) fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
     let yoe = y.rem_euclid(400);
@@ -700,7 +927,7 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146_097 + doe - 719_468
 }
 
-fn days_in_month(y: i64, m: i64) -> i64 {
+pub(crate) fn days_in_month(y: i64, m: i64) -> i64 {
     match m {
         1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
         4 | 6 | 9 | 11 => 30,
@@ -738,17 +965,19 @@ const WEEKDAYS: [&str; 7] = [
     "Saturday",
 ];
 
-struct Parts {
-    year: i64,
-    month: i64,
-    day: i64,
-    hour: i64,
-    minute: i64,
-    second: i64,
-    weekday: i64,
+/// The fields of a date (UTC Gregorian calendar).
+pub(crate) struct Parts {
+    pub(crate) year: i64,
+    pub(crate) month: i64,
+    pub(crate) day: i64,
+    pub(crate) hour: i64,
+    pub(crate) minute: i64,
+    pub(crate) second: i64,
+    /// 1 = Sunday.
+    pub(crate) weekday: i64,
 }
 
-fn parts(t: f64) -> Parts {
+pub(crate) fn parts(t: f64) -> Parts {
     Parts {
         year: component_of(t, "year"),
         month: component_of(t, "month"),
@@ -828,7 +1057,7 @@ pub(crate) fn iso_date(t: f64) -> String {
     )
 }
 
-fn iso8601(t: f64) -> String {
+pub(crate) fn iso8601(t: f64) -> String {
     let p = parts(t);
     format!(
         "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
@@ -836,21 +1065,34 @@ fn iso8601(t: f64) -> String {
     )
 }
 
-/// A deterministic UUID string for sequence number `n`.
-pub(crate) fn uuid_string(n: u64) -> String {
-    format!("00000000-0000-4000-8000-{:012X}", n & 0xFFFF_FFFF_FFFF)
+/// The deterministic UUID of sequence number `n`: `00000000-0000-4000-8000-00000000002A`.
+fn generated_uuid(n: u64) -> u128 {
+    (0x4000_u128 << 64) | (0x8000_u128 << 48) | u128::from(n & 0xFFFF_FFFF_FFFF)
 }
 
-fn parse_uuid(s: &str) -> Option<u64> {
-    let hex: String = s.chars().filter(char::is_ascii_hexdigit).collect();
-    if hex.len() != 32 {
+/// The text of a UUID, in uppercase like Foundation's.
+pub(crate) fn uuid_string(u: u128) -> String {
+    format!(
+        "{:08X}-{:04X}-{:04X}-{:04X}-{:012X}",
+        u >> 96,
+        (u >> 80) & 0xFFFF,
+        (u >> 64) & 0xFFFF,
+        (u >> 48) & 0xFFFF,
+        u & 0xFFFF_FFFF_FFFF
+    )
+}
+
+pub(crate) fn parse_uuid(s: &str) -> Option<u128> {
+    let groups: Vec<&str> = s.split('-').collect();
+    let hex = |g: &&str| g.chars().all(|c| c.is_ascii_hexdigit());
+    if !groups.iter().map(|g| g.len()).eq([8, 4, 4, 4, 12]) || !groups.iter().all(hex) {
         return None;
     }
-    u64::from_str_radix(hex.get(20..)?, 16).ok()
+    u128::from_str_radix(&groups.concat(), 16).ok()
 }
 
 /// Groups the integer part with commas.
-fn group(int_part: &str) -> String {
+pub(crate) fn group(int_part: &str) -> String {
     let mut out = String::new();
     let digits: Vec<char> = int_part.chars().collect();
     for (i, c) in digits.iter().enumerate() {
@@ -863,7 +1105,7 @@ fn group(int_part: &str) -> String {
 }
 
 /// Formats `x` with `min..=max` fraction digits, grouping optional.
-fn decimal(x: f64, min_frac: usize, max_frac: usize, grouping: bool) -> String {
+pub(crate) fn decimal(x: f64, min_frac: usize, max_frac: usize, grouping: bool) -> String {
     if x.is_nan() {
         return "NaN".to_owned();
     }
@@ -903,6 +1145,7 @@ pub(crate) fn format_number_default(locale: &Locale, v: &Value) -> String {
             locale.number(&format!("{}{}", if *i < 0 { "-" } else { "" }, group(&s)))
         }
         Value::Double(d) => locale.number(&decimal(*d, 0, 6, true)),
+        Value::Decimal(_) => locale.number(&crate::formatters::number(v, false, 0, 38, true)),
         Value::Date(t) => format_date_in(locale, *t, Some("numeric"), Some("shortened")),
         other => crate::describe::description(other),
     }
@@ -914,6 +1157,24 @@ struct NumberOptions {
     min_frac: Option<usize>,
     max_frac: Option<usize>,
     grouping: Option<bool>,
+    /// `.notation(.compactName)`.
+    compact: bool,
+    /// `.sign(strategy: .always())`.
+    plus: bool,
+}
+
+/// `1.2K`, `34M`: the compact notation of `en_US`.
+fn compact(x: f64) -> Option<String> {
+    let (unit, name) = match x.abs() {
+        a if a >= 999_500_000_000.0 => (1e12, "T"),
+        a if a >= 999_500_000.0 => (1e9, "B"),
+        a if a >= 999_500.0 => (1e6, "M"),
+        a if a >= 999.5 => (1e3, "K"),
+        _ => return None,
+    };
+    let v = x / unit;
+    let digits = usize::from(v.abs() < 9.95);
+    Some(format!("{}{name}", decimal(v, 0, digits, false)))
 }
 
 impl Interp {
@@ -981,6 +1242,16 @@ impl Interp {
                     );
                     opts.grouping = Some(!never);
                 }
+                "notation" => {
+                    opts.compact = args.first().is_some_and(
+                        |(_, v)| matches!(v, Value::Native(n) if &*n.member == "compactName"),
+                    );
+                }
+                "sign" => {
+                    opts.plus = args.first().is_some_and(
+                        |(_, v)| matches!(v, Value::Native(n) if &*n.member == "always"),
+                    );
+                }
                 "weekday" | "month" | "day" | "year" | "hour" | "minute" | "second" => {
                     let width = args.first().and_then(|(_, v)| match v {
                         Value::Native(n) => Some(n.member.to_string()),
@@ -992,7 +1263,21 @@ impl Interp {
             }
         }
         let x = as_f64(v);
-        match base.as_str() {
+        if let Some(s) = self.special_style(v, &base, &base_args) {
+            return s;
+        }
+        let plus = if opts.plus && x.is_some_and(|x| x > 0.0) {
+            "+"
+        } else {
+            ""
+        };
+        if opts.compact
+            && base == "number"
+            && let Some(s) = x.and_then(compact)
+        {
+            return format!("{plus}{}", locale.number(&s));
+        }
+        let text = match base.as_str() {
             "number" => match (v, opts.max_frac) {
                 (Value::Int(_), None) => {
                     if opts.grouping == Some(false) {
@@ -1001,28 +1286,24 @@ impl Interp {
                         format_number_default(locale, v)
                     }
                 }
-                _ => locale.number(&decimal(
-                    x.unwrap_or(0.0),
+                _ => locale.number(&crate::formatters::number(
+                    v,
+                    false,
                     opts.min_frac.unwrap_or(0),
                     opts.max_frac.unwrap_or(6),
                     opts.grouping.unwrap_or(true),
                 )),
             },
-            "percent" => {
-                let pct = match v {
-                    Value::Int(i) => to_f64(*i),
-                    _ => x.unwrap_or(0.0) * 100.0,
-                };
-                locale.percent(&format!(
-                    "{}%",
-                    decimal(
-                        pct,
-                        opts.min_frac.unwrap_or(0),
-                        opts.max_frac.unwrap_or(6),
-                        opts.grouping.unwrap_or(true)
-                    )
-                ))
-            }
+            "percent" => locale.percent(&format!(
+                "{}%",
+                crate::formatters::number(
+                    v,
+                    !matches!(v, Value::Int(_)),
+                    opts.min_frac.unwrap_or(0),
+                    opts.max_frac.unwrap_or(6),
+                    opts.grouping.unwrap_or(true)
+                )
+            )),
             "currency" => {
                 let code = base_args
                     .iter()
@@ -1032,7 +1313,7 @@ impl Interp {
                         _ => None,
                     })
                     .unwrap_or_else(|| "USD".to_owned());
-                currency(locale, x.unwrap_or(0.0), &code, &opts)
+                currency(locale, v, &code, &opts)
             }
             "dateTime" => match v {
                 Value::Date(t) => format_fields(locale, *t, &date_fields),
@@ -1043,28 +1324,21 @@ impl Interp {
                 other => format_number_default(locale, other),
             },
             _ => format_number_default(locale, v),
+        };
+        if plus.is_empty() || !matches!(base.as_str(), "number" | "percent" | "currency") {
+            return text;
         }
+        format!("{plus}{text}")
     }
 }
 
-fn currency(locale: &Locale, x: f64, code: &str, opts: &NumberOptions) -> String {
-    let (symbol, digits) = match code {
-        "USD" => ("$", 2),
-        "EUR" => ("€", 2),
-        "GBP" => ("£", 2),
-        "JPY" => ("¥", 0),
-        "CNY" => ("CN¥", 2),
-        "INR" => ("₹", 2),
-        "CAD" => ("CA$", 2),
-        "AUD" => ("A$", 2),
-        "CHF" => ("CHF\u{a0}", 2),
-        _ => ("", 2),
-    };
+fn currency(locale: &Locale, v: &Value, code: &str, opts: &NumberOptions) -> String {
+    let (symbol, digits) = crate::formatters::currency_symbol(code);
     let min = opts.min_frac.unwrap_or(digits);
     let max = opts.max_frac.unwrap_or(digits);
-    let body = decimal(x.abs(), min, max, opts.grouping.unwrap_or(true));
-    let symbol = if symbol.is_empty() { code } else { symbol };
-    locale.currency(x < 0.0, symbol, &body)
+    let n = crate::formatters::number(v, false, min, max, opts.grouping.unwrap_or(true));
+    let body = n.strip_prefix('-');
+    locale.currency(body.is_some(), symbol, body.unwrap_or(&n))
 }
 
 /// `.dateTime.<fields>`: the en_US field builder (other locales get their digits only).
@@ -1162,12 +1436,20 @@ fn sleep_seconds(args: &Args) -> f64 {
     secs
 }
 
+/// `true` for a `Duration` (`.milliseconds(300)`).
+pub(crate) fn is_duration(v: &Value) -> bool {
+    matches!(v, Value::Native(_)) && duration_seconds(v).is_some()
+}
+
 /// Seconds of a `Duration` value (`.seconds(2)`, `.milliseconds(500)`) or a number.
 pub(crate) fn duration_seconds(v: &Value) -> Option<f64> {
     if let Some(n) = as_f64(v) {
         return Some(n);
     }
     let Value::Native(n) = v else { return None };
+    if &*n.member == "zero" {
+        return Some(0.0);
+    }
     let x = n.args.first().and_then(|(_, a)| as_f64(a))?;
     Some(match &*n.member {
         "seconds" => x,
@@ -1176,6 +1458,13 @@ pub(crate) fn duration_seconds(v: &Value) -> Option<f64> {
         "nanoseconds" => x / 1e9,
         _ => return None,
     })
+}
+
+/// The labelled arguments of an initializer, kept by the value it makes.
+fn named_args(args: Args) -> Vec<(Rc<str>, Value)> {
+    args.into_iter()
+        .filter_map(|(l, v)| Some((l?, v)))
+        .collect()
 }
 
 /// The error `Task.sleep` throws when its task is cancelled.
@@ -1256,7 +1545,7 @@ mod tests {
         assert_eq!(
             currency(
                 &crate::locale::EN_US,
-                1234.5,
+                &Value::Double(1234.5),
                 "USD",
                 &NumberOptions::default()
             ),
@@ -1265,7 +1554,7 @@ mod tests {
         assert_eq!(
             currency(
                 &crate::locale::EN_US,
-                -5.0,
+                &Value::Double(-5.0),
                 "EUR",
                 &NumberOptions::default()
             ),
@@ -1274,13 +1563,18 @@ mod tests {
         assert_eq!(
             currency(
                 &crate::locale::EN_US,
-                1234.5,
+                &Value::Double(1234.5),
                 "JPY",
                 &NumberOptions::default()
             ),
             "¥1,234"
         );
-        assert_eq!(uuid_string(1), "00000000-0000-4000-8000-000000000001");
-        assert_eq!(parse_uuid(&uuid_string(42)), Some(42));
+        assert_eq!(
+            uuid_string(generated_uuid(1)),
+            "00000000-0000-4000-8000-000000000001"
+        );
+        let text = "E621E1F8-C36C-495A-93FC-0C247A3E6E5F";
+        assert_eq!(parse_uuid(text).map(uuid_string).as_deref(), Some(text));
+        assert_eq!(parse_uuid("E621E1F8-C36C-495A-93FC"), None);
     }
 }

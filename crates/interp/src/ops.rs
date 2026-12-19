@@ -8,6 +8,7 @@ use swiftpeek_api::Ty;
 use swiftpeek_syntax::Span;
 use swiftpeek_syntax::ast::{self, BinaryOp, Expr};
 
+use crate::decimal::Dec;
 use crate::interp::{Ctx, Flow, Interp, R};
 use crate::value::{Str, Value, values_equal};
 
@@ -20,6 +21,8 @@ pub(crate) fn ty_of_value(v: &Value) -> Option<Ty> {
         Value::Bool(_) => Ty::named("Bool"),
         Value::Date(_) => Ty::named("Date"),
         Value::Uuid(_) => Ty::named("UUID"),
+        Value::Decimal(_) => Ty::named("Decimal"),
+        Value::Data(_) => Ty::named("Data"),
         Value::Struct(s) => Ty::named(&s.ty.name),
         Value::Object(o) => Ty::named(&o.ty.name),
         Value::Enum(e) => Ty::named(&e.ty.name),
@@ -60,6 +63,8 @@ pub(crate) fn coerce(v: Value, ty: &Ty) -> Value {
     }
     match (v, ty.unwrap_optional()) {
         (Value::Int(i), t) if t.is_float() => Value::Double(to_f64(i)),
+        (Value::Int(i), _) => Value::decimal(Dec::from_int(i)),
+        (Value::Double(d), _) => Value::decimal(Dec::from_f64(d).unwrap_or(Dec::ZERO)),
         (Value::Array(a), Ty::Array(elem)) => {
             Value::array(a.iter().map(|v| coerce(v.clone(), elem)).collect())
         }
@@ -79,7 +84,8 @@ pub(crate) fn coerce(v: Value, ty: &Ty) -> Value {
 /// Whether [`coerce`] would change `v` for `ty` (cheap check that avoids copying collections).
 fn needs_coercion(v: &Value, ty: &Ty) -> bool {
     match (v, ty.unwrap_optional()) {
-        (Value::Int(_), t) => t.is_float(),
+        (Value::Int(_), t) => t.is_float() || is_decimal(t),
+        (Value::Double(_), t) => is_decimal(t),
         (Value::Array(a), Ty::Array(elem)) => a.iter().any(|v| needs_coercion(v, elem)),
         (Value::Tuple(t), Ty::Tuple(tys)) => {
             t.0.len() == tys.len()
@@ -91,11 +97,26 @@ fn needs_coercion(v: &Value, ty: &Ty) -> bool {
     }
 }
 
+fn is_decimal(t: &Ty) -> bool {
+    matches!(t, Ty::Named { name, .. } if name == "Decimal" || name == "Foundation.Decimal")
+}
+
+/// A number as a `Decimal`, when one of two operands is one.
+fn as_decimal(v: &Value) -> Option<Dec> {
+    match v {
+        Value::Decimal(d) => Some(**d),
+        Value::Int(i) => Some(Dec::from_int(*i)),
+        Value::Double(d) => Dec::from_f64(*d),
+        _ => None,
+    }
+}
+
 /// The numeric value of a number.
 pub(crate) fn as_f64(v: &Value) -> Option<f64> {
     match v {
         Value::Int(i) => Some(to_f64(*i)),
         Value::Double(d) => Some(*d),
+        Value::Decimal(d) => Some(d.to_f64()),
         _ => None,
     }
 }
@@ -177,6 +198,9 @@ pub(crate) fn compare(a: &Value, b: &Value) -> Option<Ordering> {
             let i = size_category_rank(x)?;
             let j = size_category_rank(y)?;
             Some(i.cmp(&j))
+        }
+        (Value::Decimal(_), _) | (_, Value::Decimal(_)) => {
+            Some(as_decimal(a)?.cmp(&as_decimal(b)?))
         }
         _ => {
             let x = as_f64(a)?;
@@ -338,6 +362,10 @@ impl Interp {
                     out.extend(b.iter().cloned());
                     Value::array(out)
                 }
+                (Value::Data(a), Value::Data(b)) => {
+                    self.check_str(a.len() + b.len(), file, span)?;
+                    Value::data(&[&**a, &**b].concat())
+                }
                 (Value::Date(d), x) | (x, Value::Date(d)) if as_f64(x).is_some() => {
                     Value::Date(d + as_f64(x).unwrap_or(0.0))
                 }
@@ -461,9 +489,44 @@ impl Interp {
     }
 
     fn float_op(&mut self, op: &BinaryOp, l: &Value, r: &Value, span: Span, ctx: &Ctx) -> R<Value> {
+        use crate::foundation::{duration_seconds, is_duration};
+        // `.now() + .milliseconds(300)` is a time, `.seconds(1) * 2` a duration.
+        let durations = (is_duration(l), is_duration(r));
+        if (durations.0 || durations.1)
+            && let (Some(a), Some(b)) = (duration_seconds(l), duration_seconds(r))
+        {
+            let v = match op {
+                BinaryOp::Add => a + b,
+                BinaryOp::Sub => a - b,
+                BinaryOp::Mul => a * b,
+                _ => a / b,
+            };
+            let of_time = matches!(op, BinaryOp::Add | BinaryOp::Sub);
+            if of_time == (durations.0 && durations.1) && (of_time || durations.0 != durations.1) {
+                let arg = vec![(Rc::from("seconds"), Value::Double(v))];
+                return Ok(Value::native("Duration", "seconds", None, arg));
+            }
+            return Ok(Value::Double(v));
+        }
         let (Some(a), Some(b)) = (as_f64(l), as_f64(r)) else {
             return Err(self.mismatch(op, l, r, span, ctx));
         };
+        if matches!(l, Value::Decimal(_)) || matches!(r, Value::Decimal(_)) {
+            let (Some(a), Some(b)) = (as_decimal(l), as_decimal(r)) else {
+                return Err(self.mismatch(op, l, r, span, ctx));
+            };
+            let v = match op {
+                BinaryOp::Add => a.checked_add(b),
+                BinaryOp::Sub => a.checked_sub(b),
+                BinaryOp::Mul => a.checked_mul(b),
+                _ => a.checked_div(b),
+            };
+            return match v {
+                Some(d) => Ok(Value::decimal(d)),
+                // `Decimal.nan`.
+                None => Ok(Value::Double(f64::NAN)),
+            };
+        }
         Ok(Value::Double(match op {
             BinaryOp::Add => a + b,
             BinaryOp::Sub => a - b,
@@ -584,7 +647,8 @@ impl Interp {
                 )
             }),
             ("-", Value::Double(d)) => Ok(Value::Double(-d)),
-            ("+", Value::Int(_) | Value::Double(_)) => Ok(v),
+            ("-", Value::Decimal(d)) => Ok(Value::decimal(d.negated())),
+            ("+", Value::Int(_) | Value::Double(_) | Value::Decimal(_)) => Ok(v),
             ("!", Value::Bool(b)) => Ok(Value::Bool(!b)),
             ("~", Value::Int(i)) => Ok(Value::Int(!i)),
             ("..<" | "...", _) => Ok(Value::Range(Rc::new(crate::value::RangeValue {

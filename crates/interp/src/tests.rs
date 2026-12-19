@@ -7,6 +7,7 @@
 
 mod collections;
 mod corpus;
+mod data;
 mod faults;
 mod foundation;
 mod lang;

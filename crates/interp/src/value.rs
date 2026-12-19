@@ -13,6 +13,7 @@ use std::rc::Rc;
 
 use swiftpeek_syntax::{Span, ast};
 
+use crate::decimal::Dec;
 use crate::gc;
 use crate::program::{FileId, FuncDef, TypeDef};
 
@@ -64,7 +65,11 @@ pub enum Value {
     /// `Date` (seconds since 1970-01-01 UTC).
     Date(f64),
     /// `UUID` (deterministic sequence number).
-    Uuid(u64),
+    Uuid(Rc<u128>),
+    /// `Decimal`.
+    Decimal(Rc<Dec>),
+    /// `Data`.
+    Data(Rc<[u8]>),
     /// Something SwiftPeek cannot evaluate; renders as a placeholder.
     Opaque(Rc<OpaqueValue>),
 }
@@ -422,6 +427,17 @@ pub enum TypeRef {
     User(Rc<TypeDef>),
     /// A standard-library, Foundation or registry type (`Int`, `Date`, `Color`).
     Named(Str),
+    /// A type with its arguments (`[Product]`, `[String: Int]`, `Page<Item>`), which decoding
+    /// needs (ADR-0030).
+    Applied(Rc<AppliedType>),
+}
+
+/// A type and its arguments.
+pub struct AppliedType {
+    /// `Array`, `Dictionary`, `Optional`, `Set`, or a generic type of the project.
+    pub base: TypeRef,
+    /// The arguments, resolved where the type was written.
+    pub args: Vec<TypeRef>,
 }
 
 impl TypeRef {
@@ -431,6 +447,25 @@ impl TypeRef {
         match self {
             Self::User(def) => &def.name,
             Self::Named(n) => n,
+            Self::Applied(a) => a.base.name(),
+        }
+    }
+
+    /// The type without its arguments.
+    #[must_use]
+    pub fn base(&self) -> &Self {
+        match self {
+            Self::Applied(a) => a.base.base(),
+            t => t,
+        }
+    }
+
+    /// The arguments (none for a plain type).
+    #[must_use]
+    pub fn args(&self) -> &[Self] {
+        match self {
+            Self::Applied(a) => &a.args,
+            _ => &[],
         }
     }
 }
@@ -555,6 +590,10 @@ impl Scope {
     pub fn take_here(&self, name: &str) -> Option<(Value, bool)> {
         let mut vars = self.vars.try_borrow_mut().ok()?;
         let v = vars.iter_mut().rev().find(|v| &*v.name == name)?;
+        // `init() { Task { self.load() } }`: closures keep the object they captured.
+        if matches!(v.value, Value::Object(_)) {
+            return Some((v.value.clone(), v.wrapped));
+        }
         Some((std::mem::replace(&mut v.value, Value::Void), v.wrapped))
     }
 }
@@ -571,6 +610,18 @@ impl Value {
     #[must_use]
     pub fn str(s: &str) -> Self {
         Self::Str(Rc::from(s))
+    }
+
+    /// A `Decimal` value.
+    #[must_use]
+    pub fn decimal(d: Dec) -> Self {
+        Self::Decimal(Rc::new(d))
+    }
+
+    /// A `Data` value.
+    #[must_use]
+    pub fn data(bytes: &[u8]) -> Self {
+        Self::Data(Rc::from(bytes))
     }
 
     /// An array value.
@@ -655,6 +706,8 @@ impl Value {
             Self::Native(n) => n.ty.to_string(),
             Self::Date(_) => "Date".into(),
             Self::Uuid(_) => "UUID".into(),
+            Self::Decimal(_) => "Decimal".into(),
+            Self::Data(_) => "Data".into(),
             Self::Opaque(_) => "<opaque>".into(),
         }
     }
@@ -746,6 +799,14 @@ pub fn values_equal(a: &Value, b: &Value) -> bool {
         }
         (Value::Date(x), Value::Date(y)) => x == y,
         (Value::Uuid(x), Value::Uuid(y)) => x == y,
+        (Value::Decimal(x), Value::Decimal(y)) => x == y,
+        (Value::Decimal(x), Value::Int(y)) | (Value::Int(y), Value::Decimal(x)) => {
+            **x == Dec::from_int(*y)
+        }
+        (Value::Decimal(x), Value::Double(y)) | (Value::Double(y), Value::Decimal(x)) => {
+            Dec::from_f64(*y) == Some(**x)
+        }
+        (Value::Data(x), Value::Data(y)) => x == y,
         (Value::Func(x), Value::Func(y)) => Rc::ptr_eq(x, y),
         (Value::Binding(x), Value::Binding(y)) => Rc::ptr_eq(x, y),
         (Value::KeyPath(x), Value::KeyPath(y)) => Rc::ptr_eq(x, y),
@@ -882,7 +943,17 @@ impl fmt::Debug for ClosureFn {
 
 impl fmt::Debug for TypeRef {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", self.name())
+        write!(f, "{}", self.name())?;
+        if let Self::Applied(a) = self {
+            write!(f, "{:?}", a.args)?;
+        }
+        Ok(())
+    }
+}
+
+impl fmt::Debug for AppliedType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:?}{:?}", self.base, self.args)
     }
 }
 

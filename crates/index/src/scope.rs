@@ -426,6 +426,8 @@ struct Container {
     dir: PathBuf,
     name: Option<String>,
     products: Vec<manifest::Product>,
+    /// Some of its products cannot be read ([`manifest::Manifest::computed_products`]).
+    computed_products: bool,
     /// Indices of the local packages it references.
     packages: Vec<usize>,
 }
@@ -508,6 +510,7 @@ impl Workspace {
             dir: dir.clone(),
             name: m.name.clone(),
             products: m.products.clone(),
+            computed_products: m.computed_products,
             packages: Vec::new(),
         });
         let regular = m
@@ -707,6 +710,7 @@ impl Workspace {
             dir,
             name: path.file_stem().map(|s| s.to_string_lossy().into_owned()),
             products: Vec::new(),
+            computed_products: false,
             packages: Vec::new(),
         });
         self.units.extend(units);
@@ -741,6 +745,23 @@ impl Workspace {
                 .collect(),
             None => self.unit_named(container, name).into_iter().collect(),
         }
+    }
+
+    /// The modules a product without a readable declaration may hold.
+    fn computed_units(&self, container: usize) -> Vec<usize> {
+        if !self
+            .containers
+            .get(container)
+            .is_some_and(|c| c.computed_products)
+        {
+            return Vec::new();
+        }
+        self.units
+            .iter()
+            .enumerate()
+            .filter(|(_, u)| u.container == container && u.kind == TargetKind::Library)
+            .map(|(i, _)| i)
+            .collect()
     }
 
     fn package_matches(&self, container: usize, identity: &str) -> bool {
@@ -793,8 +814,14 @@ impl Workspace {
                             })
                             .collect(),
                     };
-                    for p in candidates {
+                    let known = out.len();
+                    for &p in &candidates {
                         out.extend(self.product_units(p, name));
+                    }
+                    // A product a local package computes (`XcodeSupport.products + […]`): any
+                    // of its modules may be behind it.
+                    if package.is_none() && out.len() == known {
+                        out.extend(candidates.iter().flat_map(|&p| self.computed_units(p)));
                     }
                 }
                 RawDep::ProductAt { name, dir } => {

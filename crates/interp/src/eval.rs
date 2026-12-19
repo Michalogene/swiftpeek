@@ -92,6 +92,13 @@ pub(crate) const STD_TYPES: &[&str] = &[
     "NumberFormatter",
     "DateFormatter",
     "Data",
+    "Decimal",
+    "NSNumber",
+    "NSDecimalNumber",
+    "NSString",
+    "UTF8",
+    "UTF16",
+    "LocalizedStringResource",
     "AnyHashable",
     "ObjectIdentifier",
     "CaseIterable",
@@ -149,6 +156,13 @@ impl Interp {
                 // `.fill.tertiary`: the base of an implicit-member chain is looked up in the
                 // contextual type of the whole chain.
                 let base_exp = if implicit_root(base) { exp } else { None };
+                // `[Product].self`, `[String: Item.ID].self` parse as literals.
+                if name.as_str() == "self"
+                    && matches!(base.kind, ExprKind::Array(_) | ExprKind::Dict(_))
+                    && let Some(ty) = crate::program::type_expr(base)
+                {
+                    return Ok(self.type_value(&ty, ctx));
+                }
                 if let Some(v) = self.module_member(base, name.as_str(), e.span, ctx)? {
                     return Ok(v);
                 }
@@ -308,6 +322,10 @@ impl Interp {
             ExprKind::Type(ty) => Ok(self.type_value(&Ty::from_ast(ty), ctx)),
             ExprKind::PackExpansion(inner) | ExprKind::PackElement(inner) => {
                 self.eval(inner, ctx, exp)
+            }
+            // Objective-C selectors name a method; nothing calls it here.
+            ExprKind::Unsupported(kind) if kind.as_str() == "selector_expression" => {
+                Ok(Value::native("Selector", "init", None, Vec::new()))
             }
             ExprKind::Unsupported(kind) => Ok(self.opaque(
                 ctx.file,
@@ -480,7 +498,41 @@ impl Interp {
         Ok(crate::describe::description(v))
     }
 
+    /// `[.withFullDate, .withTimeZone]` of an option set: one value with the bits of all.
+    fn eval_options(
+        &mut self,
+        items: &[Expr],
+        def: &Rc<TypeDef>,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<Value> {
+        let ty = Ty::named(&def.name);
+        let mut bits = 0;
+        let mut out = Vec::with_capacity(items.len());
+        for item in items {
+            let v = self.eval(item, ctx, Some(&ty))?;
+            if let Value::Int(raw) = crate::codable::field(&v, "rawValue") {
+                bits |= raw;
+            }
+            out.push(v);
+        }
+        if out.iter().any(|v| !matches!(v, Value::Struct(_))) {
+            return Ok(Value::array(out));
+        }
+        let raw = crate::call::CallArg::labeled("rawValue", Value::Int(bits), span);
+        self.construct_user(def, vec![raw], span, ctx)
+    }
+
     fn eval_array(&mut self, items: &[Expr], span: Span, ctx: &Ctx, exp: Option<&Ty>) -> R<Value> {
+        if let Some(Ty::Named { name, .. }) = exp.map(Ty::unwrap_optional)
+            && name != "Set"
+            && let Some(def) = self.find_user_type(name, ctx)
+            && def.declared
+            && def.conforms_to("OptionSet")
+            && !def.is_protocol()
+        {
+            return self.eval_options(items, &def, span, ctx);
+        }
         let (elem, is_set) = match exp.map(Ty::unwrap_optional) {
             Some(Ty::Array(t)) => (Some((**t).clone()), false),
             Some(Ty::Named { name, args }) if name == "Set" || name == "IndexSet" => {
@@ -694,13 +746,25 @@ impl Interp {
             Ty::Named { name, .. } => {
                 let name = name.strip_prefix("Swift.").unwrap_or(name);
                 match v {
-                    Value::Int(_) => swiftpeek_api::is_int_name(name) || is_numeric_protocol(name),
-                    Value::Double(_) => {
-                        swiftpeek_api::is_float_name(name) || is_numeric_protocol(name)
+                    Value::Int(_) => {
+                        swiftpeek_api::is_int_name(name)
+                            || is_numeric_protocol(name)
+                            || name == "NSNumber"
                     }
+                    Value::Double(_) => {
+                        swiftpeek_api::is_float_name(name)
+                            || is_numeric_protocol(name)
+                            || name == "NSNumber"
+                    }
+                    Value::Decimal(_) => {
+                        matches!(name, "Decimal" | "NSDecimalNumber" | "NSNumber")
+                            || is_numeric_protocol(name)
+                    }
+                    Value::Data(_) => matches!(name, "Data" | "NSData" | "Hashable" | "Equatable"),
                     Value::Str(_) => matches!(
                         name,
                         "String"
+                            | "NSString"
                             | "Character"
                             | "Substring"
                             | "StringProtocol"
@@ -709,7 +773,9 @@ impl Interp {
                             | "Comparable"
                             | "CustomStringConvertible"
                     ),
-                    Value::Bool(_) => matches!(name, "Bool" | "Hashable" | "Equatable"),
+                    Value::Bool(_) => {
+                        matches!(name, "Bool" | "NSNumber" | "Hashable" | "Equatable")
+                    }
                     Value::Array(_) => matches!(name, "Array" | "Sequence" | "Collection"),
                     Value::Set(_) => matches!(name, "Set" | "Sequence" | "Collection"),
                     Value::Dict(_) => matches!(name, "Dictionary" | "Sequence" | "Collection"),
@@ -749,29 +815,66 @@ impl Interp {
 
     /// A type as a value.
     pub(crate) fn type_value(&self, ty: &Ty, ctx: &Ctx) -> Value {
+        Value::Type(self.resolve_type(ty, ctx))
+    }
+
+    /// `ty` written in `ctx`, resolved with its arguments.
+    pub(crate) fn resolve_type(&self, ty: &Ty, ctx: &Ctx) -> TypeRef {
+        let applied = |base: TypeRef, args: &[&Ty]| {
+            TypeRef::Applied(Rc::new(crate::value::AppliedType {
+                base,
+                args: args.iter().map(|t| self.resolve_type(t, ctx)).collect(),
+            }))
+        };
+        let named = |n: &str| TypeRef::Named(Rc::from(n));
         match ty {
-            Ty::Named { name, .. } => Value::Type(self.type_ref(name, ctx)),
-            Ty::Array(_) => Value::Type(TypeRef::Named(Rc::from("Array"))),
-            Ty::Dict(..) => Value::Type(TypeRef::Named(Rc::from("Dictionary"))),
-            Ty::Optional(_) => Value::Type(TypeRef::Named(Rc::from("Optional"))),
-            _ => Value::Type(TypeRef::Named(Rc::from("Any"))),
+            Ty::Named { name, args } => {
+                let base = self.type_ref(name, ctx);
+                let keeps = !args.is_empty()
+                    && match &base {
+                        TypeRef::User(_) => true,
+                        TypeRef::Named(n) => {
+                            matches!(&**n, "Array" | "Set" | "Dictionary" | "Optional")
+                        }
+                        TypeRef::Applied(_) => false,
+                    };
+                if keeps {
+                    applied(base, &args.iter().collect::<Vec<_>>())
+                } else {
+                    base
+                }
+            }
+            Ty::Array(t) => applied(named("Array"), &[&**t]),
+            Ty::Dict(k, v) => applied(named("Dictionary"), &[&**k, &**v]),
+            Ty::Optional(t) => applied(named("Optional"), &[&**t]),
+            _ => named("Any"),
         }
     }
 
     /// Resolves a type name to a project type or a named (standard / registry) type.
     pub(crate) fn type_ref(&self, name: &str, ctx: &Ctx) -> TypeRef {
+        // Generic parameters and local types, with their arguments.
+        if self.prog.scoped_names.contains(name)
+            && let Some((Value::Type(t), _)) = ctx.scope.lookup(name)
+        {
+            return t;
+        }
         match self.find_user_type(name, ctx) {
             Some(def) if def.declared => TypeRef::User(def),
             _ => {
-                if self.prog.scoped_names.contains(name)
-                    && let Some((Value::Type(t), _)) = ctx.scope.lookup(name)
-                {
-                    return t;
-                }
-                if let Some(Ty::Named { name: target, .. }) = self.find_alias(name, ctx)
-                    && target != name
-                {
-                    return self.type_ref(&target, ctx);
+                match self.find_alias(name, ctx) {
+                    Some(Ty::Named { name: target, args }) if target != name => {
+                        return if args.is_empty() {
+                            self.type_ref(&target, ctx)
+                        } else {
+                            self.resolve_type(&Ty::Named { name: target, args }, ctx)
+                        };
+                    }
+                    // `typealias Catalog = [String: [Product]]`.
+                    Some(ty @ (Ty::Array(_) | Ty::Dict(..) | Ty::Optional(_))) => {
+                        return self.resolve_type(&ty, ctx);
+                    }
+                    _ => {}
                 }
                 let plain = strip_module(name);
                 let resolved = self.api.resolve_name(plain, None).unwrap_or(plain);
@@ -800,8 +903,10 @@ impl Interp {
             .split_once('.')
             .map_or((name, None), |(h, r)| (h, Some(r)));
         if self.prog.scoped_names.contains(head)
-            && let Some((Value::Type(TypeRef::User(def)), _)) = ctx.scope.lookup(head)
+            && let Some((Value::Type(t), _)) = ctx.scope.lookup(head)
+            && let TypeRef::User(def) = t.base()
         {
+            let def = Rc::clone(def);
             return match rest {
                 None => Some(def),
                 Some(rest) => {
@@ -832,9 +937,27 @@ impl Interp {
         if let Some(Ty::Named { name: target, .. }) = self.prog.alias_in(name, ctx.file)
             && target != name
         {
-            return self.prog.type_in(strip_module(target), ctx.file).cloned();
+            return self
+                .prog
+                .type_in(strip_module(target), ctx.file)
+                .or_else(|| self.without_module(target, ctx))
+                .cloned();
         }
-        None
+        self.without_module(name, ctx).cloned()
+    }
+
+    /// `PocketCastsServer.ThemeType`: the type `ThemeType` of another module of the project
+    /// (every module is one program here), when nothing else is named like the module.
+    fn without_module(&self, name: &str, ctx: &Ctx) -> Option<&Rc<TypeDef>> {
+        let (module, rest) = name.split_once('.')?;
+        if self.prog.type_in(module, ctx.file).is_some()
+            || self.prog.alias_in(module, ctx.file).is_some()
+            || self.api.get(module).is_some()
+            || STD_TYPES.contains(&module)
+        {
+            return None;
+        }
+        self.prog.type_in(rest, ctx.file).filter(|t| t.declared)
     }
 
     /// The type alias `name` written in `ctx` (nested ones first).
@@ -948,7 +1071,8 @@ impl Interp {
                 recv: None,
             })));
         }
-        if STD_TYPES.contains(&name) {
+        // The `CodingKeys` the compiler synthesizes for a type that does not declare them.
+        if STD_TYPES.contains(&name) || name == "CodingKeys" {
             return Ok(Value::Type(TypeRef::Named(Rc::from(name))));
         }
         if let Some(resolved) = self.api.resolve_name(strip_module(name), None) {
@@ -1012,6 +1136,21 @@ impl Interp {
             return Ok(v);
         }
         self.calling = false;
+        // `converted(to: .miles)`: a unit of one of the subclasses of `Unit`.
+        if let Some(Ty::Named { name: n, .. }) = exp.map(Ty::unwrap_optional)
+            && matches!(n.as_str(), "Unit" | "Dimension")
+            && let Some(def) = self
+                .prog
+                .types
+                .values()
+                .find(|t| {
+                    t.superclass.as_deref() == Some("Dimension") && t.statics.contains_key(name)
+                })
+                .cloned()
+            && let Some(v) = self.static_member(&TypeRef::User(def), name, span, ctx, None)?
+        {
+            return Ok(v);
+        }
         if name == "none" {
             return Ok(Value::Nil);
         }
@@ -1030,12 +1169,14 @@ impl Interp {
             return Ok(v);
         }
         // No usable context: a project enum or type with that static member, then the registry.
+        // The types of the prelude stay out of it (`.medium` is not a `DateFormatter.Style`).
         let candidate = self
             .prog
             .types
             .values()
             .find(|t| {
                 t.declared
+                    && (!self.prog.is_prelude(t.file) || &*t.name == "Result")
                     && (t.case(name).is_some_and(|c| c.params.is_some() == calling)
                         || t.statics.get(name).is_some_and(|ms| {
                             ms.iter()
@@ -1115,7 +1256,10 @@ impl Interp {
             .values()
             .filter(|t| {
                 !t.declared
-                    && (*t.name == *resolved || self.api.conforms_to(&t.name, &resolved))
+                    && (*t.name == *resolved
+                        || self.api.conforms_to(&t.name, &resolved)
+                        // `extension ShapeStyle where Self == Color { static var brand … }`.
+                        || self.api.conforms_to(&resolved, &t.name))
                     && t.statics.contains_key(name)
             })
             .cloned()
@@ -1277,6 +1421,8 @@ impl Interp {
 /// Removes `Swift.` / `SwiftUI.` / `Foundation.` prefixes.
 pub(crate) fn strip_module(name: &str) -> &str {
     match name.split_once('.') {
+        // `OSLog` is a module and a type.
+        Some(("OSLog", "Category")) => name,
         Some((module, rest)) if is_system_module(module) => rest,
         _ => name,
     }
@@ -1298,6 +1444,8 @@ pub(crate) fn is_system_module(name: &str) -> bool {
             | "CoreFoundation"
             | "Dispatch"
             | "OSLog"
+            | "os"
+            | "Synchronization"
             | "PhotosUI"
             | "Charts"
     )

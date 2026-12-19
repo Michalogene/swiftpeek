@@ -282,7 +282,10 @@ impl Interp {
             Value::Struct(s) => Some(Rc::clone(&s.ty.name)),
             Value::Object(o) => Some(Rc::clone(&o.ty.name)),
             Value::Enum(e) => Some(Rc::clone(&e.ty.name)),
-            Value::Type(crate::value::TypeRef::User(t)) => Some(Rc::clone(&t.name)),
+            Value::Type(t) => match t.base() {
+                crate::value::TypeRef::User(t) => Some(Rc::clone(&t.name)),
+                _ => None,
+            },
             _ => None,
         }
     }
@@ -393,7 +396,7 @@ impl Interp {
             *slot = Value::Binding(Rc::new(BindingValue::Cell(Rc::clone(&cell))));
         }
         let span = Span::default();
-        let r = self.invoke_closure_with(c, args, Some(inout), span);
+        let r = self.invoke_closure_with(c, args, &[inout], span);
         let ok = r.is_ok();
         let _ = self.settle(r, c.file, span);
         let out = cell.borrow().clone();
@@ -567,7 +570,11 @@ impl Interp {
                         _ => return None,
                     }
                 }
-                Value::Str(_) | Value::Int(_) | Value::Uuid(_) => item,
+                Value::Str(_)
+                | Value::Int(_)
+                | Value::Uuid(_)
+                | Value::Decimal(_)
+                | Value::Data(_) => item,
                 _ => return None,
             },
         };

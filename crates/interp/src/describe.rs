@@ -10,6 +10,13 @@ pub(crate) const UNKNOWN_TEXT: &str = "…";
 /// `String(describing: v)` / `"\(v)"` (without user `description` overrides).
 #[must_use]
 pub(crate) fn description(v: &Value) -> String {
+    // A `URL` reads as its text; inside another value it stays recognizable.
+    if let Value::Native(n) = v
+        && &*n.ty == "URL"
+        && n.recv.is_none()
+    {
+        return crate::url::absolute(n);
+    }
     let mut out = String::new();
     write_value(&mut out, v, false, 0);
     out
@@ -77,6 +84,10 @@ fn write_value(out: &mut String, v: &Value, quoted: bool, depth: usize) {
             let _ = write!(out, "{i}");
         }
         Value::Double(x) => out.push_str(&double_description(*x)),
+        Value::Decimal(x) => {
+            let _ = write!(out, "{x}");
+        }
+        Value::Data(x) => out.push_str(&crate::data::description(x)),
         Value::Str(s) => {
             if quoted {
                 out.push('"');
@@ -182,7 +193,7 @@ fn write_value(out: &mut String, v: &Value, quoted: bool, depth: usize) {
             }
         }
         Value::Func(_) => out.push_str("(Function)"),
-        Value::Type(t) => out.push_str(t.name()),
+        Value::Type(t) => out.push_str(&crate::codable::type_text(t)),
         Value::KeyPath(k) => {
             out.push('\\');
             if let Some(root) = &k.root {
@@ -227,7 +238,7 @@ fn write_value(out: &mut String, v: &Value, quoted: bool, depth: usize) {
             }
         }
         Value::Date(t) => out.push_str(&crate::foundation::iso_date(*t)),
-        Value::Uuid(n) => out.push_str(&crate::foundation::uuid_string(*n)),
+        Value::Uuid(n) => out.push_str(&crate::foundation::uuid_string(**n)),
         // The diagnostic says why; a message is never shown as text of the screen.
         Value::Opaque(_) => out.push_str(UNKNOWN_TEXT),
     }

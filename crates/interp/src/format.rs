@@ -140,7 +140,12 @@ pub(crate) fn sprintf(fmt: &str, args: &[Value]) -> String {
             let pad = width - len;
             if left {
                 body.push_str(&" ".repeat(pad));
-            } else if zero && matches!(conv, 'd' | 'i' | 'u' | 'f' | 'F' | 'e' | 'E' | 'g' | 'G') {
+            } else if zero
+                && matches!(
+                    conv,
+                    'd' | 'i' | 'u' | 'x' | 'X' | 'o' | 'f' | 'F' | 'e' | 'E' | 'g' | 'G'
+                )
+            {
                 let (sign_part, digits) = match body.chars().next() {
                     Some(c @ ('-' | '+' | ' ')) => {
                         (c.to_string(), body.get(1..).unwrap_or("").to_owned())

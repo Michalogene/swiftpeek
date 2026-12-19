@@ -35,6 +35,27 @@ enum Result<Success, Failure> {
     }
 }
 
+// `OptionSet`: an array literal of options is one value (`eval_options`).
+protocol OptionSet {}
+
+extension OptionSet {
+    var isEmpty: Bool { rawValue == 0 }
+    func contains(_ member: Self) -> Bool { rawValue & member.rawValue == member.rawValue }
+    func union(_ other: Self) -> Self { Self(rawValue: rawValue | other.rawValue) }
+    func intersection(_ other: Self) -> Self { Self(rawValue: rawValue & other.rawValue) }
+    func subtracting(_ other: Self) -> Self { Self(rawValue: rawValue & ~other.rawValue) }
+    func symmetricDifference(_ other: Self) -> Self { Self(rawValue: rawValue ^ other.rawValue) }
+    func isSubset(of other: Self) -> Bool { rawValue & other.rawValue == rawValue }
+    func isSuperset(of other: Self) -> Bool { contains(other) }
+    func isDisjoint(with other: Self) -> Bool { rawValue & other.rawValue == 0 }
+    mutating func insert(_ member: Self) { self = union(member) }
+    mutating func remove(_ member: Self) { self = subtracting(member) }
+    mutating func update(with member: Self) { self = union(member) }
+    mutating func formUnion(_ other: Self) { self = union(other) }
+    mutating func formIntersection(_ other: Self) { self = intersection(other) }
+    mutating func subtract(_ other: Self) { self = subtracting(other) }
+}
+
 // `NavigationPath`: a type-erased list of pushed values; the runtime reads `elements`.
 struct NavigationPath: Hashable {
     var elements: [Any] = []

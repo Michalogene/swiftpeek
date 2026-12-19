@@ -271,6 +271,12 @@ impl Interp {
         Ok(match v {
             Value::Array(l) | Value::Set(l) => Seq::List(Rc::clone(l), 0),
             Value::Dict(d) => Seq::Pairs(Rc::clone(d), 0),
+            Value::Data(d) => Seq::Values(
+                d.iter()
+                    .map(|b| Value::Int(i64::from(*b)))
+                    .collect::<Vec<_>>()
+                    .into_iter(),
+            ),
             Value::Range(r) => match r.int_bounds() {
                 Some((lo, hi)) if r.lower.is_some() && r.upper.is_some() => {
                     Seq::Ints { next: lo, end: hi }
@@ -460,7 +466,9 @@ impl Interp {
                     {
                         // A top-level variable is a lazily initialized global: initialize it
                         // now, in statement order (script mode).
-                        self.read_global(&name, binding.span, ctx)?;
+                        if !binding.is_computed() {
+                            self.read_global(&name, binding.span, ctx)?;
+                        }
                         continue;
                     }
                     if binding.is_computed() {

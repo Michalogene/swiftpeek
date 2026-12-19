@@ -73,7 +73,7 @@ is a symbolic `Native` value (type, initializer, arguments, modifiers), printed 
 by `tree.rs` for tests and `swiftpeek eval`.
 
 Small parts of the standard library that are easier to write in Swift than in Rust live in a
-**Swift prelude** (`crates/interp/src/prelude.swift`, today `Result`), appended after user
+**Swift prelude** (`crates/interp/src/prelude/`, extended by ADR-0030), appended after user
 files so that user declarations win.
 
 ### 4. Total evaluation

@@ -14,26 +14,35 @@
 mod call;
 mod chars;
 pub mod check;
+mod codable;
+mod data;
+mod dates;
+pub mod decimal;
 mod describe;
 mod eval;
 mod format;
+mod formatters;
 mod foundation;
 mod gc;
 pub mod geometry;
 mod host;
 mod infer;
 mod interp;
+mod json;
 pub mod locale;
+mod measure;
 mod member;
 mod native;
 mod ops;
 mod pattern;
 mod place;
+mod plist;
 mod port;
 pub mod program;
 mod stdlib;
 mod stmt;
 mod tree;
+mod url;
 pub mod value;
 
 #[cfg(test)]
@@ -51,9 +60,9 @@ use swiftpeek_syntax::visit::{self, Visitor};
 use swiftpeek_syntax::{ParsedFile, Span};
 
 pub use crate::host::{EnvReads, HostRequest, Job, StateCells};
-pub use crate::interp::{AssetSymbols, Config, Interp, Limits};
+pub use crate::interp::{AssetSymbols, Config, Interp, Limits, ResourceReader};
 pub use crate::port::same_shape;
-pub use crate::program::{FileId, Program};
+pub use crate::program::{FileId, Program, warm_up};
 pub use crate::value::Value;
 
 use crate::interp::{Ctx, Flow};

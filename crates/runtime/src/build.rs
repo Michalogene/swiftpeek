@@ -82,6 +82,9 @@ pub(crate) fn symbol_size(name: &str, point: f32, weight: f32, scale: f32) -> Sy
 
 /// Deepest nesting of user views / builder values followed.
 const MAX_BUILD_DEPTH: usize = 96;
+/// Views still built once [`MAX_BUILD_DEPTH`] was reached: a view that contains itself twice doubles at
+/// each level, and would otherwise fill the tree.
+const AFTER_MAX_DEPTH: usize = 2_000;
 /// Most nodes of one tree.
 pub(crate) const MAX_NODES: usize = 50_000;
 /// Most rows built for one `ForEach` / `List`.
@@ -466,6 +469,8 @@ pub(crate) struct Builder<'a> {
     pub(crate) pres_seq: crate::present::PresentationSeq,
     seen: BTreeSet<(&'static str, String)>,
     depth: usize,
+    /// Views left to build, once the tree was found too deep.
+    left: Option<usize>,
     /// The user views being built, outermost first (as created, before state binding).
     view_stack: Vec<Value>,
     live_states: BTreeSet<String>,
@@ -550,6 +555,7 @@ impl<'a> Builder<'a> {
             pres_seq: BTreeMap::new(),
             seen: BTreeSet::new(),
             depth: 0,
+            left: None,
             view_stack: Vec::new(),
             live_states: BTreeSet::new(),
             site: None,
@@ -742,12 +748,13 @@ impl<'a> Builder<'a> {
     }
 
     fn over_budget(&self) -> bool {
-        self.tree.nodes.len() >= MAX_NODES || self.depth > MAX_BUILD_DEPTH
+        self.tree.nodes.len() >= MAX_NODES || self.depth > MAX_BUILD_DEPTH || self.left == Some(0)
     }
 
     /// Builds `v` in view position: zero or more nodes.
     pub(crate) fn build(&mut self, v: &Value, env: &Env, path: &str) -> Vec<NodeId> {
         if self.over_budget() {
+            self.left.get_or_insert(AFTER_MAX_DEPTH);
             self.diag(
                 "view.too-large",
                 Severity::Warning,
@@ -757,6 +764,9 @@ impl<'a> Builder<'a> {
                 ),
             );
             return Vec::new();
+        }
+        if let Some(left) = &mut self.left {
+            *left -= 1;
         }
         self.depth += 1;
         let out = self.build_inner(v, env, path);
@@ -1943,8 +1953,13 @@ impl<'a> Builder<'a> {
                         }
                         _ => String::new(),
                     };
+                    // Two `.task { }` on one view both run.
+                    let mut key = format!("{path}|{member}{id}");
+                    while self.appear.iter().any(|e| e.key == key) {
+                        key.push('+');
+                    }
                     self.appear.push(AppearEvent {
-                        key: format!("{path}|{member}{id}"),
+                        key,
                         action,
                         scope: self.scope.clone(),
                         task: member == "task",
@@ -1957,11 +1972,11 @@ impl<'a> Builder<'a> {
                 if let Some(action) = closure("action")
                     && self.hidden_tab == 0
                 {
-                    self.disappear.push((
-                        format!("{path}|onDisappear"),
-                        action,
-                        self.scope.clone(),
-                    ));
+                    let mut key = format!("{path}|onDisappear");
+                    while self.disappear.iter().any(|(k, _, _)| *k == key) {
+                        key.push('+');
+                    }
+                    self.disappear.push((key, action, self.scope.clone()));
                 }
                 kids
             }
@@ -2751,9 +2766,27 @@ fn same_view_inputs(a: &Value, b: &Value) -> bool {
                             || matches!(
                                 (&**p, &**q),
                                 (BindingValue::Cell(c), BindingValue::Cell(d))
-                                    if values_equal(&c.borrow(), &d.borrow())
+                                    if same_input(&c.borrow(), &d.borrow())
                             )
                     }
+                    _ => same_input(v, w),
+                })
+        }
+        _ => values_equal(a, b),
+    }
+}
+
+/// [`values_equal`], where a value that could not be computed is the same as another one from the same
+/// place (alone or in an array): for the program they are never equal.
+fn same_input(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Opaque(x), Value::Opaque(y)) => {
+            Rc::ptr_eq(x, y) || (x.file == y.file && x.span == y.span && x.reason == y.reason)
+        }
+        (Value::Array(x), Value::Array(y)) if x.iter().any(Value::is_opaque) => {
+            x.len() == y.len()
+                && x.iter().zip(y.iter()).all(|(v, w)| match (v, w) {
+                    (Value::Opaque(_), Value::Opaque(_)) => same_input(v, w),
                     _ => values_equal(v, w),
                 })
         }

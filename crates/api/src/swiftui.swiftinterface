@@ -87,10 +87,16 @@ struct UIColor: Hashable {
     static var tertiarySystemGroupedBackground: UIColor
     static var systemFill: UIColor
     static var secondarySystemFill: UIColor
+    static var tertiarySystemFill: UIColor
+    static var quaternarySystemFill: UIColor
     static var label: UIColor
     static var secondaryLabel: UIColor
     static var tertiaryLabel: UIColor
+    static var quaternaryLabel: UIColor
+    static var placeholderText: UIColor
+    static var link: UIColor
     static var separator: UIColor
+    static var opaqueSeparator: UIColor
     static var systemGray: UIColor
     static var systemGray2: UIColor
     static var systemGray3: UIColor
@@ -101,6 +107,26 @@ struct UIColor: Hashable {
     static var systemRed: UIColor
     static var systemGreen: UIColor
     static var systemOrange: UIColor
+    static var systemYellow: UIColor
+    static var systemMint: UIColor
+    static var systemTeal: UIColor
+    static var systemCyan: UIColor
+    static var systemIndigo: UIColor
+    static var systemPurple: UIColor
+    static var systemPink: UIColor
+    static var systemBrown: UIColor
+    static var black: UIColor
+    static var white: UIColor
+    static var clear: UIColor
+    static var red: UIColor
+    static var green: UIColor
+    static var blue: UIColor
+    static var cyan: UIColor
+    static var yellow: UIColor
+    static var orange: UIColor
+    static var purple: UIColor
+    static var brown: UIColor
+    static var gray: UIColor
 }
 
 struct Bundle {
@@ -801,6 +827,9 @@ struct EditMode: Hashable {
 struct EditButton: View { init() {} }
 struct ContentUnavailableView: View {
     init(_ title: String, systemImage: String, description: Text? = nil) {}
+    init(@ViewBuilder label: () -> View) {}
+    init(@ViewBuilder label: () -> View, @ViewBuilder description: () -> View) {}
+    init(@ViewBuilder label: () -> View, @ViewBuilder actions: () -> View) {}
     init(@ViewBuilder label: () -> View, @ViewBuilder description: () -> View, @ViewBuilder actions: () -> View) {}
     static var search: ContentUnavailableView
     static func search(text: String) -> ContentUnavailableView {}
@@ -1260,7 +1289,24 @@ extension FormatStyle {
     static func dateTime(date: DateFormatStyle.DateStyle, time: DateFormatStyle.TimeStyle) -> DateFormatStyle {}
     static func relative(presentation: RelativeDateFormatStyle.Presentation, unitsStyle: RelativeDateFormatStyle.UnitsStyle = .wide) -> RelativeDateFormatStyle {}
     static func list(type: ListFormatType) -> ListFormatStyle {}
+    static func list(type: ListFormatType, width: ListFormatWidth) -> ListFormatStyle {}
+    static func list(memberStyle: FormatStyle, type: ListFormatType, width: ListFormatWidth = .standard) -> ListFormatStyle {}
     static func byteCount(style: ByteCountStyle) -> ByteCountFormatStyle {}
+    static func byteCount(style: ByteCountStyle, allowedUnits: Any, spellsOutZero: Bool = true, includesActualByteCount: Bool = false) -> ByteCountFormatStyle {}
+    static func measurement(width: MeasurementWidth, usage: MeasurementUsage = .general, hidesScaleName: Bool = false, numberFormatStyle: NumberFormatStyle? = nil) -> MeasurementFormatStyle {}
+    static func time(pattern: DurationTimePattern) -> DurationFormatStyle {}
+    static func units(allowed: Any? = nil, width: DurationUnitsWidth = .abbreviated, maximumUnitCount: Int? = nil) -> DurationFormatStyle {}
+}
+struct DurationFormatStyle: FormatStyle {}
+enum ListFormatWidth: Hashable { case standard, short, narrow }
+enum MeasurementWidth: Hashable { case wide, abbreviated, narrow }
+enum MeasurementUsage: Hashable { case general, asProvided, road, person, personHeight, personWeight, weather, food, workout, rainfall, snowfall, visibility, wind }
+enum DurationUnitsWidth: Hashable { case wide, abbreviated, condensedAbbreviated, narrow }
+enum DurationTimePattern: Hashable {
+    case hourMinute, hourMinuteSecond, minuteSecond
+    static func hourMinute(padHourToLength: Int) -> DurationTimePattern {}
+    static func hourMinuteSecond(padHourToLength: Int, fractionalSecondsLength: Int = 0) -> DurationTimePattern {}
+    static func minuteSecond(padMinuteToLength: Int, fractionalSecondsLength: Int = 0) -> DurationTimePattern {}
 }
 enum ListFormatType: Hashable { case and, or }
 enum ByteCountStyle: Hashable { case file, memory, decimal, binary }
@@ -1841,6 +1887,16 @@ struct CharacterSet: Hashable {
     static var alphanumerics: CharacterSet
     static var punctuationCharacters: CharacterSet
     static var symbols: CharacterSet
+    static var lowercaseLetters: CharacterSet
+    static var uppercaseLetters: CharacterSet
+    static var urlQueryAllowed: CharacterSet
+    static var urlPathAllowed: CharacterSet
+    static var urlHostAllowed: CharacterSet
+    static var urlFragmentAllowed: CharacterSet
+    static var urlUserAllowed: CharacterSet
+    static var urlPasswordAllowed: CharacterSet
+    init() {}
+    init(charactersIn: String) {}
 }
 enum ComparisonResult: Hashable { case orderedAscending, orderedSame, orderedDescending }
 struct Calendar {

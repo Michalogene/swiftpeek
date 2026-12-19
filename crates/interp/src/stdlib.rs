@@ -12,6 +12,7 @@ use swiftpeek_api::Ty;
 use swiftpeek_syntax::Span;
 
 use crate::call::{ArgSrc, CallArg};
+use crate::decimal::Dec;
 use crate::interp::{Ctx, Flow, Interp, R};
 use crate::ops::{as_f64, range_contains, to_f64};
 use crate::value::{BindingValue, Dict, List, RangeValue, Str, TypeRef, Value};
@@ -56,11 +57,21 @@ const GLOBALS: &[&str] = &[
     "numericCast",
     "fmod",
     "hypot",
+    "trunc",
+    "srand48",
+    "drand48",
+    "lrand48",
+    "arc4random",
+    "arc4random_uniform",
+    "_resourceData",
 ];
 
 /// `true` for global functions implemented here.
 pub(crate) fn is_global_builtin(name: &str) -> bool {
     GLOBALS.contains(&name)
+        || (name.starts_with('_')
+            && (crate::codable::BUILTINS.contains(&name)
+                || crate::formatters::BUILTINS.contains(&name)))
 }
 
 const INT_METHODS: &[&str] = &[
@@ -138,7 +149,17 @@ const STRING_METHODS: &[&str] = &[
     "trimmingPrefix",
     "replacing",
     "formatted",
+    "data",
+    "addingPercentEncoding",
+    "compare",
+    "isEqual",
+    "substring",
+    "appendingPathComponent",
+    "appendingPathExtension",
+    "write",
 ];
+/// Methods of `Decimal`.
+const DECIMAL_METHODS: &[&str] = &["formatted", "isEqual", "advanced", "distance", "clamped"];
 const SEQ_METHODS: &[&str] = &[
     "contains",
     "firstIndex",
@@ -178,6 +199,7 @@ const SEQ_METHODS: &[&str] = &[
     "isSuperset",
     "isDisjoint",
     "chunked",
+    "formatted",
 ];
 const ARRAY_MUTATING: &[&str] = &[
     "append",
@@ -259,6 +281,8 @@ pub(crate) fn method_name(recv: &Value, name: &str) -> Option<String> {
         Value::Int(_) if INT_METHODS.contains(&name) => "Int",
         Value::Double(_) if DOUBLE_METHODS.contains(&name) => "Double",
         Value::Bool(_) if name == "toggle" => "Bool",
+        Value::Decimal(_) if DECIMAL_METHODS.contains(&name) => "Decimal",
+        Value::Data(_) if crate::data::METHODS.contains(&name) => "Data",
         Value::Str(_) if STRING_METHODS.contains(&name) => "String",
         Value::Array(_) if ARRAY_MUTATING.contains(&name) || SEQ_METHODS.contains(&name) => "Array",
         Value::Set(_) if SET_MUTATING.contains(&name) || SEQ_METHODS.contains(&name) => "Set",
@@ -282,11 +306,29 @@ pub(crate) fn has_member(v: &Value, name: &str) -> bool {
 }
 
 fn property_exists(v: &Value, name: &str) -> bool {
+    if name == "debugDescription" {
+        return property_exists(v, "description");
+    }
     match v {
         Value::Int(_) => matches!(name, "description" | "magnitude" | "isZero"),
         Value::Double(_) => matches!(
             name,
-            "description" | "isNaN" | "isFinite" | "isInfinite" | "isZero" | "magnitude" | "ulp"
+            "description"
+                | "isNaN"
+                | "isFinite"
+                | "isInfinite"
+                | "isZero"
+                | "magnitude"
+                | "ulp"
+                | "sign"
+        ),
+        Value::Decimal(_) => matches!(
+            name,
+            "description" | "isNaN" | "isFinite" | "isZero" | "magnitude" | "sign" | "isSignMinus"
+        ),
+        Value::Data(_) => matches!(
+            name,
+            "count" | "isEmpty" | "first" | "last" | "description" | "startIndex" | "endIndex"
         ),
         Value::Bool(_) => name == "description",
         Value::Str(_) => matches!(
@@ -315,6 +357,10 @@ fn property_exists(v: &Value, name: &str) -> bool {
                 | "localizedUppercase"
                 | "value"
                 | "utf8"
+                | "utf16"
+                | "hash"
+                | "hashValue"
+                | "removingPercentEncoding"
                 | "unicodeScalars"
                 | "characters"
                 | "isSymbol"
@@ -361,6 +407,10 @@ pub(crate) fn std_static_exists(ty: &str, name: &str) -> bool {
         ),
         "Bool" => name == "random",
         "String" => matches!(name, "init"),
+        "Decimal" => matches!(
+            name,
+            "zero" | "pi" | "nan" | "greatestFiniteMagnitude" | "leastNormalMagnitude"
+        ),
         "Binding" => name == "constant",
         _ => crate::foundation::static_exists(ty, name),
     }
@@ -386,6 +436,14 @@ pub(crate) fn constructs(name: &str) -> bool {
                 | "IndexSet"
                 | "Range"
                 | "ClosedRange"
+                | "Decimal"
+                | "NSNumber"
+                | "NSDecimalNumber"
+                | "NSString"
+                | "LocalizedStringResource"
+                | "LocalizedStringKey"
+                | "Data"
+                | "AnyHashable"
         )
         || crate::foundation::constructs(name)
 }
@@ -450,11 +508,12 @@ fn first_label(args: &Args) -> Option<&str> {
     args.first().and_then(|(l, _)| l.as_deref())
 }
 
-fn to_int(v: &Value) -> Option<i64> {
+pub(crate) fn to_int(v: &Value) -> Option<i64> {
     match v {
         Value::Int(i) => Some(*i),
         #[allow(clippy::cast_possible_truncation)]
         Value::Double(d) if d.is_finite() => Some(d.trunc() as i64),
+        Value::Decimal(d) => d.to_int(),
         _ => None,
     }
 }
@@ -478,7 +537,7 @@ fn same_kind(like: &Value, values: Vec<Value>) -> Value {
     }
 }
 
-fn dedup(values: Vec<Value>) -> Vec<Value> {
+pub(crate) fn dedup(values: Vec<Value>) -> Vec<Value> {
     let mut out: Vec<Value> = Vec::with_capacity(values.len());
     for v in values {
         if !out.iter().any(|u| crate::value::values_equal(u, &v)) {
@@ -502,7 +561,8 @@ impl Interp {
         ctx: &Ctx,
     ) -> R<Option<Value>> {
         let v = match (recv, name) {
-            (_, "description") => Value::str(&self.describe(recv, ctx, span)?),
+            (Value::Str(_), "debugDescription") => Value::str(&crate::describe::debug_text(recv)),
+            (_, "description" | "debugDescription") => Value::str(&self.describe(recv, ctx, span)?),
             (Value::Int(i), "magnitude") => Value::Int(i.checked_abs().unwrap_or(i64::MAX)),
             (Value::Int(i), "isZero") => Value::Bool(*i == 0),
             (Value::Double(d), "isNaN") => Value::Bool(d.is_nan()),
@@ -511,6 +571,25 @@ impl Interp {
             (Value::Double(d), "isZero") => Value::Bool(*d == 0.0),
             (Value::Double(d), "magnitude") => Value::Double(d.abs()),
             (Value::Double(_), "ulp") => Value::Double(f64::EPSILON),
+            (Value::Double(d), "sign") => sign(d.is_sign_negative()),
+            (Value::Decimal(d), "isZero") => Value::Bool(d.is_zero()),
+            (Value::Decimal(_), "isNaN") => Value::Bool(false),
+            (Value::Decimal(_), "isFinite") => Value::Bool(true),
+            (Value::Decimal(d), "isSignMinus") => Value::Bool(d.is_negative()),
+            (Value::Decimal(d), "sign") => sign(d.is_negative()),
+            (Value::Decimal(d), "magnitude") => {
+                Value::decimal(if d.is_negative() { d.negated() } else { **d })
+            }
+            (Value::Data(d), _) => match crate::data::property(d, name) {
+                Some(v) => v,
+                None => return Ok(None),
+            },
+            // `NSNumber`: the number itself.
+            (
+                Value::Int(_) | Value::Double(_) | Value::Decimal(_) | Value::Bool(_),
+                "intValue" | "int32Value" | "int64Value" | "integerValue" | "uintValue"
+                | "doubleValue" | "floatValue" | "decimalValue" | "stringValue" | "boolValue",
+            ) => number_value(recv, name),
             (Value::Str(s), _) => match string_property(s, name) {
                 Some(v) => v,
                 None => return Ok(None),
@@ -600,10 +679,38 @@ impl Interp {
                 "random" => builtin("Double.random"),
                 _ => None,
             },
+            ("Decimal", "zero") => Some(Value::decimal(Dec::ZERO)),
+            ("Decimal", "pi") => Dec::from_f64(std::f64::consts::PI).map(Value::decimal),
+            ("Decimal", "nan") => Some(Value::Double(f64::NAN)),
+            ("Decimal", "greatestFiniteMagnitude") => Dec::new(i128::MAX, 0).map(Value::decimal),
+            ("Decimal", "leastNormalMagnitude") => Some(Value::decimal(Dec::ZERO)),
             ("Bool", "random") => builtin("Bool.random"),
             ("Binding", "constant") => builtin("Binding.constant"),
             _ => crate::foundation::static_member(self, ty, name),
         })
+    }
+}
+
+fn sign(negative: bool) -> Value {
+    let case = if negative { "minus" } else { "plus" };
+    Value::native("FloatingPointSign", case, None, Vec::new())
+}
+
+/// `number.doubleValue` and the other readings of an `NSNumber`.
+fn number_value(v: &Value, name: &str) -> Value {
+    let x = match v {
+        Value::Bool(b) => f64::from(u8::from(*b)),
+        v => as_f64(v).unwrap_or(0.0),
+    };
+    match name {
+        "doubleValue" | "floatValue" => Value::Double(x),
+        "boolValue" => Value::Bool(x != 0.0),
+        "stringValue" => Value::str(&crate::describe::description(v)),
+        "decimalValue" => match v {
+            Value::Decimal(_) => v.clone(),
+            _ => Dec::from_f64(x).map_or(Value::Nil, Value::decimal),
+        },
+        _ => Value::Int(to_int(v).unwrap_or(i64::from(x != 0.0))),
     }
 }
 
@@ -661,8 +768,63 @@ fn string_property(s: &str, name: &str) -> Option<Value> {
         "utf8" => Value::array(s.bytes().map(|b| Value::Int(i64::from(b))).collect()),
         "utf16" => Value::array(s.encode_utf16().map(|u| Value::Int(i64::from(u))).collect()),
         "characters" => Value::array(chars(s)),
+        "removingPercentEncoding" => crate::url::decode(s).map_or(Value::Nil, |s| Value::str(&s)),
+        "hash" | "hashValue" => Value::Int(hash(s)),
+        // `NSString`.
+        "length" => Value::Int(i64::try_from(s.encode_utf16().count()).unwrap_or(i64::MAX)),
+        "integerValue" | "intValue" => Value::Int(leading_number(s).map_or(0, |x| {
+            #[allow(clippy::cast_possible_truncation)]
+            let i = x as i64;
+            i
+        })),
+        "doubleValue" | "floatValue" => Value::Double(leading_number(s).unwrap_or(0.0)),
+        "boolValue" => Value::Bool(matches!(
+            s.trim().chars().next(),
+            Some('1'..='9' | 'y' | 'Y' | 't' | 'T')
+        )),
+        "lastPathComponent" => Value::str(s.trim_end_matches('/').rsplit('/').next().unwrap_or(s)),
+        "pathExtension" => Value::str(split_extension(s).1),
+        "deletingPathExtension" => Value::str(split_extension(s).0),
+        "deletingLastPathComponent" => Value::str(
+            s.trim_end_matches('/')
+                .rsplit_once('/')
+                .map_or("", |(d, _)| d),
+        ),
+        "pathComponents" => Value::array(
+            s.split('/')
+                .filter(|p| !p.is_empty())
+                .map(Value::str)
+                .collect(),
+        ),
         _ => return None,
     })
+}
+
+/// A hash of a string that never changes (Swift's is different at each launch).
+fn hash(s: &str) -> i64 {
+    let h = s.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+        (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
+    });
+    i64::from_ne_bytes(h.to_ne_bytes())
+}
+
+/// The number a string starts with (`NSString.doubleValue`).
+fn leading_number(s: &str) -> Option<f64> {
+    let s = s.trim_start();
+    let end = s
+        .char_indices()
+        .find(|(i, c)| !(c.is_ascii_digit() || *c == '.' || (*i == 0 && matches!(c, '-' | '+'))))
+        .map_or(s.len(), |(i, _)| i);
+    s.get(..end)?.trim_end_matches('.').parse().ok()
+}
+
+/// A path without its extension, and the extension.
+fn split_extension(s: &str) -> (&str, &str) {
+    let start = s.rfind('/').map_or(0, |i| i + 1);
+    match s.rfind('.') {
+        Some(i) if i > start => (s.get(..i).unwrap_or(s), s.get(i + 1..).unwrap_or("")),
+        _ => (s, ""),
+    }
 }
 
 fn capitalized(s: &str) -> String {
@@ -694,6 +856,7 @@ pub(crate) fn is_mutating(name: &str) -> bool {
             "append" | "removeAll" | "removeLast" | "removeFirst" | "insert"
         ),
         "Double" => method == "round",
+        "Data" => method == "append",
         _ => false,
     }
 }
@@ -717,11 +880,21 @@ pub(crate) fn call(
         return call_mut(interp, name, &mut tmp, args, span, ctx);
     }
     let recv_v = recv.cloned().unwrap_or(Value::Void);
+    if let Some(sup) = name.strip_prefix("Coding.encode") {
+        let sup = sup.strip_prefix(':');
+        return interp.encode_into(&recv_v, sup, &args, span, ctx);
+    }
     let Some((kind, method)) = name.split_once('.') else {
         return global(interp, name, args, span, ctx, exp);
     };
     match kind {
-        "Int" | "Double" => numeric_method(interp, &recv_v, kind, method, &args, span, ctx),
+        "Data" => match &recv_v {
+            Value::Data(d) => crate::data::call(interp, d, method, args, span, ctx),
+            _ => Ok(Value::Void),
+        },
+        "Int" | "Double" | "Decimal" => {
+            numeric_method(interp, &recv_v, kind, method, &args, span, ctx)
+        }
         "String" => string_method(interp, &recv_v, method, args, span, ctx),
         "Array" | "Set" | "Range" => seq_method(interp, &recv_v, method, args, span, ctx),
         "Dictionary" => dict_method(interp, &recv_v, method, args, span, ctx),
@@ -802,6 +975,7 @@ fn global(
                     .ok_or_else(|| fault(interp, "Arithmetic overflow in `abs`.".into()))?,
             ),
             Value::Double(d) => Value::Double(d.abs()),
+            Value::Decimal(d) if d.is_negative() => Value::decimal(d.negated()),
             other => other,
         }),
         "zip" => {
@@ -862,7 +1036,7 @@ fn global(
             other => Value::Type(TypeRef::Named(Rc::from(other.type_name().as_str()))),
         }),
         "round" | "floor" | "ceil" | "sqrt" | "sin" | "cos" | "tan" | "asin" | "acos" | "atan"
-        | "exp" | "log" | "log10" | "log2" => {
+        | "exp" | "log" | "log10" | "log2" | "trunc" => {
             let x = as_f64(&first_arg(&args)).unwrap_or(f64::NAN);
             Ok(Value::Double(match name {
                 "round" => x.round(),
@@ -878,8 +1052,46 @@ fn global(
                 "exp" => x.exp(),
                 "log" => x.ln(),
                 "log10" => x.log10(),
+                "trunc" => x.trunc(),
                 _ => x.log2(),
             }))
+        }
+        "pow" if matches!(first_arg(&args), Value::Decimal(_)) => {
+            let n = to_int(&arg(&args, 1)).unwrap_or(0);
+            let n = u32::try_from(n).unwrap_or(0);
+            Ok(match first_arg(&args) {
+                Value::Decimal(d) => d.pow(n).map_or(Value::Double(f64::NAN), Value::decimal),
+                other => other,
+            })
+        }
+        "srand48" => {
+            interp.seed48(to_int(&first_arg(&args)).unwrap_or(0));
+            Ok(Value::Void)
+        }
+        #[allow(clippy::cast_precision_loss)]
+        "drand48" => Ok(Value::Double(interp.next48() as f64 / (1_u64 << 48) as f64)),
+        "lrand48" => Ok(Value::Int(
+            i64::try_from(interp.next48() >> 17).unwrap_or(0),
+        )),
+        "arc4random" => Ok(Value::Int(i64::from(
+            u32::try_from(interp.next_random() >> 32).unwrap_or(0),
+        ))),
+        "arc4random_uniform" => {
+            let n = u64::try_from(to_int(&first_arg(&args)).unwrap_or(0)).unwrap_or(0);
+            let i = interp.next_random() % n.max(1);
+            Ok(Value::Int(i64::try_from(i).unwrap_or(0)))
+        }
+        // The bytes of a resource of the bundle, `nil` if there is none.
+        "_resourceData" => Ok(match &first_arg(&args) {
+            Value::Native(n) => interp
+                .resource(&crate::url::absolute(n))
+                .map_or(Value::Nil, |b| Value::data(&b)),
+            Value::Str(s) => interp.resource(s).map_or(Value::Nil, |b| Value::data(&b)),
+            _ => Value::Nil,
+        }),
+        n if crate::codable::BUILTINS.contains(&n) => interp.coding_builtin(n, args, span, ctx),
+        n if crate::formatters::BUILTINS.contains(&n) => {
+            crate::formatters::call(interp, n, &args, span, ctx)
         }
         "pow" | "atan2" | "fmod" | "hypot" => {
             let x = as_f64(&arg(&args, 0)).unwrap_or(f64::NAN);
@@ -1110,6 +1322,10 @@ fn numeric_method(
                 None => crate::foundation::format_number_default(interp.config.locale, recv),
             }))
         }
+        (Value::Decimal(_), "isEqual") => Ok(Value::Bool(crate::value::values_equal(
+            recv,
+            &first_arg(args),
+        ))),
         _ => Ok(interp.opaque(
             ctx.file,
             span,
@@ -1192,11 +1408,29 @@ fn string_method(
         "localizedCaseInsensitiveContains" | "localizedStandardContains" => {
             Value::Bool(s.to_lowercase().contains(&arg_str(0).to_lowercase()))
         }
-        "caseInsensitiveCompare"
+        "compare"
+        | "caseInsensitiveCompare"
         | "localizedCompare"
         | "localizedCaseInsensitiveCompare"
         | "localizedStandardCompare" => {
-            let o = s.to_lowercase().cmp(&arg_str(0).to_lowercase());
+            let other = arg_str(0);
+            let numeric = args.iter().skip(1).any(|(_, v)| option_named(v, "numeric"))
+                || method == "localizedStandardCompare";
+            let plain = method == "compare"
+                && !args
+                    .iter()
+                    .skip(1)
+                    .any(|(_, v)| option_named(v, "caseInsensitive"));
+            let (a, b) = if plain {
+                (s.to_string(), other)
+            } else {
+                (s.to_lowercase(), other.to_lowercase())
+            };
+            let o = if numeric {
+                compare_numeric(&a, &b)
+            } else {
+                a.cmp(&b)
+            };
             Value::native(
                 "ComparisonResult",
                 match o {
@@ -1264,7 +1498,7 @@ fn string_method(
         }
         "components" => {
             if let Value::Native(n) = first_arg(&args) {
-                let set = n.member.to_string();
+                let set = char_set_name(&n);
                 Value::array(s.split(|c| in_char_set(&set, c)).map(Value::str).collect())
             } else {
                 let sep = arg_str(0);
@@ -1277,7 +1511,7 @@ fn string_method(
         }
         "trimmingCharacters" => {
             let set = match first_arg(&args) {
-                Value::Native(n) => n.member.to_string(),
+                Value::Native(n) => char_set_name(&n),
                 _ => "whitespaces".to_owned(),
             };
             let trimmed = s.trim_matches(|c| in_char_set(&set, c));
@@ -1356,6 +1590,39 @@ fn string_method(
                 None => Value::Nil,
             }
         }
+        "data" => Value::data(s.as_bytes()),
+        "write" => Value::Void,
+        "isEqual" => Value::Bool(*s == *arg_str(0)),
+        "substring" => {
+            let cs = crate::chars::graphemes(&s);
+            let (from, to) = match (first_label(&args), first_arg(&args)) {
+                (Some("from"), v) => (to_int(&v).unwrap_or(0), i64::MAX),
+                (Some("to"), v) => (0, to_int(&v).unwrap_or(0)),
+                (_, Value::Range(r)) => r.int_bounds().unwrap_or((0, 0)),
+                _ => (0, i64::MAX),
+            };
+            let at = |i: i64| usize::try_from(i).unwrap_or(0).min(cs.len());
+            Value::str(&cs.get(at(from)..at(to)).unwrap_or_default().concat())
+        }
+        "addingPercentEncoding" => {
+            let set = match first_arg(&args) {
+                Value::Native(n) => n.member.to_string(),
+                _ => String::new(),
+            };
+            let kept = match set.as_str() {
+                "urlQueryAllowed" => "!$&'()*+,;=:@/?",
+                "urlPathAllowed" => "!$&'()*+,;=:@/",
+                "urlHostAllowed" => "!$&'()*+,;=:[]",
+                "urlFragmentAllowed" => "!$&'()*+,;=:@/?",
+                "urlUserAllowed" | "urlPasswordAllowed" => "!$&'()*+,;=",
+                _ => "",
+            };
+            Value::str(&crate::url::encode(&s, kept))
+        }
+        "appendingPathComponent" => {
+            Value::str(&format!("{}/{}", s.trim_end_matches('/'), arg_str(0)))
+        }
+        "appendingPathExtension" => Value::str(&format!("{s}.{}", arg_str(0))),
         "firstIndex" | "lastIndex" => {
             let cs = chars(&s);
             return seq_method(interp, &Value::array(cs), method, args, span, ctx);
@@ -1371,6 +1638,43 @@ fn string_method(
             });
         }
     })
+}
+
+/// `true` if `v` is the option `name`, or a set that has it.
+fn option_named(v: &Value, name: &str) -> bool {
+    match v {
+        Value::Native(n) => &*n.member == name,
+        Value::Array(l) | Value::Set(l) => l.iter().any(|x| option_named(x, name)),
+        _ => false,
+    }
+}
+
+/// Order of two strings whose digits count as numbers (`2` before `10`).
+fn compare_numeric(a: &str, b: &str) -> Ordering {
+    let (mut a, mut b) = (a, b);
+    loop {
+        let digits = |s: &str| s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
+        let (da, db) = (digits(a), digits(b));
+        if da > 0 && db > 0 {
+            let (x, rest_a) = a.split_at(da);
+            let (y, rest_b) = b.split_at(db);
+            let (x, y) = (x.trim_start_matches('0'), y.trim_start_matches('0'));
+            let o = x.len().cmp(&y.len()).then_with(|| x.cmp(y));
+            if o != Ordering::Equal {
+                return o;
+            }
+            (a, b) = (rest_a, rest_b);
+            continue;
+        }
+        let (mut ca, mut cb) = (a.chars(), b.chars());
+        match (ca.next(), cb.next()) {
+            (None, None) => return Ordering::Equal,
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some(x), Some(y)) if x != y => return x.cmp(&y),
+            _ => (a, b) = (ca.as_str(), cb.as_str()),
+        }
+    }
 }
 
 fn list_of(v: &Value) -> Vec<Value> {
@@ -1444,7 +1748,7 @@ fn sorted(
 }
 
 #[allow(clippy::too_many_lines)]
-fn seq_method(
+pub(crate) fn seq_method(
     interp: &mut Interp,
     recv: &Value,
     method: &str,
@@ -1794,6 +2098,19 @@ fn seq_method(
             Value::array(items.chunks(n).map(|c| Value::array(c.to_vec())).collect())
         }
         "lazy" => recv.clone(),
+        "formatted" => {
+            let text = match args.first() {
+                Some((_, style)) => interp.format_with_style(&Value::array(items), style),
+                None => {
+                    let mut words = Vec::with_capacity(items.len());
+                    for x in &items {
+                        words.push(interp.describe(x, ctx, span)?);
+                    }
+                    crate::formatters::list(&words, "and")
+                }
+            };
+            Value::str(&text)
+        }
         "union"
         | "intersection"
         | "subtracting"
@@ -2036,6 +2353,17 @@ pub(crate) fn call_mut(
     match (kind, &mut *slot) {
         ("Bool", Value::Bool(b)) => {
             *b = !*b;
+            Ok(Value::Void)
+        }
+        ("Data", Value::Data(d)) => {
+            let more = crate::data::bytes_of(&first_arg(&args))
+                .or_else(|| match first_arg(&args) {
+                    Value::Int(i) => u8::try_from(i).ok().map(|b| vec![b]),
+                    _ => None,
+                })
+                .unwrap_or_default();
+            interp.check_str(d.len() + more.len(), file, span)?;
+            *slot = Value::data(&[&**d, &*more].concat());
             Ok(Value::Void)
         }
         ("Double", Value::Double(d)) => {
@@ -2418,6 +2746,22 @@ pub(crate) fn subscript(
                 _ => Err(interp.fault(file, span, "runtime.fault", "Array slice out of range.")),
             }
         }
+        (Value::Data(d), Value::Int(i)) => match usize::try_from(*i).ok().and_then(|i| d.get(i)) {
+            Some(b) => Ok(Value::Int(i64::from(*b))),
+            None => Err(interp.fault(
+                file,
+                span,
+                "runtime.fault",
+                format!("Index {i} out of range (count {}).", d.len()),
+            )),
+        },
+        (Value::Data(d), Value::Range(r)) => {
+            let (lo, hi) = slice_bounds(r, d.len());
+            match d.get(lo..hi) {
+                Some(s) if lo <= hi => Ok(Value::data(s)),
+                _ => Err(interp.fault(file, span, "runtime.fault", "Data slice out of range.")),
+            }
+        }
         (Value::Str(s), Value::Int(i)) => match usize::try_from(*i)
             .ok()
             .and_then(|i| crate::chars::graphemes(s).get(i).copied())
@@ -2499,6 +2843,10 @@ pub(crate) fn construct(
                     // `String(format: .Tabs.title, n)`: a constant of an extension of `String`.
                     ("String", Some("format" | "repeating")) => Some(Ty::named("String")),
                     ("Date", Some("since")) => Some(Ty::named("Date")),
+                    ("String" | "Data", Some("encoding" | "using")) => {
+                        Some(Ty::named("String.Encoding"))
+                    }
+                    ("Data", Some("options")) => Some(Ty::named("Data.Options")),
                     _ => None,
                 };
                 interp.eval(e, ctx, exp.as_ref())?
@@ -2542,14 +2890,79 @@ pub(crate) fn construct(
                 i64::from_str_radix(s.trim_start_matches('+'), radix).map_or(Value::Nil, Value::Int)
             }
             (Value::Bool(b), _) => Value::Int(i64::from(*b)),
+            (Value::Decimal(d), _) => d.to_int().map_or(Value::Nil, Value::Int),
+            (Value::Nil, _) => Value::Nil,
             _ => Value::Void,
         },
         n if swiftpeek_api::is_float_name(n) => match &v {
             Value::Int(i) => Value::Double(to_f64(*i)),
             Value::Double(d) => Value::Double(*d),
+            Value::Decimal(d) => Value::Double(d.to_f64()),
             Value::Str(s) => s.trim().parse::<f64>().map_or(Value::Nil, Value::Double),
             Value::Void => Value::Double(0.0),
             _ => Value::Nil,
+        },
+        "Decimal" | "NSDecimalNumber" => {
+            let exponent = labeled(&args, "exponent").and_then(|v| to_int(&v));
+            let digits = labeled(&args, "significand").or_else(|| labeled(&args, "mantissa"));
+            let number = |v: &Value| match v {
+                Value::Decimal(d) => Some(**d),
+                Value::Int(i) => Some(Dec::from_int(*i)),
+                Value::Double(d) => Dec::from_f64(*d),
+                Value::Str(s) => s.trim().parse::<Dec>().ok(),
+                Value::Void => Some(Dec::ZERO),
+                _ => None,
+            };
+            let d = match (digits, exponent) {
+                (Some(m), Some(e)) => number(&m).and_then(|m| {
+                    let ten = Dec::from_int(10);
+                    let p = ten.pow(u32::try_from(e.unsigned_abs()).ok()?)?;
+                    if e < 0 {
+                        m.checked_div(p)
+                    } else {
+                        m.checked_mul(p)
+                    }
+                }),
+                _ => number(&v),
+            };
+            let minus = matches!(&v, Value::Native(n) if &*n.member == "minus");
+            d.map_or(Value::Nil, |d| {
+                Value::decimal(if minus { d.negated() } else { d })
+            })
+        }
+        // Bridged types: the Swift value itself.
+        "NSNumber" | "AnyHashable" => v,
+        "NSString" | "LocalizedStringResource" | "LocalizedStringKey" => {
+            let v = labeled(&args, "defaultValue").unwrap_or(v);
+            match &v {
+                Value::Str(_) => v,
+                Value::Void => Value::str(""),
+                other => Value::str(&interp.describe(other, ctx, span)?),
+            }
+        }
+        "Data" => match (label.as_deref(), &v) {
+            (Some("base64Encoded"), v) => crate::data::bytes_of(v)
+                .and_then(|b| crate::data::from_base64(&String::from_utf8_lossy(&b)))
+                .map_or(Value::Nil, |b| Value::data(&b)),
+            (Some("contentsOf"), _) => interp.read_resource(&v, span, ctx)?,
+            (Some("repeating"), Value::Int(b)) => {
+                let n = labeled(&args, "count")
+                    .and_then(|c| to_int(&c))
+                    .unwrap_or(0);
+                let n = usize::try_from(n).unwrap_or(0);
+                interp.check_str(n, file, span)?;
+                Value::data(&vec![u8::try_from(*b).unwrap_or(0); n])
+            }
+            (Some("count"), Value::Int(n)) => {
+                let n = usize::try_from(*n).unwrap_or(0);
+                interp.check_str(n, file, span)?;
+                Value::data(&vec![0; n])
+            }
+            (_, Value::Range(_)) => {
+                let items = Value::array(elements(interp, &v, span, ctx)?);
+                crate::data::bytes_of(&items).map_or(Value::Nil, |b| Value::data(&b))
+            }
+            _ => crate::data::bytes_of(&v).map_or(Value::Nil, |b| Value::data(&b)),
         },
         "UnicodeScalar" => match &v {
             Value::Int(i) => u32::try_from(*i)
@@ -2563,6 +2976,31 @@ pub(crate) fn construct(
             _ => Value::Nil,
         },
         "String" | "Substring" | "Character" => {
+            match (label.as_deref(), &v) {
+                // The text of the key: no strings file is read.
+                (Some("localized"), _) => {
+                    let v = labeled(&args, "defaultValue").unwrap_or(v);
+                    return Ok(Value::str(&interp.describe(&v, ctx, span)?));
+                }
+                (Some("data" | "decoding" | "bytes" | "validatingUTF8" | "cString"), _) => {
+                    let Some(bytes) = crate::data::bytes_of(&v) else {
+                        return Ok(Value::Nil);
+                    };
+                    return Ok(match String::from_utf8(bytes) {
+                        Ok(s) => Value::str(&s),
+                        Err(e) if label.as_deref() == Some("decoding") => {
+                            Value::str(&String::from_utf8_lossy(e.as_bytes()))
+                        }
+                        Err(_) => Value::Nil,
+                    });
+                }
+                (Some("contentsOf" | "contentsOfFile"), _) => {
+                    let data = interp.read_resource(&v, span, ctx)?;
+                    let bytes = crate::data::bytes_of(&data).unwrap_or_default();
+                    return Ok(Value::str(&String::from_utf8_lossy(&bytes)));
+                }
+                _ => {}
+            }
             if let Some(fmt) = labeled(&args, "format") {
                 let rest: Vec<Value> = args.iter().skip(1).map(|(_, v)| v.clone()).collect();
                 let rest = match rest.as_slice() {
@@ -2722,6 +3160,14 @@ fn radix_string(mut i: i64, radix: i64) -> String {
 
 /// Whether `c` belongs to the `CharacterSet` static member `set` (unknown sets: whitespace and
 /// newlines).
+/// The name of a character set for [`in_char_set`]; `in:…` lists its characters.
+fn char_set_name(n: &crate::value::NativeValue) -> String {
+    match n.arg("charactersIn") {
+        Some(Value::Str(s)) => format!("in:{s}"),
+        _ => n.member.to_string(),
+    }
+}
+
 fn in_char_set(set: &str, c: char) -> bool {
     match set {
         "whitespaces" => c == ' ' || c == '\t' || (c.is_whitespace() && c != '\n' && c != '\r'),
@@ -2739,6 +3185,13 @@ fn in_char_set(set: &str, c: char) -> bool {
                 && !c.is_ascii_punctuation()
                 && !c.is_control()
         }
+        "urlQueryAllowed" | "urlPathAllowed" | "urlHostAllowed" | "urlFragmentAllowed" => {
+            c.is_ascii_alphanumeric() || "-._~!$&'()*+,;=:@/?".contains(c)
+        }
+        "lowercaseLetters" => c.is_lowercase(),
+        "uppercaseLetters" => c.is_uppercase(),
+        // `CharacterSet(charactersIn: "-_")`.
+        set if set.starts_with("in:") => set.get(3..).unwrap_or("").contains(c),
         _ => c.is_whitespace(),
     }
 }

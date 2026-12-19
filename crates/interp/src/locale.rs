@@ -562,6 +562,21 @@ impl Locale {
         self.id.split('_').next().unwrap_or(self.id)
     }
 
+    /// AM and PM.
+    pub(crate) fn am_pm(&self) -> (&'static str, &'static str) {
+        (self.ampm.0, self.ampm.1)
+    }
+
+    /// Dates with a month name start with the day (`9 juin`).
+    pub(crate) fn day_first(&self) -> bool {
+        self.patterns[1].starts_with("{d")
+    }
+
+    /// 24-hour time.
+    pub(crate) fn is_24_hour(&self) -> bool {
+        self.h24
+    }
+
     /// The month names (`Calendar.monthSymbols`), wide or abbreviated.
     #[must_use]
     pub fn month_names(&self, abbreviated: bool) -> &[&'static str; 12] {

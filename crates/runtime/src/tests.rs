@@ -105,6 +105,22 @@ fn crate_name_is_prefixed() {
     assert!(CRATE_NAME.starts_with("swiftpeek-"));
 }
 
+/// The screens of `fixtures/agent-code/` that were reviewed by eye and found right.
+#[test]
+fn reviewed_agent_screens_match_their_goldens() {
+    let failures = on_stack(|| {
+        ["ProductCatalog", "WeatherHome"]
+            .iter()
+            .filter_map(|name| {
+                let file = repo().join(format!("fixtures/agent-code/{name}/{name}.swift"));
+                let r = render_file(&file, 0, RenderOptions::default());
+                check_golden(&format!("agent/{name}"), &r.frame).err()
+            })
+            .collect::<Vec<_>>()
+    });
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 #[test]
 fn layout_fixtures_match_their_goldens_and_snapshots() {
     let dir = repo().join("fixtures/layout");
@@ -1240,4 +1256,37 @@ struct V: View {
     assert!(!red(px(cx + d, cy + d)), "bottom-right");
     // The round cap reaches a little before the start point at the top.
     assert!(red(px(cx - 4.0, cy - rad)), "round cap");
+}
+
+/// Found by the fuzzer: the rows of unknown values (never equal for the program) hid the recursion, and
+/// the tree doubled at each level up to 50 000 nodes (53 s).
+#[test]
+fn a_view_that_contains_itself_is_found_behind_unknown_values() {
+    let src = r#"import SwiftUI
+struct Cart: View {
+    @State private var lines = [Line(id: 2), Line(id: 3)]
+    var body: some View {
+        VStack { ForEach($lines) { $line in Cart() } }
+    }
+}
+#Preview { Cart() }"#;
+    let r = on_stack(|| session_on(src, se()).render());
+    assert!(r.tree.nodes.len() < 100, "{} nodes", r.tree.nodes.len());
+    assert!(r.diagnostics.iter().any(|d| d.code == "runtime.recursion"));
+}
+
+/// The inputs change at each level, so only the depth ends it: the rest of the tree is cut early.
+#[test]
+fn an_endless_view_with_changing_inputs_is_cut_early() {
+    let src = r#"import SwiftUI
+struct Level: View {
+    let n: Int
+    var body: some View {
+        VStack { Text("a"); Level(n: n + 1); Level(n: n + 2) }
+    }
+}
+#Preview { Level(n: 0) }"#;
+    let r = on_stack(|| session_on(src, se()).render());
+    assert!(r.tree.nodes.len() < 5_000, "{} nodes", r.tree.nodes.len());
+    assert!(r.diagnostics.iter().any(|d| d.code == "view.too-large"));
 }

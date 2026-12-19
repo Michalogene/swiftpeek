@@ -14,6 +14,14 @@ use crate::interp::{Ctx, Interp};
 use crate::program::{Member, TypeDef};
 use crate::value::{TypeRef, Value};
 
+/// What a value of the function type `t` returns.
+fn returned(t: Option<Ty>) -> Option<Ty> {
+    match t?.unwrap_optional() {
+        Ty::Func { result, .. } => Some((**result).clone()),
+        _ => None,
+    }
+}
+
 /// Nesting followed through initial values without a declared type.
 const MAX_DEPTH: u8 = 6;
 
@@ -97,7 +105,7 @@ impl Interp {
             ExprKind::Type(t) => Some(Ty::from_ast(t)),
             ExprKind::Ident(name) => {
                 if ctx.scope.lookup(name).is_some() {
-                    return None;
+                    return returned(self.ident_type(name, ctx, depth));
                 }
                 if let Some(t) = ctx.ty.as_ref().and_then(|def| {
                     self.in_hierarchy(def, |d| {
@@ -108,6 +116,10 @@ impl Interp {
                 }
                 if let Some(f) = self.prog.funcs.get(name.as_str()).and_then(|f| f.first()) {
                     return f.generics.is_empty().then(|| f.result.clone()).flatten();
+                }
+                // `private let languageProvider: () -> String?`, called.
+                if let Some(t) = returned(self.ident_type(name, ctx, depth + 1)) {
+                    return Some(t);
                 }
                 name.starts_with(char::is_uppercase)
                     .then(|| Ty::named(name))
@@ -145,7 +157,10 @@ impl Interp {
             return None;
         }
         match ctx.scope.lookup(name.split('.').next().unwrap_or(&name)) {
-            Some((Value::Type(TypeRef::User(def)), _)) if !name.contains('.') => Some(def),
+            Some((Value::Type(t), _)) if !name.contains('.') => match t.base() {
+                TypeRef::User(def) => Some(Rc::clone(def)),
+                _ => self.find_user_type(&name, ctx).filter(|t| t.declared),
+            },
             Some((Value::Type(_), _)) | None => {
                 self.find_user_type(&name, ctx).filter(|t| t.declared)
             }
@@ -208,7 +223,7 @@ impl Interp {
     }
 
     /// The type of instance property `name` of `def`.
-    fn property_type(&self, def: &Rc<TypeDef>, name: &str, depth: u8) -> Option<Ty> {
+    pub(crate) fn property_type(&self, def: &Rc<TypeDef>, name: &str, depth: u8) -> Option<Ty> {
         if let Some(p) = def.stored.iter().find(|p| &*p.name == name) {
             return p.ty.clone().or_else(|| {
                 let owner = self.prog.types.get(&p.owner).cloned();
@@ -306,7 +321,10 @@ impl Interp {
     fn is_concrete(&self, name: &str) -> bool {
         swiftpeek_api::is_int_name(name)
             || swiftpeek_api::is_float_name(name)
-            || matches!(name, "String" | "Bool" | "Date" | "UUID" | "URL" | "Data")
+            || matches!(
+                name,
+                "String" | "Bool" | "Date" | "UUID" | "URL" | "Data" | "Decimal"
+            )
             || self
                 .api
                 .get(name)

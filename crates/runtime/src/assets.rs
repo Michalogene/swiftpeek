@@ -25,11 +25,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
 use serde_json::Value as Json;
-use swiftpeek_interp::AssetSymbols;
+use swiftpeek_interp::{AssetSymbols, ResourceReader};
 use swiftpeek_render::{Color, Image, decode_jpeg, decode_png};
 use swiftpeek_text::FontTable;
 use swiftpeek_vector::VectorImage;
@@ -40,6 +41,8 @@ const MAX_IMAGE_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_JSON_BYTES: u64 = 1024 * 1024;
 /// Most bytes of font files read in all.
 const MAX_FONT_TOTAL: u64 = 96 * 1024 * 1024;
+/// Largest resource file given to the code of a project.
+const MAX_RESOURCE_BYTES: u64 = 8 * 1024 * 1024;
 /// Deepest directory level searched for asset catalogs.
 const MAX_SCAN_DEPTH: usize = 8;
 /// Most directories visited while scanning.
@@ -189,7 +192,7 @@ pub struct Assets {
     loose: BTreeMap<String, Source>,
     colors: BTreeMap<String, ColorSet>,
     /// Resource files outside catalogs, by bundle path (`seed.json`, `Data/seed.json`).
-    files: BTreeSet<String>,
+    files: BTreeMap<String, PathBuf>,
     fonts: Arc<FontTable>,
     /// Font files that are not fonts (path).
     bad_fonts: Vec<String>,
@@ -408,11 +411,11 @@ impl Scanner<'_> {
                 .collect();
             for i in 0..parts.len() {
                 if let Some(tail) = parts.get(i..) {
-                    self.out.files.insert(tail.join("/"));
+                    self.out.files.insert(tail.join("/"), e.path.clone());
                 }
             }
         }
-        self.out.files.insert(e.name.clone());
+        self.out.files.insert(e.name.clone(), e.path.clone());
         if matches!(ext.as_str(), "png" | "jpg" | "jpeg")
             && let Some((name, scale, iphone)) = loose_name(&e.name)
         {
@@ -691,7 +694,7 @@ impl Assets {
     /// for a file in a subfolder), sorted.
     #[must_use]
     pub fn files(&self) -> Vec<String> {
-        self.files.iter().cloned().collect()
+        self.files.keys().cloned().collect()
     }
 
     /// The project's fonts.
@@ -721,8 +724,23 @@ impl Assets {
                 s.images.entry(sym).or_insert_with(|| name.clone());
             }
         }
-        s.files = self.files.clone();
+        s.files = self.files.keys().cloned().collect();
         s
+    }
+
+    /// Reads resource files for the interpreter (`Data(contentsOf: url)`), when they are asked
+    /// for and up to [`MAX_RESOURCE_BYTES`].
+    #[must_use]
+    pub fn resource_reader(&self) -> ResourceReader {
+        let files = self.files.clone();
+        ResourceReader(Rc::new(move |name| {
+            let path = files.get(name)?;
+            let meta = std::fs::metadata(path).ok()?;
+            if meta.len() > MAX_RESOURCE_BYTES {
+                return None;
+            }
+            std::fs::read(path).ok()
+        }))
     }
 
     fn key<'a, T>(map: &'a BTreeMap<String, T>, name: &str) -> Option<(&'a String, &'a T)> {

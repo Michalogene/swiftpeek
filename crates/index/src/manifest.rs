@@ -93,6 +93,9 @@ pub(crate) struct Manifest {
     pub(crate) products: Vec<Product>,
     /// `.package(path:)` dependencies (relative to the package).
     pub(crate) local_packages: Vec<String>,
+    /// `products:` is not a plain array (`XcodeSupport.products + […]`): some products have
+    /// no readable declaration.
+    pub(crate) computed_products: bool,
 }
 
 /// Reads the manifest text `source` (parsed on a thread with the front-end stack).
@@ -243,6 +246,8 @@ impl Visitor for Collector {
             Some("Package") => {
                 if self.0.name.is_none() {
                     self.0.name = arg(&call.args, "name").and_then(string);
+                    self.0.computed_products = arg(&call.args, "products")
+                        .is_some_and(|e| !matches!(e.kind, ExprKind::Array(_)));
                 }
             }
             Some("library" | "executable" | "iOSApplication" | "plugin" | "macro") => {

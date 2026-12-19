@@ -420,6 +420,7 @@ impl Session {
         let mut interp = Interp::new(program, config);
         sync_environment(&mut interp, &options);
         interp.set_asset_symbols(assets.symbols());
+        interp.set_resource_reader(assets.resource_reader());
         let mut text = TextSystem::new();
         text.set_project_fonts(assets.fonts());
         let root = interp.eval_preview(file, &preview);

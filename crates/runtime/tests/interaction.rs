@@ -912,3 +912,140 @@ struct Screen: View {
         );
     });
 }
+
+/// What a real app does on an offline device (Stage 18a): the request fails, its error text is
+/// shown, and the work given to the queues runs.
+#[test]
+fn services_run_offline_in_a_view() {
+    run(|| {
+        let mut s = inline(
+            r#"
+import SwiftUI
+import OSLog
+
+extension Logger { static let net = Logger(subsystem: "s", category: "net") }
+
+@Observable final class Store {
+    var items: [String] = []
+    var error = ""
+    private let lock = NSLock()
+    func load() async {
+        do {
+            let (data, response) = try await URLSession.shared.data(from: URL(string: "https://api.x/y")!)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            items = try JSONDecoder().decode([String].self, from: data)
+        } catch {
+            Logger.net.error("failed \(error.localizedDescription, privacy: .public)")
+            lock.withLock { self.error = error.localizedDescription }
+        }
+    }
+}
+
+struct ContentView: View {
+    @State var store = Store()
+    @State var log = ""
+    static let dates: DateFormatter = { let f = DateFormatter(); f.dateStyle = .long; return f }()
+    var body: some View {
+        VStack {
+            Text(store.error)
+            Text("log " + log)
+            Text(Date.now, formatter: Self.dates)
+            Text(Measurement(value: 12, unit: UnitLength.kilometers), format: .measurement(width: .abbreviated, usage: .asProvided))
+        }
+        .task { await store.load() }
+        .task { let v = await MainActor.run { 5 }; log += "\(v)" }
+        .onAppear {
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(30)) { log += "b" }
+            DispatchQueue.main.async(execute: DispatchWorkItem { log += "a" })
+            let group = DispatchGroup()
+            group.notify(queue: .main) { log += "g" }
+            URLSession.shared.dataTask(with: URL(string: "https://x")!) { data, _, error in
+                if data == nil, error != nil { log += "n" }
+            }.resume()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .init("a"))) { _ in }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in }
+    }
+}
+#Preview { ContentView() }
+"#,
+        );
+        s.render();
+        s.advance(100.0);
+        let r = s.render();
+        assert!(warnings(&r).is_empty(), "{:?}", warnings(&r));
+        assert!(r.shows_text("The Internet connection appears to be offline."));
+        assert!(r.shows_text("June 9, 2025"));
+        assert!(r.shows_text("12 km"));
+        assert!(r.shows_text("log 5agnb"), "{:?}", r.tree);
+    });
+}
+
+/// `Bundle.main.url(forResource:)` then `Data(contentsOf:)`: the file of the project is read.
+#[test]
+fn bundle_resources_are_decoded() {
+    run(|| {
+        let dir = repo().join("target/inline-resources");
+        std::fs::create_dir_all(dir.join("Data")).unwrap();
+        std::fs::write(
+            dir.join("Data/seed.json"),
+            r#"[{"name": "Ann"}, {"name": "Bo"}]"#,
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("App.swift"),
+            r#"
+import SwiftUI
+struct Person: Codable { let name: String }
+func load<T: Decodable>(_ file: String) -> T {
+    guard let url = Bundle.main.url(forResource: file, withExtension: nil) else { fatalError("no \(file)") }
+    do {
+        return try JSONDecoder().decode(T.self, from: Data(contentsOf: url))
+    } catch {
+        fatalError("\(error)")
+    }
+}
+let people: [Person] = load("seed.json")
+#Preview { VStack { ForEach(people, id: \.name) { Text($0.name) } } }
+"#,
+        )
+        .unwrap();
+        let mut index = ProjectIndex::new(&dir);
+        index.refresh();
+        let assets = Assets::scan(index.root());
+        let mut s =
+            Session::open(&index, "App.swift", 0, RenderOptions::default(), assets).unwrap();
+        let r = s.render();
+        assert!(warnings(&r).is_empty(), "{:?}", warnings(&r));
+        assert!(r.shows_text("Ann") && r.shows_text("Bo"));
+    });
+}
+
+/// Closures made in the `init` of a class keep the object, and `nanoseconds:` gives a type to
+/// `.seconds(_:)` helpers of the project.
+#[test]
+fn work_started_in_the_initializer_of_a_model_keeps_its_object() {
+    run(|| {
+        let mut s = inline(
+            r#"
+import SwiftUI
+extension UInt64 { static func of(_ s: Double) -> UInt64 { UInt64(s * 1e9) } }
+final class Model: ObservableObject {
+    @Published var n = 1
+    init() {
+        Task {
+            try? await Task.sleep(nanoseconds: .of(0.5))
+            self.n += 1
+        }
+    }
+}
+struct Screen: View {
+    @StateObject var model = Model()
+    var body: some View { Text("n \(model.n)") }
+}
+#Preview { Screen() }
+"#,
+        );
+        assert!(s.render().shows_text("n 2"));
+    });
+}

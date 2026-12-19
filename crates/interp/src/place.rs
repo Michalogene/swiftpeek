@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use swiftpeek_api::Ty;
 use swiftpeek_syntax::Span;
-use swiftpeek_syntax::ast::{AssignOp, Expr, ExprKind};
+use swiftpeek_syntax::ast::{AccessorKind, AssignOp, Expr, ExprKind};
 
 use crate::interp::{Ctx, Flow, Interp, R};
 use crate::program::{Member, TypeDef};
@@ -146,6 +146,18 @@ impl Interp {
 
     /// The variable `name` (local, `self` member, static, global); `None` for anything else
     /// (types, functions), which is then evaluated as a temporary.
+    /// `true` if `name` is a static member, a case or a nested type of `def`.
+    fn has_static(&self, def: &Rc<TypeDef>, name: &str) -> bool {
+        def.case(name).is_some()
+            || name == "allCases"
+            || self.find_static_member(def, name).is_some()
+            || self.find_static_method(def, name).is_some()
+            || self
+                .prog
+                .types
+                .contains_key(format!("{}.{name}", def.name).as_str())
+    }
+
     fn ident_place(&mut self, name: &str, ctx: &Ctx) -> Option<Place> {
         if let Some(scope) = ctx.scope.holder(name) {
             let wrapped = scope.lookup(name).is_some_and(|(_, w)| w);
@@ -161,7 +173,9 @@ impl Interp {
         if let Some(scope) = ctx.scope.holder("self") {
             let selfv = scope.lookup("self").map(|(v, _)| v);
             match &selfv {
-                Some(Value::Type(TypeRef::User(def))) => {
+                // Another name (`Notification` in `static let a = Notification.Name("a")`)
+                // is looked up further out.
+                Some(Value::Type(TypeRef::User(def))) if self.has_static(def, name) => {
                     return Some(Place {
                         root: Root::Static {
                             ty: Rc::clone(def),
@@ -343,6 +357,12 @@ impl Interp {
             }
             Root::Global(name) => {
                 let mut v = self.read_global(name, span, ctx)?;
+                let computed = self.prog.vars.get(name).and_then(|g| g.computed.clone());
+                if let Some(c) = computed {
+                    let r = self.modify_at(&mut v, &place.path, span, ctx, f)?;
+                    self.call_setter(&c, Value::Void, v, span)?;
+                    return Ok(r);
+                }
                 // Drop the cached copy so that the value is uniquely owned while mutated.
                 self.globals.remove(name);
                 let r = self.modify_at(&mut v, &place.path, span, ctx, f);
@@ -395,6 +415,9 @@ impl Interp {
                     if !raw && prop.wrapper == Some(crate::program::Wrapper::Custom) {
                         break;
                     }
+                    if prop.lazy {
+                        break;
+                    }
                     let v = s.fields.get(idx)?.clone();
                     if !raw
                         && prop.wrapper.is_some_and(crate::program::Wrapper::is_cell)
@@ -415,6 +438,9 @@ impl Interp {
                     let idx = field?;
                     let prop = o.ty.stored.get(idx)?;
                     if !raw && prop.wrapper == Some(crate::program::Wrapper::Custom) {
+                        break;
+                    }
+                    if prop.lazy && self.lazy_value(&cur, idx, span).is_err() {
                         break;
                     }
                     let v = o.fields.try_borrow().ok()?.get(idx)?.clone();
@@ -551,6 +577,12 @@ impl Interp {
                 let (field, raw) = field_of(&def, name);
                 if let Some(i) = field {
                     let prop = def.stored.get(i).cloned();
+                    let recv = Value::Struct(Rc::clone(s));
+                    let first = self.lazy_value(&recv, i, span)?;
+                    drop(recv);
+                    if let (Some(x), Some(slot)) = (first, Rc::make_mut(s).fields.get_mut(i)) {
+                        *slot = x;
+                    }
                     if !raw
                         && prop
                             .as_ref()
@@ -593,6 +625,9 @@ impl Interp {
                 let (field, raw) = field_of(&obj.ty, name);
                 if let Some(i) = field {
                     let prop = obj.ty.stored.get(i).cloned();
+                    if !rest.is_empty() {
+                        self.lazy_value(v, i, span)?;
+                    }
                     let current = obj.fields.try_borrow().ok().and_then(|f| f.get(i).cloned());
                     if !raw
                         && prop
@@ -729,6 +764,19 @@ impl Interp {
         };
         let mut cur = self.call_getter(&computed, v, span)?;
         let r = self.modify_at(&mut cur, rest, span, ctx, f)?;
+        // `context.name = "a"` through a get-only `var context: Context { … }`: the object
+        // changed, not the property.
+        let has_setter = computed
+            .binding
+            .accessors
+            .iter()
+            .any(|a| a.kind == AccessorKind::Set);
+        if !rest.is_empty()
+            && !has_setter
+            && matches!(cur, Value::Object(_) | Value::Opaque(_) | Value::Native(_))
+        {
+            return Ok(r);
+        }
         let selfv = std::mem::replace(v, Value::Void);
         let new_self = self.call_setter(&computed, selfv, cur, span);
         match new_self {
@@ -959,6 +1007,10 @@ impl Interp {
             Some(t) if op != AssignOp::Assign && t.unwrap_optional().name() == Some("Date") => {
                 Some(Ty::named("Double"))
             }
+            // `self = .other` in an enum or a struct.
+            None if matches!(target.kind, ExprKind::SelfRef) => {
+                ctx.ty.as_ref().map(|t| Ty::named(&t.name))
+            }
             t => t,
         };
         let rhs = self.eval(value, ctx, expected.as_ref())?;
@@ -1085,8 +1137,8 @@ impl Interp {
         };
         for accessor in &binding.accessors {
             let (param, value) = match accessor.kind {
-                swiftpeek_syntax::ast::AccessorKind::WillSet => ("newValue", new.clone()),
-                swiftpeek_syntax::ast::AccessorKind::DidSet => ("oldValue", old.clone()),
+                AccessorKind::WillSet => ("newValue", new.clone()),
+                AccessorKind::DidSet => ("oldValue", old.clone()),
                 _ => continue,
             };
             let Some(body) = &accessor.body else {

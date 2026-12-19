@@ -259,6 +259,17 @@ impl Interp {
             return Ok(Value::Void);
         };
         let ty = n.ty.to_string();
+        if ty == "URL" && n.recv.is_none() {
+            if let Some(v) = self.extension_member(recv, name, span, ctx)? {
+                return Ok(v);
+            }
+            if let Some(v) = crate::url::property(n, name) {
+                return Ok(v);
+            }
+            if crate::url::is_method(name) {
+                return Ok(url_method(recv, name));
+            }
+        }
         if crate::foundation::is_foundation_native(&ty) {
             // `extension Bundle { func decode(…) }`.
             if let Some(v) = self.extension_member(recv, name, span, ctx)? {
@@ -451,4 +462,12 @@ impl Interp {
             }
         }
     }
+}
+
+/// `url.path()`: a method even where a property has the same name.
+pub(crate) fn url_method(recv: &Value, name: &str) -> Value {
+    Value::Func(Rc::new(Func::Builtin {
+        name: Rc::from(format!("URL.{name}")),
+        recv: Some(recv.clone()),
+    }))
 }

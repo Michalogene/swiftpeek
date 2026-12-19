@@ -145,6 +145,9 @@ fn main() -> ExitCode {
 
 fn run(args: &[String]) -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    if matches!(args.first(), Some(&("eval" | "render" | "mcp" | "app"))) {
+        swiftpeek_interp::warm_up();
+    }
     // `swiftpeek <command> --help` (a file named `-h` is not a Swift file).
     if args.iter().skip(1).any(|a| matches!(*a, "--help" | "-h")) {
         outln!("{USAGE}");

@@ -45,6 +45,7 @@ Measured with `cargo xtask real-code` on the same files.
 |---|---|---|---|---|---|
 | 0.3.0 | 23 | 152 | 72 | 130 | 40 |
 | Stage 17 (finding previews, language) | 4 (commented-out previews only) | 153 | 62 | 155 | 43 |
+| Stage 18a (data, inert services) | 4 | 113 | 59 | 187 | 54 |
 
 ## Causes in the recent projects
 As found in 0.3.0.

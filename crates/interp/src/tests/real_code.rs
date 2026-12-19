@@ -42,6 +42,17 @@ fn project_tree(files: &[(&str, &str)]) -> String {
 }
 
 super::script_tests! {
+    outer_types_are_found_in_static_code_of_a_nested_type: r#"
+struct A { struct Name { var r: String; init(_ r: String) { self.r = r } } }
+extension A.Name {
+    static let foo = A.Name("foo")
+    static func make() -> A.Name { A.Name("made") }
+}
+print(A.Name.foo.r, A.Name.make().r)
+extension Notification.Name { static let saved = Notification.Name("saved") }
+print(Notification.Name.saved.rawValue)
+"# => "foo made\nsaved";
+
     static_method_next_to_a_property_of_the_same_name: r#"
 struct Style {
     var name: String
@@ -412,6 +423,134 @@ func show(_ m: Money) -> String { "money \(m.amount)" }
 struct Cart { var total = Money(); var label: String { "x" }; func all() -> String { show(label) + show(total) + show(label.count) } }
 print(Cart().all())
 "# => "text xmoney 3int 1";
+
+    computed_global_variables: r#"
+var stored = 1
+var twice: Int { get { stored * 2 } set { stored = newValue / 2 } }
+func read() -> Int { later }
+twice = 10
+twice += 2
+print(stored, twice, read())
+var later: Int { 7 }
+"# => "6 12 7";
+
+    lazy_variables_run_once_with_self: r#"
+final class Store {
+    let n = 2
+    lazy var items: [Int] = make()
+    func make() -> [Int] { print("made"); return [n] }
+}
+struct Page { let n: Int; lazy var rows: [Int] = (0..<n).map { $0 } }
+let store = Store()
+print("before")
+store.items.append(4)
+store.items[0] += 1
+var page = Page(n: 2)
+page.rows.append(9)
+print(store.items, page.rows)
+"# => "before\nmade\n[3, 4] [0, 1, 9]";
+
+    extensions_of_an_alias_extend_its_target: r#"
+import Foundation
+extension NSNotification.Name { static let saved = NSNotification.Name("saved") }
+extension NotificationCenter { static func send(_ n: Notification.Name) -> String { n.rawValue } }
+print(Notification.Name.saved.rawValue, NotificationCenter.send(.saved))
+"# => "saved saved";
+
+    aliases_nested_in_system_types: r#"
+import Foundation
+func localized(_ value: String?) -> String {
+    String(localized: "key", defaultValue: String.LocalizationValue(value ?? ""))
+}
+print(localized("Hello"))
+"# => "Hello";
+
+    a_type_named_with_its_project_module: r#"
+enum ThemeKind { case light, dark }
+class Theme { typealias Kind = Server.ThemeKind; let kind: Kind; init(preview: Kind) { kind = preview } }
+struct Look { static let light = Theme(preview: .light); func get() -> Theme { Self.light } }
+print(Look().get().kind)
+"# => "light";
+
+    an_extension_of_a_nested_type_sees_the_top_level_one: r#"
+struct Store { struct Info { let v: Int } }
+enum Info { static var version: Int { 4 } }
+extension Store.Info { static let current = Store.Info(v: Info.version) }
+print(Store.Info.current.v)
+"# => "4";
+
+    self_assigned_to_a_case: r#"
+enum Key {
+    case name(String), index(Int)
+    init(_ n: Int?) { if let n { self = .index(n) } else { self = .name("x") } }
+}
+func index(_ d: Double) -> Int { 0 }
+print(Key(3), Key(nil))
+"# => "index(3) name(\"x\")";
+
+    optional_map_on_the_result_of_a_closure: r#"
+struct Service { let language: () -> String?; func english() -> Bool { language().map { $0 == "en" } ?? false } }
+print(Service(language: { "en" }).english(), Service(language: { nil }).english())
+"# => "true false";
+
+    generic_parameters_of_an_initializer: r#"
+class Entity {}
+class Message: Entity {}
+struct Counter { let name: String; init<T: Entity>(entity: T.Type) { name = "\(T.self)" } }
+print(Counter(entity: Message.self).name)
+"# => "Message";
+
+    selectors_threads_and_log_categories_are_inert: r#"
+import Foundation
+import OSLog
+final class Target: NSObject { @objc func changed() {} }
+let s = #selector(Target.changed)
+let log = OSLog(subsystem: "app", category: .pointsOfInterest)
+print(Thread.isMainThread)
+"# => "true";
+
+    the_id_type_of_an_identifiable: r#"
+struct Order: Identifiable { var id: String }
+print(Order.ID.self, [Order.ID]())
+"# => "String []";
+
+    implicit_self_in_extensions_of_foundation_types: r#"
+import Foundation
+extension URL { func page(_ n: String) -> URL { appendingPathComponent(n) }; var file: String { lastPathComponent } }
+let u = URL(string: "https://a.b/c")!
+print(u.page("d"), u.file)
+"# => "https://a.b/c/d c";
+
+    an_extension_overload_does_not_hide_the_system_one: r#"
+import SwiftUI
+extension Array { func joined() -> Int { 1 } }
+extension Animation { static func spring(_ d: Double) -> Animation { .linear } }
+let a: Animation = .spring(response: 0.3, dampingFraction: 0.6)
+print(["a", "b"].joined(separator: "."), [1].joined(), a)
+"# => "a.b 1 Animation.spring(response: 0.3, dampingFraction: 0.6)";
+
+    an_object_changed_through_a_get_only_property: r#"
+final class Context { var name = "a" }
+struct Store { let inner = Context(); var context: Context { inner } }
+let store = Store()
+store.context.name = "b"
+print(store.inner.name)
+"# => "b";
+
+    xml_property_lists_are_decoded: r#"
+import Foundation
+struct Libraries: Decodable { let names: [String]; let day: Date }
+let xml = "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>names</key><array><string>a &amp; b</string></array><key>day</key><date>1970-01-02T00:00:00Z</date></dict></plist>"
+let list = try PropertyListDecoder().decode(Libraries.self, from: Data(xml.utf8))
+print(list.names, list.day)
+do { _ = try PropertyListDecoder().decode(Libraries.self, from: Data("<plist>".utf8)) } catch DecodingError.dataCorrupted { print("bad") }
+"# => "[\"a & b\"] 1970-01-02 00:00:00 +0000\nbad";
+
+    dates_moved_by_date_components: r#"
+import Foundation
+let start = Date(timeIntervalSince1970: 0)
+print(Calendar.current.date(byAdding: DateComponents(day: 2, hour: 1), to: start)!)
+"# => "1970-01-03 01:00:00 +0000";
 }
 
 #[test]
@@ -451,5 +590,21 @@ enum Design { enum Font { static let title: SwiftUICore.Font = .title; static le
 "#
         ),
         "Text(\"a\")\n  .font(Font.title)"
+    );
+}
+
+#[test]
+fn statics_of_shape_style_extensions_are_colors() {
+    assert_eq!(
+        tree(
+            r#"
+import SwiftUI
+public extension ShapeStyle where Self == Color { static var brand: Color { .red } }
+public extension UIColor { static let brand = UIColor(red: 0, green: 0, blue: 0, alpha: 1) }
+struct Item { var tint: Color = .brand }
+#Preview { Text("a").foregroundStyle(Item().tint) }
+"#
+        ),
+        "Text(\"a\")\n  .foregroundStyle(Color.red)"
     );
 }

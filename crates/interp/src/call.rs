@@ -106,6 +106,9 @@ fn is_operator_name(name: &str) -> bool {
     !name.is_empty() && !name.chars().any(|c| c.is_alphanumeric() || c == '_')
 }
 
+/// The type of the mark a `lazy var` holds until its first access.
+const LAZY: &str = "_Lazy";
+
 impl Interp {
     /// Evaluates a call expression.
     pub(crate) fn eval_call(
@@ -302,6 +305,17 @@ impl Interp {
             Some(p) => self.read_place(p, span, ctx)?,
             None => self.eval_link(base, ctx, base_exp)?,
         };
+        // `provider().map { … }` on an optional result (a place knows its own type).
+        if place.is_none()
+            && matches!(name, "map" | "flatMap")
+            && matches!(
+                recv,
+                Value::Str(_) | Value::Array(_) | Value::Set(_) | Value::Dict(_) | Value::Range(_)
+            )
+            && matches!(self.static_type(base, ctx), Some(Ty::Optional(_)))
+        {
+            return self.optional_map(recv, args, span, ctx);
+        }
         // Statics through `Type.member(…)` have no place to mutate.
         let place = if matches!(recv, Value::Type(_)) {
             None
@@ -347,7 +361,12 @@ impl Interp {
                 format!("Unexpectedly found nil while calling `{name}`."),
             ));
         }
-        let callee = self.method_of(&recv, name, span, ctx)?;
+        let mut args = args;
+        self.coding_key_args(&recv, &mut args, ctx)?;
+        let mut callee = self.method_of(&recv, name, span, ctx)?;
+        if let Some(system) = self.system_version(&callee, &args) {
+            callee = system;
+        }
         if let Value::Func(f) = &callee {
             match &**f {
                 Func::User {
@@ -356,7 +375,9 @@ impl Interp {
                     env,
                 } => {
                     let defs = Rc::clone(defs);
-                    let (def, bound) = self.prepare_user(&defs, args, span, ctx, exp)?;
+                    let own = crate::ops::ty_of_value(&recv);
+                    let (def, bound) =
+                        self.prepare_user(&defs, args, own.as_ref(), span, ctx, exp)?;
                     if def.is_mutating
                         && !matches!(recv, Value::Object(_))
                         && let Some(place) = place
@@ -442,6 +463,7 @@ impl Interp {
             | Value::Bool(_)
             | Value::Date(_)
             | Value::Uuid(_)
+            | Value::Decimal(_)
             | Value::Tuple(_) => true,
             _ => false,
         }
@@ -506,13 +528,13 @@ impl Interp {
     ) -> R<Value> {
         match f {
             Value::Func(func) => match &**func {
-                Func::Closure(c) => {
-                    let values = self.eval_plain_args(args, ctx)?;
-                    self.invoke_closure(c, values, span)
-                }
+                Func::Closure(c) => self.call_closure_places(c, args, span, ctx),
                 Func::User { defs, recv, env } => {
+                    if let Some(system) = self.system_version(f, &args) {
+                        return self.call_value(&system, args, span, ctx, exp);
+                    }
                     let defs = Rc::clone(defs);
-                    let (def, bound) = self.prepare_user(&defs, args, span, ctx, exp)?;
+                    let (def, bound) = self.prepare_user(&defs, args, None, span, ctx, exp)?;
                     let (r, _) =
                         self.invoke_user(&def, recv.clone(), env.clone(), bound, span, ctx);
                     r
@@ -626,6 +648,37 @@ impl Interp {
         }
     }
 
+    /// Calls a closure; the `&x` arguments are variables it writes to (`body(&value)`).
+    fn call_closure_places(
+        &mut self,
+        c: &ClosureFn,
+        mut args: Vec<CallArg<'_>>,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<Value> {
+        let mut written = Vec::new();
+        for (i, a) in args.iter_mut().enumerate() {
+            if let ArgSrc::Expr(e) = a.src
+                && let ExprKind::InOut(inner) = &e.kind
+                && let Some(place) = self.place_of(inner, ctx)?
+            {
+                let v = self.read_place(&place, a.span, ctx)?;
+                let cell = Rc::new(std::cell::RefCell::new(v));
+                let binding = BindingValue::Cell(Rc::clone(&cell));
+                a.src = ArgSrc::Value(Value::Binding(Rc::new(binding)));
+                written.push((i, place, cell));
+            }
+        }
+        let values = self.eval_plain_args(args, ctx)?;
+        let inout: Vec<usize> = written.iter().map(|(i, _, _)| *i).collect();
+        let r = self.invoke_closure_with(c, values, &inout, span)?;
+        for (_, place, cell) in written {
+            let v = cell.borrow().clone();
+            self.assign_place(&place, v, span, ctx)?;
+        }
+        Ok(r)
+    }
+
     /// Calls a function value with positional, evaluated arguments.
     pub(crate) fn call_func(
         &mut self,
@@ -636,6 +689,17 @@ impl Interp {
     ) -> R<Value> {
         let args = args.into_iter().map(|v| CallArg::value(v, span)).collect();
         self.call_value(f, args, span, ctx, None)
+    }
+
+    /// Evaluates an argument, which keeps its value for the rest of the call.
+    pub(crate) fn eval_arg_value(&mut self, a: &mut CallArg<'_>, ctx: &Ctx) -> R<Value> {
+        let v = match &a.src {
+            ArgSrc::Value(v) => return Ok(v.clone()),
+            ArgSrc::Closure(c) => self.eval_closure(c, ctx, false),
+            ArgSrc::Expr(e) => self.eval(e, ctx, None)?,
+        };
+        a.src = ArgSrc::Value(v.clone());
+        Ok(v)
     }
 
     /// Evaluates arguments without parameter information (closures, builtins).
@@ -706,7 +770,21 @@ impl Interp {
                 }
                 _ => None,
             };
-            let hint = if set_hint {
+            let text_hint = match (recv, a.label.as_deref()) {
+                (Value::Str(_), Some("using" | "encoding")) => Some("String.Encoding"),
+                (Value::Str(_), Some("withAllowedCharacters")) => Some("CharacterSet"),
+                (Value::Str(_), Some("options")) => Some("String.CompareOptions"),
+                (Value::Data(_), Some("options")) if method == "write" => {
+                    Some("Data.WritingOptions")
+                }
+                (Value::Data(_), Some("options")) => Some("Data.Base64EncodingOptions"),
+                (_, None) if method == "formatted" => Some("FormatStyle"),
+                (_, Some("nanoseconds")) if method == "sleep" => Some("UInt64"),
+                _ => None,
+            };
+            let hint = if let Some(name) = text_hint {
+                Some(Ty::named(name))
+            } else if set_hint {
                 Some(Ty::named("CharacterSet"))
             } else if calendar_hint.is_some() {
                 calendar_hint
@@ -733,11 +811,54 @@ impl Interp {
         Ok(out)
     }
 
+    /// The system's function of the same name when a project extension of a system type
+    /// declares none that takes these arguments: `.spring(response:)` next to
+    /// `extension Animation { static func spring(_ duration: Double) }`.
+    fn system_version(&self, f: &Value, args: &[CallArg<'_>]) -> Option<Value> {
+        let Value::Func(func) = f else {
+            return None;
+        };
+        let Func::User {
+            defs,
+            recv: Some(recv),
+            ..
+        } = &**func
+        else {
+            return None;
+        };
+        let first = defs.first()?;
+        let owner = self.prog.types.get(first.owner.as_ref()?)?;
+        if owner.declared {
+            return None;
+        }
+        let sh = shapes(args);
+        if defs.iter().any(|d| match_call(&d.params, &sh).is_some()) {
+            return None;
+        }
+        match recv {
+            Value::Type(t) => self.native_static(t.name(), &first.name),
+            Value::Native(n) => (!self.api.methods(&n.ty, &first.name).is_empty()).then(|| {
+                Value::Func(Rc::new(Func::Native {
+                    ty: Rc::clone(&n.ty),
+                    member: Rc::clone(&first.name),
+                    recv: Some(recv.clone()),
+                }))
+            }),
+            _ => crate::stdlib::method_name(recv, &first.name).map(|m| {
+                Value::Func(Rc::new(Func::Builtin {
+                    name: Rc::from(m.as_str()),
+                    recv: Some(recv.clone()),
+                }))
+            }),
+        }
+    }
+
     /// Chooses among user overloads and binds the arguments.
     pub(crate) fn prepare_user(
         &mut self,
         defs: &Rc<[Rc<FuncDef>]>,
         args: Vec<CallArg<'_>>,
+        own: Option<&Ty>,
         span: Span,
         ctx: &Ctx,
         exp: Option<&Ty>,
@@ -755,9 +876,23 @@ impl Interp {
                 let Some(def) = defs.get(i).cloned() else {
                     return Err(self.fault(ctx.file, span, "runtime.fault", "Overload vanished."));
                 };
-                let mut bound = self.bind_args(&def.params, &slots, args, ctx, false)?;
+                // `func contains(_ other: Self)`: `Self` is the receiver's type.
+                let of_self = |p: &ParamSpec| p.ty.name() == Some("Self");
+                let mut bound = match own {
+                    Some(own) if def.params.iter().any(of_self) => {
+                        let mut params = def.params.clone();
+                        for p in params.iter_mut().filter(|p| of_self(p)) {
+                            p.ty = own.clone();
+                        }
+                        self.bind_args(&params, &slots, args, ctx, false)?
+                    }
+                    _ => self.bind_args(&def.params, &slots, args, ctx, false)?,
+                };
                 if !def.generics.is_empty() {
-                    bound.generics = self.infer_generics(&def, &bound, exp, ctx);
+                    let decl = &def.decl;
+                    let result = decl.result.as_ref();
+                    bound.generics =
+                        self.infer_generics(&def.generics, &decl.params, result, &bound, exp, ctx);
                 }
                 Ok((def, bound))
             }
@@ -786,16 +921,18 @@ impl Interp {
     /// (`decode(_ type: T.Type)`), the type of an argument, or the type the result must have.
     fn infer_generics(
         &self,
-        def: &FuncDef,
+        generics: &[Str],
+        params: &[ast::Param],
+        result: Option<&ast::Type>,
         bound: &Bound,
         exp: Option<&Ty>,
         ctx: &Ctx,
     ) -> Vec<(Str, Value)> {
         let mut out = Vec::new();
-        for g in &def.generics {
+        for g in generics {
             let named = |t: &ast::Type| t.dotted_name().as_deref() == Some(&**g);
             let mut found = None;
-            for (p, v) in def.decl.params.iter().zip(&bound.values) {
+            for (p, v) in params.iter().zip(&bound.values) {
                 let (Some(ty), Some(v)) = (&p.ty, v) else {
                     continue;
                 };
@@ -816,7 +953,7 @@ impl Interp {
                 }
             }
             if found.is_none()
-                && let (Some(result), Some(exp)) = (&def.decl.result, exp)
+                && let (Some(result), Some(exp)) = (result, exp)
                 && let Some(ty) = unify(result, exp, g)
             {
                 found = Some(self.type_value(&ty, ctx));
@@ -1232,23 +1369,13 @@ impl Interp {
         Ok(())
     }
 
-    /// Runs a closure with positional arguments.
-    pub(crate) fn invoke_closure(
-        &mut self,
-        c: &ClosureFn,
-        args: Vec<Value>,
-        span: Span,
-    ) -> R<Value> {
-        self.invoke_closure_with(c, args, None, span)
-    }
-
-    /// [`Self::invoke_closure`] with parameter `inout` (if any) read and written through the
-    /// binding passed for it (`updating($state) { value, state, _ in state = value }`).
+    /// Runs a closure with positional arguments; the parameters `inout` are read and written
+    /// through the bindings passed for them (`updating($state) { value, state, _ in state = value }`).
     pub(crate) fn invoke_closure_with(
         &mut self,
         c: &ClosureFn,
         mut args: Vec<Value>,
-        inout: Option<usize>,
+        inout: &[usize],
         span: Span,
     ) -> R<Value> {
         self.enter_call(c.file, span)?;
@@ -1270,7 +1397,7 @@ impl Interp {
                         Some(t) => crate::ops::coerce(v, &Ty::from_ast(t)),
                         None => v,
                     };
-                    if inout == Some(i) && matches!(v, Value::Binding(_)) {
+                    if inout.contains(&i) && matches!(v, Value::Binding(_)) {
                         if p.name.name != "_" {
                             scope.define_wrapped(p.name.as_str(), v);
                         }
@@ -1298,7 +1425,7 @@ impl Interp {
                     args = t.0.iter().map(|(_, v)| v.clone()).collect();
                 }
                 for (i, v) in args.into_iter().enumerate() {
-                    if inout == Some(i) && matches!(v, Value::Binding(_)) {
+                    if inout.contains(&i) && matches!(v, Value::Binding(_)) {
                         scope.define_wrapped(&format!("${i}"), v);
                     } else {
                         scope.define(&format!("${i}"), v);
@@ -1334,7 +1461,11 @@ impl Interp {
         ctx: &Ctx,
         exp: Option<&Ty>,
     ) -> R<Value> {
-        match t {
+        let mut args = args;
+        if let Some(v) = self.synthesized_codable(t, &mut args, span, ctx)? {
+            return Ok(v);
+        }
+        match t.base() {
             TypeRef::User(def) if def.declared => {
                 let def = Rc::clone(def);
                 self.construct_user(&def, args, span, ctx)
@@ -1465,7 +1596,7 @@ impl Interp {
         ))
     }
 
-    fn construct_user(
+    pub(crate) fn construct_user(
         &mut self,
         def: &Rc<TypeDef>,
         args: Vec<CallArg<'_>>,
@@ -1479,6 +1610,11 @@ impl Interp {
                 "runtime.type-mismatch",
                 format!("Protocol `{}` cannot be instantiated.", def.name),
             ));
+        }
+        // `Options()`: the empty option set.
+        let mut args = args;
+        if args.is_empty() && def.conforms_to("OptionSet") && def.inits.is_empty() {
+            args.push(CallArg::labeled("rawValue", Value::Int(0), span));
         }
         // Candidate initializers: explicit ones (inherited by classes that declare none),
         // then the memberwise / default initializer.
@@ -1505,7 +1641,6 @@ impl Interp {
         if chosen.is_none() && def.conforms_to("Layout") && args.last().is_some_and(|a| a.trailing)
         {
             // `FlowLayout(spacing: 6) { … }`: the layout, then its content.
-            let mut args = args;
             if let Some(content) = args.pop() {
                 let layout = self.construct_user(def, args, span, ctx)?;
                 return self.layout_view(layout, vec![content], span, ctx);
@@ -1582,7 +1717,12 @@ impl Interp {
         }
     }
 
-    fn enum_from_raw(&mut self, def: &Rc<TypeDef>, raw: Option<Value>, span: Span) -> R<Value> {
+    pub(crate) fn enum_from_raw(
+        &mut self,
+        def: &Rc<TypeDef>,
+        raw: Option<Value>,
+        span: Span,
+    ) -> R<Value> {
         let Some(raw) = raw else {
             return Ok(Value::Nil);
         };
@@ -1632,6 +1772,7 @@ impl Interp {
                 Some(Wrapper::Namespace) => Value::native("Namespace.ID", "init", None, Vec::new()),
                 // SwiftData is not simulated: a query finds no stored model.
                 Some(Wrapper::Query) => Value::array(Vec::new()),
+                _ if prop.lazy => Value::native(LAZY, "init", None, Vec::new()),
                 _ => match &prop.init {
                     Some(e) => {
                         let v = self.eval(e, &ctx, prop.ty.as_ref())?;
@@ -1665,6 +1806,45 @@ impl Interp {
                 fields,
             })))
         }
+    }
+
+    /// Evaluates the initial value of the lazy property `i` of `recv` if nothing has yet; an
+    /// object keeps it.
+    pub(crate) fn lazy_value(&mut self, recv: &Value, i: usize, span: Span) -> R<Option<Value>> {
+        let (def, field) = match recv {
+            Value::Struct(s) => (&s.ty, s.fields.get(i).cloned()),
+            Value::Object(o) => (
+                &o.ty,
+                o.fields.try_borrow().ok().and_then(|f| f.get(i).cloned()),
+            ),
+            _ => return Ok(None),
+        };
+        let Some(prop) = def.stored.get(i).filter(|p| p.lazy).cloned() else {
+            return Ok(None);
+        };
+        if !matches!(&field, Some(Value::Native(n)) if &*n.ty == LAZY) {
+            return Ok(None);
+        }
+        let Some(init) = &prop.init else {
+            return Ok(None);
+        };
+        let owner = self.prog.types.get(&prop.owner).cloned();
+        let ctx = self.type_ctx(prop.file, owner.or_else(|| Some(Rc::clone(def))));
+        ctx.scope.define("self", recv.clone());
+        self.enter_call(prop.file, span)?;
+        let r = self.eval(init, &ctx, prop.ty.as_ref());
+        self.leave_call();
+        let v = match &prop.ty {
+            Some(t) => crate::ops::coerce(r?, t),
+            None => r?,
+        };
+        if let Value::Object(o) = recv
+            && let Ok(mut fields) = o.fields.try_borrow_mut()
+            && let Some(slot) = fields.get_mut(i)
+        {
+            *slot = v.clone();
+        }
+        Ok(Some(v))
     }
 
     /// The storage of a property with a project property wrapper: the wrapper built from the
@@ -1795,6 +1975,18 @@ impl Interp {
             .or_else(|| Some(Rc::clone(def)));
         let ctx = self.type_ctx(init.file, owner);
         ctx.scope.define("self", selfv);
+        // `init<T: Entity>(entity: T.Type)`.
+        let generics: Vec<Str> = init
+            .decl
+            .generics
+            .iter()
+            .map(|g| Rc::from(g.name.as_str()))
+            .collect();
+        for (name, ty) in
+            self.infer_generics(&generics, &init.decl.params, None, &bound, None, &ctx)
+        {
+            ctx.scope.define(&name, ty);
+        }
         self.enter_call(init.file, span)?;
         let r = self
             .bind_params(&init.params, &init.decl.params, bound.values, &ctx)
@@ -1836,6 +2028,14 @@ impl Interp {
         };
         let selfv = self.self_value(ctx);
         if name == "init" {
+            let mut args = args;
+            if let Some(v) = self.decoder_argument(&mut args, ctx)?
+                && !self.has_decoder_init(&sup)
+            {
+                let mut selfv = selfv;
+                self.decode_super(&sup, &mut selfv, &v, span, ctx)?;
+                return Ok(Value::Void);
+            }
             let inits = sup.inits.clone();
             if inits.is_empty() {
                 return Ok(Value::Void);
@@ -1870,6 +2070,11 @@ impl Interp {
     ) -> R<Value> {
         match self.find_instance(def, name) {
             Some(members) => self.member_value(selfv, def, &members, name, span, ctx),
+            // `super.encode(to: encoder)`.
+            None if name == "encode" => Ok(Value::Func(Rc::new(Func::Builtin {
+                name: Rc::from(format!("Coding.encode:{}", def.name).as_str()),
+                recv: Some(selfv.clone()),
+            }))),
             None => Ok(Value::Func(Rc::new(Func::Builtin {
                 name: Rc::from("noop"),
                 recv: None,
@@ -2058,6 +2263,9 @@ fn value_score(interp: &Interp, ty: &Ty, v: &Value) -> i32 {
         }
         Value::Bool(_) if name == "Bool" => 3,
         Value::Date(_) if name == "Date" => 3,
+        Value::Decimal(_) if name == "Decimal" => 3,
+        Value::Data(_) if name == "Data" => 3,
+        Value::Uuid(_) if name == "UUID" => 3,
         Value::Binding(_) if name == "Binding" => 3,
         Value::Struct(s) if *s.ty.name == *name || s.ty.conforms_to(name) => 3,
         Value::Object(o) if *o.ty.name == *name || o.ty.conforms_to(name) => 3,
@@ -2070,6 +2278,8 @@ fn value_score(interp: &Interp, ty: &Ty, v: &Value) -> i32 {
         | Value::Bool(_)
         | Value::Binding(_)
         | Value::Native(_)
+        | Value::Decimal(_)
+        | Value::Data(_)
         | Value::Date(_) => {
             if interp
                 .api

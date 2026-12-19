@@ -22,14 +22,14 @@ MusicPlayer:
 OnboardingFlow: 
   symbol.unmapped: SF Symbol `water.waves` has no open-source equivalent in SwiftPeek's mapping; a neutral glyph is drawn.
 ProductCatalog: 
-  runtime.unknown-member: Cannot resolve `.convertFromSnakeCase` (no contextual type); it renders as a placeholder.
-  runtime.unknown-symbol: Cannot find `JSONDecoder` in scope; it renders as a placeholder.
+  symbol.unmapped: SF Symbol `frying.pan.fill` has no open-source equivalent in SwiftPeek's mapping; a neutral glyph is drawn.
+  symbol.unmapped: SF Symbol `lamp.desk.fill` has no open-source equivalent in SwiftPeek's mapping; a neutral glyph is drawn.
+  view.approximated: material `.regularMaterial` is approximated.
 ProfileEditor: 
   runtime.stubbed: `PhotosPicker` (PhotosUI) is not supported; it renders as a placeholder.
   runtime.unknown-member: Value of type String has no member `wholeMatch`; it renders as a placeholder.
   view.unsupported-modifier: Modifier `.textContentType` does not affect rendering yet; it is ignored.
 RecipeDetail: 
-  runtime.unknown-member: Cannot resolve `.tertiarySystemFill` (`UIColor`); it renders as a placeholder.
   runtime.unknown-modifier: Modifier `.visualEffect` is not supported yet; it is ignored.
 SettingsScreen: clean
 WeatherHome: 

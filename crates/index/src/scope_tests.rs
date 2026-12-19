@@ -298,6 +298,36 @@ fn an_unreadable_manifest_uses_swiftpm_conventions() {
     assert_eq!(diags[0].file, "Package.swift");
 }
 
+/// `products: XcodeSupport.products + […]` (Pocket Casts, WordPress): the Xcode target links a
+/// product whose name is computed.
+#[test]
+fn a_computed_product_of_a_local_package_brings_its_modules() {
+    let tmp = TempDir::new("computed-products");
+    tmp.write(
+        "Shop.xcodeproj/project.pbxproj",
+        r#"// !$*UTF8*$!
+{ objects = {
+    FR1 = {isa = PBXFileReference; path = App.swift; sourceTree = "<group>"; };
+    FR2 = {isa = PBXFileReference; lastKnownFileType = wrapper; path = Modules; sourceTree = SOURCE_ROOT; };
+    BF1 = {isa = PBXBuildFile; fileRef = FR1; };
+    G0 = {isa = PBXGroup; children = (FR1, FR2); sourceTree = "<group>"; };
+    SP1 = {isa = PBXSourcesBuildPhase; files = (BF1); };
+    T1 = {isa = PBXNativeTarget; name = Shop; buildPhases = (SP1); packageProductDependencies = (PP1); productType = "com.apple.product-type.application"; };
+    PP1 = {isa = XCSwiftPackageProductDependency; productName = XcodeTarget_Shop; };
+    P1 = {isa = PBXProject; mainGroup = G0; projectDirPath = ""; targets = (T1); };
+}; rootObject = P1; }"#,
+    );
+    tmp.write(
+        "Modules/Package.swift",
+        "import PackageDescription\nlet package = Package(name: \"Modules\", products: Support.products + [.library(name: \"Core\", targets: [\"Core\"])], targets: Support.targets + [.target(name: \"Core\"), .testTarget(name: \"CoreTests\", dependencies: [\"Core\"])])",
+    );
+    tmp.write("Modules/Sources/Core/Core.swift", "struct Core {}");
+    tmp.write("Modules/Tests/CoreTests/T.swift", "struct T {}");
+    let file = tmp.write("App.swift", "struct A {}");
+    let index = ProjectIndex::open(&file);
+    assert_eq!(index.scope().dependencies(), ["Core"]);
+}
+
 #[test]
 fn cyclic_and_broken_local_packages_terminate() {
     let tmp = TempDir::new("cycle");

@@ -150,9 +150,16 @@ pub const MODULES: &[ModuleInfo] = &[
         ],
     },
     ModuleInfo {
+        name: "Dispatch",
+        support: ModuleSupport::Supported,
+        note: "queued work runs on the virtual clock",
+        stubs: &[],
+    },
+    ModuleInfo {
         name: "Foundation",
         support: ModuleSupport::Supported,
-        note: "deterministic subset (dates, UUIDs, formatting)",
+        note: "deterministic subset (dates, UUIDs, data, JSON, decimals, units, formatters, localization \
+               defaults); no network and an empty disk",
         stubs: &[],
     },
     ModuleInfo {
@@ -172,6 +179,12 @@ pub const MODULES: &[ModuleInfo] = &[
             modifier("mapStyle"),
             modifier("mapControls"),
         ],
+    },
+    ModuleInfo {
+        name: "OSLog",
+        support: ModuleSupport::Supported,
+        note: "log calls are accepted and do nothing",
+        stubs: &[],
     },
     ModuleInfo {
         name: "Observation",
@@ -226,6 +239,12 @@ pub const MODULES: &[ModuleInfo] = &[
         stubs: &[],
     },
     ModuleInfo {
+        name: "Synchronization",
+        support: ModuleSupport::Partial,
+        note: "`Mutex` runs its closure; atomics are not modelled",
+        stubs: &[ty("Atomic"), ty("AtomicLazyReference")],
+    },
+    ModuleInfo {
         name: "UIKit",
         support: ModuleSupport::Unsupported,
         note: "UIKit views are not rendered; UIKit color names used from SwiftUI are supported",
@@ -249,6 +268,12 @@ pub const MODULES: &[ModuleInfo] = &[
         support: ModuleSupport::Unsupported,
         note: "web content is not rendered",
         stubs: &[view("WebView"), ty("WKWebView")],
+    },
+    ModuleInfo {
+        name: "os",
+        support: ModuleSupport::Supported,
+        note: "log calls are accepted and do nothing; locks run their closure",
+        stubs: &[],
     },
 ];
 

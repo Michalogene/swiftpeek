@@ -1704,6 +1704,11 @@ impl<'s> Lowerer<'s> {
         };
         let operand = self.expr(target);
         let kind = match op.as_str() {
+            // `Page<Product>.self`, split at the angle brackets (`binary_expr`).
+            "." if matches!(operand.kind, ExprKind::SelfRef) => ExprKind::ImplicitMember(Ident {
+                name: "self".to_owned(),
+                span: operand.span,
+            }),
             "." => return reroot_implicit(operand, span),
             "&" => ExprKind::InOut(Box::new(operand)),
             _ => ExprKind::Prefix {
@@ -1748,14 +1753,7 @@ impl<'s> Lowerer<'s> {
             .iter()
             .find(|(f, _)| *f == Some("op"))
             .map_or("", |(_, c)| self.text(*c).trim());
-        Expr {
-            kind: ExprKind::Binary {
-                op: BinaryOp::from_spelling(op),
-                lhs: Box::new(lhs),
-                rhs: Box::new(rhs),
-            },
-            span,
-        }
+        binary_expr(op, lhs, rhs, span)
     }
 
     fn assignment(&mut self, node: Node<'_>, span: Span) -> Expr {
@@ -3698,14 +3696,7 @@ fn build_chain(exprs: Vec<Expr>, ops: Vec<String>) -> Option<Expr> {
         let rhs = out.pop()?;
         let lhs = out.pop()?;
         let span = lhs.span.to(rhs.span);
-        out.push(Expr {
-            kind: ExprKind::Binary {
-                op: BinaryOp::from_spelling(&op),
-                lhs: Box::new(lhs),
-                rhs: Box::new(rhs),
-            },
-            span,
-        });
+        out.push(binary_expr(&op, lhs, rhs, span));
         Some(())
     }
     let mut exprs = exprs.into_iter();
@@ -3728,4 +3719,85 @@ fn build_chain(exprs: Vec<Expr>, ops: Vec<String>) -> Option<Expr> {
         reduce(&mut out, o)?;
     }
     out.pop()
+}
+
+/// `Page < Product` as the type `Page<Product>`.
+fn applied_type(e: &Expr) -> Option<Type> {
+    let ExprKind::Binary {
+        op: BinaryOp::Lt,
+        lhs,
+        rhs,
+    } = &e.kind
+    else {
+        return None;
+    };
+    let mut base = type_of_expr(lhs)?;
+    let arg = type_of_expr(rhs)?;
+    match &mut base.kind {
+        TypeKind::Named(parts) => parts.last_mut()?.args.push(arg),
+        _ => return None,
+    }
+    base.span = e.span;
+    Some(base)
+}
+
+/// An expression that spells a type: `Page`, `Catalog.Page`, `[Page]`.
+fn type_of_expr(e: &Expr) -> Option<Type> {
+    let named = |name: &Ident| TypeComponent {
+        name: name.clone(),
+        args: Vec::new(),
+    };
+    let kind = match &e.kind {
+        ExprKind::Type(t) => return Some(t.clone()),
+        ExprKind::Ident(n) if n.starts_with(char::is_uppercase) => {
+            TypeKind::Named(vec![named(&Ident {
+                name: n.clone(),
+                span: e.span,
+            })])
+        }
+        ExprKind::Member { base, name } if name.name.starts_with(char::is_uppercase) => {
+            match type_of_expr(base)?.kind {
+                TypeKind::Named(mut parts) => {
+                    parts.push(named(name));
+                    TypeKind::Named(parts)
+                }
+                _ => return None,
+            }
+        }
+        ExprKind::Array(items) => match items.as_slice() {
+            [item] => TypeKind::Array(Box::new(type_of_expr(item)?)),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some(Type { kind, span: e.span })
+}
+
+/// `lhs op rhs`. `Page<Product>.self` reads as `(Page < Product) > .self`, which means nothing
+/// else: it is the generic type.
+fn binary_expr(op: &str, lhs: Expr, rhs: Expr, span: Span) -> Expr {
+    if op == ">"
+        && let ExprKind::ImplicitMember(name) = &rhs.kind
+        && name.as_str() == "self"
+        && let Some(ty) = applied_type(&lhs)
+    {
+        return Expr {
+            kind: ExprKind::Member {
+                base: Box::new(Expr {
+                    kind: ExprKind::Type(ty),
+                    span: lhs.span,
+                }),
+                name: name.clone(),
+            },
+            span,
+        };
+    }
+    Expr {
+        kind: ExprKind::Binary {
+            op: BinaryOp::from_spelling(op),
+            lhs: Box::new(lhs),
+            rhs: Box::new(rhs),
+        },
+        span,
+    }
 }

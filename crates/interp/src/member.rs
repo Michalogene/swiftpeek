@@ -29,6 +29,25 @@ impl Interp {
                 if let Some(v) = self.static_member(t, name, span, ctx, exp)? {
                     return Ok(v);
                 }
+                // `Order.ID.self`: the associated type of `Identifiable` is the type of `id`.
+                if name == "ID"
+                    && let TypeRef::User(def) = t.base()
+                    && let Some(ty) = self.property_type(def, "id", 0)
+                {
+                    return Ok(self.type_value(&ty, ctx));
+                }
+                // `AppInfo.version` in `extension Store.AppInfo`: the enclosing scopes of an
+                // extension do not include the type it extends, so a top-level `AppInfo` is
+                // meant.
+                if let TypeRef::User(def) = t.base()
+                    && let Some((_, last)) = def.name.rsplit_once('.')
+                    && let Some(top) = self.prog.type_in(last, ctx.file).cloned()
+                    && !Rc::ptr_eq(&top, def)
+                    && let Some(v) =
+                        self.static_member(&TypeRef::User(top), name, span, ctx, exp)?
+                {
+                    return Ok(v);
+                }
                 Ok(self.opaque(
                     ctx.file,
                     span,
@@ -111,7 +130,11 @@ impl Interp {
             .map(Some)
     }
 
-    fn extension_members(&self, recv: &Value, name: &str) -> Option<(Rc<TypeDef>, Vec<Member>)> {
+    pub(crate) fn extension_members(
+        &self,
+        recv: &Value,
+        name: &str,
+    ) -> Option<(Rc<TypeDef>, Vec<Member>)> {
         for ty in self.type_names_of(recv) {
             if let Some(def) = self.prog.types.get(ty.as_str())
                 && !def.declared
@@ -161,6 +184,8 @@ impl Interp {
             Value::Set(_) => &["Set", "Collection", "Sequence"],
             Value::Dict(_) => &["Dictionary", "Collection", "Sequence"],
             Value::Date(_) => &["Date", "Comparable", "Equatable", "Hashable"],
+            Value::Decimal(_) => &["Decimal", "Numeric", "Comparable", "Equatable", "Hashable"],
+            Value::Data(_) => &["Data", "DataProtocol", "Collection", "Sequence"],
             Value::Uuid(_) => &["UUID", "Hashable"],
             Value::Range(_) => &["Range", "ClosedRange", "Collection", "Sequence"],
             Value::Native(n) => {
@@ -194,6 +219,9 @@ impl Interp {
                 _ => None,
             }
             .unwrap_or(Value::Void);
+            if let Some(v) = self.lazy_value(recv, i, span)? {
+                return Ok(v);
+            }
             let wrapper = def.stored.get(i).and_then(|p| p.wrapper);
             if !raw && wrapper.is_some_and(Wrapper::is_cell) {
                 return self.binding_get(&v, ctx.file, span);
@@ -240,6 +268,14 @@ impl Interp {
                 return Ok(Value::str(&crate::describe::description(recv)));
             }
             "hashValue" => return Ok(Value::Int(0)),
+            "localizedDescription" => return self.localized_description(recv, span, ctx),
+            // `value.encode(to: encoder)` of a type whose encoding is synthesized.
+            "encode" => {
+                return Ok(Value::Func(Rc::new(Func::Builtin {
+                    name: Rc::from("Coding.encode"),
+                    recv: Some(recv.clone()),
+                })));
+            }
             _ => {}
         }
         Ok(self.opaque(
@@ -253,6 +289,38 @@ impl Interp {
         ))
     }
 
+    /// `error.localizedDescription`: the `errorDescription` of a `LocalizedError`, else
+    /// Foundation's text for an error that says nothing.
+    fn localized_description(&mut self, recv: &Value, span: Span, ctx: &Ctx) -> R<Value> {
+        let def = match recv {
+            Value::Struct(s) => Rc::clone(&s.ty),
+            Value::Object(o) => Rc::clone(&o.ty),
+            Value::Enum(e) => Rc::clone(&e.ty),
+            _ => return Ok(Value::Nil),
+        };
+        if self.find_instance(&def, "errorDescription").is_some()
+            || def.field_index("errorDescription").is_some()
+        {
+            let v = self.get_member(recv, "errorDescription", span, ctx, None)?;
+            if !v.is_nil() {
+                return Ok(v);
+            }
+        }
+        let code = match recv {
+            Value::Enum(e) => {
+                e.ty.cases
+                    .iter()
+                    .position(|c| c.name == e.case)
+                    .unwrap_or(0)
+            }
+            _ => 1,
+        };
+        Ok(Value::str(&format!(
+            "The operation couldn’t be completed. (Preview.{} error {code}.)",
+            def.name
+        )))
+    }
+
     /// `true` if `v` has an instance member `name` (used for implicit `self`).
     pub(crate) fn has_instance_member(&self, v: &Value, name: &str) -> bool {
         let def = match v {
@@ -263,6 +331,7 @@ impl Interp {
             Value::Native(n) => {
                 // Implicit `self` in `extension View { func card() -> some View { modifier(…) } }`.
                 return self.extension_members(v, name).is_some()
+                    || (&*n.ty == "URL" && crate::url::has_member(n, name))
                     || !self.api.methods(&n.ty, name).is_empty()
                     || self.api.property(&n.ty, name).is_some()
                     || (crate::native::is_view(self, v)
@@ -373,7 +442,9 @@ impl Interp {
         let owner = self.prog.types.get(&c.owner).cloned();
         let mut ctx = self.type_ctx(c.file, owner);
         ctx.ret = c.ty.clone().map(Rc::new);
-        ctx.scope.define("self", selfv.clone());
+        if !matches!(selfv, Value::Void) {
+            ctx.scope.define("self", selfv.clone());
+        }
         self.enter_call(c.file, span)?;
         let r = if c.builder {
             self.eval_builder(&body.stmts, &ctx)
@@ -549,7 +620,7 @@ impl Interp {
         if matches!(name, "self" | "Type" | "init") {
             return Ok(Some(Value::Type(t.clone())));
         }
-        match t {
+        match t.base() {
             TypeRef::User(def) => {
                 if let Some(v) = self.user_static(def, name, span, ctx)? {
                     return Ok(Some(v));
@@ -573,6 +644,9 @@ impl Interp {
                 if let Some(n) = self.prog.types.get(nested.as_str()) {
                     return Ok(Some(Value::Type(TypeRef::User(Rc::clone(n)))));
                 }
+                if let Some(ty) = self.prog.aliases.get(nested.as_str()).cloned() {
+                    return Ok(Some(self.type_value(&ty, ctx)));
+                }
                 if !def.declared {
                     if let Some(v) = self.std_static(&def.name, name, span, ctx)? {
                         return Ok(Some(v));
@@ -591,11 +665,16 @@ impl Interp {
                 if let Some(def) = self.prog.types.get(nested.as_str()) {
                     return Ok(Some(Value::Type(TypeRef::User(Rc::clone(def)))));
                 }
+                // `String.LocalizationValue("…")`: an alias declared in an extension.
+                if let Some(ty) = self.prog.aliases.get(nested.as_str()).cloned() {
+                    return Ok(Some(self.type_value(&ty, ctx)));
+                }
                 if let Some(v) = self.std_static(n, name, span, ctx)? {
                     return Ok(Some(v));
                 }
                 Ok(self.native_static(n, name))
             }
+            TypeRef::Applied(_) => Ok(None),
         }
     }
 
@@ -799,6 +878,9 @@ impl Interp {
         let Some(var) = self.prog.vars.get(name).cloned() else {
             return Ok(self.unknown_symbol(name, span, ctx));
         };
+        if let Some(c) = &var.computed {
+            return self.call_getter(c, &Value::Void, span);
+        }
         if !self.globals_busy.insert(Rc::clone(&var.name)) {
             return Err(self.fault(
                 var.file,
@@ -1039,6 +1121,14 @@ impl Interp {
                     }
                 }
                 self.get_member(recv, name, span, ctx, None)
+            }
+            Value::Native(n)
+                if &*n.ty == "URL"
+                    && n.recv.is_none()
+                    && crate::url::is_method(name)
+                    && self.extension_members(recv, name).is_none() =>
+            {
+                Ok(crate::native::url_method(recv, name))
             }
             Value::Native(_) | Value::Type(_) | Value::Binding(_) | Value::Opaque(_) => {
                 self.get_member(recv, name, span, ctx, None)

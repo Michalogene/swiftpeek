@@ -54,7 +54,9 @@ impl Interp {
             | Value::Double(_)
             | Value::Str(_)
             | Value::Date(_)
-            | Value::Uuid(_) => v.clone(),
+            | Value::Uuid(_)
+            | Value::Decimal(_)
+            | Value::Data(_) => v.clone(),
             Value::Array(l) => Value::Array(Rc::new(self.port_list(l, p, d)?)),
             Value::Set(l) => Value::Set(Rc::new(self.port_list(l, p, d)?)),
             Value::Dict(dict) => {

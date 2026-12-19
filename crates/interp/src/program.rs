@@ -128,8 +128,13 @@ pub struct StoredProp {
     pub is_let: bool,
     /// Declared type.
     pub ty: Option<Ty>,
+    /// The type as written when the owner is generic (`[Item]` where `ty` is `[Any]`), which
+    /// decoding needs.
+    pub written: Option<Ty>,
     /// Initial value.
     pub init: Option<Rc<ast::Expr>>,
+    /// `lazy var`: the initial value is evaluated at the first access, with `self`.
+    pub lazy: bool,
     /// Property wrapper.
     pub wrapper: Option<Wrapper>,
     /// The wrapper attribute (`@Environment(\.dismiss)`, `@AppStorage("key")`).
@@ -278,6 +283,8 @@ pub struct GlobalVar {
     pub private: bool,
     /// Initial value.
     pub init: Option<Rc<ast::Expr>>,
+    /// Accessors of a computed variable (`var files: FileManager { .default }`).
+    pub computed: Option<Rc<ComputedDef>>,
     /// Declared type.
     pub ty: Option<Ty>,
     /// File.
@@ -330,6 +337,8 @@ pub struct TypeDef {
     pub is_property_wrapper: bool,
     /// `private` to its file.
     pub private: bool,
+    /// Names of its generic parameters, in order.
+    pub generics: Vec<Str>,
 }
 
 impl TypeDef {
@@ -622,18 +631,28 @@ impl Program {
             .and_then(|k| self.types.get(k))
     }
 
+    /// `true` for the files of the prelude (the last ones).
+    pub(crate) fn is_prelude(&self, file: FileId) -> bool {
+        usize::try_from(file).is_ok_and(|i| i + PRELUDE.len() >= self.files.len())
+    }
+
     /// Declared types (not extension-only ones), in name order.
     pub fn declared_types(&self) -> impl Iterator<Item = &Rc<TypeDef>> {
         self.types.values().filter(|t| t.declared)
     }
 
     fn build(mut files: Vec<SourceUnit>) -> Self {
-        // The prelude is the last file, so project files keep their ids and win on duplicates.
-        files.push(SourceUnit {
-            key: PRELUDE_KEY.to_owned(),
-            parsed: prelude(),
-            imports: Vec::new(),
-        });
+        // The prelude comes last, so project files keep their ids and win on duplicates.
+        files.extend(
+            PRELUDE
+                .iter()
+                .zip(prelude())
+                .map(|((key, _), parsed)| SourceUnit {
+                    key: (*key).to_owned(),
+                    parsed: Arc::clone(parsed),
+                    imports: Vec::new(),
+                }),
+        );
         let mut b = Build {
             types: BTreeMap::new(),
             funcs: BTreeMap::new(),
@@ -677,13 +696,59 @@ impl Program {
     }
 }
 
-/// Key of the interpreter prelude (`src/prelude.swift`).
-pub(crate) const PRELUDE_KEY: &str = "<prelude>";
+/// The interpreter prelude: several files, so that they are parsed in parallel.
+const PRELUDE: [(&str, &str); 6] = [
+    ("<prelude>/core", include_str!("prelude/core.swift")),
+    ("<prelude>/coding", include_str!("prelude/coding.swift")),
+    (
+        "<prelude>/formatting",
+        include_str!("prelude/formatting.swift"),
+    ),
+    ("<prelude>/units", include_str!("prelude/units.swift")),
+    ("<prelude>/services", include_str!("prelude/services.swift")),
+    ("<prelude>/system", include_str!("prelude/system.swift")),
+];
 
 /// The parsed prelude (parsed once per process).
-fn prelude() -> Arc<ParsedFile> {
-    static PRELUDE: OnceLock<Arc<ParsedFile>> = OnceLock::new();
-    Arc::clone(PRELUDE.get_or_init(|| Arc::new(parse_file(include_str!("prelude.swift")))))
+fn prelude() -> &'static [Arc<ParsedFile>] {
+    static PARSED: OnceLock<Vec<Arc<ParsedFile>>> = OnceLock::new();
+    PARSED.get_or_init(|| {
+        let slots: Vec<OnceLock<ParsedFile>> = PRELUDE.iter().map(|_| OnceLock::new()).collect();
+        std::thread::scope(|scope| {
+            for ((_, source), slot) in PRELUDE.iter().zip(&slots) {
+                // A thread that cannot start leaves its file to the line below.
+                let _ = std::thread::Builder::new()
+                    .name("swiftpeek-prelude".to_owned())
+                    .stack_size(swiftpeek_syntax::FRONTEND_STACK_SIZE)
+                    .spawn_scoped(scope, || slot.set(parse_file(source)));
+            }
+        });
+        PRELUDE
+            .iter()
+            .zip(slots)
+            .map(|((_, source), slot)| {
+                Arc::new(slot.into_inner().unwrap_or_else(|| parse_file(source)))
+            })
+            .collect()
+    })
+}
+
+/// Starts reading the bundled declarations (the registry and the prelude) in the background, so
+/// that they are ready when the project is. Optional: the first program waits for them anyway.
+pub fn warm_up() {
+    for work in [
+        || {
+            prelude();
+        },
+        || {
+            let _ = swiftpeek_api::api();
+        },
+    ] {
+        let _ = std::thread::Builder::new()
+            .name("swiftpeek-warm-up".to_owned())
+            .stack_size(swiftpeek_syntax::FRONTEND_STACK_SIZE)
+            .spawn(work);
+    }
 }
 
 fn imports_of(parsed: &ParsedFile) -> Vec<String> {
@@ -858,6 +923,17 @@ impl Build {
                     self.vars.insert(
                         Rc::clone(&name),
                         Rc::new(GlobalVar {
+                            computed: binding.is_computed().then(|| {
+                                Rc::new(ComputedDef {
+                                    name: Rc::clone(&name),
+                                    binding: Rc::new(binding.clone()),
+                                    ty: declared_type(binding),
+                                    owner: Rc::from(""),
+                                    is_static: false,
+                                    builder: decl.has_attr("ViewBuilder"),
+                                    file,
+                                })
+                            }),
                             name,
                             init: binding.init.clone().map(Rc::new),
                             ty: declared_type(binding),
@@ -952,6 +1028,12 @@ impl Build {
 
     fn extension(&mut self, file: FileId, decl: &Decl, t: &ast::TypeDecl) {
         let written = crate::eval::strip_module(t.name.name.as_str());
+        // `extension NSNotification.Name`: an alias stands for the type it names.
+        let target = match written.split_once('.') {
+            Some((head, rest)) => self.alias_target(head).map(|t| format!("{t}.{rest}")),
+            None => self.alias_target(written),
+        };
+        let written = target.as_deref().unwrap_or(written);
         // `extension Category` may name a nested type; prefer an exact match, then a type of
         // the system (`extension Color` next to a `Theme.Color`), then a unique nested type
         // with that last component.
@@ -983,6 +1065,19 @@ impl Build {
         }
         let is_protocol = builder.kind == TypeDeclKind::Protocol;
         self.members(file, &target, &t.members, is_protocol, false);
+    }
+
+    /// The type the alias `name` stands for, unless a type has that name.
+    fn alias_target(&self, name: &str) -> Option<String> {
+        if self.types.contains_key(name) {
+            return None;
+        }
+        match self.aliases.get(name)? {
+            Ty::Named { name: target, .. } if target != name => {
+                Some(crate::eval::strip_module(target).to_owned())
+            }
+            _ => None,
+        }
     }
 
     /// The key of the project type `name` (dotted or not) means in `file`.
@@ -1109,7 +1204,9 @@ impl Build {
                     let Some(b) = self.types.get_mut(owner) else {
                         return;
                     };
-                    let ty = declared_type(binding).map(|t| b.generics.apply(t));
+                    let written = declared_type(binding);
+                    let ty = written.clone().map(|t| b.generics.apply(t));
+                    let written = written.filter(|_| !b.generics.0.is_empty());
                     if computed {
                         let builder = m.has_attr("ViewBuilder")
                             || (&*name == "body" && !is_static && (view_owner || in_protocol));
@@ -1156,7 +1253,9 @@ impl Build {
                             name,
                             is_let: v.mutability == ast::Mutability::Let,
                             ty,
+                            written,
                             init: binding.init.clone().map(Rc::new),
+                            lazy: m.has_modifier("lazy") && binding.init.is_some(),
                             wrapper: wrapper_attr.as_ref().map(|(w, _)| *w),
                             wrapper_attr: wrapper_attr.map(|(_, a)| a),
                             observers: has_observers.then(|| Rc::new(binding.clone())),
@@ -1313,6 +1412,7 @@ impl Build {
             let owner = Some(&**name);
             for p in b.stored.iter_mut().filter_map(Rc::get_mut) {
                 fix(&mut p.ty, owner, p.file);
+                fix(&mut p.written, owner, p.file);
             }
             for i in b.inits.iter_mut().filter_map(Rc::get_mut) {
                 fix_params(&mut i.params, owner, i.file);
@@ -1490,6 +1590,13 @@ impl Build {
             is_view,
             is_property_wrapper: b.property_wrapper,
             private: b.private,
+            generics: b
+                .generics
+                .0
+                .iter()
+                .rev()
+                .map(|(n, _)| Rc::clone(n))
+                .collect(),
         });
         done.insert(Rc::clone(name), Rc::clone(&def));
         Some(def)
@@ -1618,7 +1725,7 @@ pub(crate) fn declared_type(binding: &ast::VarBinding) -> Option<Ty> {
 
 /// A type written as an expression (`[Item.ID]` parses as a literal when the name is
 /// qualified).
-fn type_expr(e: &ast::Expr) -> Option<Ty> {
+pub(crate) fn type_expr(e: &ast::Expr) -> Option<Ty> {
     let capitalized = |n: &str| n.starts_with(char::is_uppercase);
     match &e.kind {
         ast::ExprKind::Type(t) => Some(Ty::from_ast(t)),

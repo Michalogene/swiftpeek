@@ -169,6 +169,23 @@ pub struct Interp {
     pub(crate) cancelled: bool,
     /// The Swift symbols generated for the project's asset catalogs.
     pub(crate) asset_symbols: Rc<AssetSymbols>,
+    /// State of `drand48` (48 bits).
+    rand48: u64,
+    /// Reads a resource file of the project (the engine itself reads no file).
+    resources: Option<ResourceReader>,
+}
+
+/// Gives the bytes of a resource of the bundle by its path in it (`Data/seed.json`).
+#[derive(Clone)]
+pub struct ResourceReader(pub Rc<ReadResource>);
+
+/// Path in the bundle → bytes of the resource.
+type ReadResource = dyn Fn(&str) -> Option<Vec<u8>>;
+
+impl std::fmt::Debug for ResourceReader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ResourceReader")
+    }
 }
 
 /// The Swift symbols Xcode generates for a project's asset catalogs (Stage 14a): static
@@ -220,6 +237,8 @@ impl Interp {
             task_deadline: None,
             cancelled: false,
             asset_symbols: Rc::new(AssetSymbols::default()),
+            rand48: 0x1234_abcd_330e,
+            resources: None,
         }
     }
 
@@ -227,6 +246,54 @@ impl Interp {
     /// `Image(.logo)`); a project declaration of the same name still wins.
     pub fn set_asset_symbols(&mut self, symbols: AssetSymbols) {
         self.asset_symbols = Rc::new(symbols);
+    }
+
+    /// Sets what reads the resource files of the bundle (`Data(contentsOf:)`).
+    pub fn set_resource_reader(&mut self, reader: ResourceReader) {
+        self.resources = Some(reader);
+    }
+
+    /// The bytes of the bundle resource a file URL or path names.
+    pub(crate) fn resource(&self, url: &str) -> Option<Vec<u8>> {
+        let path = url.strip_prefix("file://").unwrap_or(url);
+        let name = path.strip_prefix(crate::foundation::BUNDLE_ROOT)?;
+        let name = crate::url::decode(name.trim_start_matches('/'))?;
+        let reader = self.resources.as_ref()?;
+        (reader.0)(&name)
+    }
+
+    /// `Data(contentsOf:)`: a resource of the bundle, else the error of Foundation for a
+    /// missing file or, for a web address, for a device without network.
+    pub(crate) fn read_resource(&mut self, v: &Value, span: Span, ctx: &Ctx) -> R<Value> {
+        let url = match v {
+            Value::Native(n) => crate::url::absolute(n),
+            Value::Str(s) => s.to_string(),
+            _ => return Ok(Value::Nil),
+        };
+        if let Some(bytes) = self.resource(&url) {
+            self.check_str(bytes.len(), ctx.file, span)?;
+            return Ok(Value::data(&bytes));
+        }
+        let e = if url.starts_with("http") {
+            self.prelude_call("_offline", Vec::new(), span, ctx)?
+        } else {
+            let name = url.rsplit('/').next().unwrap_or(&url);
+            self.prelude_call("_missingFile", vec![Value::str(name)], span, ctx)?
+        };
+        Err(Flow::Throw(e))
+    }
+
+    /// `srand48(seed)`.
+    pub(crate) fn seed48(&mut self, seed: i64) {
+        let low = u64::from_ne_bytes(seed.to_ne_bytes()) & 0xffff_ffff;
+        self.rand48 = (low << 16) | 0x330e;
+    }
+
+    /// The next 48 bits of the `drand48` family (the generator POSIX specifies).
+    pub(crate) fn next48(&mut self) -> u64 {
+        self.rand48 =
+            self.rand48.wrapping_mul(0x0005_deec_e66d).wrapping_add(0xb) & 0xffff_ffff_ffff;
+        self.rand48
     }
 
     /// The value of a generated asset symbol `name` looked up on type `ty` (`None`: any
