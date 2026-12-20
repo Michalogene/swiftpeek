@@ -66,13 +66,16 @@ Windows 11, 2026-12-20. Debug tests: **1 077 passed**, 1 ignored, 0 failed. fmt 
 Older code (111 files): 27 grey, 14 clean (38 and 13 in 18a). Against 0.3.0: 146 files better, 15 worse (listed
 by the survey). No panic, no timeout.
 
+CI is green on Windows and Linux for the code commit, release budgets (size, startup, idle CPU, RAM) included.
+The conformance run against the iOS Simulator is green too.
+
 Fuzzing, 60 s and 4 jobs each: `eval` 17 606 inputs, `project` 3 476, `render` 23 954, no failure.
 
 Times with the `survey` profile (no LTO), one process at a time, against the last executable of 18a:
 - `swiftpeek render` of a small screen: 89 → 92 ms (median of 30).
 - Cold open, whole command, median of 3: DuckDuckGo 2.97 → 3.01 s, Firefox 2.11 → 2.13 s, Pocket Casts
   1.36 → 1.36 s.
-- The same executable grows from 18.5 to 18.8 MB; the release executable was not built here (budget: 20 MiB).
+- The same executable grows from 18.5 to 18.8 MB; the release one is checked by CI (budget: 20 MiB).
 
 ## Pointers for Stage 19a
 - Causes in the recent projects, files / grey files: `UIColor` 80/8 (`dynamicProvider:` 49/3, then `_:` and
