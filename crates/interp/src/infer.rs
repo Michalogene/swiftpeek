@@ -136,6 +136,10 @@ impl Interp {
                         .map(|t| own(t, &def));
                 }
                 let base = self.type_at(base, ctx, depth + 1)?;
+                if name.name == "data" && base.unwrap_optional().name() == Some("String") {
+                    // `json.data(using: .utf8)`.
+                    return Some(Ty::Optional(Box::new(Ty::named("Data"))));
+                }
                 let def = self.find_user_type(base.unwrap_optional().name()?, ctx)?;
                 self.in_hierarchy(&def, |d| {
                     d.members.get(name.name.as_str()).and_then(|m| result(m))

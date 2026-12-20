@@ -13,12 +13,19 @@ All notable changes to SwiftPeek are listed here. The format follows
   `NSLocalizedString`, `String.LocalizationValue`, `srand48` / `drand48`.
 - Services that answer like an idle offline device: `Logger`, locks, `NotificationCenter`, `DispatchQueue`,
   `FileManager`, `UserDefaults`, `URLSession` (every request fails with "not connected to the internet").
+- State (ADR-0031): SwiftData in memory (`@Model`, `@Query`, `ModelContainer`, `modelContext`, relationships,
+  `#Predicate`), keys added to `EnvironmentValues` and `@Entry`, `StateObject(wrappedValue:)`, and Combine
+  (subjects, `$published`, timers, operators, `onReceive`) on virtual time.
 - Resources of the project are found by `Bundle.url(forResource:)` and can be decoded.
 
 ### Fixed
 - Every live preview of the surveyed projects is found (previews in extensions, under `if #available`…).
 - Language: `#if` in modifier chains, names seen from a file, local types, custom property wrappers, `lazy`
   and computed globals, extensions of aliased and nested types, module-qualified names (ADR-0029).
+- Language: `Button("Save", action: save)` with a method, optional calls (`onTap?()`), local functions used
+  before their declaration, `@autoclosure`, names such as `items(with:)`, subscripts in extensions, a variable
+  named `copy`, labels and default values in enum cases.
+- An icon-only `Label` keeps its title for VoiceOver, the UI tree and `tap`.
 - A view that contains itself no longer takes up to a minute when its inputs hold unknown values.
 - A value that cannot be computed shows `…` instead of a diagnostic drawn as text.
 - Large projects open faster (DuckDuckGo: 4.2 s to 2.7 s when measured for Stage 17).

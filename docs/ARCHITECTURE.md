@@ -127,11 +127,11 @@ returned to every client. A screenshot is always of a settled generation.
   (`ProjectIndex::set_file`).
 - Discovers `#Preview { }`, `#Preview("Name", traits: …) { }` (several per file), legacy
   `PreviewProvider`, and `@main struct …: App`. Without previews, a target view can be named.
-- Imports: `SwiftUI`, `Foundation`, `Observation` are supported; `Combine` and `Charts`
-  (static charts, ADR-0018) are partial (`import.partial` info). `UIKit`, `MapKit`,
-  `SwiftData`, `PhotosUI`, `AVKit`, … produce an `import.unsupported` warning, and a **module
-  stub registry** maps their well-known symbols (`Map`, `Marker`, `UIImage`, `@Model`,
-  `@Query`, `PhotosPicker`, `BarPlot`, …) to stubs with meaningful placeholders instead of
+- Imports: `SwiftUI`, `Foundation`, `Observation` are supported; `Combine`, `SwiftData`
+  (in memory, ADR-0031) and `Charts` (static charts, ADR-0018) are partial (`import.partial` info).
+  `UIKit`, `MapKit`, `PhotosUI`, `AVKit`, … produce an `import.unsupported` warning, and a **module
+  stub registry** maps their well-known symbols (`Map`, `Marker`, `UIImage`,
+  `PhotosPicker`, `BarPlot`, …) to stubs with meaningful placeholders instead of
   "unknown identifier".
 
 ### 4.3 Interpreter (`crates/interp`)

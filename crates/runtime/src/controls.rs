@@ -15,7 +15,7 @@ use swiftpeek_render::Color;
 use swiftpeek_text::TextStyle;
 
 use crate::build::{
-    Builder, ButtonStyle, Env, LabelStyle, PickerStyle, ProgressStyle, ToggleStyle, is_closure,
+    Builder, ButtonStyle, Env, LabelStyle, PickerStyle, ProgressStyle, ToggleStyle, is_function,
     member_name, quote, text_content, text_of_value,
 };
 use crate::interact::{Action, Field};
@@ -79,6 +79,7 @@ impl Builder<'_> {
             }
             let icon_node = self.symbol_node(&icon, &bar_env, &format!("{p}/icon"), None);
             if icon_only {
+                self.hidden_title(icon_node, title);
                 return vec![icon_node];
             }
             let text = self.text_node(&title.unwrap_or_default(), env, &format!("{p}/title"));
@@ -103,6 +104,14 @@ impl Builder<'_> {
         match n.arg("label").cloned() {
             Some(l) => self.build_arg(&l, env, &format!("{p}/label")),
             None => Vec::new(),
+        }
+    }
+
+    /// Records the title an icon-only label does not draw: VoiceOver reads it, and a tap can
+    /// name it.
+    fn hidden_title(&mut self, icon: NodeId, title: Option<String>) {
+        if let Some(t) = title.filter(|t| !t.is_empty()) {
+            self.prop(icon, crate::HIDDEN_TITLE, quote(&t));
         }
     }
 
@@ -271,7 +280,7 @@ impl Builder<'_> {
         if env.disabled {
             return;
         }
-        let action = n.arg("action").filter(|a| is_closure(a)).cloned();
+        let action = n.arg("action").filter(|a| is_function(a)).cloned();
         if action.is_some() || env.close.is_some() {
             self.register(
                 p,
@@ -332,9 +341,13 @@ impl Builder<'_> {
                 (Rc::from("role"), role),
             ],
         );
+        let outer_values = self.interp.set_environment(env.values.clone());
+        let style = self.inject(style, env);
+        let style = self.bind_state(style, &format!("{p}.style"));
         let body = self
             .interp
-            .call_method(style, "makeBody", vec![("configuration", config)]);
+            .call_method(&style, "makeBody", vec![("configuration", config)]);
+        self.interp.set_environment(outer_values);
         let mut e = env.clone();
         e.custom_button = None;
         e.foreground = env.foreground.clone();
@@ -488,7 +501,14 @@ impl Builder<'_> {
         };
         let icon_only = env.in_bar || env.label_style == LabelStyle::IconOnly;
         let kids = match (icon, env.label_style) {
-            (Some(i), _) if icon_only => vec![i],
+            (Some(i), _) if icon_only => {
+                let title = match n.arg("title") {
+                    Some(Value::Str(s)) => Some(s.to_string()),
+                    _ => None,
+                };
+                self.hidden_title(i, title);
+                vec![i]
+            }
             (_, LabelStyle::TitleOnly) | (None, _) => vec![title],
             (Some(i), _) if row_label => {
                 let column = self.theme.list.icon_width;
@@ -1223,7 +1243,7 @@ impl Builder<'_> {
                     .cloned();
                 let closure = n
                     .arg(if up { "onIncrement" } else { "onDecrement" })
-                    .filter(|a| is_closure(a))
+                    .filter(|a| is_function(a))
                     .cloned();
                 if binding.is_some() || closure.is_some() {
                     self.make_tappable(

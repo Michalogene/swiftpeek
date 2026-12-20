@@ -5,9 +5,6 @@ expression: report
 ChatScreen: 
   view.approximated: material `.bar` is approximated.
 ExpenseList: 
-  runtime.stubbed: Modifier `.modelContainer` (SwiftData) has no effect in SwiftPeek; it is ignored.
-  runtime.stubbed: `ModelContainer` (SwiftData) is not supported; its values are inert and its calls do nothing.
-  runtime.unsupported: Environment value `\.modelContext` is not modelled yet; it renders as a placeholder.
   view.approximated: material `.bar` is approximated.
 HabitDashboard: 
   runtime.unknown-member: No overload of `AxisMarkValues.stride` takes the arguments (by:count:); it renders as a placeholder.

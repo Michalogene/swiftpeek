@@ -2,7 +2,7 @@
 source: crates/interp/src/tests/corpus.rs
 expression: report(&results)
 ---
-=== AppearanceSettingsView.swift preview 0 (294 steps)
+=== AppearanceSettingsView.swift preview 0 (295 steps)
 AppearanceSettingsView(theme: "System", textScale: 1.0, accentIndex: 0, boldText: false, accents: [Color.blue, Color.purple, Color.pink, Color.orange, Color.green])
   NavigationStack
     root:
@@ -103,7 +103,7 @@ AppearanceSettingsView(theme: "System", textScale: 1.0, accentIndex: 0, boldText
               .foregroundStyle(Color.blue)
           Toggle("Bold Text", isOn: Binding(false))
         .navigationTitle("Appearance")
-=== AppearanceSettingsView.swift preview 1 (296 steps)
+=== AppearanceSettingsView.swift preview 1 (297 steps)
 AppearanceSettingsView(theme: "System", textScale: 1.0, accentIndex: 0, boldText: false, accents: [Color.blue, Color.purple, Color.pink, Color.orange, Color.green])
   NavigationStack
     root:

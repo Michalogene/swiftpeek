@@ -230,6 +230,68 @@ pub fn proposal_of(v: &Value) -> Option<Proposal> {
     })
 }
 
+/// The parts of a geometry value that can be assigned, with their numbers.
+fn parts(v: &Value) -> Option<Vec<(&'static str, f64)>> {
+    let n = native(v)?;
+    let number = |name: &str| {
+        n.arg(name)
+            .and_then(num)
+            .or_else(|| member(n, name).as_ref().and_then(num))
+    };
+    let names: &[&'static str] = match &*n.ty {
+        "CGPoint" => &["x", "y"],
+        "CGSize" => &["width", "height"],
+        "EdgeInsets" => &["top", "leading", "bottom", "trailing"],
+        "CGRect" => {
+            let (x, y, w, h) = rect_of(v)?;
+            return Some(vec![("x", x), ("y", y), ("width", w), ("height", h)]);
+        }
+        "UnitPoint" => {
+            let (x, y) = unit_point_of(v)?;
+            return Some(vec![("x", x), ("y", y)]);
+        }
+        _ => return None,
+    };
+    names.iter().map(|k| Some((*k, number(k)?))).collect()
+}
+
+/// The part `name` of a geometry value, if it can be assigned.
+pub(crate) fn part(v: &Value, name: &str) -> Option<Value> {
+    let parts = parts(v)?;
+    if matches!(v, Value::Native(n) if &*n.ty == "CGRect") {
+        let (x, y, w, h) = rect_of(v)?;
+        return match name {
+            "origin" => Some(point_value(x, y)),
+            "size" => Some(size_value(w, h)),
+            _ => None,
+        };
+    }
+    parts
+        .iter()
+        .find(|(k, _)| *k == name)
+        .map(|(_, d)| Value::Double(*d))
+}
+
+/// `v` with another part `name`.
+pub(crate) fn with_part(v: &Value, name: &str, part: &Value) -> Option<Value> {
+    let mut parts = parts(v)?;
+    let n = native(v)?;
+    if &*n.ty == "CGRect" {
+        let (x, y, w, h) = rect_of(v)?;
+        return match name {
+            "origin" => point_of(part).map(|(x, y)| rect_value(x, y, w, h)),
+            "size" => size_of(part).map(|(w, h)| rect_value(x, y, w, h)),
+            _ => None,
+        };
+    }
+    parts.iter_mut().find(|(k, _)| *k == name)?.1 = num(part)?;
+    let args = parts
+        .into_iter()
+        .map(|(k, d)| (key(k), Value::Double(d)))
+        .collect();
+    Some(Value::native(&n.ty, "init", None, args))
+}
+
 /// Computed properties of geometry values (`rect.midX`, `proposal.width`), `None` for other
 /// members.
 #[must_use]
@@ -252,6 +314,25 @@ pub fn member(n: &NativeValue, name: &str) -> Option<Value> {
                 "isEmpty" => Value::Bool(w == 0.0 || h == 0.0),
                 _ => return None,
             })
+        }
+        "Angle" => {
+            let radians = match &*n.member {
+                "zero" => 0.0,
+                _ => match (n.arg("radians"), n.arg("degrees")) {
+                    (Some(r), _) => num(r)?,
+                    (_, Some(d)) => num(d)?.to_radians(),
+                    _ => return None,
+                },
+            };
+            match name {
+                "radians" => Some(Value::Double(radians)),
+                // The value as written: `Angle(degrees: 30).degrees` is 30.
+                "degrees" => Some(Value::Double(match n.arg("degrees") {
+                    Some(d) => num(d)?,
+                    None => radians.to_degrees(),
+                })),
+                _ => None,
+            }
         }
         "CGPoint" if n.member.as_ref() == "zero" => match name {
             "x" | "y" => Some(Value::Double(0.0)),

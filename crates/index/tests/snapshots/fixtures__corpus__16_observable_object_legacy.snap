@@ -15,4 +15,4 @@ LegacyAccountView.swift
   preview 1 "Dark" from LegacyAccountView_Previews[1] @64:13
 
 diagnostics: 1
-  LegacyAccountView.swift:2:1-2:15  info import.partial [semantic]  Module 'Combine' is partially supported: ObservableObject and @Published are supported; publishers are inert. (hint: Unsupported symbols render as placeholders.)
+  LegacyAccountView.swift:2:1-2:15  info import.partial [semantic]  Module 'Combine' is partially supported: publishers run on the session's virtual time, without back-pressure. (hint: Unsupported symbols render as placeholders.)

@@ -13,7 +13,7 @@ use swiftpeek_layout::{Alignment, Edges, FlexFrame, HAlign, Insets, Kind, VAlign
 use swiftpeek_render::Color;
 use swiftpeek_text::{TextAlign, TextStyle};
 
-use crate::build::{Builder, Env, is_closure, member_name, text_content, text_of_value};
+use crate::build::{Builder, Env, is_function, member_name, text_content, text_of_value};
 use crate::interact::{Action, Scope, TransitionKind};
 use crate::style::{FontBase, FontDesc, native};
 use crate::tree::{Draw, Fill, NodeId, ShapeKind, ViewNode};
@@ -163,7 +163,7 @@ impl Builder<'_> {
             message,
             item,
             binding,
-            on_dismiss: n.arg("onDismiss").filter(|a| is_closure(a)).cloned(),
+            on_dismiss: n.arg("onDismiss").filter(|a| is_function(a)).cloned(),
             scope: self.scope.clone(),
             env: env.clone(),
             menu: Vec::new(),
@@ -208,7 +208,7 @@ impl Builder<'_> {
                         checked: false,
                         destructive: role.as_deref() == Some("destructive"),
                         action: Some(Action::Run {
-                            closure: b.arg("action").filter(|a| is_closure(a)).cloned(),
+                            closure: b.arg("action").filter(|a| is_function(a)).cloned(),
                             close: Some(key.to_owned()),
                         }),
                     });
@@ -355,6 +355,7 @@ impl Builder<'_> {
         let mut e = Env::new(env.scheme);
         e.dynamic_type = env.dynamic_type;
         e.objects.clone_from(&env.objects);
+        e.values.clone_from(&env.values);
         e.tint = env.tint;
         e
     }
@@ -485,7 +486,7 @@ impl Builder<'_> {
                     buttons.push(DialogButton {
                         title,
                         role: b.arg("role").and_then(native).map(|r| r.member.to_string()),
-                        closure: b.arg("action").filter(|a| is_closure(a)).cloned(),
+                        closure: b.arg("action").filter(|a| is_function(a)).cloned(),
                         path,
                     });
                 }
@@ -505,7 +506,7 @@ impl Builder<'_> {
             return Vec::new();
         };
         let m = match &pres.item {
-            Some(item) if !self.interp.is_lazy_builder(&m) && is_closure(&m) => {
+            Some(item) if !self.interp.is_lazy_builder(&m) && is_function(&m) => {
                 self.interp.call_closure(&m, vec![item.clone()])
             }
             _ => self.content_value(&m),

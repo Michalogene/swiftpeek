@@ -939,7 +939,10 @@ impl Interp {
         };
         let args = args
             .into_iter()
-            .map(|(l, v)| CallArg::labeled(l, v, span))
+            .map(|(l, v)| match l {
+                "" => CallArg::value(v, span),
+                l => CallArg::labeled(l, v, span),
+            })
             .collect();
         self.construct_user(&def, args, span, ctx)
     }

@@ -275,6 +275,20 @@ impl Rendered {
     }
 }
 
+/// Property of an icon whose label has a title that is not drawn (`.labelStyle(.iconOnly)`, a
+/// bar button).
+pub const HIDDEN_TITLE: &str = "title";
+
+/// The title recorded on an icon under [`HIDDEN_TITLE`].
+#[must_use]
+pub fn hidden_title(n: &ViewNode) -> Option<&str> {
+    if !matches!(n.draw, Draw::Symbol { .. } | Draw::Image { .. }) {
+        return None;
+    }
+    let (_, v) = n.props.iter().find(|(k, _)| k == HIDDEN_TITLE)?;
+    Some(v.trim_matches('"'))
+}
+
 /// Finds a node of `tree` on screen (see [`Rendered::find`]).
 fn find_node(tree: &ViewTree, locator: &str) -> Option<NodeId> {
     let visible = interact::visible(tree);
@@ -293,6 +307,7 @@ fn find_node(tree: &ViewTree, locator: &str) -> Option<NodeId> {
     }
     by(&|n| n.id == locator)
         .or_else(|| by(&|n| matches!(&n.draw, Draw::Text(t) if t.text == locator)))
+        .or_else(|| by(&|n| hidden_title(n) == Some(locator)))
         .or_else(|| by(&|n| matches!(&n.draw, Draw::Text(t) if t.text.contains(locator))))
         .or_else(|| by(&|n| matches!(&n.draw, Draw::Symbol { name, .. } if name == locator)))
         .or_else(|| by(&|n| n.name == locator))
@@ -323,6 +338,7 @@ struct Effects {
     appear: Vec<build::AppearEvent>,
     disappear: Vec<(String, Value, Scope)>,
     changes: Vec<build::ChangeEvent>,
+    receivers: Vec<build::ReceiveEvent>,
 }
 
 /// One build: the tree, its frames, the builder's diagnostics and effects.
@@ -760,6 +776,7 @@ impl Session {
             appear: std::mem::take(&mut builder.appear),
             disappear: std::mem::take(&mut builder.disappear),
             changes: std::mem::take(&mut builder.changes),
+            receivers: std::mem::take(&mut builder.receivers),
         };
         drop(builder);
         // The focused field went away: nothing is focused.
@@ -778,6 +795,7 @@ impl Session {
     /// Runs what the last build asks for: `onAppear` / `task` of views that appeared,
     /// `onDisappear` of views that went away, `onChange` of values that changed, deferred
     /// work that is due. `true` if any user code ran (the state may have changed).
+    #[allow(clippy::too_many_lines)]
     fn run_effects(&mut self, effects: Effects, new_sheets: bool) -> bool {
         let mut ran = new_sheets;
         // onAppear / task, once per appearance.
@@ -829,8 +847,40 @@ impl Session {
             self.call_in(&c.scope, &c.action, args);
             ran = true;
         }
+        ran |= self.run_receivers(&effects.receivers);
         // Work due now (`DispatchQueue.main.async`, a `Task {}` started by an action).
         ran |= self.run_due_jobs(self.interp.clock());
+        ran
+    }
+
+    /// Subscribes the `onReceive(_:)` that appeared, cancels those that went away, and calls the
+    /// actions with what was published since the last build.
+    fn run_receivers(&mut self, receivers: &[build::ReceiveEvent]) -> bool {
+        let keys: BTreeSet<&str> = receivers.iter().map(|r| r.key.as_str()).collect();
+        let mut gone = Vec::new();
+        self.ui.receivers.retain(|k, v| {
+            let here = keys.contains(k.as_str());
+            if !here {
+                gone.push(v.clone());
+            }
+            here
+        });
+        for r in gone {
+            self.interp.call_method(&r, "cancel", Vec::new());
+        }
+        for r in receivers {
+            if !self.ui.receivers.contains_key(&r.key) {
+                let v = self.interp.subscribe(&r.key, &r.publisher);
+                self.ui.receivers.insert(r.key.clone(), v);
+            }
+        }
+        let mut ran = false;
+        for (key, value) in self.interp.take_received() {
+            if let Some(r) = receivers.iter().find(|r| r.key == key) {
+                self.call_in(&r.scope, &r.action, vec![value]);
+                ran = true;
+            }
+        }
         ran
     }
 
@@ -1204,6 +1254,9 @@ impl Session {
         while end - t > 1e-9 {
             let next = (t + frame).min(end);
             self.run_due_jobs(next);
+            for work in self.interp.step_ticks(next - t) {
+                self.call_in(&Scope::Root, &work, Vec::new());
+            }
             #[allow(clippy::cast_possible_truncation)]
             let dt = (next - t) as f32;
             self.step_momentum(dt);

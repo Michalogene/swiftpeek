@@ -54,10 +54,10 @@ ToolbarView @ 0 20 375×647
                 HStack @ 16 624 81.5×37.5
                   Button @ 16 624 33×37.5
                     .padding @ 16 624 33×37.5
-                      Image(systemName: "square.and.arrow.up") @ 20 628 25×29.5
+                      Image(systemName: "square.and.arrow.up", title: "Share") @ 20 628 25×29.5
                   Button @ 65 625 32.5×35.5
                     .padding @ 65 625 32.5×35.5
-                      Image(systemName: "trash") @ 69 629 24.5×27.5
+                      Image(systemName: "trash", title: "Delete") @ 69 629 24.5×27.5
                 Spacer @ 97.5 642.5 261.5×0
           BarBackground @ 0 618 375×49
         Divider @ 0 618 375×0.5

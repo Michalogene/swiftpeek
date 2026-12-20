@@ -10,7 +10,7 @@ use swiftpeek_syntax::ast::{AccessorKind, Arg};
 
 use crate::interp::{Ctx, Interp, R};
 use crate::place::{dict_key, field_of};
-use crate::program::{ComputedDef, FuncDef, Member, TypeDef, Wrapper};
+use crate::program::{ComputedDef, FuncDef, Member, SubscriptDef, TypeDef, Wrapper};
 use crate::value::{BindingValue, EnumValue, Func, PathComp, TypeRef, Value};
 
 impl Interp {
@@ -75,6 +75,7 @@ impl Interp {
             },
             Value::Tuple(t) => match t.element(name) {
                 Some(v) => Ok(v.clone()),
+                None if t.lacks_date_field(name) => Ok(Value::Nil),
                 None => self.builtin_member(recv, name, span, ctx),
             },
             Value::Native(_) => self.native_member(recv, name, span, ctx),
@@ -83,6 +84,14 @@ impl Interp {
     }
 
     fn builtin_member(&mut self, recv: &Value, name: &str, span: Span, ctx: &Ctx) -> R<Value> {
+        // `items.count` next to `extension Sequence { func count(where:) }`.
+        if self
+            .extension_members(recv, name)
+            .is_some_and(|(_, ms)| ms.iter().all(|m| matches!(m, Member::Method(_))))
+            && let Some(v) = self.std_property(recv, name, span, ctx)?
+        {
+            return Ok(v);
+        }
         if let Some(v) = self.extension_member(recv, name, span, ctx)? {
             return Ok(v);
         }
@@ -227,7 +236,7 @@ impl Interp {
                 return self.binding_get(&v, ctx.file, span);
             }
             if !raw
-                && wrapper == Some(Wrapper::Custom)
+                && matches!(wrapper, Some(Wrapper::Custom | Wrapper::Query))
                 && matches!(v, Value::Struct(_) | Value::Object(_) | Value::Enum(_))
             {
                 return self.get_member(&v, "wrappedValue", span, ctx, None);
@@ -239,8 +248,26 @@ impl Interp {
         {
             return Ok(b);
         }
-        if let Some(members) = self.find_instance(&def, name) {
+        if let Some(mut members) = self.find_instance(&def, name) {
+            // `var items` next to `func items(with:)`: a name without a call is the property.
+            if members.iter().any(|m| matches!(m, Member::Computed(_))) {
+                members.retain(|m| !matches!(m, Member::Method(_)));
+            }
             return self.member_value(recv, &def, &members, name, span, ctx);
+        }
+        if let Value::Object(o) = recv {
+            if self.synthesizes_will_change(recv, name) {
+                return self.publisher_of(o, name, span, ctx);
+            }
+            if let Some(v) = self.model_member(o, name, span, ctx)? {
+                return Ok(v);
+            }
+        }
+        // A key of SwiftUI read by an extension of the project (`horizontalSizeClass`).
+        if &*def.name == "EnvironmentValues"
+            && let Some(v) = self.device_value(name)
+        {
+            return Ok(v);
         }
         if let Value::Enum(e) = recv {
             match name {
@@ -356,7 +383,9 @@ impl Interp {
         if let Some(rest) = name.strip_prefix('$') {
             return def.field_index(rest).is_some();
         }
-        matches!(v, Value::Enum(_)) && name == "rawValue"
+        (matches!(v, Value::Enum(_)) && name == "rawValue")
+            || self.synthesizes_will_change(v, name)
+            || matches!(v, Value::Object(o) if crate::swiftdata::is_model_member(o, name))
     }
 
     /// Instance members named `name`: the type's own, then its superclasses', then default
@@ -527,11 +556,14 @@ impl Interp {
                     Wrapper::ObservedObject
                     | Wrapper::StateObject
                     | Wrapper::EnvironmentObject
-                    | Wrapper::Bindable
-                    | Wrapper::Published,
+                    | Wrapper::Bindable,
                 ),
                 v,
             ) => Some(Value::Binding(Rc::new(BindingValue::Constant(v)))),
+            (Some(Wrapper::Published), v) => Some(match selfv {
+                Value::Object(o) => self.publisher_of(o, name, span, ctx)?,
+                _ => v,
+            }),
             (Some(Wrapper::Custom), v)
                 if matches!(v, Value::Struct(_) | Value::Object(_) | Value::Enum(_)) =>
             {
@@ -802,13 +834,13 @@ impl Interp {
 
     /// The static member `name` of `def` or of a protocol it conforms to.
     pub(crate) fn find_static_member(&self, def: &Rc<TypeDef>, name: &str) -> Option<Member> {
-        if let Some(m) = def.statics.get(name).and_then(|ms| ms.first()) {
+        if let Some(m) = def.statics.get(name).and_then(|ms| value_first(ms)) {
             return Some(m.clone());
         }
         let mut sup = def.superclass.clone();
         while let Some(s) = sup {
             let t = self.prog.types.get(&s)?;
-            if let Some(m) = t.statics.get(name).and_then(|ms| ms.first()) {
+            if let Some(m) = t.statics.get(name).and_then(|ms| value_first(ms)) {
                 return Some(m.clone());
             }
             sup = t.superclass.clone();
@@ -819,7 +851,7 @@ impl Interp {
                 .types
                 .get(c)
                 .and_then(|t| t.statics.get(name))
-                .and_then(|ms| ms.first())
+                .and_then(|ms| value_first(ms))
             {
                 return Some(m.clone());
             }
@@ -940,6 +972,14 @@ impl Interp {
             let f = Value::Func(Rc::new(Func::KeyPath(kp)));
             return self.call_func(&f, vec![recv.clone()], span, ctx);
         }
+        // `extension Collection { subscript(safe index: Index) -> Element? }`.
+        if let Value::Tuple(_) = index
+            && !matches!(recv, Value::Opaque(_) | Value::Binding(_))
+            && let Some((def, members)) = self.extension_members(recv, "subscript")
+            && let Some(sub) = subscript_for(&members, index).filter(|s| takes(s, index))
+        {
+            return self.run_subscript(&sub, &def, recv, index, span, ctx);
+        }
         match recv {
             Value::Opaque(_) => Ok(recv.clone()),
             Value::Binding(b) => Ok(Value::Binding(Rc::new(BindingValue::Project {
@@ -957,12 +997,8 @@ impl Interp {
         }
     }
 
-    fn user_subscript(&self, def: &Rc<TypeDef>) -> Option<Rc<crate::program::SubscriptDef>> {
-        let ms = self.find_instance(def, "subscript")?;
-        ms.iter().find_map(|m| match m {
-            Member::Subscript(s) => Some(Rc::clone(s)),
-            _ => None,
-        })
+    fn user_subscript(&self, def: &Rc<TypeDef>, index: &Value) -> Option<Rc<SubscriptDef>> {
+        subscript_for(&self.find_instance(def, "subscript")?, index)
     }
 
     fn user_subscript_get(
@@ -978,7 +1014,7 @@ impl Interp {
             Value::Enum(e) => Rc::clone(&e.ty),
             _ => return Ok(Value::Void),
         };
-        let Some(sub) = self.user_subscript(&def) else {
+        let Some(sub) = self.user_subscript(&def, index) else {
             return Ok(self.opaque(
                 ctx.file,
                 span,
@@ -986,6 +1022,18 @@ impl Interp {
                 format!("`{}` has no subscript.", def.name),
             ));
         };
+        self.run_subscript(&sub, &def, recv, index, span, ctx)
+    }
+
+    fn run_subscript(
+        &mut self,
+        sub: &SubscriptDef,
+        def: &Rc<TypeDef>,
+        recv: &Value,
+        index: &Value,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<Value> {
         let Some(body) = sub
             .decl
             .accessors
@@ -999,7 +1047,7 @@ impl Interp {
                 "subscript without getter",
             ));
         };
-        let sctx = self.subscript_ctx(&sub, &def, recv.clone(), index);
+        let sctx = self.subscript_ctx(sub, def, recv.clone(), index);
         self.enter_call(sub.file, span)?;
         let r = self.exec_body(&body.stmts, &sctx);
         self.leave_call();
@@ -1016,7 +1064,7 @@ impl Interp {
         span: Span,
         ctx: &Ctx,
     ) -> R<Value> {
-        let Some(sub) = self.user_subscript(def) else {
+        let Some(sub) = self.user_subscript(def, index) else {
             return Err(self.fault(
                 ctx.file,
                 span,
@@ -1052,7 +1100,7 @@ impl Interp {
 
     fn subscript_ctx(
         &self,
-        sub: &crate::program::SubscriptDef,
+        sub: &SubscriptDef,
         def: &Rc<TypeDef>,
         selfv: Value,
         index: &Value,
@@ -1061,7 +1109,7 @@ impl Interp {
         sctx.ret = sub.decl.result.as_ref().map(|t| Rc::new(Ty::from_ast(t)));
         sctx.scope.define("self", selfv);
         let values: Vec<Value> = match (index, sub.params.len()) {
-            (Value::Tuple(t), n) if n > 1 => t.0.iter().map(|(_, v)| v.clone()).collect(),
+            (Value::Tuple(t), n) if t.0.len() == n => t.0.iter().map(|(_, v)| v.clone()).collect(),
             (v, _) => vec![v.clone()],
         };
         for (p, v) in sub.params.iter().zip(values) {
@@ -1191,4 +1239,44 @@ pub(crate) fn key_path_index(index: &Value) -> Option<Rc<crate::value::KeyPathVa
         },
         _ => None,
     }
+}
+
+/// The subscript of `members` written for the labels of `index`, else the first one.
+fn subscript_for(members: &[Member], index: &Value) -> Option<Rc<SubscriptDef>> {
+    let mut all = members.iter().filter_map(|m| match m {
+        Member::Subscript(s) => Some(s),
+        _ => None,
+    });
+    all.clone()
+        .find(|s| takes(s, index))
+        .or_else(|| all.next())
+        .map(Rc::clone)
+}
+
+/// `true` if `sub` takes the argument labels of `index`. A label is part of a call only when
+/// the parameter writes it (`subscript(safe index: Int)`, not `subscript(index: Int)`).
+fn takes(sub: &SubscriptDef, index: &Value) -> bool {
+    let params = &sub.decl.params;
+    let label = |p: &swiftpeek_syntax::ast::Param| {
+        p.external
+            .as_ref()
+            .map(|l| l.name.clone())
+            .filter(|l| l != "_")
+    };
+    match index {
+        Value::Tuple(t) if t.0.len() == params.len() => params
+            .iter()
+            .zip(&t.0)
+            .all(|(p, (l, _))| label(p).as_deref() == l.as_deref()),
+        Value::Tuple(_) => false,
+        _ => matches!(params.as_slice(), [p] if label(p).is_none()),
+    }
+}
+
+/// The member a name without a call means: `var white` next to `func white(brightness:)`.
+fn value_first(members: &[Member]) -> Option<&Member> {
+    members
+        .iter()
+        .find(|m| !matches!(m, Member::Method(_)))
+        .or_else(|| members.first())
 }

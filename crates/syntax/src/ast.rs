@@ -1497,4 +1497,6 @@ pub struct TupleTypeElem {
     pub label: Option<Ident>,
     /// Type.
     pub ty: Type,
+    /// Default value (associated values of an enum case only).
+    pub default: Option<Expr>,
 }

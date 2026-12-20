@@ -189,6 +189,9 @@ impl Builder<'_> {
         // Rows; each separator is drawn over the bottom of the row above it, so separators add
         // no height (rows are 44 pt apart in SwiftUI).
         let mut cells: Vec<NodeId> = Vec::new();
+        // Whether each row draws its own background, and whether the list shows through one.
+        let mut backed: Vec<bool> = Vec::new();
+        let mut see_through = false;
         let mut prev: Option<(f32, bool)> = None;
         for (row, rp) in &s.rows {
             self.row = crate::build::RowOpts::default();
@@ -279,11 +282,22 @@ impl Builder<'_> {
                 if let Some(action) = self.row_action(node) {
                     self.make_tappable(cell, action);
                 }
+                // A row's own background replaces the card behind it.
                 if let Some(bg) = &opts.background {
+                    see_through |= matches!(bg, Fill::Color(c) if c.a < 1.0);
                     cell = self.behind(cell, ShapeKind::Rect, bg.clone(), "RowBackground");
                 }
+                backed.push(opts.background.is_some());
                 cells.push(cell);
                 prev = Some((leading, opts.separator_hidden));
+            }
+        }
+        let card_fill = Fill::Color(env.color("secondarySystemGroupedBackground"));
+        if see_through && !plain {
+            for (cell, backed) in cells.iter_mut().zip(backed) {
+                if !backed {
+                    *cell = self.behind(*cell, ShapeKind::Rect, card_fill.clone(), "RowBackground");
+                }
             }
         }
         let rows = self.container(
@@ -308,12 +322,11 @@ impl Builder<'_> {
                 radius,
                 continuous: true,
             };
-            let card = self.behind(
-                rows,
-                shape,
-                Fill::Color(env.color("secondarySystemGroupedBackground")),
-                "SectionBackground",
-            );
+            let card = if see_through {
+                rows
+            } else {
+                self.behind(rows, shape, card_fill, "SectionBackground")
+            };
             self.wrap(card, ".clipShape", Kind::Passthrough, Draw::Clip(shape))
         };
         let mut parts = Vec::new();

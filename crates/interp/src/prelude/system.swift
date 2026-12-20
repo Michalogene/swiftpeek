@@ -365,7 +365,9 @@ class URLSession {
     func downloadTask(with request: Any, completionHandler: @escaping (Any?, Any?, Any?) -> Void) -> URLSessionTask {
         URLSessionTask(completionHandler)
     }
-    func dataTaskPublisher(for request: Any) -> Any { _SilentPublisher() }
+    func dataTaskPublisher(for request: Any) -> AnyPublisher {
+        AnyPublisher { down in _on(nil) { down.fail(_offline()) } }
+    }
     func invalidateAndCancel() {}
     func finishTasksAndInvalidate() {}
 }

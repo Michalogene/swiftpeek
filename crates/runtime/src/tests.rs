@@ -109,7 +109,7 @@ fn crate_name_is_prefixed() {
 #[test]
 fn reviewed_agent_screens_match_their_goldens() {
     let failures = on_stack(|| {
-        ["ProductCatalog", "WeatherHome"]
+        ["ExpenseList", "ProductCatalog", "WeatherHome"]
             .iter()
             .filter_map(|name| {
                 let file = repo().join(format!("fixtures/agent-code/{name}/{name}.swift"));

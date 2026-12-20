@@ -418,7 +418,7 @@ fn degradation_fixture() {
                 .any(|x| x["code"] == code && x["range"]["start"]["line"] == line)
         };
         for (code, line) in [
-            ("import.unsupported", 2),
+            ("import.partial", 2),
             ("import.unsupported", 6),
             ("runtime.fault", 27),
             ("runtime.fuel", 34),
@@ -430,7 +430,6 @@ fn degradation_fixture() {
             ("runtime.unknown-symbol", 62),
             ("runtime.unknown-modifier", 63),
             ("runtime.fault", 66),
-            ("runtime.stubbed", 79),
         ] {
             assert!(at(code, line), "no {code} at line {line}: {d}");
         }

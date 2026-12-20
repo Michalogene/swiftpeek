@@ -8,7 +8,7 @@ use std::rc::Rc;
 
 use swiftpeek_index::{Category, Diagnostic, Severity};
 use swiftpeek_interp::locale::Locale;
-use swiftpeek_interp::value::{BindingValue, Func, NativeValue, values_equal};
+use swiftpeek_interp::value::{BindingValue, NativeValue, values_equal};
 use swiftpeek_interp::{Interp, StateCells, Value};
 use swiftpeek_layout::{Alignment, Axis, Edges, FlexFrame, HAlign, Insets, Kind, Size, VAlign};
 use swiftpeek_render::Color;
@@ -237,6 +237,8 @@ pub(crate) struct Env {
     pub(crate) close: Option<String>,
     /// Objects from `.environmentObject(_:)` / `.environment(_:)`, by type name.
     pub(crate) objects: Vec<(Rc<str>, Value)>,
+    /// The program's `EnvironmentValues`, when `.environment(\.key, _)` changed one.
+    pub(crate) values: Option<Value>,
     /// Options of the `chart…` modifiers.
     pub(crate) chart: Option<Rc<crate::chart::ChartOpts>>,
     /// `\.layoutDirection` is right to left.
@@ -286,6 +288,7 @@ impl Env {
             focus: None,
             close: None,
             objects: Vec::new(),
+            values: None,
             chart: None,
             rtl: false,
             ios: 18,
@@ -401,6 +404,15 @@ pub(crate) struct ChangeEvent {
     pub(crate) scope: Scope,
 }
 
+/// An `onReceive(_:perform:)` seen while building.
+#[derive(Debug, Clone)]
+pub(crate) struct ReceiveEvent {
+    pub(crate) key: String,
+    pub(crate) publisher: Value,
+    pub(crate) action: Value,
+    pub(crate) scope: Scope,
+}
+
 /// The `searchable` modifier of a screen.
 #[derive(Debug, Clone)]
 pub(crate) struct Search {
@@ -411,9 +423,6 @@ pub(crate) struct Search {
 /// Builds a [`ViewTree`].
 pub(crate) struct Builder<'a> {
     pub(crate) interp: &'a mut Interp,
-    /// Building below an environment change the program reads (user views read their
-    /// `@Environment` properties again).
-    pub(crate) env_changed: bool,
     pub(crate) tree: ViewTree,
     pub(crate) store: &'a mut StateStore,
     pub(crate) assets: &'a Assets,
@@ -463,6 +472,8 @@ pub(crate) struct Builder<'a> {
     pub(crate) transition: Option<(String, crate::interact::TransitionKind, f32)>,
     /// `onChange(of:)` of the views built.
     pub(crate) changes: Vec<ChangeEvent>,
+    /// `onReceive(_:)` of the views built.
+    pub(crate) receivers: Vec<ReceiveEvent>,
     /// Building tabs that are not selected (kept alive, nothing presented).
     pub(crate) hidden_tab: usize,
     /// Presentation modifiers per view path (distinct keys).
@@ -520,7 +531,6 @@ impl<'a> Builder<'a> {
     ) -> Self {
         Self {
             interp,
-            env_changed: false,
             tree: ViewTree::default(),
             store,
             assets,
@@ -551,6 +561,7 @@ impl<'a> Builder<'a> {
             disappear: Vec::new(),
             transition: None,
             changes: Vec::new(),
+            receivers: Vec::new(),
             hidden_tab: 0,
             pres_seq: BTreeMap::new(),
             seen: BTreeSet::new(),
@@ -934,13 +945,75 @@ impl<'a> Builder<'a> {
             .user_view_name(v)
             .map_or_else(|| "View".to_owned(), |n| n.to_string());
         let path = format!("{path}:{name}");
+        let outer_values = self.interp.set_environment(env.values.clone());
+        let kids = self.user_view_in_environment(v, env, &path, &name);
+        self.interp.set_environment(outer_values);
+        kids
+    }
+
+    /// `v` (a view, a view modifier, a style) with what it reads from the environment, and
+    /// its queries run.
+    pub(crate) fn inject(&mut self, v: &Value, env: &Env) -> Value {
+        let v = self.inject_objects(v, env);
+        self.interp.refresh_environment(&v)
+    }
+
+    /// `v` with its `@State` storage, kept by identity: what it was given, then bound.
+    pub(crate) fn bind_state(&mut self, v: Value, path: &str) -> Value {
+        if let Some(cells) = self.store.get(path) {
+            let v = self.interp.with_state_cells(&v, cells);
+            self.live_states.insert(path.to_owned());
+            return v;
+        }
+        let mut cells = self.interp.state_cells(&v);
+        // `@AppStorage("key")`: one cell per key, shared by every view.
+        for (name, key) in self.interp.app_storage_keys(&v) {
+            if let Some(slot) = cells.iter_mut().find(|(n, _)| *n == name) {
+                match self.ui.app_storage.get(&key) {
+                    Some(shared) => slot.1 = Rc::clone(shared),
+                    None => {
+                        self.ui.app_storage.insert(key, Rc::clone(&slot.1));
+                    }
+                }
+            }
+        }
+        self.live_states.insert(path.to_owned());
+        if cells.is_empty() {
+            return v;
+        }
+        self.restore_state(path, &cells);
+        let bound = self.interp.with_state_cells(&v, &cells);
+        self.store.insert(path.to_owned(), cells);
+        bound
+    }
+
+    /// `.modifier(M())` where `M` keeps state or reads the environment: its
+    /// `body(content:)`, evaluated here like the body of a view.
+    fn view_modifier(&mut self, m: &Value, base: &Value, env: &Env, path: &str) -> Vec<NodeId> {
+        let name = self
+            .interp
+            .type_name_of(m)
+            .map_or_else(|| "ViewModifier".to_owned(), |n| n.to_string());
+        let path = format!("{path}.{name}");
+        let outer_values = self.interp.set_environment(env.values.clone());
+        let m = self.inject(m, env);
+        let m = self.bind_state(m, &path);
+        let body = self
+            .interp
+            .call_method(&m, "body", vec![("content", base.clone())]);
+        let kids = self.build(&body, env, &path);
+        self.interp.set_environment(outer_values);
+        kids
+    }
+
+    fn user_view_in_environment(
+        &mut self,
+        v: &Value,
+        env: &Env,
+        path: &str,
+        name: &str,
+    ) -> Vec<NodeId> {
         let v = self.inject(v, env);
-        // Below an environment change the program reads, the view reads its own values.
-        let v = if self.env_changed {
-            self.interp.refresh_environment(&v)
-        } else {
-            v
-        };
         if self.view_stack.iter().any(|a| same_view_inputs(a, &v)) {
             // Its body would contain itself again, forever (SwiftUI never finishes either):
             // stop here instead of expanding up to the node budget.
@@ -952,43 +1025,18 @@ impl<'a> Builder<'a> {
                     "`{name}` contains itself with the same inputs, so its body never ends; the inner one renders as a placeholder."
                 ),
             );
-            return vec![self.placeholder(&format!("Recursive {name}"), env, &path)];
+            return vec![self.placeholder(&format!("Recursive {name}"), env, path)];
         }
         let created = v.clone();
-        let v = match self.store.get(&path) {
-            Some(cells) => self.interp.with_state_cells(&v, cells),
-            None => {
-                let mut cells = self.interp.state_cells(&v);
-                // `@AppStorage("key")`: one cell per key, shared by every view.
-                for (name, key) in self.interp.app_storage_keys(&v) {
-                    if let Some(slot) = cells.iter_mut().find(|(n, _)| *n == name) {
-                        match self.ui.app_storage.get(&key) {
-                            Some(shared) => slot.1 = Rc::clone(shared),
-                            None => {
-                                self.ui.app_storage.insert(key, Rc::clone(&slot.1));
-                            }
-                        }
-                    }
-                }
-                if cells.is_empty() {
-                    v
-                } else {
-                    self.restore_state(&path, &cells);
-                    let bound = self.interp.with_state_cells(&v, &cells);
-                    self.store.insert(path.clone(), cells);
-                    bound
-                }
-            }
-        };
-        self.live_states.insert(path.clone());
+        let v = self.bind_state(v, path);
         let body = self.interp.view_body(&v);
         self.view_stack.push(created);
-        let kids = self.build(&body, env, &path);
+        let kids = self.build(&body, env, path);
         self.view_stack.pop();
         if kids.len() == 1
             && let Some(&k) = kids.first()
         {
-            let mut n = ViewNode::new(path.clone(), &name, Kind::Passthrough, Draw::None);
+            let mut n = ViewNode::new(path.to_owned(), name, Kind::Passthrough, Draw::None);
             n.children.push(k);
             return vec![self.push(n)];
         }
@@ -1026,7 +1074,7 @@ impl<'a> Builder<'a> {
 
     /// User view `v` with its environment objects injected (`@EnvironmentObject`,
     /// `@Environment(Model.self)`); a missing object stays a placeholder, with a warning.
-    fn inject(&mut self, v: &Value, env: &Env) -> Value {
+    fn inject_objects(&mut self, v: &Value, env: &Env) -> Value {
         let pending = self.interp.pending_injections(v);
         if pending.is_empty() {
             return v.clone();
@@ -1035,6 +1083,7 @@ impl<'a> Builder<'a> {
         for (i, ty) in pending {
             match env.objects.iter().rev().find(|(t, _)| *t == ty) {
                 Some((_, obj)) => values.push((i, obj.clone())),
+                None if self.interp.takes_no_object(v, i) => values.push((i, Value::Nil)),
                 None => {
                     let view = self
                         .interp
@@ -1112,8 +1161,6 @@ impl<'a> Builder<'a> {
         let reads_change = e.rtl != outer.rtl
             || !std::ptr::eq(e.locale, outer.locale)
             || e.dynamic_type != outer.dynamic_type;
-        let outer_changed = self.env_changed;
-        self.env_changed |= reads_change;
         let saved = reads_change.then(|| {
             let saved = self.interp.env_reads();
             self.interp.set_locale(e.locale, e.rtl);
@@ -1122,7 +1169,6 @@ impl<'a> Builder<'a> {
             saved
         });
         let nodes = self.build(base, e, path);
-        self.env_changed = outer_changed;
         if let Some(saved) = saved {
             self.interp.set_env_reads(saved);
         }
@@ -1321,7 +1367,10 @@ impl<'a> Builder<'a> {
                 true
             }
             "disabled" => {
-                e.disabled |= !matches!(first, Some(Value::Bool(false)));
+                if !matches!(first, Some(Value::Bool(false))) && !e.disabled {
+                    e.disabled = true;
+                    self.set_value(&mut e, "isEnabled", Value::Bool(false));
+                }
                 true
             }
             "lineLimit" => {
@@ -1555,9 +1604,45 @@ impl<'a> Builder<'a> {
                 }
                 true
             }
+            "modelContext" | "modelContainer" => {
+                if let Some(context) = self.model_context(n, member, path) {
+                    self.set_value(&mut e, "modelContext", context);
+                }
+                true
+            }
+            "transformEnvironment" => {
+                if let (Some(key), Some(f)) = (first.as_ref(), n.args.get(1).map(|a| &a.1)) {
+                    let changed = self
+                        .interp
+                        .environment_transformed(e.values.as_ref(), key, f);
+                    e.values = Some(changed);
+                }
+                true
+            }
             "environment" => {
-                if let (Some(Value::KeyPath(_)), Some(v)) =
-                    (n.args.first().map(|a| &a.1), n.args.get(1).map(|a| &a.1))
+                let key = n.args.first().map(|a| &a.1);
+                if let (Some(key @ Value::KeyPath(_)), Some(v)) = (key, n.args.get(1)) {
+                    let values = self
+                        .interp
+                        .environment_with(e.values.as_ref(), key, v.1.clone());
+                    e.values = Some(values);
+                }
+                // The keys that are also modifiers: `\.font`, `\.lineLimit`…
+                if let (Some(Value::KeyPath(kp)), Some((_, v))) = (key, n.args.get(1))
+                    && let [swiftpeek_interp::value::PathComp::Member(key)] = kp.comps.as_slice()
+                    && let Some((alias, value)) = key_as_modifier(key, v)
+                {
+                    let args = vec![(Rc::from("value"), value)];
+                    let alias = NativeValue {
+                        ty: Rc::from("View"),
+                        member: Rc::from(alias),
+                        recv: None,
+                        args,
+                        site: None,
+                    };
+                    return self.modifier(&alias, base, &e, path);
+                }
+                if let (Some(Value::KeyPath(_)), Some(v)) = (key, n.args.get(1).map(|a| &a.1))
                     && let Some(s) = native(v)
                 {
                     match &*s.ty {
@@ -1615,6 +1700,11 @@ impl<'a> Builder<'a> {
         }
         if is_semantic_modifier(member) {
             return self.build(base, env, path);
+        }
+        if member == "modifier"
+            && let Some(m @ Value::Struct(_)) = first.as_ref()
+        {
+            return self.view_modifier(m, base, env, path);
         }
         if member == "id" {
             let key = first
@@ -1980,6 +2070,22 @@ impl<'a> Builder<'a> {
                 }
                 kids
             }
+            "onReceive" => {
+                let kids = self.build(base, env, path);
+                if let (Some(publisher), Some(action)) = (n.arg("publisher"), closure("action")) {
+                    let mut key = format!("{path}|onReceive");
+                    while self.receivers.iter().any(|r| r.key == key) {
+                        key.push('+');
+                    }
+                    self.receivers.push(ReceiveEvent {
+                        key,
+                        publisher: publisher.clone(),
+                        action,
+                        scope: self.scope.clone(),
+                    });
+                }
+                kids
+            }
             "onChange" => {
                 let kids = self.build(base, env, path);
                 if let (Some(value), Some(action)) = (n.arg("value").cloned(), closure("action")) {
@@ -2066,6 +2172,40 @@ impl<'a> Builder<'a> {
             _ => return None,
         };
         Some(out)
+    }
+
+    /// Sets an `EnvironmentValues` key of `e`.
+    fn set_value(&mut self, e: &mut Env, key: &str, value: Value) {
+        e.values = Some(self.interp.environment_set(e.values.as_ref(), key, value));
+    }
+
+    /// The model context `.modelContext(_:)` or `.modelContainer(…)` provides. The container
+    /// that `.modelContainer(for:)` makes lives as long as the view.
+    fn model_context(&mut self, n: &NativeValue, member: &str, path: &str) -> Option<Value> {
+        let first = n.args.first().map(|(_, a)| a.clone())?;
+        if member == "modelContext" {
+            return Some(first);
+        }
+        let container = if let Some(types) = n.arg("modelType").or_else(|| n.arg("modelTypes")) {
+            let key = format!("{path}|modelContainer");
+            match self.ui.containers.get(&key) {
+                Some(c) => c.clone(),
+                None => {
+                    let c = self.interp.new_model_container(types);
+                    self.ui.containers.insert(key, c.clone());
+                    if let Some(setup @ Value::Func(_)) = n.arg("onSetup") {
+                        self.interp
+                            .call_method(&c, "_ready", vec![("", setup.clone())]);
+                    }
+                    c
+                }
+            }
+        } else {
+            first
+        };
+        self.interp
+            .is_object(&container)
+            .then(|| self.interp.read_member(&container, "mainContext"))
     }
 
     /// Wraps node `k` in the node of a layout or drawing modifier.
@@ -2737,8 +2877,8 @@ pub(crate) fn text_content(interp: &mut Interp, n: &NativeValue) -> String {
 }
 
 /// `true` for `Value::Func` closures (used to recognise builder arguments).
-pub(crate) fn is_closure(v: &Value) -> bool {
-    matches!(v, Value::Func(f) if matches!(**f, Func::Closure(_)))
+pub(crate) fn is_function(v: &Value) -> bool {
+    matches!(v, Value::Func(_))
 }
 
 /// Shared helpers for the alignments of stacks.
@@ -2755,6 +2895,27 @@ pub(crate) fn stack_alignment(n: &NativeValue, axis: Axis) -> Alignment {
 /// equal stored properties ([`values_equal`]: classes, closures and bindings by identity),
 /// a property wrapper's own cell (`@State`, one per instance) compared by its value. A view
 /// whose body contains such a copy of itself never ends.
+/// The modifier that sets the same thing as the environment key `key`, with its argument.
+fn key_as_modifier(key: &str, value: &Value) -> Option<(&'static str, Value)> {
+    let alias = match key {
+        "font" => "font",
+        "lineLimit" => "lineLimit",
+        "multilineTextAlignment" => "multilineTextAlignment",
+        "dynamicTypeSize" => "dynamicTypeSize",
+        "imageScale" => "imageScale",
+        "controlSize" => "controlSize",
+        "textCase" => "textCase",
+        "isEnabled" => {
+            return match value {
+                Value::Bool(b) => Some(("disabled", Value::Bool(!b))),
+                _ => None,
+            };
+        }
+        _ => return None,
+    };
+    Some((alias, value.clone()))
+}
+
 fn same_view_inputs(a: &Value, b: &Value) -> bool {
     match (a, b) {
         (Value::Struct(x), Value::Struct(y)) => {

@@ -20,6 +20,8 @@ pub struct ParamSpec {
     pub inout: bool,
     /// A result-builder closure (`@ViewBuilder content: () -> Content`).
     pub builder: bool,
+    /// `@autoclosure`: the argument is an expression, run when the parameter is called.
+    pub autoclosure: bool,
 }
 
 impl ParamSpec {
@@ -31,6 +33,7 @@ impl ParamSpec {
             name: name.to_owned(),
             ty,
             default: None,
+            autoclosure: false,
             variadic: false,
             inout: false,
             builder: false,

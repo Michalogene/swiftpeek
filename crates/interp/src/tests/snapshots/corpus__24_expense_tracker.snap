@@ -2,7 +2,7 @@
 source: crates/interp/src/tests/corpus.rs
 expression: report(&results)
 ---
-=== ExpenseListView.swift preview 0 (409 steps)
+=== ExpenseListView.swift preview 0 (410 steps)
 ExpenseListView(@State store: ExpenseStore#1, @State showingAdd: false)
   NavigationStack
     root:

@@ -42,7 +42,7 @@ not those of Foundation. Binary property lists are not read.
 ### 4. Services answer like an idle device without network or files
 - `Logger`, `os_log`, signposts: nothing. `NSLock`, `OSAllocatedUnfairLock`, `Mutex`: run the closure (the
   interpreter has one thread); `Thread.isMainThread` is `true`.
-- `NotificationCenter`: observers are called, synchronously. Publishers are silent until Stage 18b.
+- `NotificationCenter`: observers are called, synchronously. Its publishers: ADR-0031.
 - `DispatchQueue`, `OperationQueue`, `RunLoop`: work is queued on the runtime's virtual clock (ADR-0010).
 - `URLSession`: every request fails with `URLError.notConnectedToInternet`. No socket is opened.
 - `FileManager`: an empty disk; writes succeed and keep nothing. `UserDefaults`: empty, in memory.

@@ -638,6 +638,12 @@ impl Interp {
                     {
                         return self.binding_modify(b, rest, span, ctx, f);
                     }
+                    let published = prop.as_ref().is_some_and(|p| {
+                        p.wrapper == Some(crate::program::Wrapper::Published)
+                            && self.is_observed(&obj, &p.name)
+                    });
+                    let before = current.clone().filter(|_| published);
+                    let related = current.clone().filter(|_| obj.ty.is_model);
                     let old = prop.as_ref().filter(|p| p.observers.is_some()).and(current);
                     let mut slot = match obj.fields.try_borrow_mut() {
                         Ok(mut fields) => match fields.get_mut(i) {
@@ -660,12 +666,28 @@ impl Interp {
                         Some(p) => self.modify_custom(&mut slot, p, rest, span, ctx, f),
                         None => self.modify_at(&mut slot, rest, span, ctx, f),
                     };
+                    // The subscribers hear of the new value while the old one is still there.
+                    let mut sent = Ok(());
+                    if let (Some(before), Some(p)) = (before, &prop) {
+                        if let Ok(mut fields) = obj.fields.try_borrow_mut()
+                            && let Some(x) = fields.get_mut(i)
+                        {
+                            *x = before;
+                        }
+                        if r.is_ok() {
+                            sent = self.publish(&obj, &p.name, &slot, span, ctx);
+                        }
+                    }
                     if let Ok(mut fields) = obj.fields.try_borrow_mut()
                         && let Some(x) = fields.get_mut(i)
                     {
                         *x = slot;
                     }
+                    if let Some(old) = related {
+                        self.relate(&obj, i, &old);
+                    }
                     let r = r?;
+                    sent?;
                     if let (Some(prop), Some(old)) = (prop, old) {
                         let mut selfv = Value::Object(Rc::clone(&obj));
                         self.run_observers(&mut selfv, &prop, old)?;
@@ -677,6 +699,10 @@ impl Interp {
             }
             Value::Tuple(t) => {
                 let t = Rc::make_mut(t);
+                // `components.hour = 7`.
+                if t.lacks_date_field(name) {
+                    t.0.push((Some(Rc::clone(name)), Value::Nil));
+                }
                 match t.element_mut(name) {
                     Some(slot) => self.modify_at(slot, rest, span, ctx, f),
                     None => Err(self.fault(
@@ -699,8 +725,15 @@ impl Interp {
             )),
             Value::Opaque(_) => Ok(Value::Void),
             other => {
-                // Built-in values: read-modify-write through the property (e.g. `range.lowerBound`)
-                // is not supported.
+                // `size.width += 4`, `rect.origin = .zero`: read, change, rebuild.
+                if let Some(mut part) = crate::geometry::part(other, name) {
+                    let r = self.modify_at(&mut part, rest, span, ctx, f)?;
+                    if let Some(changed) = crate::geometry::with_part(other, name, &part) {
+                        *other = changed;
+                        return Ok(r);
+                    }
+                }
+                // Other built-in values (`range.lowerBound`) cannot be changed in place.
                 let ty = other.type_name();
                 Err(self.fault(
                     ctx.file,

@@ -411,15 +411,35 @@ impl Builder<'_> {
 
     /// `true` if the content of a screen is a list or form (grouped background).
     fn is_list_content(&self, kids: &[NodeId]) -> bool {
-        kids.len() == 1
-            && kids
-                .first()
-                .and_then(|&k| self.tree.get(k))
-                .is_some_and(|node| {
-                    node.id.ends_with(":List")
-                        || node.id.ends_with(":Form")
-                        || node.name == ".background"
-                })
+        let [first] = kids else { return false };
+        let mut k = *first;
+        for _ in 0..16 {
+            let Some(node) = self.tree.get(k) else {
+                return false;
+            };
+            if node.id.ends_with(":List")
+                || node.id.ends_with(":Form")
+                || node.name == ".background"
+            {
+                return true;
+            }
+            // A bar added by `.safeAreaInset` does not change what the screen is made of.
+            let content = if node.name == ".safeAreaInset" {
+                node.children
+                    .iter()
+                    .find(|&&c| self.tree.get(c).is_some_and(|n| n.name == ".frame"))
+            } else {
+                None
+            };
+            k = match (content, node.children.as_slice()) {
+                (Some(&c), _) => c,
+                (None, [only]) if node.name == ".frame" || node.id.ends_with("|safeAreaInset") => {
+                    *only
+                }
+                _ => return false,
+            };
+        }
+        false
     }
 
     /// The content of a screen, filling the space under the bars.

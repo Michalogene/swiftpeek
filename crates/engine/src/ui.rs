@@ -556,10 +556,13 @@ impl Builder<'_> {
                 }
             }
             "image" => match &n.draw {
-                Draw::Symbol { name, .. } => {
-                    symbol_label = true;
-                    name.clone()
-                }
+                Draw::Symbol { name, .. } => match swiftpeek_runtime::hidden_title(n) {
+                    Some(t) => t.to_owned(),
+                    None => {
+                        symbol_label = true;
+                        name.clone()
+                    }
+                },
                 _ => prop("name").or_else(|| prop("")).unwrap_or_default(),
             },
             "placeholder" => match &n.draw {
@@ -578,9 +581,9 @@ impl Builder<'_> {
             _ => {
                 let t = r.text_of(id);
                 if t.is_empty() {
-                    let s = first_symbol(r, id);
-                    symbol_label = s.is_some();
-                    s.unwrap_or_default()
+                    let s = first_icon(r, id);
+                    symbol_label = s.as_ref().is_some_and(|(_, symbol)| *symbol);
+                    s.map(|(l, _)| l).unwrap_or_default()
                 } else {
                     t
                 }
@@ -668,8 +671,9 @@ fn accessibility_traits(spec: &str) -> Vec<String> {
     out
 }
 
-/// The first SF Symbol drawn in the subtree of `id`.
-fn first_symbol(r: &Rendered, id: NodeId) -> Option<String> {
+/// What the first icon drawn in the subtree of `id` is called: the title its label does not
+/// draw, else the name of its SF Symbol (`true`).
+fn first_icon(r: &Rendered, id: NodeId) -> Option<(String, bool)> {
     let mut stack = vec![id];
     let mut steps = 0;
     while let Some(i) = stack.pop() {
@@ -678,8 +682,11 @@ fn first_symbol(r: &Rendered, id: NodeId) -> Option<String> {
             break;
         }
         let n = r.tree.get(i)?;
+        if let Some(t) = swiftpeek_runtime::hidden_title(n) {
+            return Some((t.to_owned(), false));
+        }
         if let Draw::Symbol { name, .. } = &n.draw {
-            return Some(name.clone());
+            return Some((name.clone(), true));
         }
         stack.extend(n.children.iter().rev().copied());
     }

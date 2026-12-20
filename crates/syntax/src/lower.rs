@@ -1298,7 +1298,19 @@ impl<'s> Lowerer<'s> {
             "try_expression" => self.try_expr(node, span),
             "await_expression" => ExprKind::Await(Box::new(self.named_child_expr(node, None))),
             "unsafe_expression" | "consume_expression" => {
-                return self.named_child_expr(node, None);
+                let mut inner = self.named_child_expr(node, None);
+                // `copy.items.append(x)`: a variable named `copy`, which the grammar reads as
+                // the operator.
+                if let Some(&(_, word)) = kids(node).first()
+                    && self.text(word) != "unsafe"
+                    && self.text(node).as_bytes().get(word.byte_range().len()) == Some(&b'.')
+                {
+                    let name = self.ident(word);
+                    if restore_base(&mut inner, &name) {
+                        inner.span = span;
+                    }
+                }
+                return inner;
             }
             "directly_assignable_expression" => {
                 let mut inner = self.named_child_expr(node, None);
@@ -1862,6 +1874,18 @@ impl<'s> Lowerer<'s> {
         let Some(&(_, suffix)) = ks.iter().find(|(_, c)| c.kind() == "call_suffix") else {
             return callee;
         };
+        // `onSelect?(item)`: nothing is called when the function is nil.
+        let callee = if ks.iter().any(|(_, c)| c.kind() == "?") {
+            Expr {
+                span: callee.span,
+                kind: ExprKind::OptionalChain(Box::new(callee)),
+            }
+        } else {
+            callee
+        };
+        if let Some(labels) = self.compound_labels(suffix) {
+            return compound_reference(callee, &labels, span);
+        }
         let (args, is_subscript, trailing) = self.call_suffix(suffix);
         if is_subscript {
             let sub = subscript(callee, args, span);
@@ -2011,6 +2035,27 @@ impl<'s> Lowerer<'s> {
             }
         }
         (args, is_subscript, trailing)
+    }
+
+    /// The argument labels of a function named in full (`items(with:and:)`).
+    fn compound_labels(&self, suffix: Node<'_>) -> Option<Vec<Ident>> {
+        let (_, list) = kids(suffix)
+            .into_iter()
+            .find(|(_, c)| c.kind() == "value_arguments")?;
+        let mut labels = Vec::new();
+        for (_, a) in kids(list) {
+            if a.kind() != "value_argument" {
+                continue;
+            }
+            for (field, c) in kids(a) {
+                if field == Some("reference_specifier") {
+                    labels.push(self.ident(c));
+                } else if c.is_named() {
+                    return None;
+                }
+            }
+        }
+        (!labels.is_empty()).then_some(labels)
     }
 
     fn value_arguments(&mut self, node: Node<'_>) -> Vec<Arg> {
@@ -2540,6 +2585,7 @@ impl<'s> Lowerer<'s> {
                     kind: TypeKind::Error,
                     span: span_of(item),
                 }),
+                default: None,
             });
         }
         elems
@@ -3309,7 +3355,7 @@ impl<'s> Lowerer<'s> {
     }
 
     fn enum_params(&mut self, node: Node<'_>) -> Vec<TupleTypeElem> {
-        let mut out = Vec::new();
+        let mut out: Vec<TupleTypeElem> = Vec::new();
         let mut label = None;
         let mut in_default = false;
         for (field, c) in kids(node) {
@@ -3319,14 +3365,22 @@ impl<'s> Lowerer<'s> {
             } else if is_tok(c, "=") {
                 in_default = true;
             } else if in_default {
-                continue;
+                if c.is_named()
+                    && let Some(e) = out.last_mut()
+                {
+                    e.default = Some(self.expr(c));
+                }
             } else if field == Some("name") && is_type_kind(c.kind()) {
                 out.push(TupleTypeElem {
                     label: label.take(),
                     ty: self.ty(c),
+                    default: None,
                 });
             } else if c.kind() == "simple_identifier" {
-                label = Some(self.ident(c));
+                // `image(_ image: Image)`: the first name is the label.
+                if label.is_none() {
+                    label = Some(self.ident(c));
+                }
             } else if c.kind() == "wildcard_pattern" {
                 label = Some(Ident {
                     name: "_".to_owned(),
@@ -3799,5 +3853,90 @@ fn binary_expr(op: &str, lhs: Expr, rhs: Expr, span: Span) -> Expr {
             rhs: Box::new(rhs),
         },
         span,
+    }
+}
+
+/// `items(with:and:)` used as a value: the closure `{ a, b in items(with: a, and: b) }`.
+fn compound_reference(callee: Expr, labels: &[Ident], span: Span) -> Expr {
+    let names: Vec<Ident> = labels
+        .iter()
+        .enumerate()
+        .map(|(i, l)| Ident {
+            name: format!("_argument{i}"),
+            span: l.span,
+        })
+        .collect();
+    let args = labels
+        .iter()
+        .zip(&names)
+        .map(|(l, n)| Arg {
+            label: (l.name != "_").then(|| l.clone()),
+            value: Expr {
+                kind: ExprKind::Ident(n.name.clone()),
+                span: n.span,
+            },
+            span: l.span,
+        })
+        .collect();
+    let params = names
+        .into_iter()
+        .map(|name| Param {
+            external: None,
+            span: name.span,
+            name,
+            ty: None,
+            modifiers: Vec::new(),
+            variadic: false,
+            default: None,
+        })
+        .collect();
+    let call = Expr {
+        kind: ExprKind::Call(Box::new(Call {
+            callee,
+            args,
+            trailing: Vec::new(),
+        })),
+        span,
+    };
+    Expr {
+        kind: ExprKind::Closure(Box::new(Closure {
+            attrs: Vec::new(),
+            captures: Vec::new(),
+            params: Some(params),
+            effects: Effects::default(),
+            result: None,
+            body: vec![Stmt {
+                kind: StmtKind::Expr(call),
+                span,
+            }],
+            span,
+        })),
+        span,
+    }
+}
+
+/// Puts `base` back in front of the implicit member a chain starts with (`.items.count` →
+/// `base.items.count`). `false` if there is none.
+fn restore_base(e: &mut Expr, base: &Ident) -> bool {
+    match &mut e.kind {
+        ExprKind::ImplicitMember(name) => {
+            let name = name.clone();
+            e.kind = ExprKind::Member {
+                base: Box::new(Expr {
+                    kind: ExprKind::Ident(base.name.clone()),
+                    span: base.span,
+                }),
+                name,
+            };
+            true
+        }
+        ExprKind::Member { base: b, .. }
+        | ExprKind::Subscript { base: b, .. }
+        | ExprKind::OptionalChain(b)
+        | ExprKind::ForceUnwrap(b) => restore_base(b, base),
+        ExprKind::Call(c) => restore_base(&mut c.callee, base),
+        ExprKind::Assign { target, .. } => restore_base(target, base),
+        ExprKind::Binary { lhs, .. } => restore_base(lhs, base),
+        _ => false,
     }
 }

@@ -71,7 +71,9 @@ pub(crate) fn is_global_builtin(name: &str) -> bool {
     GLOBALS.contains(&name)
         || (name.starts_with('_')
             && (crate::codable::BUILTINS.contains(&name)
-                || crate::formatters::BUILTINS.contains(&name)))
+                || crate::formatters::BUILTINS.contains(&name)
+                || crate::observe::BUILTINS.contains(&name)
+                || crate::swiftdata::BUILTINS.contains(&name)))
 }
 
 const INT_METHODS: &[&str] = &[
@@ -432,6 +434,10 @@ pub(crate) fn constructs(name: &str) -> bool {
                 | "Dictionary"
                 | "Optional"
                 | "State"
+                | "StateObject"
+                | "ObservedObject"
+                | "Bindable"
+                | "Published"
                 | "Binding"
                 | "IndexSet"
                 | "Range"
@@ -1090,6 +1096,8 @@ fn global(
             _ => Value::Nil,
         }),
         n if crate::codable::BUILTINS.contains(&n) => interp.coding_builtin(n, args, span, ctx),
+        n if crate::swiftdata::BUILTINS.contains(&n) => interp.data_builtin(n, args, span, ctx),
+        n if crate::observe::BUILTINS.contains(&n) => interp.observe_builtin(n, &args, span, ctx),
         n if crate::formatters::BUILTINS.contains(&n) => {
             crate::formatters::call(interp, n, &args, span, ctx)
         }
@@ -1650,7 +1658,7 @@ fn option_named(v: &Value, name: &str) -> bool {
 }
 
 /// Order of two strings whose digits count as numbers (`2` before `10`).
-fn compare_numeric(a: &str, b: &str) -> Ordering {
+pub(crate) fn compare_numeric(a: &str, b: &str) -> Ordering {
     let (mut a, mut b) = (a, b);
     loop {
         let digits = |s: &str| s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
@@ -1905,13 +1913,19 @@ pub(crate) fn seq_method(
             }
             Value::Void
         }
+        "sorted" if labeled(&args, "using").is_some() => {
+            let by = match labeled(&args, "using") {
+                Some(Value::Array(l)) => l.0.clone(),
+                by => by.into_iter().collect(),
+            };
+            Value::array(interp.sorted_using(items, &by, span, ctx)?)
+        }
         "sorted" => {
             let by = args
                 .iter()
                 .find(|(l, _)| l.as_deref() == Some("by"))
                 .map(|(_, v)| as_fn(v.clone()))
                 .or(f);
-            // `sorted(using: KeyPathComparator(\.name))` is not supported: keep order.
             Value::array(sorted(interp, items, by, span, ctx)?)
         }
         "reversed" => {
@@ -3118,7 +3132,9 @@ pub(crate) fn construct(
             }
             Value::Dict(Rc::new(d))
         }
-        "Optional" => v,
+        // The storage of these wrappers is the value itself (`_model = StateObject(wrappedValue:
+        // Model())`, `@Bindable var model = model`).
+        "Optional" | "StateObject" | "ObservedObject" | "Bindable" | "Published" => v,
         "State" => Value::Binding(Rc::new(BindingValue::Cell(Rc::new(
             std::cell::RefCell::new(v),
         )))),

@@ -159,6 +159,20 @@ pub struct Interp {
     pub(crate) clock: f64,
     /// Deferred work (`Task { }`, `DispatchQueue.main.async`) waiting for the runtime.
     pub(crate) jobs: Vec<crate::host::Job>,
+    /// Repeating timers: they tick when the session moves its clock forward.
+    pub(crate) ticks: Vec<crate::observe::Ticks>,
+    pub(crate) next_ticks: i64,
+    /// The publishers of `@Published` properties and of `objectWillChange` in use, by object
+    /// and name.
+    pub(crate) published: BTreeMap<(u64, Str), Value>,
+    /// Values published for `onReceive` actions, by subscription.
+    pub(crate) received: Vec<(String, Value)>,
+    /// The `EnvironmentValues` when nothing set one.
+    pub(crate) env_defaults: Option<Value>,
+    /// The `EnvironmentValues` of the subtree being evaluated (`None` until it is read).
+    pub(crate) env_values: Option<Value>,
+    /// The model context each `@Model` object was found in, by object.
+    pub(crate) model_contexts: BTreeMap<u64, Value>,
     /// Requests to the runtime (`dismiss()`, `openURL(_:)`).
     pub(crate) requests: Vec<crate::host::HostRequest>,
     /// The custom layout method running (`subview.sizeThatFits` answers and placements).
@@ -232,6 +246,13 @@ impl Interp {
             steps: 0,
             clock: 0.0,
             jobs: Vec::new(),
+            ticks: Vec::new(),
+            next_ticks: 0,
+            published: BTreeMap::new(),
+            received: Vec::new(),
+            env_defaults: None,
+            env_values: None,
+            model_contexts: BTreeMap::new(),
             requests: Vec::new(),
             layout_run: None,
             task_deadline: None,

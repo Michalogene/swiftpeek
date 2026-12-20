@@ -574,6 +574,7 @@ impl Builder<'_> {
                                     variadic: false,
                                     inout: false,
                                     builder: false,
+                                    autoclosure: false,
                                 }
                             })
                             .collect()
@@ -674,6 +675,7 @@ impl Builder<'_> {
                     variadic: p.variadic,
                     inout: p.modifiers.iter().any(|m| m == "inout"),
                     builder,
+                    autoclosure: false,
                 }
             })
             .collect()

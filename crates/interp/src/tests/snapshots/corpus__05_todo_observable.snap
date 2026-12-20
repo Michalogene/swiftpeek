@@ -2,7 +2,7 @@
 source: crates/interp/src/tests/corpus.rs
 expression: report(&results)
 ---
-=== TodoListView.swift preview 0 (229 steps)
+=== TodoListView.swift preview 0 (230 steps)
 TodoListView(@State store: TodoStore#1, @State isAdding: false)
   NavigationStack
     root:

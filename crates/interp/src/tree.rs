@@ -69,6 +69,9 @@ impl Interp {
         if d.truncated {
             return;
         }
+        if let Some(v) = self.applied_modifiers(v) {
+            return self.node(&v, indent, d);
+        }
         match v {
             Value::Native(n) => self.native_node(v, n, indent, d),
             Value::Struct(_) | Value::Object(_) | Value::Enum(_) if is_view(self, v) => {
@@ -94,6 +97,24 @@ impl Interp {
                 let t = self.value_text(other, 0);
                 d.line(indent, &t);
             }
+        }
+    }
+
+    /// `v` with the innermost `.modifier(M())` of its chain replaced by the modifier's
+    /// `body(content:)`, if there is one.
+    fn applied_modifiers(&mut self, v: &Value) -> Option<Value> {
+        let Value::Native(n) = v else { return None };
+        let recv = n.recv.as_ref()?;
+        if let Some(recv) = self.applied_modifiers(recv) {
+            let mut outer = (**n).clone();
+            outer.recv = Some(recv);
+            return Some(Value::Native(Rc::new(outer)));
+        }
+        match (&*n.member, n.args.first()) {
+            ("modifier", Some((_, m @ Value::Struct(_)))) => {
+                Some(self.call_method(m, "body", vec![("content", recv.clone())]))
+            }
+            _ => None,
         }
     }
 

@@ -179,12 +179,14 @@ class OperationQueue {
 class RunLoop {
     enum Mode { case common, `default`, tracking }
     static let main = RunLoop()
-    static let current = RunLoop()
+    static let current = RunLoop.main
     func run() {}
+    func run(until limit: Date) { _runLoop(limit.timeIntervalSinceNow) }
+    func add(_ timer: Timer, forMode mode: RunLoop.Mode) { timer._schedule(timer._repeats) }
 }
 
-// `Timer`: a single shot runs in the virtual time; a repeating one waits for Combine (its first
-// frame is what a preview shows).
+// `Timer`: a single shot is deferred work; a repeating one ticks when the session moves its clock
+// forward (a screenshot shows the screen before the first tick).
 class Timer {
     var isValid = true
     var tolerance: TimeInterval = 0
@@ -194,42 +196,31 @@ class Timer {
     var _block: ((Any) -> Void)?
     init(timeInterval: TimeInterval, repeats: Bool, block: @escaping (Any) -> Void) {
         self.timeInterval = timeInterval
+        _repeats = repeats
         _block = block
     }
+    var _ticks: Int?
     func fire() { if isValid { _block?(self) } }
-    func invalidate() { isValid = false }
+    func invalidate() {
+        isValid = false
+        if let ticks = _ticks { _stopTicks(ticks) }
+    }
     static func scheduledTimer(withTimeInterval interval: TimeInterval, repeats: Bool, block: @escaping (Any) -> Void) -> Timer {
         let timer = Timer(timeInterval: interval, repeats: repeats, block: block)
-        if !repeats {
-            DispatchQueue.main.asyncAfter(deadline: .now() + interval) { timer.fire() }
-        }
+        timer._schedule(repeats)
         return timer
     }
-    static func publish(every interval: TimeInterval, tolerance: TimeInterval? = nil, on runLoop: RunLoop, in mode: RunLoop.Mode) -> Any {
-        _SilentPublisher()
+    var _repeats = false
+    func _schedule(_ repeats: Bool) {
+        if repeats {
+            _ticks = _startTicks(timeInterval) { fire() }
+        } else {
+            DispatchQueue.main.asyncAfter(deadline: .now() + timeInterval) { fire() }
+        }
     }
-}
-
-// A publisher that sends nothing.
-struct _SilentPublisher {
-    func autoconnect() -> Any { self }
-    func connect() -> Any { self }
-    func cancel() {}
-    func map(_ transform: Any) -> Any { self }
-    func compactMap(_ transform: Any) -> Any { self }
-    func filter(_ isIncluded: Any) -> Any { self }
-    func receive(on scheduler: Any) -> Any { self }
-    func debounce(for time: Any, scheduler: Any) -> Any { self }
-    func throttle(for time: Any, scheduler: Any, latest: Bool) -> Any { self }
-    func merge(with other: Any) -> Any { self }
-    func removeDuplicates() -> Any { self }
-    func prepend(_ value: Any) -> Any { self }
-    func first() -> Any { self }
-    func eraseToAnyPublisher() -> Any { self }
-    func sink(receiveValue: Any) -> Any { self }
-    func sink(receiveCompletion: Any, receiveValue: Any) -> Any { self }
-    func assign(to keyPath: Any, on object: Any) -> Any { self }
-    func store(in set: Any) {}
+    static func publish(every interval: TimeInterval, tolerance: TimeInterval? = nil, on runLoop: RunLoop, in mode: RunLoop.Mode) -> Any {
+        _timer(every: interval)
+    }
 }
 
 // Notifications.
@@ -286,6 +277,11 @@ class NotificationCenter {
     func removeObserver(_ observer: Any, name: Notification.Name?, object: Any?) {
         removeObserver(observer)
     }
-    func publisher(for name: Notification.Name, object: Any? = nil) -> Any { _SilentPublisher() }
+    func publisher(for name: Notification.Name, object: Any? = nil) -> AnyPublisher {
+        AnyPublisher { down in
+            let observer = addObserver(forName: name, object: object, queue: nil) { down.send($0) }
+            down.onEnd { removeObserver(observer) }
+        }
+    }
     func notifications(named name: Notification.Name, object: Any? = nil) -> Any { [] }
 }

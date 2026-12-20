@@ -83,6 +83,10 @@ pub(crate) const STD_TYPES: &[&str] = &[
     "DateComponents",
     "Task",
     "State",
+    "StateObject",
+    "ObservedObject",
+    "Bindable",
+    "Published",
     "Binding",
     "Double.pi",
     "DispatchQueue",
@@ -533,7 +537,13 @@ impl Interp {
         {
             return self.eval_options(items, &def, span, ctx);
         }
-        let (elem, is_set) = match exp.map(Ty::unwrap_optional) {
+        let alias = match exp.map(Ty::unwrap_optional) {
+            Some(Ty::Named { name, .. }) => self
+                .find_alias(name, ctx)
+                .filter(|t| matches!(t, Ty::Array(_))),
+            _ => None,
+        };
+        let (elem, is_set) = match alias.as_ref().or(exp).map(Ty::unwrap_optional) {
             Some(Ty::Array(t)) => (Some((**t).clone()), false),
             Some(Ty::Named { name, args }) if name == "Set" || name == "IndexSet" => {
                 (args.first().cloned().or(Some(Ty::named("Int"))), true)
@@ -590,7 +600,12 @@ impl Interp {
         ctx: &Ctx,
         exp: Option<&Ty>,
     ) -> R<Value> {
-        let (kt, vt) = match exp.map(Ty::unwrap_optional) {
+        // `metadata: [:]` of type `Store.Metadata`, an alias of a dictionary.
+        let alias = match exp.map(Ty::unwrap_optional) {
+            Some(Ty::Named { name, .. }) => self.find_alias(name, ctx),
+            _ => None,
+        };
+        let (kt, vt) = match alias.as_ref().or(exp).map(Ty::unwrap_optional) {
             Some(Ty::Dict(k, v)) => (Some((**k).clone()), Some((**v).clone())),
             _ => (None, None),
         };
@@ -682,6 +697,21 @@ impl Interp {
             }
             "Preview" => Ok(Value::Void),
             "warning" | "error" => Ok(Value::Void),
+            "Predicate" | "Expression" => {
+                let Some(body) = m.trailing.first() else {
+                    return Ok(Value::Nil);
+                };
+                let f = self.eval_closure(&body.closure, ctx, false);
+                let model = m.generic_args.first().map(Ty::from_ast).or_else(|| {
+                    let first = body.closure.params.as_ref()?.first()?;
+                    first.ty.as_ref().map(Ty::from_ast)
+                });
+                let predicate = self.prelude_value("Predicate", vec![("", f)], span, ctx)?;
+                Ok(match model {
+                    Some(ty) => self.with_type(predicate, self.resolve_type(&ty, ctx)),
+                    None => predicate,
+                })
+            }
             "colorLiteral" | "imageLiteral" | "fileLiteral" | "selector" | "keyPath" => Ok(self
                 .opaque(
                     ctx.file,
@@ -1020,6 +1050,12 @@ impl Interp {
                     if self.has_instance_member(s, name) {
                         return self.get_member(s, name, span, ctx, exp);
                     }
+                    // `horizontalSizeClass` in an extension of `EnvironmentValues`.
+                    if matches!(s, Value::Struct(s) if &*s.ty.name == "EnvironmentValues")
+                        && let Some(v) = self.device_value(name)
+                    {
+                        return Ok(v);
+                    }
                 }
             }
         }
@@ -1189,6 +1225,13 @@ impl Interp {
             && let Some(v) = self.static_member(&TypeRef::User(def), name, span, ctx, None)?
         {
             return Ok(v);
+        }
+        // `_selection = .constant(nil)`: the property is known by its value type.
+        if name == "constant" && calling {
+            return Ok(Value::Func(Rc::new(Func::Builtin {
+                name: Rc::from("Binding.constant"),
+                recv: None,
+            })));
         }
         let owner = self
             .api

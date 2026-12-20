@@ -119,13 +119,8 @@ pub const MODULES: &[ModuleInfo] = &[
     ModuleInfo {
         name: "Combine",
         support: ModuleSupport::Partial,
-        note: "ObservableObject and @Published are supported; publishers are inert",
-        stubs: &[
-            ty("AnyCancellable"),
-            ty("PassthroughSubject"),
-            ty("CurrentValueSubject"),
-            ty("Just"),
-        ],
+        note: "publishers run on the session's virtual time, without back-pressure",
+        stubs: &[ty("AnySubscriber"), ty("AnySubject"), ty("Record")],
     },
     ModuleInfo {
         name: "CoreData",
@@ -218,18 +213,12 @@ pub const MODULES: &[ModuleInfo] = &[
     },
     ModuleInfo {
         name: "SwiftData",
-        support: ModuleSupport::Unsupported,
-        note: "persistence is not simulated; models behave as plain classes",
+        support: ModuleSupport::Partial,
+        note: "models live in memory; nothing is saved to a file",
         stubs: &[
-            attr("Model"),
-            attr("Query"),
-            attr("Attribute"),
-            attr("Relationship"),
-            ty("ModelContainer"),
-            ty("ModelContext"),
-            ty("FetchDescriptor"),
-            ty("SortDescriptor"),
-            modifier("modelContainer"),
+            attr("ModelActor"),
+            ty("DefaultSerialModelExecutor"),
+            ty("HistoryDescriptor"),
         ],
     },
     ModuleInfo {
@@ -330,7 +319,7 @@ mod tests {
             Some(StubKind::View)
         );
         assert_eq!(
-            stub_in("SwiftData", "Model").map(|s| s.kind),
+            stub_in("SwiftData", "ModelActor").map(|s| s.kind),
             Some(StubKind::Attribute)
         );
         assert!(stub_in("SwiftUI", "Text").is_none());

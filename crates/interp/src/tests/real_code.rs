@@ -608,3 +608,208 @@ struct Item { var tint: Color = .brand }
         "Text(\"a\")\n  .foregroundStyle(Color.red)"
     );
 }
+
+#[test]
+fn a_focus_flag_starts_false_and_system_views_win_over_models() {
+    assert_eq!(
+        project_tree(&[
+            (
+                "ContentView.swift",
+                r#"
+import SwiftUI
+extension View {
+    func padding(if on: Bool) -> some View { self }
+}
+struct Row: View { var body: some View { Text("row") } }
+struct ContentView: View {
+    @FocusState private var focused: Bool
+    @FocusState private var field: Int?
+    var body: some View {
+        List {
+            Row().padding(4)
+            if focused { Text("focused") } else { Text(field == nil ? "idle" : "field") }
+        }
+    }
+}
+#Preview { ContentView() }
+"#
+            ),
+            (
+                "Models/List.swift",
+                "public struct List: Codable { public let id: String; public let title: String }"
+            ),
+        ]),
+        "ContentView(focused: false, field: nil)\n  List\n    Row\n      Text(\"row\")\n      .padding(4.0)\n    Text(\"idle\")"
+    );
+}
+
+// Stage 18b: causes found by the survey once models and publishers ran.
+super::script_tests! {
+    local_functions_are_known_before_their_declaration: r#"
+func outer() -> Int {
+    var total = 0
+    for i in 1...2 { add(i) }
+    func add(_ n: Int) { total += n; if n > 1 { twice() } }
+    func twice() { total *= 2 }
+    return total
+}
+print(outer())
+"# => "6";
+
+    compound_names_are_functions: r#"
+class M {
+    private func items(with s: String) -> [String] { [s, s] }
+    private func add(_ a: Int, to b: Int) -> Int { a + b }
+    func run() { print(["q"].map(items(with:)), [1, 2].reduce(0, add(_:to:))) }
+}
+M().run()
+"# => r#"[["q", "q"]] 3"#;
+
+    autoclosures_are_evaluated_when_called: r#"
+func check(_ c: @autoclosure () -> Bool, _ on: Bool) { if on { print(c()) } }
+func loud() -> Bool { print("loud"); return true }
+check(loud(), false)
+check(loud(), true)
+struct W {
+    let make: () -> Int
+    init(v: @autoclosure @escaping () -> Int) { make = v }
+    init() { self.init(v: 4 + 1) }
+}
+print(W().make(), W(v: 3).make())
+"# => "loud\ntrue\n5 3";
+
+    subscripts_of_extensions: r#"
+extension Collection {
+    subscript(safe i: Index) -> Element? { indices.contains(i) ? self[i] : nil }
+}
+print(["b"][safe: 0] ?? "nil", ["b"][safe: 3] ?? "nil", ["b"][0])
+"# => "b nil b";
+
+    a_property_and_a_method_of_the_same_name: r#"
+struct Time { var c = 1 }
+enum Day { case a, b
+    var data: Time { switch self { case .a: .one; case .b: .two } }
+}
+extension Time {
+    static let one = Time(c: 1)
+    static let two = Time(c: 2)
+    static func data(_ i: Int) -> Time { Day.a.data }
+}
+print(Day.b.data.c, Time.data(2).c)
+extension Sequence {
+    func count(where p: (Element) -> Bool) -> Int { filter(p).count }
+}
+print([1, 2].count, [1, 2, 3].count(where: { $0 > 1 }), [1].filter{ $0 > 5 }.count == 0)
+"# => "2 1\n2 2 true";
+
+    angles_convert: r#"
+import SwiftUI
+print(Angle(degrees: 180).radians, Angle.radians(.pi).degrees, Angle.degrees(90).degrees)
+"# => "3.141592653589793 180.0 90.0";
+
+    string_data_is_optional: r#"
+import Foundation
+print("abc".data(using: .utf8).map({ $0.count }) ?? 0)
+"# => "3";
+
+    wrapper_storage_assigned_with_implicit_members: r#"
+import SwiftUI
+struct M {
+    @Binding var b: Int
+    @State var s: Int
+    @State var t: Int
+    init() { _b = .constant(7); _s = .init(initialValue: 3); _t = .init(wrappedValue: 4) }
+    func p() { print(b, s, t) }
+}
+M().p()
+"# => "7 3 4";
+
+    a_variable_named_copy: r#"
+struct Sum {
+    var sales: [String: Int]
+    mutating func add(_ k: String) { sales[k] = 1 }
+    func union(_ other: Sum) -> Self {
+        var copy = self
+        for k in other.sales.keys.sorted() {
+            copy.sales[k, default: 0] += other.sales[k, default: 0]
+        }
+        copy.sales["z"] = 1
+        copy.add("y")
+        return copy
+    }
+}
+let u = Sum(sales: ["a": 1]).union(Sum(sales: ["a": 2, "b": 5]))
+print(u.sales.keys.sorted(), u.sales["a"]!, u.sales["b"]!)
+let plain = copy u
+print(plain.sales.count)
+"# => "[\"a\", \"b\", \"y\", \"z\"] 3 5\n4";
+
+    optional_calls: r#"
+class D {
+    weak var d: D?
+    var cb: ((String) -> Void)?
+    func go() { cb?("own"); self.cb?("self"); d?.cb?("other") }
+}
+let d = D()
+d.go()
+d.cb = { print($0) }
+d.d = d
+d.go()
+struct B { var xs: [Int]?; var h: ((Int) -> Int)? }
+print(B().xs?[0] ?? -1, B().h?(2) ?? -2, B(xs: [4], h: { $0 * 2 }).h?(2) ?? -2)
+"# => "own\nself\nother\n-1 -2 4";
+
+    associated_values_have_labels_and_defaults: r#"
+enum Detail {
+    case image(_ name: String, maxWidth: Double? = nil, big: Bool = true)
+    case text(String)
+}
+func show(_ d: Detail) {
+    switch d {
+    case .image(let n, let w, let big): print(n, w ?? -1.5, big)
+    case .text(let s): print(s)
+    }
+}
+show(.image("x", maxWidth: 3))
+show(.image("y"))
+show(.image("z", maxWidth: 1, big: false))
+show(.text("t"))
+"# => "x 3.0 true\ny -1.5 true\nz 1.0 false\nt";
+
+    parts_of_geometry_values_are_assigned: r#"
+import SwiftUI
+var p = CGPoint(x: 1, y: 2); p.x = 5; p.y += 1
+var r = CGRect(x: 1, y: 2, width: 3, height: 4)
+r.origin = .zero
+r.size.width = 9
+r.origin.y = 8
+struct Box { var size: CGSize = .zero }
+var b = Box(); b.size.width = 4
+print(p.x, p.y, r.minX, r.minY, r.width, r.height, b.size.width, b.size.height)
+"# => "5.0 3.0 0.0 8.0 9.0 4.0 4.0 0.0";
+
+    date_components_are_filled_in: r#"
+import Foundation
+var c = DateComponents()
+c.hour = 7
+c.minute = 0
+print(c.hour ?? -1, c.minute ?? -1, c.day ?? -1)
+var d = DateComponents(year: 2025, month: 6)
+d.day = 3
+d.month! += 1
+let date = Calendar.current.date(from: d)!
+print(Calendar.current.component(.month, from: date), Calendar.current.component(.day, from: date))
+"# => "7 0 -1\n7 3";
+
+    literals_of_aliased_collections: r#"
+class Store {}
+extension Store {
+    enum Value { case string(String) }
+    typealias Metadata = [String: Value]
+    typealias Path = [Value]
+}
+enum Format { static func string(from a: Int) -> String { "" } }
+func log(_ m: Store.Metadata? = nil, _ p: Store.Path = []) { print(m?.count ?? 0, p.count) }
+log(["e": .string("a")], [.string("b"), .string("c")])
+"# => "1 2";
+}

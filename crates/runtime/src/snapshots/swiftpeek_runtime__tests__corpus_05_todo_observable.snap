@@ -17,7 +17,7 @@ TodoListView @ 0 62 402×778
               HStack @ 354.67 64 31.33×29
                 Button @ 354.67 64 31.33×29
                   .padding @ 354.67 64 31.33×29
-                    Image(systemName: "plus") @ 358.67 67.67 23.33×21.33
+                    Image(systemName: "plus", title: "Add") @ 358.67 67.67 23.33×21.33
         LargeTitle @ 0 100.33 402×52
           .padding @ 0 100.33 127.67×52
             Text("Todos") @ 16 104 95.67×40.67

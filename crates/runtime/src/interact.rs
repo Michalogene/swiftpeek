@@ -216,6 +216,10 @@ pub(crate) struct UiState {
     pub(crate) disappear: BTreeMap<String, (Value, Scope)>,
     /// Last value seen by each `onChange(of:)`: its description and the value.
     pub(crate) changes: BTreeMap<String, (String, Value)>,
+    /// The subscriptions of the `onReceive(_:)` of the views on screen, by identity.
+    pub(crate) receivers: BTreeMap<String, Value>,
+    /// The containers `.modelContainer(for:)` made, by view identity.
+    pub(crate) containers: BTreeMap<String, Value>,
     /// Scroll offsets by scroll view identity, clamped at each render.
     pub(crate) scroll_offsets: BTreeMap<String, (f32, f32)>,
     /// Largest offset of each scroll view of the last render.

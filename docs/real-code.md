@@ -46,6 +46,7 @@ Measured with `cargo xtask real-code` on the same files.
 | 0.3.0 | 23 | 152 | 72 | 130 | 40 |
 | Stage 17 (finding previews, language) | 4 (commented-out previews only) | 153 | 62 | 155 | 43 |
 | Stage 18a (data, inert services) | 4 | 113 | 59 | 187 | 54 |
+| Stage 18b (state: SwiftData, environment, Combine) | 4 | 102 | 62 | 167 | 82 |
 
 ## Causes in the recent projects
 As found in 0.3.0.
@@ -67,24 +68,24 @@ only cause: an external package or UIKit is often there too.
 | A supported modifier refused (`.frame`, `.padding`, `.onAppear`) | 36 | 4 | 6 |
 
 ### Small cases that reproduce a cause
-Each was run on 0.3.0.
+Each was run on 0.3.0. The last column names the test that now covers it.
 
-| Code | Result |
-|---|---|
-| A file with a plain `#Preview` in Home Assistant, `Sources/App/Settings/NFC/NFCTagView.swift` | "0 preview(s)" in the project, renders when copied alone: the project index loses it (16 files of the sample) |
-| `static var previews: some View { if #available(iOS 14, *) { Text("a") } }` | No preview found |
-| `(0..<9).map { index in S(a: 18 + Double(index % 6) * 1.5, b: …) }` | `%` is unavailable for Int: the literal `6` is read as a Double (known since Stage 12) |
-| `Text("a")` then `#if os(iOS)`, `.frame(width: 100)`, `#endif` | `directive` is not supported |
-| `@Environment(\.foo)` with a custom `EnvironmentKey` | Placeholder instead of the value |
-| `@propertyWrapper struct C` with a computed `wrappedValue` | The wrapper is not applied |
-| `_v = StateObject(wrappedValue: V())` in an `init` | `StateObject` not found |
-| `try! JSONDecoder().decode(U.self, from: Data("{…}".utf8))` | `JSONDecoder` not found |
-| `DateFormatter()`, `NSLocalizedString("Hello", comment: "")` | Not found, and the diagnostic is drawn as the text |
-| `ModelContainer` in memory, `insert`, then `@Query` | Inert: the list is empty |
-| `.preference(key:value:)` with `.onPreferenceChange` | Ignored |
-| `ModifiedContent(content: self, modifier: M())` | Placeholder |
-| `.rotationEffect(.degrees(30)).mask(Circle())` | Both ignored |
-| `Canvas { … }`, `TimelineView(.animation) { … }` | Placeholder |
+| Code | Result in 0.3.0 | Covered by |
+|---|---|---|
+| A file with a plain `#Preview` in Home Assistant, `Sources/App/Settings/NFC/NFCTagView.swift` | "0 preview(s)" in the project, renders when copied alone: the project index loses it (16 files of the sample) | Stage 17 |
+| `static var previews: some View { if #available(iOS 14, *) { Text("a") } }` | No preview found | Stage 17 |
+| `(0..<9).map { index in S(a: 18 + Double(index % 6) * 1.5, b: …) }` | `%` is unavailable for Int: the literal `6` is read as a Double (known since Stage 12) | Stage 17 |
+| `Text("a")` then `#if os(iOS)`, `.frame(width: 100)`, `#endif` | `directive` is not supported | Stage 17 |
+| `@Environment(\.foo)` with a custom `EnvironmentKey` | Placeholder instead of the value | `environment_values_of_the_project`, `environment_values_go_down_the_tree` |
+| `@propertyWrapper struct C` with a computed `wrappedValue` | The wrapper is not applied | Stage 17 |
+| `_v = StateObject(wrappedValue: V())` in an `init` | `StateObject` not found | `state_objects_made_in_an_initializer_and_publishers` |
+| `try! JSONDecoder().decode(U.self, from: Data("{…}".utf8))` | `JSONDecoder` not found | `json_decodes_what_the_compiler_synthesizes` |
+| `DateFormatter()`, `NSLocalizedString("Hello", comment: "")` | Not found, and the diagnostic is drawn as the text | `date_formatters`, `logs_and_localized_text` |
+| `ModelContainer` in memory, `insert`, then `@Query` | Inert: the list is empty | `queries_follow_the_model_context`, `models_are_stored_and_fetched` |
+| `.preference(key:value:)` with `.onPreferenceChange` | Ignored | Stage 19a |
+| `ModifiedContent(content: self, modifier: M())` | Placeholder | Stage 19a |
+| `.rotationEffect(.degrees(30)).mask(Circle())` | Both ignored | Stage 19a |
+| `Canvas { … }`, `TimelineView(.animation) { … }` | Placeholder | Stage 19a |
 
 Seen in the agent's screens: `.draggable`, `.dropDestination`, `.visualEffect`, `.viewAligned`,
 `String.wholeMatch`, symbol effect options, `SensoryFeedback.impact(flexibility:)`, the symbol `water.waves`.

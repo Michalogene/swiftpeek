@@ -163,6 +163,36 @@ impl Tuple {
             .map(|(_, v)| v)
     }
 
+    /// `true` when this is a `DateComponents` (labelled fields, or none yet) without the field
+    /// `name`, which then reads as `nil` and can be set.
+    #[must_use]
+    pub fn lacks_date_field(&self, name: &str) -> bool {
+        let field = |n: &str| {
+            matches!(
+                n,
+                "calendar"
+                    | "timeZone"
+                    | "era"
+                    | "year"
+                    | "quarter"
+                    | "month"
+                    | "day"
+                    | "hour"
+                    | "minute"
+                    | "second"
+                    | "nanosecond"
+                    | "weekday"
+                    | "weekdayOrdinal"
+                    | "weekOfMonth"
+                    | "weekOfYear"
+                    | "yearForWeekOfYear"
+            )
+        };
+        field(name)
+            && self.element(name).is_none()
+            && self.0.iter().all(|(l, _)| l.as_deref().is_some_and(field))
+    }
+
     /// Mutable access to an element by label or position.
     pub fn element_mut(&mut self, name: &str) -> Option<&mut Value> {
         if let Ok(i) = name.parse::<usize>() {
@@ -285,6 +315,15 @@ pub struct NativeValue {
     /// The call that produced the value (views and modifiers written in the program), so
     /// rendering diagnostics and UI elements can point back to the source.
     pub site: Option<(FileId, Span)>,
+}
+
+impl Value {
+    /// `true` for a project value with wrapped properties (`@State`, `@Environment`, `@Query`…)
+    /// that the runtime binds where the value is used.
+    #[must_use]
+    pub fn keeps_state(&self) -> bool {
+        matches!(self, Self::Struct(s) if s.ty.stored.iter().any(|p| p.wrapper.is_some()))
+    }
 }
 
 impl NativeValue {

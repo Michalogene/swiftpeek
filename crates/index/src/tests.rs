@@ -206,7 +206,7 @@ fn local_and_unknown_modules() {
     );
     tmp.write(
         "Sources/App/Home.swift",
-        "import SwiftUI\nimport Core\nimport Kingfisher\nimport SwiftData\n@Model final class Note { var title = \"\" }\nstruct Home: View { @Query var notes: [Note]\n var body: some View { Text(\"x\").modelContainer(for: Note.self) } }\n",
+        "import SwiftUI\nimport Core\nimport Kingfisher\nimport SwiftData\nimport MapKit\n@Model final class Note { var title = \"\" }\nstruct Home: View { @Query var notes: [Note]\n var body: some View { Map().mapStyle(.standard) } }\n",
     );
     std::fs::create_dir_all(tmp.path().join("Sources/Core")).unwrap();
     let index = ProjectIndex::open(&tmp.path().join("Sources/App/Home.swift"));
@@ -224,18 +224,22 @@ fn local_and_unknown_modules() {
             ("SwiftUI", ModuleSupport::Supported),
             ("Core", ModuleSupport::Local),
             ("Kingfisher", ModuleSupport::Unknown),
-            ("SwiftData", ModuleSupport::Unsupported)
+            ("SwiftData", ModuleSupport::Partial),
+            ("MapKit", ModuleSupport::Unsupported)
         ]
     );
     let codes: Vec<_> = index.diagnostics().into_iter().map(|d| d.code).collect();
-    assert_eq!(codes, ["import.unknown", "import.unsupported"]);
+    assert_eq!(
+        codes,
+        ["import.unknown", "import.partial", "import.unsupported"]
+    );
     let stubs: Vec<_> = file
         .facts
         .stub_uses
         .iter()
         .map(|u| u.symbol.as_str())
         .collect();
-    assert_eq!(stubs, ["Model", "Query", "modelContainer"]);
+    assert_eq!(stubs, ["Map", "mapStyle"]);
 }
 
 #[test]

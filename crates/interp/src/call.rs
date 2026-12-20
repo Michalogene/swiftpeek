@@ -109,6 +109,17 @@ fn is_operator_name(name: &str) -> bool {
 /// The type of the mark a `lazy var` holds until its first access.
 const LAZY: &str = "_Lazy";
 
+/// `$name` or `model.$name`: a value made for the property, not a variable (`assign(to: &$x)`).
+fn is_projection(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Ident(n) => {
+            n.starts_with('$') && !n[1..].starts_with(|c: char| c.is_ascii_digit())
+        }
+        ExprKind::Member { name, .. } => name.as_str().starts_with('$'),
+        _ => false,
+    }
+}
+
 impl Interp {
     /// Evaluates a call expression.
     pub(crate) fn eval_call(
@@ -155,6 +166,20 @@ impl Interp {
                         ));
                     };
                     let t = self.type_value(ty.unwrap_optional(), ctx);
+                    // `_model = .init(wrappedValue: Model())`: the storage of a property
+                    // wrapper holds the wrapped value.
+                    if let [only] = args.as_slice()
+                        && matches!(only.label.as_deref(), Some("wrappedValue" | "initialValue"))
+                        && !self.has_labelled_init(&t, only.label.as_deref())
+                    {
+                        let mut args = args;
+                        return match args.pop().map(|a| a.src) {
+                            Some(ArgSrc::Expr(e)) => self.eval(e, ctx, Some(ty)),
+                            Some(ArgSrc::Value(v)) => Ok(v),
+                            Some(ArgSrc::Closure(c)) => Ok(self.eval_closure(c, ctx, false)),
+                            None => Ok(Value::Void),
+                        };
+                    }
                     return self.call_value(&t, args, span, ctx, exp);
                 }
                 self.calling = true;
@@ -192,12 +217,40 @@ impl Interp {
                     }
                     _ => {}
                 }
+                // `Publishers.Merge<A, B>(a, b)`: a generic type made by a static function.
+                if let Value::Type(TypeRef::Named(name)) = &t
+                    && let Some((owner, member)) = name.rsplit_once('.')
+                    && let Some(def) = self.find_user_type(owner, ctx)
+                    && def.statics.contains_key(member)
+                    && let Some(f) =
+                        self.static_member(&TypeRef::User(def), member, span, ctx, None)?
+                {
+                    return self.call_value(&f, args, span, ctx, exp);
+                }
                 self.call_value(&t, args, span, ctx, exp)
             }
             _ => {
                 let f = self.eval_link(callee, ctx, None)?;
                 self.call_value(&f, args, span, ctx, exp)
             }
+        }
+    }
+
+    /// `true` if type `t` has an initializer whose first label is `label`.
+    fn has_labelled_init(&self, t: &Value, label: Option<&str>) -> bool {
+        let Value::Type(t) = t else { return false };
+        match t.base() {
+            TypeRef::User(def) => def.inits.iter().any(|i| {
+                i.params
+                    .first()
+                    .is_some_and(|p| p.label.as_deref() == label)
+            }),
+            TypeRef::Named(n) => self.api.inits(n).iter().any(|i| {
+                i.params
+                    .first()
+                    .is_some_and(|p| p.label.as_deref() == label)
+            }),
+            TypeRef::Applied(_) => false,
         }
     }
 
@@ -310,7 +363,12 @@ impl Interp {
             && matches!(name, "map" | "flatMap")
             && matches!(
                 recv,
-                Value::Str(_) | Value::Array(_) | Value::Set(_) | Value::Dict(_) | Value::Range(_)
+                Value::Str(_)
+                    | Value::Array(_)
+                    | Value::Set(_)
+                    | Value::Dict(_)
+                    | Value::Range(_)
+                    | Value::Data(_)
             )
             && matches!(self.static_type(base, ctx), Some(Ty::Optional(_)))
         {
@@ -450,11 +508,14 @@ impl Interp {
     ) -> bool {
         match recv {
             Value::Nil => true,
-            Value::Str(_) | Value::Array(_) | Value::Set(_) | Value::Dict(_) | Value::Range(_) => {
-                place
-                    .and_then(|p| self.place_type(p, span, ctx))
-                    .is_some_and(|t| matches!(t, Ty::Optional(_)))
-            }
+            Value::Str(_)
+            | Value::Array(_)
+            | Value::Set(_)
+            | Value::Dict(_)
+            | Value::Range(_)
+            | Value::Data(_) => place
+                .and_then(|p| self.place_type(p, span, ctx))
+                .is_some_and(|t| matches!(t, Ty::Optional(_))),
             Value::Struct(s) => self.find_instance(&s.ty, name).is_none(),
             Value::Object(o) => self.find_instance(&o.ty, name).is_none(),
             Value::Enum(e) => self.find_instance(&e.ty, name).is_none(),
@@ -844,6 +905,15 @@ impl Interp {
                     recv: Some(recv.clone()),
                 }))
             }),
+            // A view of the project: `extension View { func padding(if: Bool) }`.
+            Value::Struct(s) if s.ty.is_view => (!self.api.methods("View", &first.name).is_empty())
+                .then(|| {
+                    Value::Func(Rc::new(Func::Native {
+                        ty: Rc::from("View"),
+                        member: Rc::clone(&first.name),
+                        recv: Some(recv.clone()),
+                    }))
+                }),
             _ => crate::stdlib::method_name(recv, &first.name).map(|m| {
                 Value::Func(Rc::new(Func::Builtin {
                     name: Rc::from(m.as_str()),
@@ -1067,7 +1137,10 @@ impl Interp {
     }
 
     fn arg_score(&mut self, p: &ParamSpec, a: &CallArg<'_>, ctx: &Ctx) -> i32 {
-        let ty = p.ty.unwrap_optional();
+        let ty = match p.ty.unwrap_optional() {
+            Ty::Func { result, .. } if p.autoclosure => result.unwrap_optional(),
+            ty => ty,
+        };
         let closure_params = |c: &ast::Closure| c.params.as_ref().map(Vec::len);
         match &a.src {
             ArgSrc::Closure(c) => closure_score(p, closure_params(c)),
@@ -1138,6 +1211,13 @@ impl Interp {
                         -5
                     }
                 }
+                // `\.name` is a key path, or a function from its root.
+                ExprKind::KeyPath(_) => match ty {
+                    Ty::Any => 0,
+                    Ty::Func { .. } => 1,
+                    _ if ty.name().is_some_and(|n| n.ends_with("KeyPath")) => 3,
+                    _ => -10,
+                },
                 // `.system(size: 12).bold()`, `.red.opacity(0.5)`.
                 ExprKind::Call(_) | ExprKind::Member { .. } => match implicit_chain_root(e) {
                     Some(_) if matches!(ty, Ty::Any) => 0,
@@ -1232,6 +1312,7 @@ impl Interp {
             };
             if let ArgSrc::Expr(e) = &a.src
                 && let ExprKind::InOut(inner) = &e.kind
+                && !is_projection(inner)
                 && let Some(place) = self.place_of(inner, ctx)?
             {
                 let v = self.read_place(&place, a.span, ctx)?;
@@ -1247,6 +1328,11 @@ impl Interp {
     }
 
     fn eval_arg(&mut self, a: CallArg<'_>, p: &ParamSpec, ctx: &Ctx, eager: bool) -> R<Value> {
+        if p.autoclosure
+            && let Ty::Func { result, .. } = p.ty.unwrap_optional()
+        {
+            return self.autoclosure(a, result, ctx);
+        }
         match a.src {
             ArgSrc::Value(v) => Ok(v),
             ArgSrc::Closure(c) => self.closure_arg(c, p, ctx, eager),
@@ -1259,6 +1345,50 @@ impl Interp {
                 }
             },
         }
+    }
+
+    /// The closure an argument of an `@autoclosure` parameter stands for.
+    fn autoclosure(&mut self, a: CallArg<'_>, result: &Ty, ctx: &Ctx) -> R<Value> {
+        const VALUE: &str = "_autoclosure";
+        let (body, scope, span) = match a.src {
+            // `.empty` needs the type of the parameter to be found.
+            ArgSrc::Expr(e) if implicit_chain_root(e).is_none() => {
+                (e.clone(), Rc::clone(&ctx.scope), e.span)
+            }
+            src => {
+                let v = match src {
+                    ArgSrc::Value(v) => v,
+                    ArgSrc::Closure(c) => self.eval_closure(c, ctx, false),
+                    ArgSrc::Expr(e) => self.eval(e, ctx, Some(result))?,
+                };
+                let scope = Scope::child(&ctx.scope);
+                scope.define(VALUE, crate::ops::coerce(v, result));
+                let body = Expr {
+                    kind: ExprKind::Ident(VALUE.to_owned()),
+                    span: a.span,
+                };
+                (body, scope, a.span)
+            }
+        };
+        let code = ast::Closure {
+            attrs: Vec::new(),
+            captures: Vec::new(),
+            params: None,
+            effects: ast::Effects::default(),
+            result: None,
+            body: vec![ast::Stmt {
+                kind: ast::StmtKind::Expr(body),
+                span,
+            }],
+            span,
+        };
+        Ok(Value::Func(Rc::new(Func::Closure(ClosureFn {
+            code: Rc::new(code),
+            env: scope,
+            file: ctx.file,
+            builder: false,
+            self_ty: ctx.ty.clone(),
+        }))))
     }
 
     fn closure_arg(&mut self, c: &ast::Closure, p: &ParamSpec, ctx: &Ctx, eager: bool) -> R<Value> {
@@ -1468,7 +1598,12 @@ impl Interp {
         match t.base() {
             TypeRef::User(def) if def.declared => {
                 let def = Rc::clone(def);
-                self.construct_user(&def, args, span, ctx)
+                let v = self.construct_user(&def, args, span, ctx)?;
+                // `FetchDescriptor<Item>()` fetches items.
+                Ok(match t.args().first() {
+                    Some(ty) if self.prog.is_prelude(def.file) => self.with_type(v, ty.clone()),
+                    _ => v,
+                })
             }
             _ => {
                 let name: Str = Rc::from(t.name());
@@ -1647,6 +1782,14 @@ impl Interp {
             }
             return Ok(Value::Void);
         }
+        // A model named like a system type (`struct List` of a data package): what it does not
+        // take means the system's (`List { … }`).
+        if chosen.is_none() {
+            let plain = def.name.rsplit('.').next().unwrap_or(&def.name);
+            if !self.api.inits(plain).is_empty() {
+                return self.construct_system(&Rc::from(plain), args, span, ctx, None);
+            }
+        }
         let Some((i, slots)) = chosen else {
             let labels: Vec<String> = args
                 .iter()
@@ -1770,8 +1913,11 @@ impl Interp {
                     ),
                 },
                 Some(Wrapper::Namespace) => Value::native("Namespace.ID", "init", None, Vec::new()),
-                // SwiftData is not simulated: a query finds no stored model.
-                Some(Wrapper::Query) => Value::array(Vec::new()),
+                // The runtime runs the query when the view is built.
+                Some(Wrapper::Query) => {
+                    fields.push(self.custom_storage(prop, None, span)?);
+                    continue;
+                }
                 _ if prop.lazy => Value::native(LAZY, "init", None, Vec::new()),
                 _ => match &prop.init {
                     Some(e) => {
@@ -2114,8 +2260,9 @@ impl Interp {
         span: Span,
         ctx: &Ctx,
     ) -> R<Value> {
-        let params = ty
-            .case(case)
+        let def = ty.case(case).cloned();
+        let params = def
+            .as_ref()
             .and_then(|c| c.params.clone())
             .unwrap_or_default();
         let Some((_, slots)) = self.choose(&[params.as_slice()], &args, true, ctx) else {
@@ -2127,11 +2274,24 @@ impl Interp {
             ));
         };
         let bound = self.bind_args(&params, &slots, args, ctx, false)?;
-        let payload = params
-            .iter()
-            .zip(bound.values)
-            .map(|(p, v)| (p.label.as_deref().map(Rc::from), v.unwrap_or(Value::Nil)))
-            .collect();
+        let mut payload = Vec::with_capacity(params.len());
+        for (i, (p, v)) in params.iter().zip(bound.values).enumerate() {
+            let v = match v {
+                Some(v) => v,
+                None => {
+                    let default = def.as_ref().and_then(|c| c.defaults.get(i).cloned());
+                    match (default.flatten(), &def) {
+                        (Some(e), Some(c)) => {
+                            let cctx = self.type_ctx(c.file, Some(Rc::clone(ty)));
+                            let v = self.eval(&e, &cctx, Some(&p.ty))?;
+                            crate::ops::coerce(v, &p.ty)
+                        }
+                        _ => Value::Nil,
+                    }
+                }
+            };
+            payload.push((p.label.as_deref().map(Rc::from), v));
+        }
         Ok(Value::Enum(Rc::new(EnumValue {
             ty: Rc::clone(ty),
             case: Rc::clone(case),

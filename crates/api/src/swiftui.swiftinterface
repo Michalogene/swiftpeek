@@ -1649,6 +1649,10 @@ extension View {
     func environment(_ keyPath: Any, _ value: Any) -> some View {}
     func environment(_ object: AnyObject?) -> some View {}
     func environmentObject(_ object: AnyObject) -> some View {}
+    func transformEnvironment(_ keyPath: Any, transform: (inout Any) -> Void) -> some View {}
+    func modelContainer(_ container: Any) -> some View {}
+    func modelContainer(for modelTypes: Any, inMemory: Bool = false, isAutosaveEnabled: Bool = true, isUndoEnabled: Bool = false, onSetup: (Any) -> Void = {}) -> some View {}
+    func modelContext(_ modelContext: Any) -> some View {}
     func disabled(_ disabled: Bool) -> some View {}
     func controlSize(_ controlSize: ControlSize) -> some View {}
     func buttonStyle(_ style: PrimitiveButtonStyle) -> some View {}

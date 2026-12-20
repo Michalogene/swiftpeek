@@ -6,12 +6,10 @@ use std::rc::Rc;
 
 use swiftpeek_api::{FuncSpec, ParamSpec, StaticMember, Ty};
 use swiftpeek_syntax::Span;
-use swiftpeek_syntax::ast::{ExprKind, KeyPathComponent};
 
 use crate::call::CallArg;
 use crate::interp::{Ctx, Interp, R};
-use crate::program::StoredProp;
-use crate::value::{Func, Str, Value};
+use crate::value::{Func, NativeValue, Str, Value};
 
 /// Registry types that are views even though they are not registry view types themselves.
 fn is_view_ty(interp: &Interp, ty: &str) -> bool {
@@ -78,6 +76,18 @@ impl Interp {
                 && let Some(m) = values.pop()
                 && matches!(m, Value::Struct(_) | Value::Object(_) | Value::Enum(_))
             {
+                // One that keeps state or reads the environment waits for its place in the
+                // tree; the others are only code.
+                if m.keeps_state() {
+                    let args = vec![(Str::from("modifier"), m)];
+                    return Ok(Value::Native(Rc::new(NativeValue {
+                        ty: Rc::from("View"),
+                        member: Rc::from("modifier"),
+                        recv: Some(view),
+                        args,
+                        site: Some((ctx.file, span)),
+                    })));
+                }
                 let content = CallArg::labeled("content", view, span);
                 return self.call_on(None, m, "body", vec![content], span, ctx, None);
             }
@@ -367,100 +377,6 @@ impl Interp {
                 recv: Some(recv.clone()),
             }))
         })
-    }
-
-    /// The value of an `@Environment(\.key)` property.
-    pub(crate) fn environment_value(&mut self, prop: &StoredProp, ctx: &Ctx) -> Value {
-        let key = prop
-            .wrapper_attr
-            .as_ref()
-            .and_then(|a| a.args.as_ref())
-            .and_then(|args| args.first())
-            .map(|a| &a.value);
-        let name = match key.map(|e| &e.kind) {
-            Some(ExprKind::KeyPath(kp)) => kp.components.iter().find_map(|c| match c {
-                KeyPathComponent::Property(p) => Some(p.name.clone()),
-                _ => None,
-            }),
-            _ => None,
-        };
-        let Some(name) = name else {
-            // `@Environment(Model.self)`: an object injected by `.environment(model)`.
-            if let Some(e) = key
-                && let Ok(v) = self.eval(e, ctx, None)
-                && let Some(ty) = self.type_name_of(&v)
-            {
-                return crate::host::env_object_marker(&ty);
-            }
-            return self.opaque(
-                prop.file,
-                prop.span,
-                "runtime.unsupported",
-                format!(
-                    "`@Environment` object `{}` is injected by the runtime (later stage); it renders as a placeholder.",
-                    prop.name
-                ),
-            );
-        };
-        let native = |ty: &str, member: &str| Value::native(ty, member, None, Vec::new());
-        match name.as_str() {
-            "dismiss" => native("DismissAction", "init"),
-            "openURL" => native("OpenURLAction", "init"),
-            "colorScheme" => {
-                let scheme = self.config.color_scheme.clone();
-                native("ColorScheme", &scheme)
-            }
-            "horizontalSizeClass" => {
-                let c = self.config.horizontal_size_class.clone();
-                native("UserInterfaceSizeClass", &c)
-            }
-            "verticalSizeClass" => {
-                let c = self.config.vertical_size_class.clone();
-                native("UserInterfaceSizeClass", &c)
-            }
-            "dynamicTypeSize" => {
-                let s = self.config.dynamic_type.clone();
-                native("DynamicTypeSize", &s)
-            }
-            "sizeCategory" => {
-                let s = self.config.size_category.clone();
-                native("ContentSizeCategory", &s)
-            }
-            "layoutDirection" => native(
-                "LayoutDirection",
-                if self.config.right_to_left {
-                    "rightToLeft"
-                } else {
-                    "leftToRight"
-                },
-            ),
-            "scenePhase" => native("ScenePhase", "active"),
-            "locale" => native("Locale", "current"),
-            "calendar" => native("Calendar", "current"),
-            "timeZone" => native("TimeZone", "current"),
-            "colorSchemeContrast" => native("ColorSchemeContrast", "standard"),
-            "displayScale" => Value::Double(3.0),
-            "isEnabled" => Value::Bool(true),
-            "isPresented"
-            | "isSearching"
-            | "isFocused"
-            | "accessibilityReduceMotion"
-            | "accessibilityReduceTransparency"
-            | "accessibilityDifferentiateWithoutColor"
-            | "accessibilityInvertColors"
-            | "accessibilityVoiceOverEnabled"
-            | "isLuminanceReduced" => Value::Bool(false),
-            "editMode" | "refresh" | "legibilityWeight" | "font" | "presentationMode" => Value::Nil,
-            other => {
-                let _ = ctx;
-                self.opaque(
-                    prop.file,
-                    prop.span,
-                    "runtime.unsupported",
-                    format!("Environment value `\\.{other}` is not modelled yet; it renders as a placeholder."),
-                )
-            }
-        }
     }
 }
 

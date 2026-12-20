@@ -222,39 +222,11 @@ impl Interp {
             .collect()
     }
 
-    /// User view `v` with its `@Environment` properties read again (Stage 13b): the runtime
-    /// calls it while it builds a subtree whose environment changes what they read
-    /// (`.dynamicTypeSize`, `.environment(\.layoutDirection, _)`, `.environment(\.locale, _)`).
-    pub fn refresh_environment(&mut self, v: &Value) -> Value {
-        let Value::Struct(s) = v else {
-            return v.clone();
-        };
-        let def = Rc::clone(&s.ty);
-        let mut fields = s.fields.clone();
-        let mut changed = false;
-        for (i, prop) in def.stored.iter().enumerate() {
-            if prop.wrapper != Some(crate::program::Wrapper::Environment) {
-                continue;
-            }
-            let owner = self
-                .prog
-                .types
-                .get(&prop.owner)
-                .cloned()
-                .or_else(|| Some(Rc::clone(&def)));
-            let ctx = self.type_ctx(prop.file, owner);
-            let fresh = self.environment_value(prop, &ctx);
-            if let Some(f) = fields.get_mut(i)
-                && matches!(fresh, Value::Native(_) | Value::Bool(_))
-            {
-                *f = fresh;
-                changed = true;
-            }
-        }
-        if !changed {
-            return v.clone();
-        }
-        Value::Struct(Rc::new(StructValue { ty: def, fields }))
+    /// `true` if stored property `i` of `v` is optional: it may have no object to receive.
+    #[must_use]
+    pub fn takes_no_object(&self, v: &Value, i: usize) -> bool {
+        matches!(v, Value::Struct(s)
+            if s.ty.stored.get(i).is_some_and(|p| matches!(p.ty, Some(swiftpeek_api::Ty::Optional(_)))))
     }
 
     /// A copy of user view `v` with the given stored fields replaced.
@@ -614,7 +586,10 @@ impl Interp {
         let span = Span::default();
         let args = args
             .into_iter()
-            .map(|(label, v)| crate::call::CallArg::labeled(label, v, span))
+            .map(|(label, v)| match label {
+                "" => crate::call::CallArg::value(v, span),
+                label => crate::call::CallArg::labeled(label, v, span),
+            })
             .collect();
         let r = self.call_on(None, recv.clone(), name, args, span, &ctx, None);
         self.settle(r, file, span)

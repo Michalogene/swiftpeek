@@ -68,6 +68,14 @@ impl Interp {
     pub(crate) fn exec_stmts(&mut self, stmts: &[Stmt], ctx: &Ctx) -> R<()> {
         let mut defers: Vec<&ast::Block> = Vec::new();
         let mut result = Ok(());
+        // A local function can be called above its declaration.
+        for s in stmts.iter().skip(1) {
+            if let StmtKind::Decl(d) = &s.kind
+                && matches!(d.kind, DeclKind::Func(_))
+            {
+                result = result.and_then(|()| self.exec_decl(d, ctx));
+            }
+        }
         for s in stmts {
             if let StmtKind::Defer(b) = &s.kind {
                 defers.push(b);

@@ -14,7 +14,7 @@ Symbols of unsupported modules listed as stubs render as labelled placeholders o
 | `AVFoundation` | unsupported | media playback is not simulated | `AVPlayer`, `AVAudioPlayer`, `AVAudioSession` |
 | `AVKit` | unsupported | media playback is not simulated | `VideoPlayer`, `AVPlayer` |
 | `Charts` | partial | charts are drawn statically (marks, axes, legend); vectorized plots, selection and scrolling are not simulated | `AreaPlot`, `BarPlot`, `LinePlot`, `PointPlot`, `RectanglePlot`, `RulePlot`, `SectorPlot`, `ChartProxy`, `chartAngleSelection`, `chartScrollPosition`, `chartGesture` |
-| `Combine` | partial | ObservableObject and @Published are supported; publishers are inert | `AnyCancellable`, `PassthroughSubject`, `CurrentValueSubject`, `Just` |
+| `Combine` | partial | publishers run on the session's virtual time, without back-pressure | `AnySubscriber`, `AnySubject`, `Record` |
 | `CoreData` | unsupported | persistence is not simulated | `FetchRequest`, `NSManagedObject`, `NSManagedObjectContext`, `NSPersistentContainer`, `NSFetchRequest` |
 | `CoreLocation` | unsupported | location services are not simulated | `CLLocationCoordinate2D`, `CLLocation`, `CLLocationManager` |
 | `Dispatch` | supported | queued work runs on the virtual clock |  |
@@ -25,7 +25,7 @@ Symbols of unsupported modules listed as stubs render as labelled placeholders o
 | `PhotosUI` | unsupported | the photo picker is not simulated | `PhotosPicker`, `PhotosPickerItem` |
 | `SafariServices` | unsupported | web content is not rendered | `SFSafariViewController` |
 | `StoreKit` | unsupported | purchases are not simulated | `ProductView`, `StoreView`, `SubscriptionStoreView`, `Product`, `storeButton` |
-| `SwiftData` | unsupported | persistence is not simulated; models behave as plain classes | `Model`, `Query`, `Attribute`, `Relationship`, `ModelContainer`, `ModelContext`, `FetchDescriptor`, `SortDescriptor`, `modelContainer` |
+| `SwiftData` | partial | models live in memory; nothing is saved to a file | `ModelActor`, `DefaultSerialModelExecutor`, `HistoryDescriptor` |
 | `SwiftUI` | supported | the SwiftPeek runtime |  |
 | `Synchronization` | partial | `Mutex` runs its closure; atomics are not modelled | `Atomic`, `AtomicLazyReference` |
 | `UIKit` | unsupported | UIKit views are not rendered; UIKit color names used from SwiftUI are supported | `UIImage`, `UIColor`, `UIFont`, `UIApplication`, `UIDevice`, `UIScreen`, `UIPasteboard`, `UIImpactFeedbackGenerator`, `UINotificationFeedbackGenerator`, `UISelectionFeedbackGenerator`, `UIViewRepresentable`, `UIViewControllerRepresentable` |
@@ -56,7 +56,7 @@ Symbols of unsupported modules listed as stubs render as labelled placeholders o
 - `ZStack`
 
 ## Modifiers
-203 modifiers:
+206 modifiers:
 
 - `accessibilityAction`, `accessibilityAddTraits`, `accessibilityElement`, `accessibilityHidden`, `accessibilityHint`, `accessibilityIdentifier`, `accessibilityLabel`, `accessibilityRemoveTraits`, `accessibilitySortPriority`, `accessibilityValue`, `alert`, `alignmentGuide`, `allowsHitTesting`, `allowsTightening`, `animation`, `aspectRatio`, `autocorrectionDisabled`
 - `background`, `backgroundExtensionEffect`, `badge`, `blendMode`, `blur`, `bold`, `border`, `brightness`, `buttonBorderShape`, `buttonStyle`
@@ -69,13 +69,13 @@ Symbols of unsupported modules listed as stubs render as labelled placeholders o
 - `id`, `ignoresSafeArea`, `imageScale`, `indexViewStyle`, `interactiveDismissDisabled`, `italic`
 - `kerning`, `keyboardType`, `keyframeAnimator`
 - `labelStyle`, `labelsHidden`, `layoutPriority`, `lineLimit`, `lineSpacing`, `listRowBackground`, `listRowInsets`, `listRowSeparator`, `listRowSeparatorTint`, `listRowSpacing`, `listSectionSeparator`, `listSectionSpacing`, `listStyle`
-- `mask`, `matchedGeometryEffect`, `menuStyle`, `minimumScaleFactor`, `modifier`, `monospaced`, `monospacedDigit`, `moveDisabled`, `multilineTextAlignment`
+- `mask`, `matchedGeometryEffect`, `menuStyle`, `minimumScaleFactor`, `modelContainer`, `modelContext`, `modifier`, `monospaced`, `monospacedDigit`, `moveDisabled`, `multilineTextAlignment`
 - `navigationBarBackButtonHidden`, `navigationBarHidden`, `navigationBarTitle`, `navigationBarTitleDisplayMode`, `navigationDestination`, `navigationSubtitle`, `navigationTitle`, `navigationViewStyle`
 - `offset`, `onAppear`, `onChange`, `onDelete`, `onDisappear`, `onLongPressGesture`, `onMove`, `onOpenURL`, `onReceive`, `onSubmit`, `onTapGesture`, `opacity`, `overlay`
 - `padding`, `phaseAnimator`, `pickerStyle`, `popover`, `position`, `preferredColorScheme`, `presentationBackground`, `presentationCornerRadius`, `presentationDetents`, `presentationDragIndicator`, `previewDevice`, `previewDisplayName`, `previewLayout`, `progressViewStyle`
 - `redacted`, `refreshable`, `rotation3DEffect`, `rotationEffect`
 - `safeAreaInset`, `safeAreaPadding`, `saturation`, `scaleEffect`, `scaledToFill`, `scaledToFit`, `scrollContentBackground`, `scrollDismissesKeyboard`, `scrollEdgeEffectStyle`, `scrollIndicators`, `scrollPosition`, `scrollTargetBehavior`, `scrollTargetLayout`, `searchSuggestions`, `searchable`, `sensoryFeedback`, `shadow`, `sheet`, `simultaneousGesture`, `strikethrough`, `submitLabel`, `swipeActions`, `symbolEffect`, `symbolRenderingMode`, `symbolVariant`
-- `tabBarMinimizeBehavior`, `tabItem`, `tabViewStyle`, `tag`, `task`, `textCase`, `textContentType`, `textFieldStyle`, `textInputAutocapitalization`, `textSelection`, `tint`, `toggleStyle`, `toolbar`, `toolbarBackground`, `toolbarColorScheme`, `toolbarRole`, `toolbarTitleDisplayMode`, `tracking`, `transition`, `truncationMode`
+- `tabBarMinimizeBehavior`, `tabItem`, `tabViewStyle`, `tag`, `task`, `textCase`, `textContentType`, `textFieldStyle`, `textInputAutocapitalization`, `textSelection`, `tint`, `toggleStyle`, `toolbar`, `toolbarBackground`, `toolbarColorScheme`, `toolbarRole`, `toolbarTitleDisplayMode`, `tracking`, `transformEnvironment`, `transition`, `truncationMode`
 - `underline`, `unredacted`
 - `zIndex`
 

@@ -257,6 +257,8 @@ pub struct CaseDef {
     pub params: Option<Vec<ParamSpec>>,
     /// Explicit raw value.
     pub raw: Option<Rc<ast::Expr>>,
+    /// Default of each associated value (`case image(Image, width: Double? = nil)`).
+    pub defaults: Vec<Option<Rc<ast::Expr>>>,
     /// File.
     pub file: FileId,
 }
@@ -335,6 +337,10 @@ pub struct TypeDef {
     pub is_view: bool,
     /// Declared with `@propertyWrapper`.
     pub is_property_wrapper: bool,
+    /// A SwiftData model (`@Model`).
+    pub is_model: bool,
+    /// One of its properties reads the environment or runs a query.
+    pub reads_environment: bool,
     /// `private` to its file.
     pub private: bool,
     /// Names of its generic parameters, in order.
@@ -516,6 +522,7 @@ struct TypeBuilder {
     init_in_body: bool,
     cases: Vec<Rc<CaseDef>>,
     property_wrapper: bool,
+    model: bool,
     private: bool,
     generics: Generics,
 }
@@ -697,7 +704,7 @@ impl Program {
 }
 
 /// The interpreter prelude: several files, so that they are parsed in parallel.
-const PRELUDE: [(&str, &str); 6] = [
+const PRELUDE: [(&str, &str); 10] = [
     ("<prelude>/core", include_str!("prelude/core.swift")),
     ("<prelude>/coding", include_str!("prelude/coding.swift")),
     (
@@ -707,6 +714,19 @@ const PRELUDE: [(&str, &str); 6] = [
     ("<prelude>/units", include_str!("prelude/units.swift")),
     ("<prelude>/services", include_str!("prelude/services.swift")),
     ("<prelude>/system", include_str!("prelude/system.swift")),
+    ("<prelude>/combine", include_str!("prelude/combine.swift")),
+    (
+        "<prelude>/environment",
+        include_str!("prelude/environment.swift"),
+    ),
+    (
+        "<prelude>/swiftdata",
+        include_str!("prelude/swiftdata.swift"),
+    ),
+    (
+        "<prelude>/publishers",
+        include_str!("prelude/publishers.swift"),
+    ),
 ];
 
 /// The parsed prelude (parsed once per process).
@@ -780,6 +800,7 @@ pub(crate) fn param_specs(params: &[ast::Param], generics: &Generics) -> Vec<Par
             variadic: p.variadic,
             inout: p.modifiers.iter().any(|m| m == "inout"),
             builder: p.modifiers.iter().any(|m| m.ends_with("Builder")),
+            autoclosure: p.modifiers.iter().any(|m| m == "@autoclosure"),
         })
         .collect()
 }
@@ -1007,6 +1028,7 @@ impl Build {
         builder.private = private;
         builder.generics = generics;
         builder.property_wrapper = decl.attrs.iter().any(|a| a.name.name == "propertyWrapper");
+        builder.model = decl.attrs.iter().any(|a| a.name.name == "Model");
         builder.file = file;
         builder.span = decl.span;
         builder.parent = parent.map(Rc::from);
@@ -1249,13 +1271,27 @@ impl Build {
                                 ast::AccessorKind::WillSet | ast::AccessorKind::DidSet
                             )
                         });
+                        // `@FocusState var focused: Bool` starts as `false`.
+                        let focus_flag = binding.init.is_none()
+                            && matches!(&wrapper_attr, Some((Wrapper::FocusState, _)))
+                            && ty.as_ref().and_then(Ty::name) == Some("Bool");
+                        let init = if focus_flag {
+                            Some(Rc::new(ast::Expr {
+                                kind: ast::ExprKind::Bool(false),
+                                span: binding.span,
+                            }))
+                        } else {
+                            binding.init.clone().map(Rc::new)
+                        };
                         b.stored.push(Rc::new(StoredProp {
                             name,
                             is_let: v.mutability == ast::Mutability::Let,
                             ty,
                             written,
-                            init: binding.init.clone().map(Rc::new),
-                            lazy: m.has_modifier("lazy") && binding.init.is_some(),
+                            init,
+                            // The default of an `@Entry` is read, not stored.
+                            lazy: (m.has_modifier("lazy") || m.has_attr("Entry"))
+                                && binding.init.is_some(),
                             wrapper: wrapper_attr.as_ref().map(|(w, _)| *w),
                             wrapper_attr: wrapper_attr.map(|(_, a)| a),
                             observers: has_observers.then(|| Rc::new(binding.clone())),
@@ -1345,9 +1381,16 @@ impl Build {
                         ps.iter()
                             .enumerate()
                             .map(|(i, p)| {
-                                let label = p.label.as_ref().map(|l| l.name.clone());
+                                let label = p
+                                    .label
+                                    .as_ref()
+                                    .map(|l| l.name.clone())
+                                    .filter(|l| l != "_");
                                 let name = label.clone().unwrap_or_else(|| i.to_string());
-                                ParamSpec::new(label.as_deref(), &name, Ty::from_ast(&p.ty))
+                                ParamSpec {
+                                    default: p.default.as_ref().map(|_| "default".to_owned()),
+                                    ..ParamSpec::new(label.as_deref(), &name, Ty::from_ast(&p.ty))
+                                }
                             })
                             .collect()
                     });
@@ -1355,6 +1398,12 @@ impl Build {
                         name: Rc::from(e.name.as_str()),
                         params,
                         raw: e.raw_value.clone().map(Rc::new),
+                        defaults: e
+                            .params
+                            .iter()
+                            .flatten()
+                            .map(|p| p.default.clone().map(Rc::new))
+                            .collect(),
                         file,
                     }));
                 }
@@ -1383,10 +1432,32 @@ impl Build {
         if relative.is_empty() {
             return;
         }
+        // What a nested alias stands for is written in the scope of its owner
+        // (`typealias Metadata = [String: Value]` in `Store` is `[String: Store.Value]`).
+        let names: BTreeSet<Str> = self.types.keys().cloned().collect();
+        let mut targets = Vec::new();
+        for (key, target) in &self.aliases {
+            let Some((owner, _)) = key.rsplit_once('.') else {
+                continue;
+            };
+            let Some(file) = self.types.get(owner).map(|t| t.file) else {
+                continue;
+            };
+            let fixed = crate::infer::map_named(target, &mut |name| {
+                let head = name.split('.').next().unwrap_or(name);
+                relative
+                    .contains(head)
+                    .then(|| self.absolute_name(name, Some(owner), file, &names, 0))
+                    .flatten()
+            });
+            if let Some(t) = fixed {
+                targets.push((Rc::clone(key), t));
+            }
+        }
+        self.aliases.extend(targets);
         let mut types = std::mem::take(&mut self.types);
         let mut funcs = std::mem::take(&mut self.funcs);
         let mut vars = std::mem::take(&mut self.vars);
-        let names: BTreeSet<Str> = types.keys().cloned().collect();
         let absolute = |ty: &Ty, owner: Option<&str>, file: FileId| {
             crate::infer::map_named(ty, &mut |name| {
                 let head = name.split('.').next().unwrap_or(name);
@@ -1564,6 +1635,17 @@ impl Build {
         } else {
             None
         };
+        let is_model = b.model
+            || superclass
+                .as_ref()
+                .and_then(|s| done.get(s))
+                .is_some_and(|s| s.is_model);
+        let reads_environment = stored.iter().any(|p| {
+            matches!(
+                p.wrapper,
+                Some(Wrapper::Environment | Wrapper::Query | Wrapper::Custom)
+            )
+        });
         let short: Str = Rc::from(&*display_name(name.rsplit('.').next().unwrap_or(name)));
         let def = Rc::new(TypeDef {
             name: Rc::clone(name),
@@ -1589,6 +1671,8 @@ impl Build {
             raw_type,
             is_view,
             is_property_wrapper: b.property_wrapper,
+            is_model,
+            reads_environment,
             private: b.private,
             generics: b
                 .generics
@@ -1649,6 +1733,11 @@ impl Build {
             .iter()
             .map(|i| (Rc::clone(i), b.parent.clone(), b.file))
             .collect();
+        if b.model {
+            for c in ["PersistentModel", "Observable", "Identifiable", "Hashable"] {
+                queue.push((Str::from(c), None, b.file));
+            }
+        }
         if let Some(sup) = superclass.and_then(|s| done.get(s)) {
             for c in &sup.conformances {
                 queue.push((Rc::clone(c), None, b.file));
@@ -1701,6 +1790,7 @@ impl TypeBuilder {
             init_in_body: false,
             cases: Vec::new(),
             property_wrapper: false,
+            model: false,
             private: false,
             generics: Generics::default(),
         }
