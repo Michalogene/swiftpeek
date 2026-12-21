@@ -4553,6 +4553,360 @@
       "label" : "Bold",
       "preview" : 2,
       "status" : "ok"
+    },
+    {
+      "file" : "layout\/L40_Paths.swift",
+      "frames" : [
+        {
+          "frame" : [
+            87.5,
+            483.5,
+            200,
+            50
+          ],
+          "id" : "border"
+        },
+        {
+          "frame" : [
+            67.5,
+            233.5,
+            240,
+            60
+          ],
+          "id" : "curve"
+        },
+        {
+          "frame" : [
+            157.5,
+            153.5,
+            80,
+            60
+          ],
+          "id" : "dashed"
+        },
+        {
+          "frame" : [
+            84,
+            413.5,
+            50,
+            50
+          ],
+          "id" : "diamond"
+        },
+        {
+          "frame" : [
+            147.5,
+            313.5,
+            80,
+            80
+          ],
+          "id" : "pie"
+        },
+        {
+          "frame" : [
+            257.5,
+            153.5,
+            60,
+            60
+          ],
+          "id" : "ring"
+        },
+        {
+          "frame" : [
+            164,
+            425.25,
+            53.5,
+            26.5
+          ],
+          "id" : "tilted"
+        },
+        {
+          "frame" : [
+            57.5,
+            153.5,
+            80,
+            60
+          ],
+          "id" : "wedge"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L41_DrawingEffects.swift",
+      "frames" : [
+        {
+          "frame" : [
+            127.5,
+            250.25,
+            120,
+            60
+          ],
+          "id" : "blend"
+        },
+        {
+          "frame" : [
+            144.25,
+            196.75,
+            86.5,
+            33.5
+          ],
+          "id" : "blurred"
+        },
+        {
+          "frame" : [
+            38.5,
+            330.25,
+            298,
+            50
+          ],
+          "id" : "filters"
+        },
+        {
+          "frame" : [
+            157.5,
+            500.25,
+            60,
+            60
+          ],
+          "id" : "half"
+        },
+        {
+          "frame" : [
+            57.5,
+            126.75,
+            260,
+            50
+          ],
+          "id" : "masked"
+        },
+        {
+          "frame" : [
+            147.5,
+            400.25,
+            80,
+            80
+          ],
+          "id" : "wheel"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L42_Canvas.swift",
+      "frames" : [
+        {
+          "frame" : [
+            27.5,
+            193.5,
+            320,
+            160
+          ],
+          "id" : "canvas"
+        },
+        {
+          "frame" : [
+            127.5,
+            373.5,
+            120,
+            120
+          ],
+          "id" : "spokes"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L43_Timeline.swift",
+      "frames" : [
+        {
+          "frame" : [
+            127.5,
+            256.5,
+            120,
+            30
+          ],
+          "id" : "animated"
+        },
+        {
+          "frame" : [
+            137.5,
+            407,
+            100,
+            30
+          ],
+          "id" : "keyframes"
+        },
+        {
+          "frame" : [
+            138,
+            306.5,
+            99,
+            20.5
+          ],
+          "id" : "minute"
+        },
+        {
+          "frame" : [
+            167.5,
+            196.5,
+            40,
+            40
+          ],
+          "id" : "periodic"
+        },
+        {
+          "frame" : [
+            147.5,
+            347,
+            80,
+            40
+          ],
+          "id" : "phases"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L44_Preferences.swift",
+      "frames" : [
+        {
+          "frame" : [
+            122.5,
+            213,
+            130,
+            10
+          ],
+          "id" : "measured"
+        },
+        {
+          "frame" : [
+            139.5,
+            350,
+            96,
+            46
+          ],
+          "id" : "modified-content"
+        },
+        {
+          "frame" : [
+            87.5,
+            316,
+            60,
+            10
+          ],
+          "id" : "named-space"
+        },
+        {
+          "frame" : [
+            69.5,
+            243,
+            48,
+            38
+          ],
+          "id" : "outline-0"
+        },
+        {
+          "frame" : [
+            133.5,
+            243,
+            68,
+            38
+          ],
+          "id" : "outline-1"
+        },
+        {
+          "frame" : [
+            217.5,
+            243,
+            88,
+            38
+          ],
+          "id" : "outline-2"
+        },
+        {
+          "frame" : [
+            0,
+            420,
+            375,
+            80
+          ],
+          "id" : "visual-effect"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
+    },
+    {
+      "file" : "layout\/L45_UIKitValues.swift",
+      "frames" : [
+        {
+          "frame" : [
+            47.5,
+            408,
+            100,
+            30
+          ],
+          "id" : "background-style"
+        },
+        {
+          "frame" : [
+            47.5,
+            238,
+            220,
+            90
+          ],
+          "id" : "ranked"
+        },
+        {
+          "frame" : [
+            47.5,
+            338,
+            160,
+            60
+          ],
+          "id" : "relative"
+        },
+        {
+          "frame" : [
+            17.5,
+            20,
+            340,
+            647
+          ],
+          "id" : "scroll"
+        },
+        {
+          "frame" : [
+            47.5,
+            50,
+            280,
+            40
+          ],
+          "id" : "swatches"
+        },
+        {
+          "frame" : [
+            47.5,
+            208,
+            22,
+            20
+          ],
+          "id" : "ui-image"
+        }
+      ],
+      "label" : "Preview",
+      "preview" : 0,
+      "status" : "ok"
     }
   ],
   "fonts" : [

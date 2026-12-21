@@ -32,7 +32,7 @@ and the prompt of the next part.
 | 17 | Real code: measure, find every preview, language faults | v0.4 | ✅ done |
 | 18a | Real code: data (`Data`, JSON, `Decimal`, formatters, inert services) | v0.4 | ✅ done |
 | 18b | Real code: state (SwiftData, `@Entry`, Combine) | v0.4 | ✅ done |
-| 19a | Real code: drawing | v0.4 | ✅ done (conformance cases L40–L45 to record on macOS) |
+| 19a | Real code: drawing | v0.4 | ✅ done |
 | 19b | Real code: interaction, first causes of the survey | v0.4 | next |
 | 20a | Check on code never seen | v0.4 | — |
 | 20b | Release v0.4 | v0.4 | — |

@@ -8,7 +8,7 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | device | system | previews | views | exact | text | drift | accepted | missing-swiftpeek | missing-simulator | offscreen |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `iphone-se-3` | iOS 18.6 · SwiftPeek conformance iphone-se-3 · Xcode 16.4 | 59 | 383 | 275 | 96 | 0 | 12 | 0 | 0 | 0 |
+| `iphone-se-3` | iOS 18.6 · SwiftPeek conformance iphone-se-3 · Xcode 16.4 | 65 | 417 | 307 | 97 | 0 | 13 | 0 | 0 | 0 |
 
 ## iPhone SE (3rd generation) (`iphone-se-3`)
 
@@ -386,4 +386,18 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 | `hello` | text | 277 172.5 36×20.5 | 276 172.25 37×20.5 | 1 | 0.25 | -1 | 0 |
 | `number` | text | 32 172.5 57×20.5 | 32 172.25 55.5×20.5 | 0 | 0.25 | 1.5 | 0 |
 
-20 of 59 previews have every view within the strict tolerance.
+#### layout/L40_Paths.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `tilted` | text | 164.5 425.5 52.5×26.5 | 164 425.25 53.5×26.5 | 0.5 | 0.25 | -1 | 0 |
+
+#### layout/L45_UIKitValues.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `scroll` | accepted · text | 0 20 375×647 | 17.5 20 340×647 | -17.5 | 0 | 35 | 0 |
+
+- Accepted (`scroll`): with `.contentMargins(30)` iOS sizes the ScrollView to its content plus the margins across the scroll axis (280 + 60 = 340, centred); SwiftPeek fills the proposal as it does without margins (L31 shows iOS doing so too); to model in 19b with a fixture that varies the margins
+
+24 of 65 previews have every view within the strict tolerance.

@@ -64,10 +64,12 @@ virtual time for timelines, UIKit values in the prelude with a `StyleReader`, la
 - More than the roadmap line: `UIFont`, `AttributedString`, `Color.resolve`, `AnyShapeStyle`,
   `backgroundStyle`, `contentMargins`, `layoutValue` and `ContainerRelativeShape` were added because the
   survey ranks them next to the planned items.
-- The conformance cases L40–L45 are written and prepared (`cargo xtask conformance prepare`) but not
-  recorded: the push of this stage runs the "Conformance (iOS Simulator)" workflow, whose result is recorded in
-  the follow-up commit of this handoff. No Simulator reference images exist for the drawing itself (the
-  harness compares frames, not pixels).
+- The conformance cases L40–L45 were recorded by the push run of the "Conformance (iOS Simulator)"
+  workflow (iOS 18.6, iPhone 16 Pro, 16e and SE) and added to `fixtures/conformance/`. Two drifts are
+  listed in `accepted.txt` with their cause: `named-space` in L44 (0.17 pt of pixel rounding, ×4 in the
+  fixture, 16 Pro only) and `scroll` in L45 (with `.contentMargins`, iOS sizes the ScrollView to its
+  content plus the margins across the scroll axis). Every other view of L40–L45 is exact or within the
+  text tolerance. The harness compares frames, not pixels: the drawing itself is checked by eye only.
 
 ## Known issues / debt
 - `Text(attributed)` with parts that have their own attributes (Markdown `**bold**`, ranges) is drawn as
@@ -79,7 +81,8 @@ virtual time for timelines, UIKit values in the prelude with a `StyleReader`, la
   at (it may pick wrong overloads elsewhere).
 - A view whose preference keeps changing is shown as it is after 8 rounds, without a diagnostic.
 - `contentMargins` applies to `ScrollView` only, not to `List` / `Form`.
-- Drawing is checked against the documentation and by eye; no Simulator reference yet: **unverified**.
+- Drawing (pixels) is checked against the documentation and by eye only: **unverified** against iOS;
+  the frames of L40–L45 are verified by the Simulator run.
 - `import UIKit` still gives an `import.unsupported` warning although its values are now drawn: the v0.1
   acceptance scenario 2 fixes that warning, so changing the module to partial is left as a decision for
   19b (it would make more survey files clean).
@@ -130,8 +133,9 @@ Times with the `survey` profile (no LTO), one process at a time, against the las
 - Decide whether `import UIKit` becomes a partial module (more clean files; the v0.1 acceptance scenario 2
   expects `import.unsupported` on its line 2 and would need a documented change of that expectation).
 - Overload choice for literal ternaries (`scaleEffect(on ? 1 : 0.85)` binds the `CGSize` overload).
-- Conformance: if the push run reports drifts for L40–L45, fix them or list them with their cause in
-  `fixtures/conformance/accepted.txt`.
+- Conformance: model the ScrollView size with `.contentMargins` (accepted drift `scroll` in L45): add a
+  fixture that varies the margins and the content width, record it, then fix the layout and remove the
+  accepted line.
 - `cargo xtask real-code` reference: `target/real-code/s19a3.json` (local, ignored by git); `cmp.py` and
   `why.py` sit next to it; the startup bench is `target/t18/bench_b.py`.
 - Next ADR number: 0033.
