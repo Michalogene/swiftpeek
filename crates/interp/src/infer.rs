@@ -312,6 +312,17 @@ impl Interp {
                     (_, Some(a)) if a.conforms_to(p) => 3,
                     (None, None) if self.api.conforms_to(a, p) => 2,
                     (None, None) if self.is_concrete(p) && self.is_concrete(a) => -5,
+                    // A system type the project extends (`UIColor`) is not a number either.
+                    (None, Some(d))
+                        if !d.declared
+                            && self.is_concrete(p)
+                            && self
+                                .api
+                                .get(a)
+                                .is_some_and(|t| t.kind != swiftpeek_api::TypeKind::Protocol) =>
+                    {
+                        -5
+                    }
                     _ => 0,
                 }
             }
@@ -322,7 +333,7 @@ impl Interp {
     }
 
     /// `true` for a standard type that only matches itself.
-    fn is_concrete(&self, name: &str) -> bool {
+    pub(crate) fn is_concrete(&self, name: &str) -> bool {
         swiftpeek_api::is_int_name(name)
             || swiftpeek_api::is_float_name(name)
             || matches!(

@@ -2,7 +2,7 @@
 source: crates/interp/src/tests/corpus.rs
 expression: report(&results)
 ---
-=== AnimatedSettingsView.swift preview 0 (253 steps)
+=== AnimatedSettingsView.swift preview 0 (252 steps)
 AnimatedSettingsView(selection: Namespace.ID(), @State plan: .plus, @State showDetails: true, @State notifications: 3, @State syncing: false)
   NavigationStack
     root:

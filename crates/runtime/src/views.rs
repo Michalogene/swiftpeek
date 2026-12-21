@@ -10,10 +10,9 @@ use swiftpeek_render::Color;
 
 use std::rc::Rc;
 
-use crate::build::{
-    Builder, Deferred, Env, children_of, member_name, quote, stack_alignment, text_content,
-};
+use crate::build::{Builder, Env, children_of, member_name, quote, stack_alignment, text_content};
 use crate::interact::{Action, Dest};
+use crate::preferences::{Deferred, Wait};
 use crate::style::{self, number};
 use crate::tree::{Draw, Fill, ImageDraw, NodeId, ShapeKind, ViewNode, num};
 
@@ -35,6 +34,9 @@ impl Builder<'_> {
                 self.children(&kids, env, path)
             }
             ("Text", _) => {
+                if let Some(styled) = crate::build::attributed_text(n) {
+                    return self.build(&styled, env, path);
+                }
                 let text = text_content(self.interp, n);
                 vec![self.text_node(&text, env, path)]
             }
@@ -89,10 +91,12 @@ impl Builder<'_> {
                 | "Circle"
                 | "Capsule"
                 | "Ellipse"
-                | "UnevenRoundedRectangle",
+                | "UnevenRoundedRectangle"
+                | "AnyShape"
+                | "ContainerRelativeShape",
                 _,
             ) => {
-                let shape = style::shape(v).unwrap_or(ShapeKind::Rect);
+                let shape = self.shape_of(v, env).unwrap_or(ShapeKind::Rect);
                 vec![self.shape_node(shape, Some(env.foreground_fill()), path, ty)]
             }
             (
@@ -158,12 +162,41 @@ impl Builder<'_> {
                 if let Some(c) = n.arg("content").cloned() {
                     self.deferred.push(Deferred {
                         node,
+                        wait: Wait::Reader,
                         content: c,
                         env: env.clone(),
                         path: p,
                     });
                 }
                 vec![node]
+            }
+            ("_PlacedView", _) => match n.arg("node") {
+                Some(Value::Int(i)) => usize::try_from(*i).into_iter().collect(),
+                _ => Vec::new(),
+            },
+            ("Canvas", "init") => vec![self.canvas_view(n, env, &p)],
+            ("TimelineView", "init") => {
+                let schedule = n.arg("schedule").cloned().unwrap_or(Value::Nil);
+                let date = self.interp.timeline_date(&schedule);
+                let context = self
+                    .interp
+                    .prelude_struct("TimelineViewDefaultContext", vec![("date", date)]);
+                self.called(n, vec![context], env, &p)
+            }
+            // At rest, like the modifiers (ADR-0018).
+            ("PhaseAnimator", "init") => {
+                let first = match n.arg("phases").cloned() {
+                    Some(v) => self.interp.for_each_items(&v).into_iter().next(),
+                    None => None,
+                };
+                match first {
+                    Some(phase) => self.called(n, vec![phase], env, &p),
+                    None => Vec::new(),
+                }
+            }
+            ("KeyframeAnimator", "init") => {
+                let value = n.arg("initialValue").cloned().unwrap_or(Value::Nil);
+                self.called(n, vec![value], env, &p)
             }
             ("AsyncImage", "init") => vec![self.async_image(n, env, &p)],
             ("_LayoutView", _) => vec![self.layout_view(n.recv.as_ref(), n, env, &p)],
@@ -416,8 +449,9 @@ impl Builder<'_> {
                     .user_view_name(v)
                     .or_else(|| self.interp.type_name_of(v))
                     .map_or_else(|| "Layout".to_owned(), |s| s.to_string());
+                let values = kids.iter().map(|&k| self.layout_values_of(k)).collect();
                 let id = self.container(p, &name, Kind::Custom, kids);
-                self.layouts.insert(id, v.clone());
+                self.layouts.insert(id, (v.clone(), values));
                 id
             }
             _ => self.container(
@@ -472,16 +506,16 @@ impl Builder<'_> {
         if let Some(Value::Str(name)) = n.arg("systemName") {
             return self.symbol_node(&name.clone(), env, path, None);
         }
-        // `Image(_:)`, `Image(decorative:)`, `Image(uiImage: UIImage(named:))`.
-        let name = match n.arg("name") {
-            Some(Value::Str(s)) => Some(s.to_string()),
-            _ => match n.arg("uiImage") {
-                Some(Value::Native(ui)) if &*ui.ty == "UIImage" => match ui.arg("name") {
-                    Some(Value::Str(s)) => Some(s.to_string()),
-                    _ => None,
-                },
-                _ => None,
-            },
+        // `Image(_:)`, `Image(decorative:)`, `Image(.logo)`, `Image(uiImage: UIImage(named:))`.
+        let source = ["name", "resource", "uiImage"]
+            .into_iter()
+            .find_map(|k| n.arg(k).and_then(style::image_source));
+        let name = match source {
+            Some(style::ImageSource::Symbol(symbol)) => {
+                return self.symbol_node(&symbol, env, path, None);
+            }
+            Some(style::ImageSource::Asset(name)) => Some(name),
+            None => None,
         };
         let Some(name) = name else {
             self.diag(
@@ -661,6 +695,15 @@ impl Builder<'_> {
 
     /// `ScrollView`: a clipped viewport over its stacked content, scrolled by the offset the
     /// session keeps for this path (`Session::scroll`).
+    /// The views `content(args…)` makes.
+    fn called(&mut self, n: &NativeValue, args: Vec<Value>, env: &Env, p: &str) -> Vec<NodeId> {
+        let Some(content) = n.arg("content").cloned() else {
+            return Vec::new();
+        };
+        let content = self.interp.call_closure(&content, args);
+        self.build(&content, env, p)
+    }
+
     fn scroll(&mut self, n: &NativeValue, env: &Env, p: &str) -> NodeId {
         let mut axes: Vec<String> = Vec::new();
         match n.arg("axes") {
@@ -672,8 +715,20 @@ impl Builder<'_> {
         }
         let horizontal = axes.iter().any(|a| a == "horizontal" || a == "all");
         let vertical = axes.is_empty() || axes.iter().any(|a| a == "vertical" || a == "all");
+        // `.contentMargins`: the content is inset; scroll views inside it are not.
+        let margins = env.content_margins;
+        let inner;
+        let child_env = if margins == swiftpeek_layout::Insets::default() {
+            env
+        } else {
+            inner = Env {
+                content_margins: swiftpeek_layout::Insets::default(),
+                ..env.clone()
+            };
+            &inner
+        };
         let kids = match n.arg("content").cloned() {
-            Some(c) => self.build_arg(&c, env, p),
+            Some(c) => self.build_arg(&c, child_env, p),
             None => Vec::new(),
         };
         let axis = if horizontal && !vertical {
@@ -695,6 +750,16 @@ impl Builder<'_> {
             },
             kids,
         );
+        let content = if margins == swiftpeek_layout::Insets::default() {
+            content
+        } else {
+            self.wrap(
+                content,
+                ".contentMargins",
+                Kind::Padding(margins),
+                Draw::None,
+            )
+        };
         let offset = self.ui.scroll_offsets.get(p).copied().unwrap_or((0.0, 0.0));
         let id = self.container(
             p,

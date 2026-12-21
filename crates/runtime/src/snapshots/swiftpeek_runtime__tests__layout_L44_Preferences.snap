@@ -1,0 +1,86 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+PreferencesView @ 0 187 375×313
+  VStack(spacing: 24) @ 0 187 375×313
+    VStack(spacing: 6) @ 72.5 187 230×36
+      HStack(spacing: 10) @ 72.5 187 230×20
+        .background @ 72.5 187 90×20
+          .frame(width: 90, height: 20) @ 72.5 187 90×20
+            Color(#007affff) @ 72.5 187 90×20
+          GeometryReader @ 72.5 187 90×20
+            .preference @ 72.5 187 90×20
+              Color(#00000000) @ 72.5 187 90×20
+        .background @ 172.5 187 130×20
+          .frame(width: 130, height: 20) @ 172.5 187 130×20
+            Color(#007affff) @ 172.5 187 130×20
+          GeometryReader @ 172.5 187 130×20
+            .preference @ 172.5 187 130×20
+              Color(#00000000) @ 172.5 187 130×20
+      .frame(width: 130, height: 10) #measured @ 122.5 213 130×10
+        Color(#ff9500ff) @ 122.5 213 130×10
+    .overlayPreferenceValue @ 73.5 247 228×30
+      HStack(spacing: 24) @ 73.5 247 228×30
+        .anchorPreference @ 73.5 247 40×30
+          .frame(width: 40, height: 30) @ 73.5 247 40×30
+            Color(#30b0c7ff) @ 73.5 247 40×30
+        .anchorPreference @ 137.5 247 60×30
+          .frame(width: 60, height: 30) @ 137.5 247 60×30
+            Color(#30b0c7ff) @ 137.5 247 60×30
+        .anchorPreference @ 221.5 247 80×30
+          .frame(width: 80, height: 30) @ 221.5 247 80×30
+            Color(#30b0c7ff) @ 221.5 247 80×30
+      GeometryReader @ 73.5 247 228×30
+        .position(20, 15) @ 73.5 247 228×30
+          .frame(width: 48, height: 38) #outline-0 @ 69.5 243 48×38
+            Rectangle(stroke: #ff3b30ff) @ 69.5 243 48×38
+        .position(94, 15) @ 73.5 247 228×30
+          .frame(width: 68, height: 38) #outline-1 @ 133.5 243 68×38
+            Rectangle(stroke: #ff3b30ff) @ 133.5 243 68×38
+        .position(188, 15) @ 73.5 247 228×30
+          .frame(width: 88, height: 38) #outline-2 @ 217.5 243 88×38
+            Rectangle(stroke: #ff3b30ff) @ 217.5 243 88×38
+    .coordinateSpace @ 87.5 301 200×25
+      VStack @ 87.5 301 200×25
+        .padding(15, 0, 0, 0) @ 87.5 301 200×25
+          .frame(width: 200, height: 10) @ 87.5 316 200×10
+            GeometryReader @ 87.5 316 200×10
+              .frame(width: 60, height: 10) #named-space @ 87.5 316 60×10
+                Color(#ff2d55ff) @ 87.5 316 60×10
+    ModifiedContent #modified-content @ 139.5 350 96×46
+      .background @ 139.5 350 96×46
+        .padding(8) @ 139.5 350 96×46
+          .frame(width: 80, height: 30) @ 147.5 358 80×30
+            Color(#af52deff) @ 147.5 358 80×30
+        Fill(cornerRadius: 8) @ 139.5 350 96×46
+    .frame(height: 80) #visual-effect @ 0 420 375×80
+      ScrollView(axes: horizontal) @ 0 430 375×60
+        HStack @ 0 430 564×60
+          .padding(0, 16, 0, 16) @ 0 430 564×60
+            HStack @ 16 430 532×60
+              .visualEffect @ 16 430 100×60
+                .rotationEffect(0.53°) @ 16 430 100×60
+                  .scaleEffect(0.98) @ 16 430 100×60
+                    .frame(width: 100, height: 60) @ 16 430 100×60
+                      RoundedRectangle(cornerRadius: 12, fill: #5856d6ff) @ 16 430 100×60
+              .visualEffect @ 124 430 100×60
+                .rotationEffect(4.13°) @ 124 430 100×60
+                  .scaleEffect(0.88) @ 124 430 100×60
+                    .frame(width: 100, height: 60) @ 124 430 100×60
+                      RoundedRectangle(cornerRadius: 12, fill: #5856d6ff) @ 124 430 100×60
+              .visualEffect @ 232 430 100×60
+                .rotationEffect(7.73°) @ 232 430 100×60
+                  .scaleEffect(0.77) @ 232 430 100×60
+                    .frame(width: 100, height: 60) @ 232 430 100×60
+                      RoundedRectangle(cornerRadius: 12, fill: #5856d6ff) @ 232 430 100×60
+              .visualEffect @ 340 430 100×60
+                .rotationEffect(11.33°) @ 340 430 100×60
+                  .scaleEffect(0.66) @ 340 430 100×60
+                    .frame(width: 100, height: 60) @ 340 430 100×60
+                      RoundedRectangle(cornerRadius: 12, fill: #5856d6ff) @ 340 430 100×60
+              .visualEffect @ 448 430 100×60
+                .rotationEffect(14.93°) @ 448 430 100×60
+                  .scaleEffect(0.55) @ 448 430 100×60
+                    .frame(width: 100, height: 60) @ 448 430 100×60
+                      RoundedRectangle(cornerRadius: 12, fill: #5856d6ff) @ 448 430 100×60

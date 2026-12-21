@@ -4,22 +4,64 @@ use std::sync::Arc;
 
 use vello_cpu::color::{AlphaColor, Srgb};
 use vello_cpu::kurbo::{Affine, BezPath, Rect as KRect, Shape as _, Stroke};
-use vello_cpu::peniko::{ColorStop, Gradient, ImageQuality, ImageSampler};
+use vello_cpu::peniko::{BlendMode, ColorStop, Compose, Gradient, ImageQuality, ImageSampler, Mix};
 use vello_cpu::{
     Glyph as VGlyph, Image as VImage, ImageSource, Level, PixelMetadata, Pixmap, RenderContext,
     RenderSettings, Resources,
 };
 
 use crate::{
-    Color, DisplayList, Frame, GlyphRun, Image, Item, MAX_FRAME_SIDE, Paint, PathEl, Point, Rect,
-    Shape, Stop, unit,
+    Blend, Color, DisplayList, Effect, Frame, GlyphRun, Image, Item, MAX_FRAME_SIDE, Paint, PathEl,
+    Point, Rect, Shape, Stop, unit,
 };
 
 /// Flattening tolerance for curves, in points.
 const TOLERANCE: f64 = 0.01;
 
-/// Deepest nesting of clip / opacity groups (deeper pushes are ignored with their pops).
+/// Deepest nesting of groups (deeper pushes are ignored with their pops).
 const MAX_LAYERS: usize = 64;
+
+/// Most pixels of one group drawn apart (a blurred or masked view).
+const MAX_GROUP_PIXELS: i64 = 48 * 1024 * 1024;
+
+/// A rectangle of device pixels, right and bottom excluded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Region {
+    x0: i64,
+    y0: i64,
+    x1: i64,
+    y1: i64,
+}
+
+impl Region {
+    fn outset(self, by: i64) -> Self {
+        Self {
+            x0: self.x0 - by,
+            y0: self.y0 - by,
+            x1: self.x1 + by,
+            y1: self.y1 + by,
+        }
+    }
+
+    /// The common part, if any pixel is left.
+    fn intersection(self, o: Self) -> Option<Self> {
+        let r = Self {
+            x0: self.x0.max(o.x0),
+            y0: self.y0.max(o.y0),
+            x1: self.x1.min(o.x1),
+            y1: self.y1.min(o.y1),
+        };
+        (r.x1 > r.x0 && r.y1 > r.y0).then_some(r)
+    }
+
+    fn sides(self) -> Option<(u16, u16)> {
+        let (w, h) = (self.x1 - self.x0, self.y1 - self.y0);
+        if w.saturating_mul(h) > MAX_GROUP_PIXELS {
+            return None;
+        }
+        Some((u16::try_from(w).ok()?, u16::try_from(h).ok()?))
+    }
+}
 
 /// Renders `list` at `scale` pixels per point. The frame is `ceil(size × scale)` pixels,
 /// clamped to [`MAX_FRAME_SIDE`].
@@ -39,46 +81,273 @@ pub fn rasterize(list: &DisplayList, scale: f32) -> Frame {
         }
     };
     let (w, h) = (side(list.size.width), side(list.size.height));
-    let (w16, h16) = (
-        u16::try_from(w).unwrap_or(u16::MAX),
-        u16::try_from(h).unwrap_or(u16::MAX),
+    let region = Region {
+        x0: 0,
+        y0: 0,
+        x1: i64::from(w),
+        y1: i64::from(h),
+    };
+    let pixmap = draw(
+        &list.items,
+        Affine::scale(f64::from(scale)),
+        region,
+        list.background.clamped(),
+        0,
     );
+    let Some(pixmap) = pixmap else {
+        // Unreachable: a frame side is at most MAX_FRAME_SIDE.
+        return Frame {
+            width: 0,
+            height: 0,
+            rgba: Vec::new(),
+        };
+    };
+    Frame {
+        width: w,
+        height: h,
+        rgba: pixmap.take_rgba8(vello_cpu::peniko::ImageAlphaType::Alpha),
+    }
+}
+
+/// Draws `items` over `background` in the pixels of `region`; `base` maps points to pixels.
+fn draw(
+    items: &[Item],
+    base: Affine,
+    region: Region,
+    background: Color,
+    depth: usize,
+) -> Option<Pixmap> {
+    let (w, h) = region.sides()?;
     let mut ctx = RenderContext::new_with(
-        w16,
-        h16,
+        w,
+        h,
         RenderSettings {
             level: Level::fallback(),
             num_threads: 0,
         },
     );
-    let mut resources = Resources::new();
-    let s = f64::from(scale);
-    let base = Affine::scale(s);
-    ctx.set_transform(base);
-    let bg = list.background.clamped();
-    if bg.a > 0.0 {
-        ctx.set_paint(color(bg));
-        ctx.fill_rect(&vello_cpu::kurbo::Rect::new(
-            0.0,
-            0.0,
-            f64::from(w) / s,
-            f64::from(h) / s,
-        ));
+    #[allow(clippy::cast_precision_loss)]
+    let origin = Affine::translate((-region.x0 as f64, -region.y0 as f64));
+    if background.a > 0.0 {
+        ctx.set_transform(Affine::IDENTITY);
+        ctx.set_paint(color(background));
+        ctx.fill_rect(&KRect::new(0.0, 0.0, f64::from(w), f64::from(h)));
     }
-    // Pushes that were ignored (too deep or degenerate) so their pops are skipped too.
-    let mut stack: Vec<bool> = Vec::new();
-    for item in &list.items {
+    let base = origin * base;
+    ctx.set_transform(base);
+    let mut canvas = Canvas {
+        ctx,
+        resources: Resources::new(),
+        transform: base,
+        region,
+        depth,
+    };
+    canvas.items(items);
+    let Canvas {
+        mut ctx,
+        mut resources,
+        ..
+    } = canvas;
+    ctx.flush();
+    let mut pixmap = Pixmap::new(w, h);
+    ctx.render(&mut pixmap, &mut resources);
+    Some(pixmap)
+}
+
+/// What an open `Push…` needs when its group ends.
+enum Open {
+    /// Ignored (too deep or degenerate): its pop is too.
+    Ignored,
+    /// A layer of the rasterizer.
+    Layer,
+    /// A transform: the one before it.
+    Transform(Affine),
+}
+
+/// The index of the [`Item::Pop`] that ends the group opened before `items`.
+fn group_end(items: &[Item]) -> usize {
+    let mut open = 0usize;
+    for (i, item) in items.iter().enumerate() {
+        match item {
+            Item::PushClip(_)
+            | Item::PushOpacity(_)
+            | Item::PushTransform(_)
+            | Item::PushBlend(_)
+            | Item::PushEffect(_) => open += 1,
+            Item::Pop if open == 0 => return i,
+            Item::Pop => open -= 1,
+            _ => {}
+        }
+    }
+    items.len()
+}
+
+fn affine(t: crate::Affine) -> Affine {
+    let c = [t.a, t.b, t.c, t.d, t.tx, t.ty];
+    if c.iter().all(|v| v.is_finite()) {
+        Affine::new(c.map(f64::from))
+    } else {
+        Affine::IDENTITY
+    }
+}
+
+/// Mean factor a transform multiplies lengths by.
+fn mean_scale(t: Affine) -> f32 {
+    #[allow(clippy::cast_possible_truncation)]
+    let s = t.determinant().abs().sqrt() as f32;
+    if s.is_finite() { s } else { 1.0 }
+}
+
+struct Canvas {
+    ctx: RenderContext,
+    resources: Resources,
+    /// Points to pixels of this canvas.
+    transform: Affine,
+    /// The device pixels this canvas covers.
+    region: Region,
+    /// Groups drawn apart around this canvas.
+    depth: usize,
+}
+
+impl Canvas {
+    fn items(&mut self, items: &[Item]) {
+        let mut stack: Vec<Open> = Vec::new();
+        let mut at = 0;
+        while let Some(item) = items.get(at) {
+            at += 1;
+            let deep = self.depth + stack.len() >= MAX_LAYERS;
+            match item {
+                Item::PushClip(shape) => match shape_path(shape) {
+                    Some(p) if !deep => {
+                        self.ctx.push_clip_layer(&p);
+                        stack.push(Open::Layer);
+                    }
+                    _ => stack.push(Open::Ignored),
+                },
+                Item::PushOpacity(o) if !deep => {
+                    self.ctx.push_opacity_layer(unit(*o));
+                    stack.push(Open::Layer);
+                }
+                Item::PushBlend(mode) if !deep => {
+                    self.ctx.push_blend_layer(blend_mode(*mode));
+                    stack.push(Open::Layer);
+                }
+                Item::PushTransform(t) => {
+                    stack.push(Open::Transform(self.transform));
+                    self.transform *= affine(*t);
+                    self.ctx.set_transform(self.transform);
+                }
+                Item::PushEffect(effect) => {
+                    let rest = items.get(at..).unwrap_or_default();
+                    let end = group_end(rest);
+                    let group = rest.get(..end).unwrap_or_default();
+                    if deep {
+                        self.items(group);
+                    } else {
+                        self.effect(effect, group, stack.len());
+                    }
+                    at += end + 1;
+                }
+                Item::PushOpacity(_) | Item::PushBlend(_) => stack.push(Open::Ignored),
+                Item::Pop => self.close(stack.pop()),
+                other => self.item(other),
+            }
+        }
+        while let Some(open) = stack.pop() {
+            self.close(Some(open));
+        }
+    }
+
+    fn close(&mut self, open: Option<Open>) {
+        match open {
+            Some(Open::Layer) => self.ctx.pop_layer(),
+            Some(Open::Transform(t)) => {
+                self.transform = t;
+                self.ctx.set_transform(t);
+            }
+            Some(Open::Ignored) | None => {}
+        }
+    }
+
+    /// Draws `group` apart, applies `effect` to its pixels and draws the result.
+    fn effect(&mut self, effect: &Effect, group: &[Item], layers: usize) {
+        #[allow(clippy::cast_precision_loss)]
+        let base =
+            Affine::translate((self.region.x0 as f64, self.region.y0 as f64)) * self.transform;
+        let sigma = match effect {
+            Effect::Blur(radius) => finite(*radius).min(500.0) * mean_scale(base),
+            Effect::Colors(_) | Effect::Mask(_) => 0.0,
+        };
+        #[allow(clippy::cast_possible_truncation)]
+        let margin = (sigma * 3.0).ceil() as i64;
+        let Some(drawn) = crate::bounds::bounds(group, base) else {
+            return;
+        };
+        let drawn = Region {
+            x0: drawn[0],
+            y0: drawn[1],
+            x1: drawn[2],
+            y1: drawn[3],
+        };
+        // Everything that can reach the visible pixels, with room for the blur around it.
+        let Some(region) = drawn
+            .intersection(self.region.outset(margin))
+            .map(|r| r.outset(margin))
+        else {
+            return;
+        };
+        let depth = self.depth + layers + 1;
+        let Some(mut pixmap) = draw(group, base, region, Color::CLEAR, depth) else {
+            return;
+        };
+        let (w, h) = (pixmap.width(), pixmap.height());
+        match effect {
+            Effect::Blur(_) => crate::effects::blur(
+                pixmap.data_as_u8_slice_mut(),
+                usize::from(w),
+                usize::from(h),
+                sigma,
+            ),
+            Effect::Colors(m) => crate::effects::color_matrix(pixmap.data_as_u8_slice_mut(), m),
+            Effect::Mask(mask) => match draw(mask, base, region, Color::CLEAR, depth) {
+                Some(mask) => {
+                    crate::effects::mask(pixmap.data_as_u8_slice_mut(), mask.data_as_u8_slice());
+                }
+                None => return,
+            },
+        }
+        pixmap.set_may_have_transparency(true);
+        #[allow(clippy::cast_precision_loss)]
+        let at = Affine::translate((
+            (region.x0 - self.region.x0) as f64,
+            (region.y0 - self.region.y0) as f64,
+        ));
+        self.ctx.set_transform(at);
+        self.pixmap(
+            pixmap,
+            KRect::new(0.0, 0.0, f64::from(w), f64::from(h)),
+            ImageQuality::Low,
+        );
+        self.ctx.set_transform(self.transform);
+    }
+
+    fn fill(&mut self, path: &BezPath, paint: &Paint, even_odd: bool) {
+        set_paint(&mut self.ctx, paint);
+        if even_odd {
+            self.ctx.set_fill_rule(vello_cpu::peniko::Fill::EvenOdd);
+            self.ctx.fill_path(path);
+            self.ctx.set_fill_rule(vello_cpu::peniko::Fill::NonZero);
+        } else {
+            self.ctx.fill_path(path);
+        }
+    }
+
+    /// Draws a command that opens no group.
+    fn item(&mut self, item: &Item) {
         match item {
             Item::Fill { shape, paint } => {
                 if let Some(path) = shape_path(shape) {
-                    set_paint(&mut ctx, paint);
-                    if matches!(shape, Shape::EvenOdd(_)) {
-                        ctx.set_fill_rule(vello_cpu::peniko::Fill::EvenOdd);
-                        ctx.fill_path(&path);
-                        ctx.set_fill_rule(vello_cpu::peniko::Fill::NonZero);
-                    } else {
-                        ctx.fill_path(&path);
-                    }
+                    self.fill(&path, paint, matches!(shape, Shape::EvenOdd(_)));
                 }
             }
             Item::Stroke {
@@ -90,27 +359,24 @@ pub fn rasterize(list: &DisplayList, scale: f32) -> Frame {
                     let w = f64::from(width.min(1000.0));
                     if let Some(ring) = stroke_ring(shape, w) {
                         // Closed shapes: the band between the outset and inset outlines.
-                        set_paint(&mut ctx, paint);
-                        ctx.set_fill_rule(vello_cpu::peniko::Fill::EvenOdd);
-                        ctx.fill_path(&ring);
-                        ctx.set_fill_rule(vello_cpu::peniko::Fill::NonZero);
+                        self.fill(&ring, paint, true);
                     } else if let Some(path) = shape_path(shape) {
                         // Open paths (lines): butt caps and miter joins, SwiftUI's defaults,
                         // which kurbo expands without trigonometry.
-                        set_paint(&mut ctx, paint);
-                        ctx.set_stroke(
+                        set_paint(&mut self.ctx, paint);
+                        self.ctx.set_stroke(
                             Stroke::new(w)
                                 .with_caps(vello_cpu::kurbo::Cap::Butt)
                                 .with_join(vello_cpu::kurbo::Join::Miter),
                         );
-                        ctx.stroke_path(&path);
+                        self.ctx.stroke_path(&path);
                     }
                 }
             }
-            Item::Glyphs { run, paint } => draw_glyphs(&mut ctx, &mut resources, run, paint, base),
-            Item::Image { rect, image } => {
-                draw_image(&mut ctx, *rect, image, ImageQuality::Medium);
+            Item::Glyphs { run, paint } => {
+                draw_glyphs(&mut self.ctx, &mut self.resources, run, paint);
             }
+            Item::Image { rect, image } => self.image(*rect, image, ImageQuality::Medium),
             Item::Shadow {
                 rect,
                 radius,
@@ -121,49 +387,96 @@ pub fn rasterize(list: &DisplayList, scale: f32) -> Frame {
                     let radius = finite(*radius).min(rect.width.min(rect.height) / 2.0);
                     // SwiftUI's shadow radius is roughly twice the Gaussian standard deviation.
                     let std_dev = (finite(*blur) / 2.0).clamp(0.01, 200.0);
+                    let [a, b, c2, d, ..] = self.transform.as_coeffs();
+                    let aligned = b == 0.0 && c2 == 0.0 && (a - d).abs() < 1e-9;
+                    let scale = mean_scale(self.transform);
                     if let Some((bounds, mask)) =
                         crate::shadow::shadow_image(*rect, radius, std_dev, *c, scale)
                     {
-                        // The mask is on the pixel grid: nearest sampling copies it exactly.
-                        draw_image(&mut ctx, bounds, &Arc::new(mask), ImageQuality::Low);
+                        // Without a rotation the mask is on the pixel grid: nearest sampling
+                        // copies it exactly.
+                        let quality = if aligned {
+                            ImageQuality::Low
+                        } else {
+                            ImageQuality::Medium
+                        };
+                        self.image(bounds, &Arc::new(mask), quality);
                     }
                 }
             }
-            Item::PushClip(shape) => {
-                let path = shape_path(shape);
-                let ok = stack.len() < MAX_LAYERS && path.is_some();
-                if let (true, Some(p)) = (ok, path) {
-                    ctx.push_clip_layer(&p);
-                }
-                stack.push(ok);
-            }
-            Item::PushOpacity(o) => {
-                let ok = stack.len() < MAX_LAYERS;
-                if ok {
-                    ctx.push_opacity_layer(unit(*o));
-                }
-                stack.push(ok);
-            }
-            Item::Pop => {
-                if stack.pop() == Some(true) {
-                    ctx.pop_layer();
-                }
-            }
+            Item::PushClip(_)
+            | Item::PushOpacity(_)
+            | Item::PushTransform(_)
+            | Item::PushBlend(_)
+            | Item::PushEffect(_)
+            | Item::Pop => {}
         }
     }
-    while let Some(ok) = stack.pop() {
-        if ok {
-            ctx.pop_layer();
+
+    fn image(&mut self, rect: Rect, image: &Arc<Image>, quality: ImageQuality) {
+        let Some(dest) = kurbo_rect(rect) else {
+            return;
+        };
+        let (Ok(w), Ok(h)) = (u16::try_from(image.width), u16::try_from(image.height)) else {
+            return;
+        };
+        if w == 0 || h == 0 || image.rgba.len() != usize::from(w) * usize::from(h) * 4 {
+            return;
         }
+        let pixmap = Pixmap::from_parts(
+            image.rgba.clone(),
+            w,
+            h,
+            PixelMetadata {
+                may_have_transparency: true,
+                alpha_type: vello_cpu::peniko::ImageAlphaType::Alpha,
+            },
+        );
+        self.pixmap(pixmap, dest, quality);
     }
-    ctx.flush();
-    let mut pixmap = Pixmap::new(w16, h16);
-    ctx.render(&mut pixmap, &mut resources);
-    let rgba = pixmap.take_rgba8(vello_cpu::peniko::ImageAlphaType::Alpha);
-    Frame {
-        width: u32::from(w16),
-        height: u32::from(h16),
-        rgba,
+
+    fn pixmap(&mut self, pixmap: Pixmap, dest: KRect, quality: ImageQuality) {
+        let sx = dest.width() / f64::from(pixmap.width().max(1));
+        let sy = dest.height() / f64::from(pixmap.height().max(1));
+        let brush = VImage {
+            image: ImageSource::Pixmap(Arc::new(pixmap)),
+            sampler: ImageSampler::default().with_quality(quality),
+        };
+        self.ctx.set_paint(brush);
+        self.ctx.set_paint_transform(
+            Affine::translate((dest.x0, dest.y0)) * Affine::scale_non_uniform(sx, sy),
+        );
+        self.ctx.fill_rect(&dest);
+        self.ctx.reset_paint_transform();
+    }
+}
+
+/// The rasterizer's mode for a `BlendMode`.
+fn blend_mode(mode: Blend) -> BlendMode {
+    let mix = |m: Mix| BlendMode::new(m, Compose::SrcOver);
+    let compose = |c: Compose| BlendMode::new(Mix::Normal, c);
+    match mode {
+        Blend::Normal => mix(Mix::Normal),
+        // `plusDarker` has no equivalent; multiplying darkens in the same way.
+        Blend::Multiply | Blend::PlusDarker => mix(Mix::Multiply),
+        Blend::Screen => mix(Mix::Screen),
+        Blend::Overlay => mix(Mix::Overlay),
+        Blend::Darken => mix(Mix::Darken),
+        Blend::Lighten => mix(Mix::Lighten),
+        Blend::ColorDodge => mix(Mix::ColorDodge),
+        Blend::ColorBurn => mix(Mix::ColorBurn),
+        Blend::SoftLight => mix(Mix::SoftLight),
+        Blend::HardLight => mix(Mix::HardLight),
+        Blend::Difference => mix(Mix::Difference),
+        Blend::Exclusion => mix(Mix::Exclusion),
+        Blend::Hue => mix(Mix::Hue),
+        Blend::Saturation => mix(Mix::Saturation),
+        Blend::Color => mix(Mix::Color),
+        Blend::Luminosity => mix(Mix::Luminosity),
+        Blend::SourceAtop => compose(Compose::SrcAtop),
+        Blend::DestinationOver => compose(Compose::DestOver),
+        Blend::DestinationOut => compose(Compose::DestOut),
+        Blend::PlusLighter => compose(Compose::PlusLighter),
     }
 }
 
@@ -198,6 +511,7 @@ fn pt(p: Point) -> vello_cpu::kurbo::Point {
 }
 
 fn set_paint(ctx: &mut RenderContext, paint: &Paint) {
+    ctx.reset_paint_transform();
     match paint {
         Paint::Solid(c) => ctx.set_paint(color(*c)),
         Paint::Linear {
@@ -225,6 +539,19 @@ fn set_paint(ctx: &mut RenderContext, paint: &Paint) {
             ctx.set_paint(
                 Gradient::new_two_point_radial(c, r0, c, r1).with_stops(stops(s).as_slice()),
             );
+        }
+        Paint::Sweep {
+            center,
+            start,
+            stops: s,
+        } => {
+            // One full turn from the positive x axis, turned to its start.
+            let turn = affine(crate::Affine::rotate(*start).about(*center));
+            ctx.set_paint(
+                Gradient::new_sweep(pt(*center), 0.0, std::f32::consts::TAU)
+                    .with_stops(stops(s).as_slice()),
+            );
+            ctx.set_paint_transform(turn);
         }
     }
 }
@@ -460,18 +787,11 @@ fn skew_factor(degrees: f32) -> f64 {
     }
 }
 
-fn draw_glyphs(
-    ctx: &mut RenderContext,
-    resources: &mut Resources,
-    run: &GlyphRun,
-    paint: &Paint,
-    base: Affine,
-) {
+fn draw_glyphs(ctx: &mut RenderContext, resources: &mut Resources, run: &GlyphRun, paint: &Paint) {
     if !run.size.is_finite() || run.size <= 0.0 || run.glyphs.is_empty() {
         return;
     }
     set_paint(ctx, paint);
-    ctx.set_transform(base);
     let glyphs: Vec<VGlyph> = run
         .glyphs
         .iter()
@@ -494,36 +814,22 @@ fn draw_glyphs(
     let _ = b.fill_glyphs(glyphs.into_iter());
 }
 
-fn draw_image(ctx: &mut RenderContext, rect: Rect, image: &Arc<Image>, quality: ImageQuality) {
-    let Some(dest) = kurbo_rect(rect) else {
-        return;
-    };
-    let (Ok(w), Ok(h)) = (u16::try_from(image.width), u16::try_from(image.height)) else {
-        return;
-    };
-    if w == 0 || h == 0 || image.rgba.len() != usize::from(w) * usize::from(h) * 4 {
-        return;
-    }
-    let pixmap = Pixmap::from_parts(
-        image.rgba.clone(),
-        w,
-        h,
-        PixelMetadata {
-            may_have_transparency: true,
-            alpha_type: vello_cpu::peniko::ImageAlphaType::Alpha,
-        },
-    );
-    let sampler = ImageSampler::default().with_quality(quality);
-    let brush = VImage {
-        image: ImageSource::Pixmap(Arc::new(pixmap)),
-        sampler,
-    };
-    let sx = dest.width() / f64::from(w);
-    let sy = dest.height() / f64::from(h);
-    ctx.set_paint(brush);
-    ctx.set_paint_transform(
-        Affine::translate((dest.x0, dest.y0)) * Affine::scale_non_uniform(sx, sy),
-    );
-    ctx.fill_rect(&dest);
-    ctx.reset_paint_transform();
+/// The outline of a shape as path elements (what [`crate::Item::Fill`] fills).
+#[must_use]
+pub fn shape_outline(shape: &Shape) -> Vec<PathEl> {
+    use vello_cpu::kurbo::PathEl as K;
+    #[allow(clippy::cast_possible_truncation)]
+    let p = |p: vello_cpu::kurbo::Point| Point::new(p.x as f32, p.y as f32);
+    shape_path(shape).map_or_else(Vec::new, |path| {
+        path.elements()
+            .iter()
+            .map(|e| match *e {
+                K::MoveTo(a) => PathEl::MoveTo(p(a)),
+                K::LineTo(a) => PathEl::LineTo(p(a)),
+                K::QuadTo(c, a) => PathEl::QuadTo(p(c), p(a)),
+                K::CurveTo(c, d, a) => PathEl::CurveTo(p(c), p(d), p(a)),
+                K::ClosePath => PathEl::Close,
+            })
+            .collect()
+    })
 }

@@ -103,7 +103,7 @@ impl Interp {
     }
 
     /// A value set for a key the struct does not declare.
-    fn environment_override(&self, values: &Value, name: &str) -> Option<Value> {
+    pub(crate) fn environment_override(&self, values: &Value, name: &str) -> Option<Value> {
         let Value::Struct(s) = values else {
             return None;
         };

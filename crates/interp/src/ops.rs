@@ -595,6 +595,11 @@ impl Interp {
                 Value::Struct(s) => Rc::clone(&s.ty),
                 Value::Object(o) => Rc::clone(&o.ty),
                 Value::Enum(e) => Rc::clone(&e.ty),
+                // `extension CGPoint { static func + … }` in the project.
+                Value::Native(n) => match self.prog.types.get(&*n.ty) {
+                    Some(def) => Rc::clone(def),
+                    None => continue,
+                },
                 _ => continue,
             };
             if let Some(func) = self.find_static_method(&def, op) {
@@ -660,6 +665,8 @@ impl Interp {
                 let def = match &v {
                     Value::Struct(s) => Some(Rc::clone(&s.ty)),
                     Value::Enum(e) => Some(Rc::clone(&e.ty)),
+                    // `-angle`: an extension of a registry type.
+                    Value::Native(n) => self.prog.types.get(&*n.ty).cloned(),
                     _ => None,
                 };
                 if let Some(def) = def

@@ -1,0 +1,188 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct MeasuredWidthKey @5:1
+  (: PreferenceKey)
+  (var @6:5 static defaultValue : CGFloat = 0)
+  (func reduce @7:5 static
+    (params (value inout : CGFloat) (nextValue : () -> CGFloat))
+    (body (= value (call max value (call nextValue))))))
+(struct ItemBoundsKey @12:1
+  (: PreferenceKey)
+  (var @13:5 static defaultValue : [Anchor<CGRect>] = (array))
+  (func reduce @14:5 static
+    (params (value inout : [Anchor<CGRect>]) (nextValue : () -> [Anchor<CGRect>]))
+    (body (call (. value append) (contentsOf: (call nextValue))))))
+(struct BadgeModifier @19:1
+  (: ViewModifier)
+  (func body @20:5
+    (params (content : Content))
+    ->
+    some View
+    (body
+      (call
+        (. (call (. content padding) 8) background)
+        (call (. .yellow opacity) 0.4)
+        (in: (call RoundedRectangle (cornerRadius: 8)))))))
+(struct PreferencesView @27:1
+  (: View)
+  (var @28:5 @State private measured : CGFloat = 0)
+  (var @30:5 body : some View
+    (get
+      (call VStack
+        (spacing: 24)
+        (trailing
+          (closure
+            (call
+              (.
+                (call VStack
+                  (spacing: 6)
+                  (trailing
+                    (closure
+                      (call HStack
+                        (spacing: 10)
+                        (trailing
+                          (closure
+                            (call
+                              (. (call (. (. Color blue) frame) (width: 90) (height: 20)) background)
+                              (call GeometryReader
+                                (trailing
+                                  (closure
+                                    (params (p))
+                                    (call (. (. Color clear) preference) (key: (. MeasuredWidthKey self)) (value: (. (. p size) width)))))))
+                            (call
+                              (. (call (. (. Color blue) frame) (width: 130) (height: 20)) background)
+                              (call GeometryReader
+                                (trailing
+                                  (closure
+                                    (params (p))
+                                    (call (. (. Color clear) preference) (key: (. MeasuredWidthKey self)) (value: (. (. p size) width))))))))))
+                      (call
+                        (. (call (. (. Color orange) frame) (width: measured) (height: 10)) accessibilityIdentifier)
+                        "measured"))))
+                onPreferenceChange)
+              (. MeasuredWidthKey self)
+              (trailing (closure (= measured $0))))
+            (call
+              (.
+                (call HStack
+                  (spacing: 24)
+                  (trailing
+                    (closure
+                      (call ForEach
+                        (..< 0 3)
+                        (trailing
+                          (closure
+                            (params (i))
+                            (call
+                              (.
+                                (call (. (. Color teal) frame) (width: (call CGFloat (+ 40 (* i 20)))) (height: 30))
+                                anchorPreference)
+                              (key: (. ItemBoundsKey self))
+                              (value: .bounds)
+                              (trailing (closure (array $0))))))))))
+                overlayPreferenceValue)
+              (. ItemBoundsKey self)
+              (trailing
+                (closure
+                  (params (anchors))
+                  (call GeometryReader
+                    (trailing
+                      (closure
+                        (params (proxy))
+                        (call ForEach
+                          (..< 0 (. anchors count))
+                          (id: \.self)
+                          (trailing
+                            (closure
+                              (params (i))
+                              (let @58:25 r = (subscript proxy (subscript anchors i)))
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call
+                                        (. (call (. (call Rectangle) stroke) .red (lineWidth: 2)) frame)
+                                        (width: (+ (. r width) 8))
+                                        (height: (+ (. r height) 8)))
+                                      accessibilityIdentifier)
+                                    (str "outline-" (\ i)))
+                                  position)
+                                (x: (. r midX))
+                                (y: (. r midY))))))))))))
+            (call
+              (.
+                (call VStack
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call GeometryReader
+                                (trailing
+                                  (closure
+                                    (params (g))
+                                    (call
+                                      (.
+                                        (call
+                                          (. (. Color pink) frame)
+                                          (width: (* (. (call (. g frame) (in: (call .named "box"))) minY) 4))
+                                          (height: 10))
+                                        accessibilityIdentifier)
+                                      "named-space"))))
+                              frame)
+                            (width: 200)
+                            (height: 10))
+                          padding)
+                        .top
+                        15))))
+                coordinateSpace)
+              (name: "box"))
+            (call
+              (.
+                (call ModifiedContent
+                  (content: (call (. (. Color purple) frame) (width: 80) (height: 30)))
+                  (modifier: (call BadgeModifier)))
+                accessibilityIdentifier)
+              "modified-content")
+            (call
+              (.
+                (call
+                  (.
+                    (call ScrollView .horizontal
+                      (trailing
+                        (closure
+                          (call
+                            (.
+                              (call HStack
+                                (trailing
+                                  (closure
+                                    (call ForEach
+                                      (..< 0 5)
+                                      (trailing
+                                        (closure
+                                          (params (i))
+                                          (call
+                                            (.
+                                              (call
+                                                (. (call (. (call RoundedRectangle (cornerRadius: 12)) fill) .indigo) frame)
+                                                (width: 100)
+                                                (height: 60))
+                                              visualEffect)
+                                            (trailing
+                                              (closure
+                                                (params (content) (proxy))
+                                                (call
+                                                  (.
+                                                    (call (. content scaleEffect) (- 1 (/ (. (call (. proxy frame) (in: .scrollView)) minX) 1000)))
+                                                    rotationEffect)
+                                                  (call .degrees (/ (. (call (. proxy frame) (in: .scrollView)) minX) 30))))))))))))
+                              padding)
+                            .horizontal))))
+                    frame)
+                  (height: 80))
+                accessibilityIdentifier)
+              "visual-effect")))))))
+(#Preview (trailing (closure (call PreferencesView))))

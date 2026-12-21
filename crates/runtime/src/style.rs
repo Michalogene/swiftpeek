@@ -72,6 +72,18 @@ pub(crate) fn quarter_turns(v: &Value) -> Option<u8> {
     u8::try_from(q).ok()
 }
 
+/// An `Angle` in turns.
+pub(crate) fn angle_turns(v: &Value) -> Option<f32> {
+    let n = native(v)?;
+    let degrees = match swiftpeek_interp::geometry::member(n, "degrees")? {
+        Value::Double(d) if d.is_finite() => d,
+        _ => return None,
+    };
+    #[allow(clippy::cast_possible_truncation)]
+    let turns = (degrees / 360.0) as f32;
+    Some(turns)
+}
+
 fn hex(rgb: u32, a: f32) -> Color {
     let [_, r, g, b] = rgb.to_be_bytes();
     Color::rgb8(r, g, b, a)
@@ -111,6 +123,12 @@ pub fn system_color(name: &str, scheme: Scheme) -> Option<Color> {
         "systemGray5" => pick(hex(0xE5E5EA, 1.0), hex(0x2C2C2E, 1.0)),
         "systemGray6" => pick(hex(0xF2F2F7, 1.0), hex(0x1C1C1E, 1.0)),
         "primary" | "label" => pick(Color::BLACK, Color::WHITE),
+        "lightGray" => hex(0xAAAAAA, 1.0),
+        "darkGray" => hex(0x555555, 1.0),
+        "magenta" => hex(0xFF00FF, 1.0),
+        "lightText" => Color::rgba(1.0, 1.0, 1.0, 0.6),
+        "darkText" => Color::BLACK,
+        "tintColor" => return system_color("systemBlue", scheme),
         "secondary" | "secondaryLabel" => pick(rgba(60, 60, 67, 0.6), rgba(235, 235, 245, 0.6)),
         "tertiary" | "tertiaryLabel" | "placeholderText" => {
             pick(rgba(60, 60, 67, 0.3), rgba(235, 235, 245, 0.3))
@@ -192,6 +210,8 @@ pub(crate) struct StyleCtx<'a> {
     /// The iOS major whose palette system colors take.
     pub(crate) ios: u8,
     pub(crate) foreground: Option<Fill>,
+    /// `.backgroundStyle(_:)`.
+    pub(crate) background: Option<Fill>,
     pub(crate) tint: Color,
 }
 
@@ -222,6 +242,19 @@ pub(crate) fn arg_f(n: &NativeValue, name: &str) -> Option<f32> {
 
 /// Resolves a `ShapeStyle` value: colors, hierarchical styles, gradients, materials.
 pub(crate) fn fill(v: &Value, cx: &StyleCtx<'_>, issues: &mut Vec<StyleIssue>) -> Option<Fill> {
+    // `Color.Resolved` (prelude): red, green, blue, opacity.
+    if let Value::Struct(s) = v
+        && s.ty.name.ends_with("Resolved")
+    {
+        let part = |k: &str| s.fields.get(s.ty.field_index(k)?).and_then(number);
+        let c = Color::rgba(
+            part("red")?,
+            part("green")?,
+            part("blue")?,
+            part("opacity")?,
+        );
+        return Some(Fill::Color(c.clamped()));
+    }
     let n = native(v)?;
     let ty: &str = &n.ty;
     let member: &str = &n.member;
@@ -272,12 +305,18 @@ pub(crate) fn fill(v: &Value, cx: &StyleCtx<'_>, issues: &mut Vec<StyleIssue>) -
                     l(a.a, b.a),
                 )));
             }
-            "shadow" => return fill(recv, cx, issues),
+            "withAlphaComponent" => {
+                let mut c = fill(recv, cx, issues)?.main_color();
+                let a = n.args.first().and_then(|(_, a)| number(a)).unwrap_or(1.0);
+                c.a = if a.is_nan() { 1.0 } else { a.clamp(0.0, 1.0) };
+                return Some(Fill::Color(c));
+            }
+            "shadow" | "cgColor" | "resolvedColor" => return fill(recv, cx, issues),
             _ => {}
         }
     }
     match (ty, member) {
-        ("Color" | "UIColor", "init") => {
+        ("Color" | "UIColor" | "ColorResource", "init") => {
             // `Color("Brand")`, `UIColor(named: "Brand")`: a color set of the catalogs.
             let named = match n.arg("name").or_else(|| n.arg("named")) {
                 Some(Value::Str(name)) => Some(name),
@@ -298,10 +337,23 @@ pub(crate) fn fill(v: &Value, cx: &StyleCtx<'_>, issues: &mut Vec<StyleIssue>) -
                     }
                 }));
             }
-            if let Some(ui) = n.arg("uiColor") {
-                return fill(ui, cx, issues);
+            for key in ["uiColor", "color", "cgColor", "resource", "resolved"] {
+                if let Some(inner) = n.arg(key) {
+                    return fill(inner, cx, issues);
+                }
             }
-            let o = arg_f(n, "opacity").unwrap_or(1.0);
+            // `UIColor(dynamicProvider:)`, its closure run for each appearance.
+            if let (Some(light), Some(dark)) = (n.arg("light"), n.arg("dark")) {
+                let pick = if cx.scheme == Scheme::Dark {
+                    dark
+                } else {
+                    light
+                };
+                return fill(pick, cx, issues);
+            }
+            let o = arg_f(n, "opacity")
+                .or_else(|| arg_f(n, "alpha"))
+                .unwrap_or(1.0);
             if let (Some(r), Some(g), Some(b)) =
                 (arg_f(n, "red"), arg_f(n, "green"), arg_f(n, "blue"))
             {
@@ -340,11 +392,15 @@ pub(crate) fn fill(v: &Value, cx: &StyleCtx<'_>, issues: &mut Vec<StyleIssue>) -
             };
             Some(base.with_opacity(o))
         }
+        ("AnyShapeStyle", _) => fill(&n.args.first()?.1, cx, issues),
         ("TintShapeStyle", _) => Some(Fill::Color(cx.tint)),
         ("ForegroundStyle", _) => Some(cx.foreground.clone().unwrap_or_else(|| {
             Fill::Color(system_color("primary", cx.scheme).unwrap_or(Color::BLACK))
         })),
-        ("BackgroundStyle", _) => system_color("systemBackground", cx.scheme).map(Fill::Color),
+        ("BackgroundStyle", _) => match &cx.background {
+            Some(f) => Some(f.clone()),
+            None => system_color("systemBackground", cx.scheme).map(Fill::Color),
+        },
         ("SeparatorShapeStyle", _) => system_color("separator", cx.scheme).map(Fill::Color),
         ("FillShapeStyle", _) => system_color("systemFill", cx.scheme).map(Fill::Color),
         ("Material", name) => {
@@ -384,7 +440,26 @@ pub(crate) fn fill(v: &Value, cx: &StyleCtx<'_>, issues: &mut Vec<StyleIssue>) -
                 end_radius: arg_f(n, "endRadius").unwrap_or(100.0),
             })
         }
-        ("AngularGradient" | "EllipticalGradient", "init") => {
+        ("AngularGradient", _) => {
+            let stops = gradient_stops(n, cx, issues);
+            let angle = |k: &str| n.arg(k).and_then(angle_turns);
+            let start = angle("startAngle")
+                .or_else(|| angle("angle"))
+                .unwrap_or(0.0);
+            let end = angle("endAngle").unwrap_or(start);
+            // Without angles (or with equal ones): a full turn.
+            let end = if end == start { start + 1.0 } else { end };
+            Some(Fill::Angular {
+                stops,
+                center: n
+                    .arg("center")
+                    .and_then(unit_point)
+                    .unwrap_or(UnitPoint::new(0.5, 0.5)),
+                start,
+                end,
+            })
+        }
+        ("EllipticalGradient", "init") => {
             issues.push(StyleIssue::Approximated(format!("`{ty}`")));
             let stops = gradient_stops(n, cx, issues);
             Some(Fill::Linear {
@@ -768,6 +843,14 @@ pub(crate) fn font(
         });
     }
     match member {
+        // `Font(uiFont)`: the font a prelude `UIFont` stands for.
+        "init" => match n.arg("font") {
+            Some(Value::Struct(s)) => {
+                font(s.fields.get(s.ty.field_index("_font")?)?, fonts, issues)
+            }
+            Some(inner) => font(inner, fonts, issues),
+            None => None,
+        },
         "system" => {
             let base = if let Some(size) = arg_f(n, "size") {
                 FontBase::Size(size)
@@ -875,5 +958,73 @@ impl FontDesc {
         spec.italic |= self.italic;
         spec.monospaced_digits |= self.monospaced_digits;
         spec
+    }
+}
+
+/// Where an image value comes from: an asset of the project or an SF Symbol.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ImageSource {
+    /// `Image("logo")`, `Image(.logo)`, `UIImage(named:)`, `UIImage(resource:)`.
+    Asset(String),
+    /// `UIImage(systemName:)`.
+    Symbol(String),
+}
+
+/// The source of an image value: an asset name, an `ImageResource`, a `UIImage` (also after
+/// `withRenderingMode`, `withTintColor`…).
+pub(crate) fn image_source(v: &Value) -> Option<ImageSource> {
+    match v {
+        Value::Str(s) => Some(ImageSource::Asset(s.to_string())),
+        Value::Native(n) => match (&*n.ty, &*n.member) {
+            ("ImageResource", "init") => match n.arg("name") {
+                Some(Value::Str(s)) => Some(ImageSource::Asset(s.to_string())),
+                _ => None,
+            },
+            ("UIImage" | "Image", "init") => {
+                if let Some(Value::Str(s)) = n.arg("systemName") {
+                    return Some(ImageSource::Symbol(s.to_string()));
+                }
+                ["name", "resource", "uiImage"]
+                    .into_iter()
+                    .find_map(|k| n.arg(k).and_then(image_source))
+            }
+            ("UIImage", _) => n.recv.as_ref().and_then(image_source),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// What the interpreter asks the engine about colors and images (`color.resolve(in:)`,
+/// `uiColor.getRed(…)`, `uiImage.size`), answered from the project's assets.
+pub(crate) fn style_reader(
+    assets: crate::assets::Assets,
+    ios: u8,
+) -> swiftpeek_interp::StyleReader {
+    let assets = Rc::new(assets);
+    let images = Rc::clone(&assets);
+    swiftpeek_interp::StyleReader {
+        color: Rc::new(move |v, dark| {
+            let scheme = if dark { Scheme::Dark } else { Scheme::Light };
+            let cx = StyleCtx {
+                scheme,
+                assets: Some(&assets),
+                ios,
+                foreground: None,
+                background: None,
+                tint: system_color_for("blue", scheme, ios).unwrap_or(Color::BLACK),
+            };
+            let c = color(v, &cx, &mut Vec::new())?;
+            Some([c.r, c.g, c.b, c.a].map(f64::from))
+        }),
+        image: Rc::new(move |v| match image_source(v)? {
+            ImageSource::Asset(name) => {
+                let asset = images.image(&name, false).ok()??;
+                let (w, h) = asset.picture.size();
+                Some((f64::from(w), f64::from(h)))
+            }
+            // A symbol at the body size.
+            ImageSource::Symbol(_) => Some((20.0, 20.0)),
+        }),
     }
 }

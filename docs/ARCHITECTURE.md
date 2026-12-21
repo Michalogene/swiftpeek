@@ -129,7 +129,10 @@ returned to every client. A screenshot is always of a settled generation.
   `PreviewProvider`, and `@main struct …: App`. Without previews, a target view can be named.
 - Imports: `SwiftUI`, `Foundation`, `Observation` are supported; `Combine`, `SwiftData`
   (in memory, ADR-0031) and `Charts` (static charts, ADR-0018) are partial (`import.partial` info).
-  `UIKit`, `MapKit`, `PhotosUI`, `AVKit`, … produce an `import.unsupported` warning, and a **module
+  The values screens take from `UIKit` (`UIColor`, `UIFont`, `UIImage`, `UITraitCollection`) and
+  `AttributedString` live in the interpreter prelude (ADR-0032); UIKit views are not drawn, and the
+  import still warns.
+  `MapKit`, `PhotosUI`, `AVKit`, … produce an `import.unsupported` warning, and a **module
   stub registry** maps their well-known symbols (`Map`, `Marker`, `UIImage`,
   `PhotosPicker`, `BarPlot`, …) to stubs with meaningful placeholders instead of
   "unknown identifier".
@@ -222,6 +225,12 @@ returned to every client. A screenshot is always of a settled generation.
   `/SwiftPeek/Preview.app` paths) and fonts. JPEG is decoded (`zune-jpeg`, scalar paths only);
   HEIC is reported (`asset.unsupported`). A rescan reuses unchanged catalog sets, fonts and
   decoded images (stamps from directory listings).
+
+- **Status (Stage 19a, ADR-0032)**: shapes of the project and `Path` are outlined once their view
+  has a frame; drawing effects (rotation, blur, color filters, blend modes, masks) wrap the view
+  without moving it; `Canvas` logs drawing commands that become display-list items;
+  `GeometryReader`, `visualEffect`, preferences and anchors are resolved in at most 8 layout
+  rounds; `TimelineView` and the animators read the virtual clock.
 
 ### 4.5 Layout (`crates/layout`)
 - Faithful re-implementation of SwiftUI's two-phase protocol: a parent proposes a

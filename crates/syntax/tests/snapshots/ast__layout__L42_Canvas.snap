@@ -1,0 +1,133 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct CanvasView @5:1
+  (: View)
+  (var @6:5 body : some View
+    (get
+      (call VStack
+        (spacing: 20)
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call Canvas
+                      (trailing
+                        (closure
+                          (params (context) (size))
+                          (let @9:17 r = (call CGRect (origin: .zero) (size: size)))
+                          (call
+                            (. context fill)
+                            (call Path (roundedRect: r) (cornerRadius: 16))
+                            (with:
+                              (call .linearGradient
+                                (call Gradient (colors: (array .blue .purple)))
+                                (startPoint: .zero)
+                                (endPoint: (call CGPoint (x: (. size width)) (y: (. size height)))))))
+                          (for @18:17 i
+                            (in (..< 0 6))
+                            (do
+                              (var @19:21 c = context)
+                              (= (. c opacity) (- 1 (* (call Double i) 0.15)))
+                              (call (. c translateBy) (x: (+ 30 (* (call CGFloat i) 40))) (y: 40))
+                              (call (. c rotate) (by: (call .degrees (* (call Double i) 15))))
+                              (call
+                                (. c fill)
+                                (call Path (call CGRect (x: (prefix- 12)) (y: (prefix- 12)) (width: 24) (height: 24)))
+                                (with: (call .color .white)))))
+                          (call
+                            (. context stroke)
+                            (call Path
+                              (trailing
+                                (closure
+                                  (params (p))
+                                  (call (. p move) (to: (call CGPoint (x: 10) (y: 80))))
+                                  (call (. p addLine) (to: (call CGPoint (x: (- (. size width) 10)) (y: 80)))))))
+                            (with: (call .color .orange))
+                            (style: (call StrokeStyle (lineWidth: 3) (dash: (array 6 4)))))
+                          (let @33:17 text =
+                            (call
+                              (. context resolve)
+                              (call (. (call (. (call (. (call Text "Canvas") font) .title) bold)) foregroundColor) .white)))
+                          (let @34:17 m = (call (. text measure) (in: size)))
+                          (call
+                            (. context draw)
+                            text
+                            (at:
+                              (call CGPoint
+                                (x: (- (- (. size width) (/ (. m width) 2)) 12))
+                                (y: (- (- (. size height) (/ (. m height) 2)) 10)))))
+                          (call
+                            (. context drawLayer)
+                            (trailing
+                              (closure
+                                (params (layer))
+                                (call (. layer addFilter) (call .alphaThreshold (min: 0.5) (color: .green)))
+                                (call (. layer addFilter) (call .blur (radius: 8)))
+                                (call
+                                  (. layer drawLayer)
+                                  (trailing
+                                    (closure
+                                      (params (inner))
+                                      (call
+                                        (. inner fill)
+                                        (call Path (ellipseIn: (call CGRect (x: 20) (y: 95) (width: 44) (height: 44))))
+                                        (with: (call .color .black)))
+                                      (call
+                                        (. inner fill)
+                                        (call Path (ellipseIn: (call CGRect (x: 56) (y: 95) (width: 44) (height: 44))))
+                                        (with: (call .color .black)))))))))
+                          (if @44:17
+                            (cond (let? dot = (call (. context resolveSymbol) (id: 1))))
+                            (then (call (. context draw) dot (at: (call CGPoint (x: 150) (y: 117))))))
+                          (call
+                            (. context draw)
+                            (call Image (systemName: "star.fill"))
+                            (at: (call CGPoint (x: 190) (y: 117))))))
+                      (trailing symbols:
+                        (closure
+                          (call (. (call (. (call (. (call Circle) fill) .red) frame) (width: 20) (height: 20)) tag) 1))))
+                    frame)
+                  (width: 320)
+                  (height: 160))
+                accessibilityIdentifier)
+              "canvas")
+            (call
+              (.
+                (call
+                  (.
+                    (call Canvas
+                      (trailing
+                        (closure
+                          (params (context) (size))
+                          (let @54:17 center = (call CGPoint (x: (/ (. size width) 2)) (y: (/ (. size height) 2))))
+                          (for @55:17 i
+                            (in (..< 0 12))
+                            (do
+                              (var @56:21 spoke = (call Path))
+                              (call (. spoke move) (to: center))
+                              (let @58:21 a = (* (* (/ (call Double i) 12) 2) .pi))
+                              (call
+                                (. spoke addLine)
+                                (to:
+                                  (call CGPoint (x: (+ (. center x) (* (call cos a) 50))) (y: (+ (. center y) (* (call sin a) 50))))))
+                              (call
+                                (. context stroke)
+                                spoke
+                                (with: (call .color (call Color (hue: (/ (call Double i) 12)) (saturation: 0.8) (brightness: 0.9))))
+                                (lineWidth: 4))))
+                          (call
+                            (. context fill)
+                            (call Path
+                              (ellipseIn:
+                                (call CGRect (x: (- (. center x) 10)) (y: (- (. center y) 10)) (width: 20) (height: 20))))
+                            (with: (call .color .black))))))
+                    frame)
+                  (width: 120)
+                  (height: 120))
+                accessibilityIdentifier)
+              "spokes")))))))
+(#Preview (trailing (closure (call CanvasView))))

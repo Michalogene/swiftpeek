@@ -4,7 +4,10 @@
 use std::sync::Arc;
 
 use swiftpeek_layout::{Measure, NodeId as LayoutId, Proposal, Rect, Size, Tree};
-use swiftpeek_render::{Color, Glyph, GlyphRun, Item, Paint, PathEl, Point, Shape, Stop};
+use swiftpeek_render::{
+    Affine, Color, Effect, Glyph, GlyphRun, Item, Paint, PathEl, Point, Shape, Stop, shape_outline,
+    stroke_outline,
+};
 use swiftpeek_text::{TextLayout, TextOptions, TextSystem};
 
 use crate::tree::{Draw, Fill, NodeId, ShapeKind, TextDraw, ViewTree};
@@ -56,6 +59,15 @@ fn vector(
                     stops: stops.clone(),
                 }
             }
+            Paint::Sweep {
+                center,
+                start,
+                stops,
+            } => Paint::Sweep {
+                center: map(*center),
+                start: *start,
+                stops: stops.clone(),
+            },
         }
     };
     items.push(Item::PushClip(Shape::Rect(f)));
@@ -179,9 +191,15 @@ pub(crate) struct Measurer<'a> {
     /// The interpreter and the user `Layout` value of each custom layout node.
     pub(crate) layouts: Option<(
         &'a mut swiftpeek_interp::Interp,
-        &'a std::collections::BTreeMap<NodeId, swiftpeek_interp::Value>,
+        &'a std::collections::BTreeMap<NodeId, CustomLayout>,
     )>,
 }
+
+/// A custom `Layout` value and the `.layoutValue` pairs of each of its subviews.
+pub(crate) type CustomLayout = (
+    swiftpeek_interp::Value,
+    Vec<Vec<(String, swiftpeek_interp::Value)>>,
+);
 
 /// Lays out `t` at `width`; when the paragraph is taller than `height`, keeps the lines that
 /// fit (at least one) and truncates the rest with "…", like `Text` does in a short frame.
@@ -268,7 +286,7 @@ impl Measure for Measurer<'_> {
         use swiftpeek_interp::geometry::Answer;
         let count = self.tree.get(node)?.children.len();
         let (interp, layouts) = self.layouts.as_mut()?;
-        let layout = layouts.get(&node)?;
+        let (layout, values) = layouts.get(&node)?;
         let conv = |p: Proposal| (p.width.map(f64::from), p.height.map(f64::from));
         let back = |v: Option<f64>| v.map(|x| x as f32);
         let answers = known
@@ -285,6 +303,7 @@ impl Measure for Measurer<'_> {
             conv(proposal),
             place_in.map(|s| (f64::from(s.width), f64::from(s.height))),
             answers,
+            values,
         );
         Some(swiftpeek_layout::CustomAnswer {
             size: out.size.map(|(w, h)| Size::new(w as f32, h as f32)),
@@ -363,7 +382,51 @@ pub(crate) fn paint_of(fill: &Fill, frame: Rect) -> Paint {
             end_radius: *end_radius,
             stops: stops(s),
         },
+        Fill::Angular {
+            stops: s,
+            center,
+            start,
+            end,
+        } => {
+            let (start, s) = full_turn(s, *start, *end);
+            Paint::Sweep {
+                center: at(*center),
+                start,
+                stops: stops(&s),
+            }
+        }
     }
+}
+
+/// An angular gradient between two angles (in turns) as one over the full turn from its start:
+/// the rest of the turn takes the last color, then the first one, half each (SwiftUI).
+fn full_turn(stops: &[(f32, Color)], start: f32, end: f32) -> (f32, Vec<(f32, Color)>) {
+    let (start, end) = if start.is_finite() && end.is_finite() {
+        (start, end)
+    } else {
+        (0.0, 1.0)
+    };
+    let arc = end - start;
+    if arc == 0.0 || arc.abs() >= 1.0 {
+        return (start, stops.to_vec());
+    }
+    // Counterclockwise: the same colors from the other end.
+    let (start, mut out): (f32, Vec<(f32, Color)>) = if arc > 0.0 {
+        (start, stops.iter().map(|(o, c)| (o * arc, *c)).collect())
+    } else {
+        let s = stops.iter().rev();
+        (end, s.map(|(o, c)| ((1.0 - o) * -arc, *c)).collect())
+    };
+    if let (Some(&(_, first)), Some(&(_, last))) = (out.first(), out.last()) {
+        let middle = f32::midpoint(arc.abs(), 1.0);
+        out.extend([
+            (arc.abs(), last),
+            (middle, last),
+            (middle, first),
+            (1.0, first),
+        ]);
+    }
+    (start, out)
 }
 
 /// The rectangle of a circle (largest centred square) or an ellipse (the frame) in `f`.
@@ -481,9 +544,11 @@ fn path_ends(els: &[PathEl]) -> Option<(Point, Point)> {
     Some((start, end))
 }
 
-/// The render shape of a view shape in `f`.
+/// The render shape of a view shape in `f` (its box for a [`ShapeKind::Path`], see
+/// [`Painter::shape`]).
 pub(crate) fn shape_in(shape: ShapeKind, f: Rect) -> Shape {
     match shape {
+        ShapeKind::Path(_) => Shape::Rect(f),
         ShapeKind::Rect => Shape::Rect(f),
         ShapeKind::RoundedRect { radius, continuous } => Shape::RoundedRect {
             rect: f,
@@ -515,9 +580,61 @@ pub(crate) fn shape_in(shape: ShapeKind, f: Rect) -> Shape {
     }
 }
 
+impl<'a> Painter<'a> {
+    pub(crate) fn new(
+        tree: &'a ViewTree,
+        frames: &'a [Rect],
+        text: &'a mut TextSystem,
+        screen: &swiftpeek_layout::Screen,
+    ) -> Self {
+        Self {
+            tree,
+            frames,
+            text,
+            scale: screen.scale,
+            items: Vec::new(),
+            unmapped_symbols: Vec::new(),
+            approximated_symbols: Vec::new(),
+            safe_bottom: screen.safe_area.max_y(),
+            screen_bottom: screen.size.height,
+            truncated: Vec::new(),
+            rtl: false,
+        }
+    }
+}
+
 impl Painter<'_> {
     fn frame(&self, id: NodeId) -> Rect {
         self.frames.get(id).copied().unwrap_or_default()
+    }
+
+    /// The render shape of a view shape in `f`.
+    fn shape(&self, shape: ShapeKind, f: Rect) -> Shape {
+        let ShapeKind::Path(i) = shape else {
+            return shape_in(shape, f);
+        };
+        let Some(p) = self.tree.paths.get(i) else {
+            return Shape::Path(Vec::new());
+        };
+        // Drawn in a frame of another size (a scroll view's clip): stretched to it.
+        let k = |a: f32, b: f32| if b > 0.0 { a / b } else { 1.0 };
+        let place = Affine::scale(k(f.width, p.size.width), k(f.height, p.size.height))
+            .then(Affine::translate(f.x, f.y));
+        let els = p.elements.iter().map(|e| place.el(*e)).collect();
+        if p.even_odd {
+            Shape::EvenOdd(els)
+        } else {
+            Shape::Path(els)
+        }
+    }
+
+    /// Takes the commands drawn since `start` by the nodes `ids`.
+    fn aside(&mut self, ids: &[NodeId], depth: usize) -> Vec<Item> {
+        let start = self.items.len();
+        for &id in ids {
+            self.paint(id, depth);
+        }
+        self.items.split_off(start)
     }
 
     /// Paints node `id` and its subtree.
@@ -566,8 +683,38 @@ impl Painter<'_> {
                 {
                     clip.height = (self.screen_bottom - f.y).max(f.height);
                 }
-                self.items.push(Item::PushClip(shape_in(*shape, clip)));
+                let clip = self.shape(*shape, clip);
+                self.items.push(Item::PushClip(clip));
                 pops += 1;
+            }
+            Draw::Transform { matrix, anchor } => {
+                let a = Point::new(f.x + anchor.0 * f.width, f.y + anchor.1 * f.height);
+                self.items.push(Item::PushTransform(matrix.about(a)));
+                pops += 1;
+            }
+            Draw::Blur(radius) => {
+                if *radius > 0.0 {
+                    self.items.push(Item::PushEffect(Effect::Blur(*radius)));
+                    pops += 1;
+                }
+            }
+            Draw::Colors(m) => {
+                self.items.push(Item::PushEffect(Effect::Colors(**m)));
+                pops += 1;
+            }
+            Draw::Blend(mode) => {
+                self.items.push(Item::PushBlend(*mode));
+                pops += 1;
+            }
+            Draw::Mask => {
+                let Some((&content, masks)) = n.children.split_first() else {
+                    return;
+                };
+                let mask = self.aside(masks, depth + 1);
+                self.items.push(Item::PushEffect(Effect::Mask(mask)));
+                self.paint(content, depth + 1);
+                self.items.push(Item::Pop);
+                return;
             }
             Draw::Shadow {
                 color,
@@ -594,10 +741,12 @@ impl Painter<'_> {
                 shape,
                 fill,
                 stroke,
+                style: line,
             } => {
                 if let Some(fill) = fill {
+                    let shape = self.shape(*shape, f);
                     self.items.push(Item::Fill {
-                        shape: shape_in(*shape, f),
+                        shape,
                         paint: paint_of(fill, f),
                     });
                 }
@@ -612,31 +761,46 @@ impl Painter<'_> {
                     } else {
                         f
                     };
-                    let outline = shape_in(*shape, r);
-                    // Round caps: a disc of the line width at each end of an open arc.
-                    if let ShapeKind::Arc {
-                        round_caps: true, ..
-                    } = shape
-                        && let Shape::Path(els) = &outline
-                        && let Some((a, b)) = path_ends(els)
-                    {
-                        for p in [a, b] {
-                            self.items.push(Item::Fill {
-                                shape: Shape::Ellipse(Rect::new(
-                                    p.x - width / 2.0,
-                                    p.y - width / 2.0,
-                                    *width,
-                                    *width,
-                                )),
-                                paint: paint_of(style, f),
-                            });
+                    let outline = self.shape(*shape, r);
+                    // Curves, dashes, round joins: the outline of the line, filled.
+                    let line = match (line, shape) {
+                        (Some(l), _) => Some((**l).clone()),
+                        (None, ShapeKind::Path(_)) => {
+                            Some(swiftpeek_render::StrokeStyle::new(*width))
                         }
+                        (None, _) => None,
+                    };
+                    if let Some(line) = line {
+                        self.items.push(Item::Fill {
+                            shape: Shape::Path(stroke_outline(&shape_outline(&outline), &line)),
+                            paint: paint_of(style, f),
+                        });
+                    } else {
+                        // Round caps: a disc of the line width at each end of an open arc.
+                        if let ShapeKind::Arc {
+                            round_caps: true, ..
+                        } = shape
+                            && let Shape::Path(els) = &outline
+                            && let Some((a, b)) = path_ends(els)
+                        {
+                            for p in [a, b] {
+                                self.items.push(Item::Fill {
+                                    shape: Shape::Ellipse(Rect::new(
+                                        p.x - width / 2.0,
+                                        p.y - width / 2.0,
+                                        *width,
+                                        *width,
+                                    )),
+                                    paint: paint_of(style, f),
+                                });
+                            }
+                        }
+                        self.items.push(Item::Stroke {
+                            shape: outline,
+                            paint: paint_of(style, f),
+                            width: *width,
+                        });
                     }
-                    self.items.push(Item::Stroke {
-                        shape: outline,
-                        paint: paint_of(style, f),
-                        width: *width,
-                    });
                 }
             }
             Draw::Image { image } => match self.tree.images.get(*image) {
@@ -696,6 +860,15 @@ impl Painter<'_> {
             } => self.ring(*fraction, *tint, *track, *width, f),
             Draw::Placeholder { label, dark } => self.placeholder(label, *dark, f),
             Draw::Chart(c) => crate::chart::paint_chart(self, c, f),
+            Draw::Canvas(i) => {
+                if let Some(items) = self.tree.drawings.get(*i) {
+                    self.items.push(Item::PushClip(Shape::Rect(f)));
+                    self.items
+                        .push(Item::PushTransform(Affine::translate(f.x, f.y)));
+                    self.items.extend(items.iter().cloned());
+                    self.items.extend([Item::Pop, Item::Pop]);
+                }
+            }
             Draw::None => {}
         }
         let children = &n.children;
@@ -762,7 +935,7 @@ impl Painter<'_> {
                         | ShapeKind::Circle
                         | ShapeKind::Ellipse
                         | ShapeKind::Arc { .. } => f.width.min(f.height) / 2.0,
-                        ShapeKind::Rect => 0.0,
+                        ShapeKind::Rect | ShapeKind::Path(_) => 0.0,
                     };
                 }
                 _ => {}
@@ -1352,6 +1525,7 @@ impl ScaleAbout {
                 *start_radius = self.len(*start_radius);
                 *end_radius = self.len(*end_radius);
             }
+            Paint::Sweep { center, .. } => *center = self.point(*center),
         }
     }
 
@@ -1390,7 +1564,23 @@ impl ScaleAbout {
                 *blur = self.len(*blur);
             }
             Item::PushClip(shape) => self.shape(shape),
-            Item::PushOpacity(_) | Item::Pop => {}
+            // The same transform, seen from the scaled plane.
+            Item::PushTransform(t) => {
+                let s = Affine::scale(self.x, self.y).about(self.a);
+                if let Some(back) = s.inverse() {
+                    *t = back.then(*t).then(s);
+                }
+            }
+            Item::PushEffect(Effect::Blur(r)) => *r = self.len(*r),
+            Item::PushEffect(Effect::Mask(items)) => {
+                for item in items {
+                    self.item(item);
+                }
+            }
+            Item::PushEffect(Effect::Colors(_))
+            | Item::PushOpacity(_)
+            | Item::PushBlend(_)
+            | Item::Pop => {}
         }
     }
 }

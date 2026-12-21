@@ -26,12 +26,9 @@ ProfileEditor:
   runtime.stubbed: `PhotosPicker` (PhotosUI) is not supported; it renders as a placeholder.
   runtime.unknown-member: Value of type String has no member `wholeMatch`; it renders as a placeholder.
   view.unsupported-modifier: Modifier `.textContentType` does not affect rendering yet; it is ignored.
-RecipeDetail: 
-  runtime.unknown-modifier: Modifier `.visualEffect` is not supported yet; it is ignored.
+RecipeDetail: clean
 SettingsScreen: clean
 WeatherHome: 
   runtime.unknown-member: Cannot resolve `.viewAligned` (`Any`); it renders as a placeholder.
 WorkoutTimer: 
   view.approximated: material `.thinMaterial` is approximated.
-  view.not-a-view: `{ … }` is used as a view; it renders as a placeholder.
-  view.unsupported-modifier: Modifier `.rotationEffect` does not affect rendering yet; it is ignored.

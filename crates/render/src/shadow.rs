@@ -12,7 +12,7 @@ use crate::{Color, Image, Rect};
 const MAX_PIXELS: usize = 4 * 1024 * 1024;
 
 /// `e^x` for `x ≤ 0` from `2^k × p(f)`; deterministic on every platform.
-fn exp_neg(x: f32) -> f32 {
+pub(crate) fn exp_neg(x: f32) -> f32 {
     if x.is_nan() || x < -80.0 {
         return 0.0;
     }

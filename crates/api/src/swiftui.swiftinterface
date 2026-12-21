@@ -52,6 +52,9 @@ struct Color: View, ShapeStyle, Hashable {
     init(hue: Double, saturation: Double, brightness: Double, opacity: Double = 1) {}
     init(uiColor: UIColor) {}
     init(_ uiColor: UIColor) {}
+    init(cgColor: UIColor) {}
+    init(_ resource: ColorResource) {}
+    init(_ resolved: Color.Resolved) {}
     static var black: Color
     static var white: Color
     static var gray: Color
@@ -79,6 +82,24 @@ struct Color: View, ShapeStyle, Hashable {
 
 struct UIColor: Hashable {
     init?(named name: String) {}
+    init?(named name: String, in bundle: Bundle?, compatibleWith traitCollection: Any?) {}
+    init(_ color: Color) {}
+    init(resource: ColorResource) {}
+    init(cgColor: UIColor) {}
+    init(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) {}
+    init(displayP3Red red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) {}
+    init(white: CGFloat, alpha: CGFloat) {}
+    init(hue: CGFloat, saturation: CGFloat, brightness: CGFloat, alpha: CGFloat) {}
+    init(dynamicProvider: (UITraitCollection) -> UIColor) {}
+    func withAlphaComponent(_ alpha: CGFloat) -> UIColor {}
+    func resolvedColor(with traitCollection: Any) -> UIColor {}
+    var cgColor: UIColor
+    static var lightGray: UIColor
+    static var darkGray: UIColor
+    static var magenta: UIColor
+    static var tintColor: UIColor
+    static var lightText: UIColor
+    static var darkText: UIColor
     static var systemBackground: UIColor
     static var secondarySystemBackground: UIColor
     static var tertiarySystemBackground: UIColor
@@ -129,6 +150,9 @@ struct UIColor: Hashable {
     static var gray: UIColor
 }
 
+struct ColorResource: Hashable { init(name: String, bundle: Bundle) {} }
+struct ImageResource: Hashable { init(name: String, bundle: Bundle) {} }
+
 struct Bundle {
     static var main: Bundle
     static var module: Bundle
@@ -164,6 +188,7 @@ struct ForegroundStyle: ShapeStyle {}
 struct BackgroundStyle: ShapeStyle {}
 struct SeparatorShapeStyle: ShapeStyle {}
 struct FillShapeStyle: ShapeStyle {}
+struct AnyShapeStyle: ShapeStyle { init(_ style: ShapeStyle) {} }
 
 extension ShapeStyle {
     static var primary: HierarchicalShapeStyle
@@ -248,6 +273,7 @@ struct Angle: Hashable {
 // MARK: - Fonts and text
 
 struct Font: Hashable {
+    init(_ font: UIFont) {}
     static var largeTitle: Font
     static var title: Font
     static var title2: Font
@@ -323,10 +349,6 @@ struct LocalizedStringKey: Hashable {
     init(_ value: String) {}
 }
 
-struct AttributedString: Hashable {
-    init(_ string: String) {}
-}
-
 // MARK: - Layout values
 
 struct Alignment: Hashable {
@@ -399,6 +421,8 @@ struct CGPoint: Hashable {
 
 struct CGRect: Hashable {
     init(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat) {}
+    init(origin: CGPoint, size: CGSize) {}
+    init() {}
     static var zero: CGRect
 }
 
@@ -490,7 +514,12 @@ struct RoundedRectangle: InsettableShape {
 }
 struct UnevenRoundedRectangle: Shape {
     init(topLeadingRadius: CGFloat = 0, bottomLeadingRadius: CGFloat = 0, bottomTrailingRadius: CGFloat = 0, topTrailingRadius: CGFloat = 0, style: RoundedCornerStyle = .continuous) {}
+    init(cornerRadii: RectangleCornerRadii, style: RoundedCornerStyle = .continuous) {}
 }
+struct RectangleCornerRadii: Hashable {
+    init(topLeading: CGFloat = 0, bottomLeading: CGFloat = 0, bottomTrailing: CGFloat = 0, topTrailing: CGFloat = 0) {}
+}
+struct AnyShape: Shape { init(_ shape: Shape) {} }
 struct Circle: InsettableShape { init() {} }
 struct Ellipse: InsettableShape { init() {} }
 struct Capsule: InsettableShape { init(style: RoundedCornerStyle = .continuous) {} }
@@ -498,24 +527,36 @@ struct ContainerRelativeShape: Shape { init() {} }
 
 extension Shape {
     static var rect: Rectangle
+    static var containerRelative: ContainerRelativeShape
     static var circle: Circle
     static var capsule: Capsule
     static var ellipse: Ellipse
     static func rect(cornerRadius: CGFloat, style: RoundedCornerStyle = .continuous) -> RoundedRectangle {}
     static func rect(topLeadingRadius: CGFloat = 0, bottomLeadingRadius: CGFloat = 0, bottomTrailingRadius: CGFloat = 0, topTrailingRadius: CGFloat = 0, style: RoundedCornerStyle = .continuous) -> UnevenRoundedRectangle {}
     func fill(_ content: ShapeStyle = .foreground, style: FillStyle = FillStyle()) -> some View {}
-    func stroke(_ content: ShapeStyle, lineWidth: CGFloat = 1) -> some View {}
-    func stroke(_ content: ShapeStyle, style: StrokeStyle) -> some View {}
-    func stroke(lineWidth: CGFloat = 1) -> some View {}
-    func strokeBorder(_ content: ShapeStyle = .foreground, lineWidth: CGFloat = 1) -> some View {}
+    func stroke(_ content: ShapeStyle, lineWidth: CGFloat = 1, antialiased: Bool = true) -> some View {}
+    func stroke(_ content: ShapeStyle, style: StrokeStyle, antialiased: Bool = true) -> some View {}
+    func stroke(lineWidth: CGFloat = 1) -> some Shape {}
+    func stroke(style: StrokeStyle) -> some Shape {}
+    func strokeBorder(_ content: ShapeStyle = .foreground, lineWidth: CGFloat = 1, antialiased: Bool = true) -> some View {}
+    func strokeBorder(_ content: ShapeStyle = .foreground, style: StrokeStyle, antialiased: Bool = true) -> some View {}
     func trim(from startFraction: CGFloat = 0, to endFraction: CGFloat = 1) -> some Shape {}
     func inset(by amount: CGFloat) -> some Shape {}
     func rotation(_ angle: Angle, anchor: UnitPoint = .center) -> some Shape {}
+    func scale(_ scale: CGFloat, anchor: UnitPoint = .center) -> some Shape {}
+    func scale(x: CGFloat = 1, y: CGFloat = 1, anchor: UnitPoint = .center) -> some Shape {}
+    func size(_ size: CGSize) -> some Shape {}
+    func size(width: CGFloat, height: CGFloat) -> some Shape {}
+    func transform(_ transform: CGAffineTransform) -> some Shape {}
 }
 
 struct FillStyle: Hashable { init(eoFill: Bool = false, antialiased: Bool = true) {} }
 struct StrokeStyle: Hashable {
     init(lineWidth: CGFloat = 1, lineCap: CGLineCap = .butt, lineJoin: CGLineJoin = .miter, miterLimit: CGFloat = 10, dash: [CGFloat] = [], dashPhase: CGFloat = 0) {}
+}
+struct ProjectionTransform: Hashable {
+    init() {}
+    init(_ m: CGAffineTransform) {}
 }
 enum CGLineCap: Hashable { case butt, round, square }
 enum CGLineJoin: Hashable { case miter, round, bevel }
@@ -528,6 +569,10 @@ struct Image: View, Hashable {
     init(systemName: String, variableValue: Double?) {}
     init(decorative name: String, bundle: Bundle? = nil) {}
     init(uiImage: UIImage) {}
+    init(_ resource: ImageResource) {}
+    init(decorative resource: ImageResource) {}
+    init(_ name: String, bundle: Bundle? = nil, label: Text) {}
+    init(_ name: String, variableValue: Double?, bundle: Bundle? = nil) {}
     func resizable(capInsets: EdgeInsets = EdgeInsets(), resizingMode: Image.ResizingMode = .stretch) -> Image {}
     func renderingMode(_ renderingMode: Image.TemplateRenderingMode?) -> Image {}
     func interpolation(_ interpolation: Image.Interpolation) -> Image {}
@@ -544,6 +589,24 @@ struct UIImage: Hashable {
     init?(named name: String, in bundle: Bundle?, with configuration: Any?) {}
     init?(named name: String, in bundle: Bundle?, compatibleWith traitCollection: Any?) {}
     init?(systemName: String) {}
+    init?(systemName: String, withConfiguration configuration: Any?) {}
+    init(resource: ImageResource) {}
+    init?(data: Data) {}
+    init?(data: Data, scale: CGFloat) {}
+    init?(contentsOfFile path: String) {}
+    init() {}
+    func withRenderingMode(_ renderingMode: UIImage.RenderingMode) -> UIImage {}
+    func withTintColor(_ color: UIColor) -> UIImage {}
+    func withTintColor(_ color: UIColor, renderingMode: UIImage.RenderingMode) -> UIImage {}
+    func withConfiguration(_ configuration: Any) -> UIImage {}
+    func resizableImage(withCapInsets capInsets: Any) -> UIImage {}
+    func imageFlippedForRightToLeftLayoutDirection() -> UIImage {}
+    func preparingForDisplay() -> UIImage? {}
+    func pngData() -> Data? {}
+    func jpegData(compressionQuality: CGFloat) -> Data? {}
+    var size: CGSize
+    var scale: CGFloat
+    enum RenderingMode: Hashable { case automatic, alwaysOriginal, alwaysTemplate }
 }
 
 struct SymbolRenderingMode: Hashable {
@@ -636,11 +699,35 @@ struct GeometryProxy {
     var size: CGSize
     var safeAreaInsets: EdgeInsets
     func frame(in coordinateSpace: CoordinateSpace) -> CGRect {}
+    func bounds(of coordinateSpace: CoordinateSpace) -> CGRect? {}
 }
 enum CoordinateSpace: Hashable {
     case global, local
     static func named(_ name: Any) -> CoordinateSpace {}
+    static var scrollView: CoordinateSpace
+    static func scrollView(axis: Axis) -> CoordinateSpace {}
 }
+struct NamedCoordinateSpace: Hashable {
+    static func named(_ name: Any) -> NamedCoordinateSpace {}
+}
+struct Anchor: Hashable {
+    struct Source: Hashable {
+        static var bounds: Anchor.Source
+        static var topLeading: Anchor.Source
+        static var top: Anchor.Source
+        static var topTrailing: Anchor.Source
+        static var leading: Anchor.Source
+        static var center: Anchor.Source
+        static var trailing: Anchor.Source
+        static var bottomLeading: Anchor.Source
+        static var bottom: Anchor.Source
+        static var bottomTrailing: Anchor.Source
+        static func rect(_ r: CGRect) -> Anchor.Source {}
+        static func point(_ p: CGPoint) -> Anchor.Source {}
+        static func unitPoint(_ p: UnitPoint) -> Anchor.Source {}
+    }
+}
+struct _PlacedView: View {}
 
 // MARK: - Custom layouts
 
@@ -661,7 +748,9 @@ struct LayoutSubview {
     var priority: Double
     var spacing: ViewSpacing
 }
+enum ContentMarginPlacement: Hashable { case automatic, scrollContent, scrollIndicators }
 struct ViewSpacing {
+    init() {}
     static var zero: ViewSpacing
     func distance(to next: ViewSpacing, along axis: Axis) -> CGFloat {}
 }
@@ -809,6 +898,13 @@ struct DismissAction {
     func callAsFunction() {}
 }
 struct OpenURLAction {
+    init(handler: @escaping (URL) -> OpenURLAction.Result) {}
+    struct Result {
+        static var handled: OpenURLAction.Result
+        static var discarded: OpenURLAction.Result
+        static var systemAction: OpenURLAction.Result
+        static func systemAction(_ url: URL) -> OpenURLAction.Result {}
+    }
     func callAsFunction(_ url: URL) {}
 }
 struct URL: Hashable {
@@ -952,10 +1048,33 @@ enum AsyncImagePhase {
     var error: Error?
 }
 struct Canvas: View {
-    init(renderer: (Any, CGSize) -> Void) {}
+    init(opaque: Bool = false, colorMode: ColorRenderingMode = .nonLinear, rendersAsynchronously: Bool = false, renderer: (GraphicsContext, CGSize) -> Void) {}
+    init(opaque: Bool = false, colorMode: ColorRenderingMode = .nonLinear, rendersAsynchronously: Bool = false, renderer: (GraphicsContext, CGSize) -> Void, @ViewBuilder symbols: () -> View) {}
 }
+enum ColorRenderingMode: Hashable { case nonLinear, linear, extendedLinear }
 struct TimelineView: View {
-    init(_ schedule: Any, @ViewBuilder content: (Any) -> View) {}
+    init(_ schedule: TimelineSchedule, @ViewBuilder content: (TimelineViewDefaultContext) -> View) {}
+}
+protocol TimelineSchedule {}
+enum TimelineScheduleMode: Hashable { case normal, lowFrequency }
+struct AnimationTimelineSchedule: TimelineSchedule { init(minimumInterval: Double? = nil, paused: Bool = false) {} }
+struct PeriodicTimelineSchedule: TimelineSchedule { init(from: Date, by: Double) {} }
+struct EveryMinuteTimelineSchedule: TimelineSchedule { init() {} }
+struct ExplicitTimelineSchedule: TimelineSchedule { init(_ dates: [Date]) {} }
+extension TimelineSchedule {
+    static var animation: AnimationTimelineSchedule
+    static func animation(minimumInterval: Double? = nil, paused: Bool = false) -> AnimationTimelineSchedule {}
+    static func periodic(from: Date, by: Double) -> PeriodicTimelineSchedule {}
+    static var everyMinute: EveryMinuteTimelineSchedule
+    static func explicit(_ dates: [Date]) -> ExplicitTimelineSchedule {}
+}
+struct PhaseAnimator: View {
+    init(_ phases: [Any], @ViewBuilder content: (Any) -> View, animation: ((Any) -> Animation?)? = nil) {}
+    init(_ phases: [Any], trigger: Any, @ViewBuilder content: (Any) -> View, animation: ((Any) -> Animation?)? = nil) {}
+}
+struct KeyframeAnimator: View {
+    init(initialValue: Any, repeating: Bool = true, @ViewBuilder content: (Any) -> View, keyframes: (Any) -> Any) {}
+    init(initialValue: Any, trigger: Any, @ViewBuilder content: (Any) -> View, keyframes: (Any) -> Any) {}
 }
 
 // MARK: - Styles
@@ -1596,6 +1715,7 @@ extension View {
     func clipped(antialiased: Bool = false) -> some View {}
     func cornerRadius(_ radius: CGFloat, antialiased: Bool = true) -> some View {}
     func mask(alignment: Alignment = .center, @ViewBuilder _ mask: () -> View) -> some View {}
+    func mask(_ mask: View) -> some View {}
     func shadow(color: Color = Color(.sRGBLinear, white: 0, opacity: 0.33), radius: CGFloat, x: CGFloat = 0, y: CGFloat = 0) -> some View {}
     func blur(radius: CGFloat, opaque: Bool = false) -> some View {}
     func brightness(_ amount: Double) -> some View {}
@@ -1604,6 +1724,8 @@ extension View {
     func grayscale(_ amount: Double) -> some View {}
     func colorMultiply(_ color: Color) -> some View {}
     func hueRotation(_ angle: Angle) -> some View {}
+    func colorInvert() -> some View {}
+    func luminanceToAlpha() -> some View {}
     func blendMode(_ blendMode: BlendMode) -> some View {}
     func compositingGroup() -> some View {}
     func drawingGroup() -> some View {}
@@ -1612,9 +1734,27 @@ extension View {
     func scaleEffect(_ scale: CGSize, anchor: UnitPoint = .center) -> some View {}
     func rotationEffect(_ angle: Angle, anchor: UnitPoint = .center) -> some View {}
     func rotation3DEffect(_ angle: Angle, axis: (x: CGFloat, y: CGFloat, z: CGFloat), anchor: UnitPoint = .center, perspective: CGFloat = 1) -> some View {}
+    func transformEffect(_ transform: CGAffineTransform) -> some View {}
+    func projectionEffect(_ transform: ProjectionTransform) -> some View {}
+    func flipsForRightToLeftLayoutDirection(_ enabled: Bool) -> some View {}
     func hidden() -> some View {}
     func contentShape(_ shape: Shape, eoFill: Bool = false) -> some View {}
     func containerShape(_ shape: Shape) -> some View {}
+    func backgroundStyle(_ style: ShapeStyle) -> some View {}
+    func contentMargins(_ edges: Edge.Set = .all, _ length: CGFloat?, for placement: ContentMarginPlacement = .automatic) -> some View {}
+    func contentMargins(_ edges: Edge.Set = .all, _ insets: EdgeInsets, for placement: ContentMarginPlacement = .automatic) -> some View {}
+    func contentMargins(_ length: CGFloat, for placement: ContentMarginPlacement = .automatic) -> some View {}
+    func layoutValue(key: Any, value: Any) -> some View {}
+    func visualEffect(_ effect: (_PlacedView, GeometryProxy) -> View) -> some View {}
+    func coordinateSpace(_ name: NamedCoordinateSpace) -> some View {}
+    func coordinateSpace(name: Any) -> some View {}
+    func preference(key: Any, value: Any) -> some View {}
+    func anchorPreference(key: Any, value: Anchor.Source, transform: (Anchor) -> Any) -> some View {}
+    func transformPreference(_ key: Any, _ callback: (Any) -> Void) -> some View {}
+    func transformAnchorPreference(key: Any, value: Anchor.Source, transform: (Any, Anchor) -> Void) -> some View {}
+    func onPreferenceChange(_ key: Any, perform action: (Any) -> Void) -> some View {}
+    func overlayPreferenceValue(_ key: Any, alignment: Alignment = .center, @ViewBuilder _ transform: (Any) -> View) -> some View {}
+    func backgroundPreferenceValue(_ key: Any, alignment: Alignment = .center, @ViewBuilder _ transform: (Any) -> View) -> some View {}
     // Text and environment.
     func font(_ font: Font?) -> some View {}
     func fontWeight(_ weight: Font.Weight?) -> some View {}

@@ -1,0 +1,137 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(import UIKit @2:1)
+(struct RankKey @7:1 (: LayoutValueKey) (let @8:5 static defaultValue : Int = 0))
+(struct RankedStack @11:1
+  (: Layout)
+  (func sizeThatFits @12:5
+    (params (proposal : ProposedViewSize) (subviews : Subviews) (cache inout : ()))
+    ->
+    CGSize
+    (body (call CGSize (width: 220) (height: (* (call CGFloat (. subviews count)) 30)))))
+  (func placeSubviews @16:5
+    (params (in bounds : CGRect) (proposal : ProposedViewSize) (subviews : Subviews) (cache inout : ()))
+    (body
+      (let @17:9 ranked =
+        (call
+          (. subviews sorted)
+          (trailing (closure (< (subscript $0 (. RankKey self)) (subscript $1 (. RankKey self)))))))
+      (for @18:9
+        (tuple i subview)
+        (in (call (. ranked enumerated)))
+        (do
+          (call
+            (. subview place)
+            (at: (call CGPoint (x: (. bounds minX)) (y: (+ (. bounds minY) (* (call CGFloat i) 30)))))
+            (proposal: (call ProposedViewSize (width: 220) (height: 26)))))))))
+(extension UIColor @27:1
+  (let @28:5 static brandRed = (call UIColor (red: 0.9) (green: 0.3) (blue: 0.2) (alpha: 1)))
+  (let @29:5 static adaptiveAccent =
+    (call UIColor
+      (trailing
+        (closure
+          (params (traits))
+          (?: (== (. traits userInterfaceStyle) .dark) .systemYellow .systemPurple))))))
+(struct UIKitValuesView @34:1
+  (: View)
+  (var @35:5 title : AttributedString
+    (get
+      (var @36:9 a = (call AttributedString "Attributed"))
+      (= (. a foregroundColor) .orange)
+      (= (. a font) .headline)
+      (return a)))
+  (var @42:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call ScrollView
+                (trailing
+                  (closure
+                    (call VStack
+                      (alignment: .leading)
+                      (spacing: 10)
+                      (trailing
+                        (closure
+                          (call
+                            (.
+                              (call HStack
+                                (spacing: 8)
+                                (trailing
+                                  (closure
+                                    (call (. (call Color (uiColor: .brandRed)) frame) (width: 40) (height: 40))
+                                    (call (. (call Color .adaptiveAccent) frame) (width: 40) (height: 40))
+                                    (call (. (call Color (call UIColor (white: 0) (alpha: 0.5))) frame) (width: 40) (height: 40))
+                                    (call
+                                      (. (call Color (call (. (. UIColor systemBlue) withAlphaComponent) 0.4)) frame)
+                                      (width: 40)
+                                      (height: 40))
+                                    (call
+                                      (.
+                                        (call
+                                          (. (call Rectangle) fill)
+                                          (call Color (call (. (. Color red) resolve) (in: (call EnvironmentValues)))))
+                                        frame)
+                                      (width: 40)
+                                      (height: 40))
+                                    (call
+                                      (. (call (. (call Rectangle) fill) (call AnyShapeStyle (. Color mint))) frame)
+                                      (width: 40)
+                                      (height: 40)))))
+                              accessibilityIdentifier)
+                            "swatches")
+                          (call
+                            (. (call Text "Title font") font)
+                            (call Font (call (. UIFont preferredFont) (forTextStyle: .title1))))
+                          (call (. (call Text "Bold 20") font) (call Font (call (. UIFont boldSystemFont) (ofSize: 20))))
+                          (call Text title)
+                          (call
+                            (. (call Image (uiImage: (! (call UIImage (systemName: "star.fill"))))) accessibilityIdentifier)
+                            "ui-image")
+                          (call
+                            (.
+                              (call RankedStack
+                                (trailing
+                                  (closure
+                                    (call (. (. Color red) layoutValue) (key: (. RankKey self)) (value: 2))
+                                    (call (. (. Color green) layoutValue) (key: (. RankKey self)) (value: 1))
+                                    (. Color blue))))
+                              accessibilityIdentifier)
+                            "ranked")
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call ZStack
+                                        (trailing
+                                          (closure
+                                            (call
+                                              (.
+                                                (call (. (call (. (call ContainerRelativeShape) fill) .green) padding) 8)
+                                                accessibilityIdentifier)
+                                              "relative"))))
+                                      frame)
+                                    (width: 160)
+                                    (height: 60))
+                                  background)
+                                (call (. .gray opacity) 0.3)
+                                (in: (call RoundedRectangle (cornerRadius: 20))))
+                              containerShape)
+                            (call RoundedRectangle (cornerRadius: 20)))
+                          (call
+                            (.
+                              (call
+                                (. (call (. (call (. (. Color clear) frame) (width: 100) (height: 30)) background)) backgroundStyle)
+                                .yellow)
+                              accessibilityIdentifier)
+                            "background-style")))))))
+              contentMargins)
+            30)
+          accessibilityIdentifier)
+        "scroll"))))
+(#Preview (trailing (closure (call UIKitValuesView))))

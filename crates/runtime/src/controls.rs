@@ -631,6 +631,7 @@ impl Builder<'_> {
                 shape: ShapeKind::Rect,
                 fill: Some(Fill::Color(env.accent())),
                 stroke: None,
+                style: None,
             },
         );
         let mut kids = Vec::new();
@@ -717,6 +718,7 @@ impl Builder<'_> {
                     shape,
                     fill: None,
                     stroke: Some((Fill::Color(env.color("opaqueSeparator")), 0.5, true)),
+                    style: None,
                 };
             }
             w = self.overlaid(w, border, Alignment::CENTER);
@@ -1546,6 +1548,7 @@ impl Builder<'_> {
                     3.0,
                     true,
                 )),
+                style: None,
             };
         }
         let swatch = self.shape_node(

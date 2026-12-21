@@ -1,0 +1,17 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+TimelineFixtureView @ 127.5 196.5 120×294
+  VStack(spacing: 20) @ 127.5 196.5 120×294
+    .frame(width: 40, height: 40) #periodic @ 167.5 196.5 40×40
+      Circle(fill: #007affff) @ 167.5 196.5 40×40
+    .frame(width: 120, height: 30) #animated @ 127.5 256.5 120×30
+      Canvas @ 127.5 256.5 120×30
+    Text("Every minute") #minute @ 138.5 306.5 98.5×20.5
+    .opacity(0.5) #phases @ 147.5 347 80×40
+      .frame(width: 80, height: 40) @ 147.5 347 80×40
+        RoundedRectangle(cornerRadius: 8, fill: #34c759ff) @ 147.5 347 80×40
+    .frame(width: 100, height: 30) #keyframes @ 137.5 407 100×30
+      Capsule(fill: #af52deff) @ 137.5 407 100×30
+    Text("9:41\u{202f}AM") @ 134.5 457 106×33.5

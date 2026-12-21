@@ -1,0 +1,15 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 3658  lines: 92
+nodes: 1229 (843 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     2  import UIKit
+     7  struct RankKey
+    11  struct RankedStack
+    27  extension UIColor
+    34  struct UIKitValuesView
+    90  #Preview
+diagnostics: none

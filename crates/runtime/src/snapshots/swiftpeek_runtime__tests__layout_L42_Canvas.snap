@@ -1,0 +1,10 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+CanvasView @ 27.5 193.5 320×300
+  VStack(spacing: 20) @ 27.5 193.5 320×300
+    .frame(width: 320, height: 160) #canvas @ 27.5 193.5 320×160
+      Canvas @ 27.5 193.5 320×160
+    .frame(width: 120, height: 120) #spokes @ 127.5 373.5 120×120
+      Canvas @ 127.5 373.5 120×120

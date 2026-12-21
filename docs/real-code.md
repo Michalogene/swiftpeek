@@ -47,6 +47,7 @@ Measured with `cargo xtask real-code` on the same files.
 | Stage 17 (finding previews, language) | 4 (commented-out previews only) | 153 | 62 | 155 | 43 |
 | Stage 18a (data, inert services) | 4 | 113 | 59 | 187 | 54 |
 | Stage 18b (state: SwiftData, environment, Combine) | 4 | 102 | 62 | 167 | 82 |
+| Stage 19a (drawing, UIKit values) | 4 | 93 | 38 | 181 | 101 |
 
 ## Causes in the recent projects
 As found in 0.3.0.
@@ -82,10 +83,12 @@ Each was run on 0.3.0. The last column names the test that now covers it.
 | `try! JSONDecoder().decode(U.self, from: Data("{…}".utf8))` | `JSONDecoder` not found | `json_decodes_what_the_compiler_synthesizes` |
 | `DateFormatter()`, `NSLocalizedString("Hello", comment: "")` | Not found, and the diagnostic is drawn as the text | `date_formatters`, `logs_and_localized_text` |
 | `ModelContainer` in memory, `insert`, then `@Query` | Inert: the list is empty | `queries_follow_the_model_context`, `models_are_stored_and_fetched` |
-| `.preference(key:value:)` with `.onPreferenceChange` | Ignored | Stage 19a |
-| `ModifiedContent(content: self, modifier: M())` | Placeholder | Stage 19a |
-| `.rotationEffect(.degrees(30)).mask(Circle())` | Both ignored | Stage 19a |
-| `Canvas { … }`, `TimelineView(.animation) { … }` | Placeholder | Stage 19a |
+| `.preference(key:value:)` with `.onPreferenceChange` | Ignored | `preferences_and_anchors_reach_their_readers` |
+| `ModifiedContent(content: self, modifier: M())` | Placeholder | `modified_content_and_named_spaces` |
+| `.rotationEffect(.degrees(30)).mask(Circle())` | Both ignored | `effects_draw_without_moving_views` |
+| `Canvas { … }`, `TimelineView(.animation) { … }` | Placeholder | `canvases_draw_after_layout_and_timelines_follow_virtual_time` |
+| `UIColor { traits in … }`, `Font(UIFont…)`, `AttributedString`, `.contentMargins`, `.layoutValue` | Placeholder or ignored | `uikit_values_draw_like_swiftui_ones` |
+| `Image(.logo)`, `UIImage(resource:)`, `uiImage.size`, `Color(.brand).resolve(in:)` | Placeholder | `uikit_images_and_colors_use_the_project_resources` |
 
 Seen in the agent's screens: `.draggable`, `.dropDestination`, `.visualEffect`, `.viewAligned`,
 `String.wholeMatch`, symbol effect options, `SensoryFeedback.impact(flexibility:)`, the symbol `water.waves`.

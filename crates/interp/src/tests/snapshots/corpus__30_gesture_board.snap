@@ -2,7 +2,7 @@
 source: crates/interp/src/tests/corpus.rs
 expression: report(&results)
 ---
-=== GestureBoardView.swift preview 0 (167 steps)
+=== GestureBoardView.swift preview 0 (164 steps)
 GestureBoardView(@State stickers: [Sticker(id: 1, symbol: "leaf.fill", favorite: false), Sticker(id: 2, symbol: "sun.max.fill", favorite: false), Sticker(id: 3, symbol: "star.fill", favorite: false)], @State cardOffset: CGSize.zero, @State status: "Drag the card or tap a sticker", isDragging: false, @State pressing: false)
   NavigationStack
     root:

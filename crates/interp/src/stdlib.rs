@@ -73,7 +73,9 @@ pub(crate) fn is_global_builtin(name: &str) -> bool {
             && (crate::codable::BUILTINS.contains(&name)
                 || crate::formatters::BUILTINS.contains(&name)
                 || crate::observe::BUILTINS.contains(&name)
-                || crate::swiftdata::BUILTINS.contains(&name)))
+                || crate::swiftdata::BUILTINS.contains(&name)
+                || crate::canvas::BUILTINS.contains(&name)
+                || crate::uikit::BUILTINS.contains(&name)))
 }
 
 const INT_METHODS: &[&str] = &[
@@ -1098,6 +1100,8 @@ fn global(
         n if crate::codable::BUILTINS.contains(&n) => interp.coding_builtin(n, args, span, ctx),
         n if crate::swiftdata::BUILTINS.contains(&n) => interp.data_builtin(n, args, span, ctx),
         n if crate::observe::BUILTINS.contains(&n) => interp.observe_builtin(n, &args, span, ctx),
+        n if crate::canvas::BUILTINS.contains(&n) => Ok(interp.canvas_builtin(&args)),
+        n if crate::uikit::BUILTINS.contains(&n) => Ok(interp.uikit_builtin(n, &args)),
         n if crate::formatters::BUILTINS.contains(&n) => {
             crate::formatters::call(interp, n, &args, span, ctx)
         }
@@ -2744,6 +2748,26 @@ pub(crate) fn subscript(
 ) -> R<Value> {
     let file = ctx.file;
     match (recv, index) {
+        // `subview[Key.self]` in a custom `Layout`: the `.layoutValue` of that subview.
+        (Value::Native(n), key) if &*n.ty == "LayoutSubview" => {
+            let name = interp.type_name_of(key);
+            let set = n.arg("_values").and_then(|pairs| match pairs {
+                Value::Array(l) => l.iter().find_map(|pair| match pair {
+                    Value::Array(kv) => match (kv.first(), kv.get(1)) {
+                        (Some(Value::Str(k)), Some(v)) if name.as_deref() == Some(&**k) => {
+                            Some(v.clone())
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                }),
+                _ => None,
+            });
+            match set {
+                Some(v) => Ok(v),
+                None => interp.prelude_call("_layoutDefault", vec![key.clone()], span, ctx),
+            }
+        }
         (Value::Array(l), Value::Int(i)) => match usize::try_from(*i).ok().and_then(|i| l.get(i)) {
             Some(v) => Ok(v.clone()),
             None => Err(interp.fault(
@@ -2809,6 +2833,9 @@ pub(crate) fn subscript(
             .map_or(Value::Nil, |(_, v)| v.clone())),
         (Value::Opaque(_), _) => Ok(recv.clone()),
         (_, Value::Opaque(_)) => Ok(index.clone()),
+        (Value::Native(p), Value::Native(a)) if &*p.ty == "GeometryProxy" && &*a.ty == "Anchor" => {
+            Ok(Interp::anchor_in_proxy(p, a).unwrap_or(Value::Nil))
+        }
         _ => Ok(interp.opaque(
             file,
             span,

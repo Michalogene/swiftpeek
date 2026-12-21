@@ -704,7 +704,7 @@ impl Program {
 }
 
 /// The interpreter prelude: several files, so that they are parsed in parallel.
-const PRELUDE: [(&str, &str); 10] = [
+const PRELUDE: [(&str, &str); 13] = [
     ("<prelude>/core", include_str!("prelude/core.swift")),
     ("<prelude>/coding", include_str!("prelude/coding.swift")),
     (
@@ -727,6 +727,9 @@ const PRELUDE: [(&str, &str); 10] = [
         "<prelude>/publishers",
         include_str!("prelude/publishers.swift"),
     ),
+    ("<prelude>/drawing", include_str!("prelude/drawing.swift")),
+    ("<prelude>/graphics", include_str!("prelude/graphics.swift")),
+    ("<prelude>/uikit", include_str!("prelude/uikit.swift")),
 ];
 
 /// The parsed prelude (parsed once per process).
@@ -1621,7 +1624,10 @@ impl Build {
         stored.extend(b.stored.iter().map(|p| self.with_custom_wrapper(p, name)));
 
         let conformances = self.conformances(b, superclass.as_ref(), done);
-        let is_view = conformances.iter().any(|c| &**c == "View");
+        // A shape is a view too (it fills itself with the foreground style).
+        let is_view = conformances
+            .iter()
+            .any(|c| matches!(&**c, "View" | "Shape" | "InsettableShape"));
         let raw_type = if b.kind == TypeDeclKind::Enum {
             b.inherits
                 .iter()

@@ -65,6 +65,12 @@ extension ConformanceFixtures {
         fixture_layout_L39_TextWidths_0,
         fixture_layout_L39_TextWidths_1,
         fixture_layout_L39_TextWidths_2,
+        fixture_layout_L40_Paths_0,
+        fixture_layout_L41_DrawingEffects_0,
+        fixture_layout_L42_Canvas_0,
+        fixture_layout_L43_Timeline_0,
+        fixture_layout_L44_Preferences_0,
+        fixture_layout_L45_UIKitValues_0,
     ]
 }
 

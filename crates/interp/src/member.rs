@@ -359,6 +359,8 @@ impl Interp {
                 // Implicit `self` in `extension View { func card() -> some View { modifier(…) } }`.
                 return self.extension_members(v, name).is_some()
                     || (&*n.ty == "URL" && crate::url::has_member(n, name))
+                    // `minX`, `width` in `extension CGRect { … }`.
+                    || crate::geometry::member(n, name).is_some()
                     || !self.api.methods(&n.ty, name).is_empty()
                     || self.api.property(&n.ty, name).is_some()
                     || (crate::native::is_view(self, v)
@@ -852,11 +854,37 @@ impl Interp {
                 .get(c)
                 .and_then(|t| t.statics.get(name))
                 .and_then(|ms| value_first(ms))
+                .filter(|m| self.applies_to(def, m))
             {
                 return Some(m.clone());
             }
         }
         None
+    }
+
+    /// `false` for a static of a protocol extension that is of another concrete type than
+    /// `def`: `extension ShapeStyle where Self == Color { static var brand: Color }` gives
+    /// nothing to `Color.Resolved`, another `ShapeStyle`.
+    fn applies_to(&self, def: &TypeDef, m: &Member) -> bool {
+        let ty = match m {
+            Member::Computed(c) => c.ty.as_ref(),
+            Member::StaticVar(v) => v.ty.as_ref(),
+            Member::Method(_) | Member::Subscript(_) => None,
+        };
+        let Some(Ty::Named { name, .. }) = ty.map(Ty::unwrap_optional) else {
+            return true;
+        };
+        let name = crate::eval::strip_module(name);
+        if name == "Self" || name == &*def.name {
+            return true;
+        }
+        let other_type = self.is_concrete(name)
+            || self
+                .prog
+                .types
+                .get(name)
+                .is_some_and(|t| t.declared && !t.is_protocol());
+        !other_type
     }
 
     /// Static methods named `name` (operators included) of `def` and its protocols.

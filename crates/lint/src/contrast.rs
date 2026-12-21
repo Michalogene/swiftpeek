@@ -149,7 +149,7 @@ fn over(fg: Color, bg: [u8; 3]) -> [u8; 3] {
 fn colors(fill: &Fill) -> Vec<Color> {
     match fill {
         Fill::Color(c) => vec![*c],
-        Fill::Linear { stops, .. } | Fill::Radial { stops, .. } => {
+        Fill::Linear { stops, .. } | Fill::Radial { stops, .. } | Fill::Angular { stops, .. } => {
             stops.iter().map(|s| s.1).collect()
         }
     }

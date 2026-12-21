@@ -1289,7 +1289,9 @@ impl Interp {
             return Ok(Some(v));
         }
         let Some(resolved) = self.api.resolve_name(tn, None).map(str::to_owned) else {
-            return Ok(None);
+            // `UIColor(.brand)`: the asset symbols Xcode generates for UIKit types of the
+            // prelude.
+            return Ok(self.asset_static(Some(tn), name));
         };
         // Project extensions of registry types (`extension Color { static let brand … }`),
         // including conformers of an expected protocol.

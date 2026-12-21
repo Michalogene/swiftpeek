@@ -33,9 +33,9 @@ Symbols of unsupported modules listed as stubs render as labelled placeholders o
 | `os` | supported | log calls are accepted and do nothing; locks run their closure |  |
 
 ## Views
-76 views, shapes and view protocols:
+79 views, shapes and view protocols:
 
-- `AngularGradient`, `AnyView`, `AsyncImage`, `AxisGridLine`, `AxisMarks`, `AxisTick`, `AxisValueLabel`
+- `AngularGradient`, `AnyShape`, `AnyView`, `AsyncImage`, `AxisGridLine`, `AxisMarks`, `AxisTick`, `AxisValueLabel`
 - `Button`
 - `Canvas`, `Capsule`, `Chart`, `Circle`, `Color`, `ColorPicker`, `ContainerRelativeShape`, `ContentUnavailableView`, `ControlGroup`
 - `DatePicker`, `DisclosureGroup`, `Divider`
@@ -44,10 +44,11 @@ Symbols of unsupported modules listed as stubs render as labelled placeholders o
 - `Gauge`, `GeometryReader`, `GlassEffectContainer`, `Grid`, `GridRow`, `Group`, `GroupBox`
 - `HStack`
 - `Image`, `InsettableShape`
+- `KeyframeAnimator`
 - `Label`, `LabeledContent`, `LazyHGrid`, `LazyHStack`, `LazyVGrid`, `LazyVStack`, `LinearGradient`, `Link`, `List`
 - `Material`, `Menu`
 - `NavigationLink`, `NavigationSplitView`, `NavigationStack`, `NavigationView`
-- `Picker`, `ProgressView`
+- `PhaseAnimator`, `Picker`, `ProgressView`
 - `RadialGradient`, `Rectangle`, `RoundedRectangle`
 - `ScrollView`, `ScrollViewReader`, `Section`, `SecureField`, `Shape`, `ShareLink`, `Slider`, `Spacer`, `Stepper`
 - `Tab`, `TabView`, `Text`, `TextEditor`, `TextField`, `TimelineView`, `Toggle`
@@ -56,27 +57,28 @@ Symbols of unsupported modules listed as stubs render as labelled placeholders o
 - `ZStack`
 
 ## Modifiers
-206 modifiers:
+223 modifiers:
 
-- `accessibilityAction`, `accessibilityAddTraits`, `accessibilityElement`, `accessibilityHidden`, `accessibilityHint`, `accessibilityIdentifier`, `accessibilityLabel`, `accessibilityRemoveTraits`, `accessibilitySortPriority`, `accessibilityValue`, `alert`, `alignmentGuide`, `allowsHitTesting`, `allowsTightening`, `animation`, `aspectRatio`, `autocorrectionDisabled`
-- `background`, `backgroundExtensionEffect`, `badge`, `blendMode`, `blur`, `bold`, `border`, `brightness`, `buttonBorderShape`, `buttonStyle`
-- `chartBackground`, `chartForegroundStyleScale`, `chartLegend`, `chartOverlay`, `chartPlotStyle`, `chartScrollableAxes`, `chartXAxis`, `chartXAxisLabel`, `chartXScale`, `chartXSelection`, `chartYAxis`, `chartYAxisLabel`, `chartYScale`, `clipShape`, `clipped`, `colorMultiply`, `compositingGroup`, `confirmationDialog`, `containerRelativeFrame`, `containerShape`, `contentShape`, `contentTransition`, `contextMenu`, `contrast`, `controlSize`, `cornerRadius`
+- `accessibilityAction`, `accessibilityAddTraits`, `accessibilityElement`, `accessibilityHidden`, `accessibilityHint`, `accessibilityIdentifier`, `accessibilityLabel`, `accessibilityRemoveTraits`, `accessibilitySortPriority`, `accessibilityValue`, `alert`, `alignmentGuide`, `allowsHitTesting`, `allowsTightening`, `anchorPreference`, `animation`, `aspectRatio`, `autocorrectionDisabled`
+- `background`, `backgroundExtensionEffect`, `backgroundPreferenceValue`, `backgroundStyle`, `badge`, `blendMode`, `blur`, `bold`, `border`, `brightness`, `buttonBorderShape`, `buttonStyle`
+- `chartBackground`, `chartForegroundStyleScale`, `chartLegend`, `chartOverlay`, `chartPlotStyle`, `chartScrollableAxes`, `chartXAxis`, `chartXAxisLabel`, `chartXScale`, `chartXSelection`, `chartYAxis`, `chartYAxisLabel`, `chartYScale`, `clipShape`, `clipped`, `colorInvert`, `colorMultiply`, `compositingGroup`, `confirmationDialog`, `containerRelativeFrame`, `containerShape`, `contentMargins`, `contentShape`, `contentTransition`, `contextMenu`, `contrast`, `controlSize`, `coordinateSpace`, `cornerRadius`
 - `datePickerStyle`, `defaultScrollAnchor`, `deleteDisabled`, `disabled`, `drawingGroup`, `dynamicTypeSize`
 - `environment`, `environmentObject`
-- `fixedSize`, `focused`, `font`, `fontDesign`, `fontWeight`, `fontWidth`, `foregroundColor`, `foregroundStyle`, `formStyle`, `frame`, `fullScreenCover`
+- `fixedSize`, `flipsForRightToLeftLayoutDirection`, `focused`, `font`, `fontDesign`, `fontWeight`, `fontWidth`, `foregroundColor`, `foregroundStyle`, `formStyle`, `frame`, `fullScreenCover`
 - `gaugeStyle`, `gesture`, `glassEffect`, `glassEffectID`, `grayscale`, `gridCellAnchor`, `gridCellColumns`, `gridCellUnsizedAxes`, `gridColumnAlignment`
 - `help`, `hidden`, `highPriorityGesture`, `hueRotation`
 - `id`, `ignoresSafeArea`, `imageScale`, `indexViewStyle`, `interactiveDismissDisabled`, `italic`
 - `kerning`, `keyboardType`, `keyframeAnimator`
-- `labelStyle`, `labelsHidden`, `layoutPriority`, `lineLimit`, `lineSpacing`, `listRowBackground`, `listRowInsets`, `listRowSeparator`, `listRowSeparatorTint`, `listRowSpacing`, `listSectionSeparator`, `listSectionSpacing`, `listStyle`
+- `labelStyle`, `labelsHidden`, `layoutPriority`, `layoutValue`, `lineLimit`, `lineSpacing`, `listRowBackground`, `listRowInsets`, `listRowSeparator`, `listRowSeparatorTint`, `listRowSpacing`, `listSectionSeparator`, `listSectionSpacing`, `listStyle`, `luminanceToAlpha`
 - `mask`, `matchedGeometryEffect`, `menuStyle`, `minimumScaleFactor`, `modelContainer`, `modelContext`, `modifier`, `monospaced`, `monospacedDigit`, `moveDisabled`, `multilineTextAlignment`
 - `navigationBarBackButtonHidden`, `navigationBarHidden`, `navigationBarTitle`, `navigationBarTitleDisplayMode`, `navigationDestination`, `navigationSubtitle`, `navigationTitle`, `navigationViewStyle`
-- `offset`, `onAppear`, `onChange`, `onDelete`, `onDisappear`, `onLongPressGesture`, `onMove`, `onOpenURL`, `onReceive`, `onSubmit`, `onTapGesture`, `opacity`, `overlay`
-- `padding`, `phaseAnimator`, `pickerStyle`, `popover`, `position`, `preferredColorScheme`, `presentationBackground`, `presentationCornerRadius`, `presentationDetents`, `presentationDragIndicator`, `previewDevice`, `previewDisplayName`, `previewLayout`, `progressViewStyle`
+- `offset`, `onAppear`, `onChange`, `onDelete`, `onDisappear`, `onLongPressGesture`, `onMove`, `onOpenURL`, `onPreferenceChange`, `onReceive`, `onSubmit`, `onTapGesture`, `opacity`, `overlay`, `overlayPreferenceValue`
+- `padding`, `phaseAnimator`, `pickerStyle`, `popover`, `position`, `preference`, `preferredColorScheme`, `presentationBackground`, `presentationCornerRadius`, `presentationDetents`, `presentationDragIndicator`, `previewDevice`, `previewDisplayName`, `previewLayout`, `progressViewStyle`, `projectionEffect`
 - `redacted`, `refreshable`, `rotation3DEffect`, `rotationEffect`
 - `safeAreaInset`, `safeAreaPadding`, `saturation`, `scaleEffect`, `scaledToFill`, `scaledToFit`, `scrollContentBackground`, `scrollDismissesKeyboard`, `scrollEdgeEffectStyle`, `scrollIndicators`, `scrollPosition`, `scrollTargetBehavior`, `scrollTargetLayout`, `searchSuggestions`, `searchable`, `sensoryFeedback`, `shadow`, `sheet`, `simultaneousGesture`, `strikethrough`, `submitLabel`, `swipeActions`, `symbolEffect`, `symbolRenderingMode`, `symbolVariant`
-- `tabBarMinimizeBehavior`, `tabItem`, `tabViewStyle`, `tag`, `task`, `textCase`, `textContentType`, `textFieldStyle`, `textInputAutocapitalization`, `textSelection`, `tint`, `toggleStyle`, `toolbar`, `toolbarBackground`, `toolbarColorScheme`, `toolbarRole`, `toolbarTitleDisplayMode`, `tracking`, `transformEnvironment`, `transition`, `truncationMode`
+- `tabBarMinimizeBehavior`, `tabItem`, `tabViewStyle`, `tag`, `task`, `textCase`, `textContentType`, `textFieldStyle`, `textInputAutocapitalization`, `textSelection`, `tint`, `toggleStyle`, `toolbar`, `toolbarBackground`, `toolbarColorScheme`, `toolbarRole`, `toolbarTitleDisplayMode`, `tracking`, `transformAnchorPreference`, `transformEffect`, `transformEnvironment`, `transformPreference`, `transition`, `truncationMode`
 - `underline`, `unredacted`
+- `visualEffect`
 - `zIndex`
 
 ## Devices

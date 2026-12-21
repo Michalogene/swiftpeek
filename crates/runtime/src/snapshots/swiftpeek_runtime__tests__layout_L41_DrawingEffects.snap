@@ -1,0 +1,44 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+DrawingEffectsView @ 38.5 127 298×433.5
+  VStack(spacing: 20) @ 38.5 127 298×433.5
+    .mask #masked @ 57.5 127 260×50
+      .frame(width: 260, height: 50) @ 57.5 127 260×50
+        LinearGradient(linear(#ff2d55ff #007affff)) @ 57.5 127 260×50
+      Text("Masked") @ 125 131.5 125×41
+    .blur(3) #blurred @ 144.5 197 86.5×33.5
+      Text("Blurred") @ 144.5 197 86.5×33.5
+    .compositingGroup #blend @ 127.5 250.5 120×60
+      .frame(width: 120, height: 60) @ 127.5 250.5 120×60
+        ZStack @ 127.5 250.5 120×60
+          Color(#ffcc00ff) @ 127.5 250.5 120×60
+          .blendMode(multiply) @ 157.5 250.5 60×60
+            .padding(8) @ 157.5 250.5 60×60
+              Circle(fill: #007affff) @ 165.5 258.5 44×44
+    HStack(spacing: 12) #filters @ 38.5 330.5 298×50
+      .colorMultiply(#ffcc00ff) @ 38.5 330.5 50×50
+        .frame(width: 50, height: 50) @ 38.5 330.5 50×50
+          Color(#ff3b30ff) @ 38.5 330.5 50×50
+      .saturation(0.2) @ 100.5 330.5 50×50
+        .frame(width: 50, height: 50) @ 100.5 330.5 50×50
+          Color(#ff3b30ff) @ 100.5 330.5 50×50
+      .grayscale(1) @ 162.5 330.5 50×50
+        .frame(width: 50, height: 50) @ 162.5 330.5 50×50
+          Color(#34c759ff) @ 162.5 330.5 50×50
+      .hueRotation(90°) @ 224.5 330.5 50×50
+        .frame(width: 50, height: 50) @ 224.5 330.5 50×50
+          Color(#007affff) @ 224.5 330.5 50×50
+      .contrast(0.8) @ 286.5 330.5 50×50
+        .brightness(0.2) @ 286.5 330.5 50×50
+          .frame(width: 50, height: 50) @ 286.5 330.5 50×50
+            Color(#ff9500ff) @ 286.5 330.5 50×50
+    .clipShape(Circle) #wheel @ 147.5 400.5 80×80
+      .frame(width: 80, height: 80) @ 147.5 400.5 80×80
+        AngularGradient(angular(#ff3b30ff #ffcc00ff #34c759ff #007affff #ff3b30ff)) @ 147.5 400.5 80×80
+    .mask #half @ 157.5 500.5 60×60
+      .frame(width: 60, height: 60) @ 157.5 500.5 60×60
+        Circle(fill: #00c7beff) @ 157.5 500.5 60×60
+      .frame(width: 30) @ 157.5 500.5 30×60
+        Rectangle @ 157.5 500.5 30×60

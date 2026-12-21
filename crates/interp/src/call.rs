@@ -679,6 +679,17 @@ impl Interp {
                 let values = self.eval_plain_args(args, ctx)?;
                 match &*n.ty {
                     "DismissAction" => self.requests.push(crate::host::HostRequest::Dismiss),
+                    // `OpenURLAction { url in … }` handles the URL itself.
+                    "OpenURLAction" if n.recv.is_none() && n.arg("handler").is_some() => {
+                        if let Some(handler) = n.arg("handler").cloned() {
+                            let call: Vec<CallArg<'_>> = values
+                                .into_iter()
+                                .take(1)
+                                .map(|v| CallArg::value(v, span))
+                                .collect();
+                            self.call_value(&handler, call, span, ctx, None)?;
+                        }
+                    }
                     "OpenURLAction" => {
                         let url = values
                             .first()
@@ -2431,6 +2442,15 @@ fn value_score(interp: &Interp, ty: &Ty, v: &Value) -> i32 {
         Value::Object(o) if *o.ty.name == *name || o.ty.conforms_to(name) => 3,
         Value::Enum(e) if *e.ty.name == *name || e.ty.conforms_to(name) => 3,
         Value::Native(n) if *n.ty == *name || interp.api.conforms_to(&n.ty, name) => 3,
+        // A registry value (`UIColor`, `Font`) is never a number, a string or a flag:
+        // `Color(uiColor)` is not `extension Color { init(_ hex: UInt32) }`.
+        Value::Native(_)
+            if swiftpeek_api::is_int_name(name)
+                || swiftpeek_api::is_float_name(name)
+                || matches!(name, "String" | "Bool") =>
+        {
+            -5
+        }
         Value::Native(_) if interp.api.get(name).is_some() => 0,
         Value::Int(_)
         | Value::Double(_)

@@ -1,0 +1,27 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+PathsView @ 57.5 153.5 260×380
+  VStack(spacing: 20) @ 57.5 153.5 260×380
+    HStack(spacing: 20) @ 57.5 153.5 260×60
+      .frame(width: 80, height: 60) #wedge @ 57.5 153.5 80×60
+        Wedge(fill: #ff3b30ff) @ 57.5 153.5 80×60
+      .frame(width: 80, height: 60) #dashed @ 157.5 153.5 80×60
+        Wedge(stroke: #007affff) @ 157.5 153.5 80×60
+      .frame(width: 60, height: 60) #ring @ 257.5 153.5 60×60
+        Circle(stroke: #ff9500ff) @ 257.5 153.5 60×60
+    .frame(width: 240, height: 60) #curve @ 67.5 233.5 240×60
+      Path(stroke: #34c759ff) @ 67.5 233.5 240×60
+    .frame(width: 80, height: 80) #pie @ 147.5 313.5 80×80
+      Path(fill: #af52deff) @ 147.5 313.5 80×80
+    HStack(spacing: 30) @ 84.5 413.5 206.5×50
+      .rotationEffect(45°) #diamond @ 84.5 413.5 50×50
+        .frame(width: 50, height: 50) @ 84.5 413.5 50×50
+          Rectangle(fill: #30b0c7ff) @ 84.5 413.5 50×50
+      .rotationEffect(-12°) #tilted @ 164.5 425.5 52.5×26.5
+        Text("Tilted") @ 164.5 425.5 52.5×26.5
+      .rotationEffect(20°) @ 247 418.5 44×40.5
+        Image(systemName: "star.fill") @ 247 418.5 44×40.5
+    .frame(width: 200, height: 50) #border @ 87.5 483.5 200×50
+      RoundedRectangle(cornerRadius: 12, strokeBorder: #5856d6ff) @ 87.5 483.5 200×50

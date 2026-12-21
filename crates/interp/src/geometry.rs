@@ -361,7 +361,7 @@ pub fn member(n: &NativeValue, name: &str) -> Option<Value> {
             _ => None,
         },
         "LayoutSubview" => match name {
-            "priority" => Some(Value::Double(0.0)),
+            "priority" => Some(n.arg("priority").cloned().unwrap_or(Value::Double(0.0))),
             "spacing" => Some(Value::native("ViewSpacing", "init", None, Vec::new())),
             _ => None,
         },
@@ -423,23 +423,58 @@ impl Interp {
                 let (dw, dh) = first.and_then(size_of).unwrap_or((10.0, 10.0));
                 Some(size_value(w.unwrap_or(dw), h.unwrap_or(dh)))
             }
+            ("GeometryProxy", "bounds") => {
+                let space = self.space_rect(recv.and_then(native)?, first)?;
+                let (fx, fy, _, _) = recv.and_then(native)?.arg("frame").and_then(rect_of)?;
+                let (x, y, w, h) = space;
+                Some(rect_value(x - fx, y - fy, w, h))
+            }
             ("GeometryProxy", "frame") => {
                 let n = recv.and_then(native)?;
                 let local = first
                     .and_then(native)
                     .is_some_and(|c| c.member.as_ref() == "local");
+                let origin = self.space_rect(n, first);
                 let (x, y, w, h) = n.arg("frame").and_then(rect_of).unwrap_or_else(|| {
                     let (w, h) = n.arg("size").and_then(size_of).unwrap_or((0.0, 0.0));
                     (0.0, 0.0, w, h)
                 });
-                Some(if local {
-                    rect_value(0.0, 0.0, w, h)
-                } else {
-                    rect_value(x, y, w, h)
+                Some(match origin {
+                    _ if local => rect_value(0.0, 0.0, w, h),
+                    Some((ox, oy, _, _)) => rect_value(x - ox, y - oy, w, h),
+                    None => rect_value(x, y, w, h),
                 })
             }
             _ => None,
         }
+    }
+
+    /// The frame on screen of the coordinate space `space` around the view of `proxy`.
+    fn space_rect(
+        &mut self,
+        proxy: &NativeValue,
+        space: Option<&Value>,
+    ) -> Option<(f64, f64, f64, f64)> {
+        let space = native(space?)?;
+        let name = match &*space.member {
+            "named" => {
+                let name = space.args.first().map(|(_, v)| v.clone())?;
+                self.describe_value(&name)
+            }
+            "scrollView" => "scrollView".to_owned(),
+            _ => return None,
+        };
+        proxy.arg(&format!("space:{name}")).and_then(rect_of)
+    }
+
+    /// `proxy[anchor]`: an anchor in the coordinates of the view.
+    pub(crate) fn anchor_in_proxy(proxy: &NativeValue, anchor: &NativeValue) -> Option<Value> {
+        let (x, y, _, _) = proxy.arg("frame").and_then(rect_of)?;
+        if let Some((ax, ay, w, h)) = anchor.arg("rect").and_then(rect_of) {
+            return Some(rect_value(ax - x, ay - y, w, h));
+        }
+        let (ax, ay) = anchor.arg("point").and_then(point_of)?;
+        Some(point_value(ax - x, ay - y))
     }
 
     /// The size of subview `index` for `p` in the current layout run (zero, recorded as a
@@ -481,15 +516,19 @@ impl Interp {
         proposal: Proposal,
         bounds: Option<(f64, f64)>,
         answers: Vec<Answer>,
+        values: &[Vec<(String, Value)>],
     ) -> LayoutOutcome {
         let subviews: Vec<Value> = (0..count)
             .map(|i| {
-                Value::native(
-                    "LayoutSubview",
-                    "init",
-                    None,
-                    vec![(key("index"), Value::Int(i as i64))],
-                )
+                let mut args = vec![(key("index"), Value::Int(i as i64))];
+                if let Some(pairs) = values.get(i).filter(|p| !p.is_empty()) {
+                    let pairs = pairs
+                        .iter()
+                        .map(|(k, v)| Value::array(vec![Value::str(k), v.clone()]))
+                        .collect();
+                    args.push((key("_values"), Value::array(pairs)));
+                }
+                Value::native("LayoutSubview", "init", None, args)
             })
             .collect();
         let subviews = Value::Array(Rc::new(crate::value::List(subviews)));

@@ -32,8 +32,8 @@ and the prompt of the next part.
 | 17 | Real code: measure, find every preview, language faults | v0.4 | ✅ done |
 | 18a | Real code: data (`Data`, JSON, `Decimal`, formatters, inert services) | v0.4 | ✅ done |
 | 18b | Real code: state (SwiftData, `@Entry`, Combine) | v0.4 | ✅ done |
-| 19a | Real code: drawing | v0.4 | next |
-| 19b | Real code: interaction, first causes of the survey | v0.4 | — |
+| 19a | Real code: drawing | v0.4 | ✅ done (conformance cases L40–L45 to record on macOS) |
+| 19b | Real code: interaction, first causes of the survey | v0.4 | next |
 | 20a | Check on code never seen | v0.4 | — |
 | 20b | Release v0.4 | v0.4 | — |
 
@@ -412,7 +412,7 @@ no network. Where there is no Simulator reference, say "unverified" in the hando
 |---|---|
 | 18a | Data: `Data`, `JSONDecoder` / `JSONEncoder` + `Codable`, `Decimal`, `Measurement`, `DateFormatter` and friends, `NSLocalizedString`, `String.LocalizationValue`, `srand48` / `drand48`; `Logger`, `NSLock`, `Mutex`, `NotificationCenter`, `DispatchQueue`, offline `URLSession` |
 | 18b | State: SwiftData in memory, `EnvironmentKey` and `@Entry`, `StateObject(wrappedValue:)`, Combine; then "Done when" of Stage 18 |
-| 19a | Drawing: `rotationEffect`, `mask`, `blur`, `blendMode`, `Canvas`, `TimelineView`, `visualEffect`, preferences and anchors, `ModifiedContent`, `UIColor` and `UIImage` |
+| 19a | Drawing: `rotationEffect`, `mask`, `blur`, `blendMode`, `Canvas`, `TimelineView`, `visualEffect`, preferences and anchors, `ModifiedContent`, `UIColor` and `UIImage` (+ `UIFont`, `AttributedString`, `Color.resolve`, `AnyShapeStyle`, `backgroundStyle`, `contentMargins`, `layoutValue`, `ContainerRelativeShape`) |
 | 19b | Interaction (drag and drop, `viewAligned`, effect and haptic options, `PhotosPicker`), then the first causes of the survey; "Done when" of Stage 19 |
 | 20a | Check on code never seen (12 screens of an agent that does not know SwiftPeek, 3 recent projects), general fixes only |
 | 20b | Preparation of 0.4.0, push, green CI, local install updated, final report |

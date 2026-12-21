@@ -17,19 +17,23 @@ mod assets;
 mod bars;
 pub mod bezel;
 mod build;
+mod canvas;
 mod chart;
 pub mod check;
 mod chrome;
 mod compose;
 mod controls;
 mod direction;
+mod effects;
 mod gesture;
 mod glass;
 mod interact;
 mod json;
 mod list;
 mod paint;
+mod preferences;
 mod present;
+mod shapes;
 mod style;
 mod theme;
 mod tree;
@@ -74,15 +78,12 @@ pub use crate::interact::Key;
 pub use crate::json::ui_tree;
 pub use crate::style::{Scheme, system_color, system_color_for};
 pub use crate::tree::{
-    ChartDraw, ChartMark, ChartValue, Draw, Fill, ImageDraw, MarkKind, MarkSize, NodeId, ShapeKind,
-    SourceLoc, TextDraw, UnitPoint, ViewNode, ViewTree, num,
+    ChartDraw, ChartMark, ChartValue, Draw, Fill, ImageDraw, MarkKind, MarkSize, NodeId, PathShape,
+    ShapeKind, SourceLoc, TextDraw, UnitPoint, ViewNode, ViewTree, num,
 };
 
 /// Name of this crate, used by `swiftpeek --version --verbose` and diagnostics.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
-
-/// Most `GeometryReader` resolution rounds (each needs a layout pass).
-const MAX_GEOMETRY_ROUNDS: usize = 4;
 
 /// How to render.
 #[derive(Debug, Clone, Copy)]
@@ -437,6 +438,7 @@ impl Session {
         sync_environment(&mut interp, &options);
         interp.set_asset_symbols(assets.symbols());
         interp.set_resource_reader(assets.resource_reader());
+        interp.set_style_reader(style::style_reader(assets.clone(), options.ios_major()));
         let mut text = TextSystem::new();
         text.set_project_fonts(assets.fonts());
         let root = interp.eval_preview(file, &preview);
@@ -707,19 +709,9 @@ impl Session {
             (&mut *builder.interp, &builder.layouts),
         );
         let mut frames = std::mem::take(&mut laid.frames);
-        for _ in 0..MAX_GEOMETRY_ROUNDS {
-            let pending = std::mem::take(&mut builder.deferred);
-            if pending.is_empty() {
+        for _ in 0..preferences::MAX_ROUNDS {
+            if !builder.resolve_deferred(&frames, screen.safe_area) {
                 break;
-            }
-            for d in pending {
-                let frame = frames.get(d.node).copied().unwrap_or_default();
-                let proxy = geometry_proxy(frame, screen.safe_area);
-                let content = builder.interp.call_closure(&d.content, vec![proxy]);
-                let kids = builder.build(&content, &d.env, &d.path);
-                if let Some(n) = builder.tree.nodes.get_mut(d.node) {
-                    n.children = kids;
-                }
             }
             laid = laid_out(
                 &builder.tree,
@@ -754,6 +746,9 @@ impl Session {
                 n.children.retain(|&c| c == chosen);
             }
         }
+        builder.resolve_shapes(&frames);
+        builder.draw_canvases(&frames, &mut self.text);
+        builder.watch_preferences(&frames);
         builder.prune_state();
         let tree = std::mem::take(&mut builder.tree);
         let diagnostics = std::mem::take(&mut builder.diags);
@@ -840,6 +835,7 @@ impl Session {
                 None => continue,
             };
             let args = match self.interp.closure_arity(&c.action) {
+                _ if c.new_only => vec![c.value.clone()],
                 Some(0) => Vec::new(),
                 Some(1) => vec![c.value.clone()],
                 _ => vec![old_value, c.value.clone()],
@@ -934,19 +930,7 @@ impl Session {
         let mut approximated = Vec::new();
         let mut truncated = Vec::new();
         if let Some(root) = tree.root {
-            let mut painter = paint::Painter {
-                tree: &tree,
-                frames: &frames,
-                text: &mut self.text,
-                scale: screen.scale,
-                items: Vec::new(),
-                unmapped_symbols: Vec::new(),
-                approximated_symbols: Vec::new(),
-                safe_bottom: screen.safe_area.max_y(),
-                screen_bottom: screen.size.height,
-                truncated: Vec::new(),
-                rtl: false,
-            };
+            let mut painter = paint::Painter::new(&tree, &frames, &mut self.text, &screen);
             painter.paint(root, 0);
             truncated = painter.truncated;
             items = painter.items;
@@ -1793,7 +1777,7 @@ fn laid_out(
     root: NodeId,
     screen: &Screen,
     text: &mut TextSystem,
-    layouts: (&mut Interp, &BTreeMap<NodeId, Value>),
+    layouts: (&mut Interp, &BTreeMap<NodeId, paint::CustomLayout>),
 ) -> swiftpeek_layout::Laid {
     let ltree = paint::layout_tree(tree);
     let mut m = paint::Measurer {
@@ -1807,34 +1791,8 @@ fn laid_out(
     laid
 }
 
-/// The `GeometryProxy` of a reader laid out at `frame` (screen coordinates): its size, its
-/// global frame (`frame(in: .global)`) and the part of the safe-area insets it extends into.
-fn geometry_proxy(frame: Rect, safe: Rect) -> Value {
-    use swiftpeek_interp::geometry::{insets_value, rect_value, size_value};
-    let d = f64::from;
-    let insets = insets_value(
-        d((safe.y - frame.y).max(0.0)),
-        d((safe.x - frame.x).max(0.0)),
-        d((frame.max_y() - safe.max_y()).max(0.0)),
-        d((frame.max_x() - safe.max_x()).max(0.0)),
-    );
-    Value::native(
-        "GeometryProxy",
-        "init",
-        None,
-        vec![
-            (
-                Rc::from("size"),
-                size_value(d(frame.width), d(frame.height)),
-            ),
-            (
-                Rc::from("frame"),
-                rect_value(d(frame.x), d(frame.y), d(frame.width), d(frame.height)),
-            ),
-            (Rc::from("safeAreaInsets"), insets),
-        ],
-    )
-}
+/// The parent of each node of a tree.
+pub(crate) type NodeParents = Vec<Option<NodeId>>;
 
 /// Evaluates and renders preview `n` of `key` once (on the current thread; use a large stack).
 #[must_use]

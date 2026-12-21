@@ -7,10 +7,14 @@
 
 #![forbid(unsafe_code)]
 
+mod affine;
+mod bounds;
+mod effects;
 mod jpeg_io;
 mod png_io;
 mod raster;
 mod shadow;
+mod stroke;
 #[cfg(test)]
 mod tests;
 mod trig;
@@ -20,9 +24,12 @@ use std::sync::Arc;
 pub use swiftpeek_layout::{Point, Rect, Size};
 pub use vello_cpu::peniko::FontData;
 
+pub use crate::affine::Affine;
+pub use crate::effects::ColorMatrix;
 pub use crate::jpeg_io::decode_jpeg;
 pub use crate::png_io::{PngError, decode_png, encode_png, encode_png_compact};
-pub use crate::raster::rasterize;
+pub use crate::raster::{rasterize, shape_outline};
+pub use crate::stroke::{Cap, Join, StrokeStyle, stroke_outline, trim_path};
 pub use crate::trig::sin_cos_turns;
 
 /// Name of this crate, used by `swiftpeek --version --verbose` and diagnostics.
@@ -133,6 +140,84 @@ pub enum Paint {
         /// Stops.
         stops: Vec<Stop>,
     },
+    /// A gradient around a point, one full turn clockwise (in points, absolute).
+    Sweep {
+        /// Centre.
+        center: Point,
+        /// Where the turn starts, in turns from the positive x axis.
+        start: f32,
+        /// Stops, as fractions of the turn.
+        stops: Vec<Stop>,
+    },
+}
+
+/// `BlendMode`: how a group mixes with what is under it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[allow(missing_docs)]
+pub enum Blend {
+    #[default]
+    Normal,
+    Multiply,
+    Screen,
+    Overlay,
+    Darken,
+    Lighten,
+    ColorDodge,
+    ColorBurn,
+    SoftLight,
+    HardLight,
+    Difference,
+    Exclusion,
+    Hue,
+    Saturation,
+    Color,
+    Luminosity,
+    SourceAtop,
+    DestinationOver,
+    DestinationOut,
+    PlusDarker,
+    PlusLighter,
+}
+
+impl Blend {
+    /// The mode of a `BlendMode` case name (`plusLighter`); `Normal` for an unknown name.
+    #[must_use]
+    pub fn from_name(name: &str) -> Self {
+        match name {
+            "multiply" => Self::Multiply,
+            "screen" => Self::Screen,
+            "overlay" => Self::Overlay,
+            "darken" => Self::Darken,
+            "lighten" => Self::Lighten,
+            "colorDodge" => Self::ColorDodge,
+            "colorBurn" => Self::ColorBurn,
+            "softLight" => Self::SoftLight,
+            "hardLight" => Self::HardLight,
+            "difference" => Self::Difference,
+            "exclusion" => Self::Exclusion,
+            "hue" => Self::Hue,
+            "saturation" => Self::Saturation,
+            "color" => Self::Color,
+            "luminosity" => Self::Luminosity,
+            "sourceAtop" => Self::SourceAtop,
+            "destinationOver" => Self::DestinationOver,
+            "destinationOut" => Self::DestinationOut,
+            "plusDarker" => Self::PlusDarker,
+            "plusLighter" => Self::PlusLighter,
+            _ => Self::Normal,
+        }
+    }
+}
+
+/// An effect on the pixels of a group, drawn apart then put back.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Effect {
+    /// Gaussian blur: the standard deviation, in points.
+    Blur(f32),
+    /// A color transform (`saturation`, `brightness`, `colorMultiply`…).
+    Colors(ColorMatrix),
+    /// Keeps the group where these commands are opaque.
+    Mask(Vec<Item>),
 }
 
 /// A path element (absolute coordinates in points).
@@ -272,7 +357,13 @@ pub enum Item {
     PushClip(Shape),
     /// Draw what follows (until the matching [`Item::Pop`]) with an opacity.
     PushOpacity(f32),
-    /// End the innermost clip or opacity group.
+    /// Draw what follows (until the matching [`Item::Pop`]) through a transform.
+    PushTransform(Affine),
+    /// Mix what follows (until the matching [`Item::Pop`]), as a group, with what is under it.
+    PushBlend(Blend),
+    /// Draw what follows (until the matching [`Item::Pop`]) apart, with an effect.
+    PushEffect(Effect),
+    /// End the innermost group.
     Pop,
 }
 

@@ -177,6 +177,8 @@ pub struct Interp {
     pub(crate) requests: Vec<crate::host::HostRequest>,
     /// The custom layout method running (`subview.sizeThatFits` answers and placements).
     pub(crate) layout_run: Option<crate::geometry::LayoutRun>,
+    /// The `Canvas` renderer running (`resolved.measure(in:)` answers).
+    pub(crate) canvas_run: Option<crate::canvas::CanvasRun>,
     /// Virtual time after which the running task is cancelled (`None` outside tasks).
     pub(crate) task_deadline: Option<f64>,
     /// The running task was cancelled (`Task.isCancelled`).
@@ -187,6 +189,8 @@ pub struct Interp {
     rand48: u64,
     /// Reads a resource file of the project (the engine itself reads no file).
     resources: Option<ResourceReader>,
+    /// Gives the numbers of colors and the sizes of images.
+    pub(crate) styles: Option<StyleReader>,
 }
 
 /// Gives the bytes of a resource of the bundle by its path in it (`Data/seed.json`).
@@ -202,12 +206,38 @@ impl std::fmt::Debug for ResourceReader {
     }
 }
 
+/// What the engine knows of colors and images, for the code that reads their numbers
+/// (`color.resolve(in:)`, `uiColor.getRed(…)`, `uiImage.size`).
+#[derive(Clone)]
+pub struct StyleReader {
+    /// Red, green, blue and opacity of a color value in a light or dark appearance.
+    pub color: Rc<ReadColor>,
+    /// Size in points of an image value.
+    pub image: Rc<ReadImage>,
+}
+
+/// A color value and whether the appearance is dark → red, green, blue, opacity.
+pub type ReadColor = dyn Fn(&Value, bool) -> Option<[f64; 4]>;
+
+/// An image value → its size in points.
+pub type ReadImage = dyn Fn(&Value) -> Option<(f64, f64)>;
+
+impl std::fmt::Debug for StyleReader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("StyleReader")
+    }
+}
+
 /// The Swift symbols Xcode generates for a project's asset catalogs (Stage 14a): static
 /// members `Color.brandPrimary`, `ColorResource.brandPrimary`, `ShapeStyle.brandPrimary`
 /// and `ImageResource.logo`, by symbol, with the asset name each stands for.
+/// The type of a namespaced asset folder value (`ImageResource.Fountain`).
+pub(crate) const ASSET_NAMESPACE: &str = "_AssetNamespace";
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AssetSymbols {
-    /// Color symbols → color asset names.
+    /// Color symbols → color asset names. Assets in folders that provide a namespace are
+    /// also keyed `Folder.symbol` (`Fountain.terracotta`).
     pub colors: BTreeMap<String, String>,
     /// Image symbols → image asset names.
     pub images: BTreeMap<String, String>,
@@ -255,11 +285,13 @@ impl Interp {
             model_contexts: BTreeMap::new(),
             requests: Vec::new(),
             layout_run: None,
+            canvas_run: None,
             task_deadline: None,
             cancelled: false,
             asset_symbols: Rc::new(AssetSymbols::default()),
             rand48: 0x1234_abcd_330e,
             resources: None,
+            styles: None,
         }
     }
 
@@ -270,6 +302,11 @@ impl Interp {
     }
 
     /// Sets what reads the resource files of the bundle (`Data(contentsOf:)`).
+    pub fn set_style_reader(&mut self, reader: StyleReader) {
+        self.styles = Some(reader);
+    }
+
+    /// Sets how resource files are read.
     pub fn set_resource_reader(&mut self, reader: ResourceReader) {
         self.resources = Some(reader);
     }
@@ -343,6 +380,26 @@ impl Interp {
         }
         if image_type && let Some(asset) = self.asset_symbols.images.get(name) {
             return Some(Value::Str(Rc::from(asset.as_str())));
+        }
+        // A folder that provides a namespace: its symbols are `Folder.symbol`.
+        let prefix = format!("{name}.");
+        let under = |m: &BTreeMap<String, String>| {
+            m.range(prefix.clone()..)
+                .next()
+                .is_some_and(|(k, _)| k.starts_with(&prefix))
+        };
+        if (color_type && under(&self.asset_symbols.colors))
+            || (image_type && under(&self.asset_symbols.images))
+        {
+            return Some(Value::native(
+                ASSET_NAMESPACE,
+                "init",
+                None,
+                vec![
+                    (Rc::from("ty"), Value::Str(Rc::from(ty.unwrap_or("")))),
+                    (Rc::from("path"), Value::Str(Rc::from(name))),
+                ],
+            ));
         }
         None
     }

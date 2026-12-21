@@ -2,7 +2,7 @@
 source: crates/interp/src/tests/corpus.rs
 expression: report(&results)
 ---
-=== HabitTrackerView.swift preview 0 (926 steps)
+=== HabitTrackerView.swift preview 0 (917 steps)
 HabitTrackerView(days: ["M", "T", "W", "T", "F", "S", "S"], @State habits: [Habit(id: 1, name: "Read 20 pages", symbol: "book.fill", done: [true, true, false, true, true, false, false]), Habit(id: 2, name: "Walk 8k steps", symbol: "figure.walk", done: [true, false, true, true, false, true, false]), Habit(id: 3, name: "No sugar", symbol: "leaf.fill", done: [false, false, true, true, true, true, false])])
   NavigationStack
     root:

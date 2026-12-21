@@ -114,6 +114,11 @@ fn the_scan_finds_catalogs_namespaces_and_fonts() {
         ]
     );
     assert_eq!(s.images.get("star").map(String::as_str), Some("Icons/star"));
+    assert_eq!(
+        s.images.get("Icons.star").map(String::as_str),
+        Some("Icons/star"),
+        "a folder that provides a namespace nests its symbols"
+    );
     assert_eq!(s.images.get("logo").map(String::as_str), Some("logo"));
 }
 
@@ -412,6 +417,52 @@ fn renderingmode_and_symbols_work_inline() {
     assert_eq!(text(&r, "u").fill, rgb(0.9, 0.2, 0.4));
 }
 
+/// Stage 19a: images and colors of the project that come through UIKit (ADR-0032).
+#[test]
+fn uikit_images_and_colors_use_the_project_resources() {
+    let source = r#"
+        import SwiftUI
+        import UIKit
+        struct V: View {
+            var body: some View {
+                let badge = UIImage(named: "badge")!
+                let brand = Color(.brandPrimary).resolve(in: EnvironmentValues())
+                VStack {
+                    Image(uiImage: UIImage(resource: .logo))
+                    Image(uiImage: badge.withRenderingMode(.alwaysTemplate))
+                    Image(ImageResource(name: "hero", bundle: .main))
+                    Image(uiImage: UIImage(systemName: "heart.fill")!)
+                    Image(ImageResource.Icons.star)
+                    Image(uiImage: UIImage(resource: .Icons.star))
+                    Text("size \(Int(badge.size.width))x\(Int(badge.size.height))")
+                    Text("brand \(brand.red, specifier: "%.1f") \(brand.green, specifier: "%.1f")")
+                }
+            }
+        }
+        #Preview { V() }
+        "#;
+    let r = inline(source, Scheme::Light);
+    let errors: Vec<_> = r
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity != Severity::Info)
+        .collect();
+    assert!(errors.is_empty(), "{errors:#?}");
+    assert_eq!(r.tree.images.len(), 5, "{:?}", r.tree.images);
+    assert!(r.find("heart.fill").is_some(), "{}", r.layout_dump());
+    assert!(r.shows_text("brand 0.9 0.2"), "{}", r.layout_dump());
+    let size = r
+        .tree
+        .nodes
+        .iter()
+        .find_map(|n| match &n.draw {
+            Draw::Text(t) if t.text.starts_with("size ") => Some(t.text.clone()),
+            _ => None,
+        })
+        .unwrap();
+    assert_ne!(size, "size 0x0");
+}
+
 #[test]
 fn brand_card_goldens() {
     let mut failures = Vec::new();
@@ -464,4 +515,37 @@ fn the_resource_fuzz_check_holds_on_the_fixtures_and_garbage() {
             assert_eq!(r, Ok(()), "{kind:?}");
         }
     }
+}
+
+#[test]
+fn style_shortcuts_of_asset_colors_do_not_loop() {
+    // Backyard Birds: a `Color` static made from the generated symbol, and a `ShapeStyle`
+    // shortcut of the same name that only applies where `Self == Color`.
+    let source = r#"
+        import SwiftUI
+        import UIKit
+        extension Color {
+            static let brandPrimary = Color(.brandPrimary)
+        }
+        extension ShapeStyle where Self == Color {
+            static var brandPrimary: Color { .brandPrimary }
+        }
+        struct V: View {
+            var body: some View {
+                VStack {
+                    Rectangle().fill(.brandPrimary).frame(width: 40, height: 40)
+                    Text("ok").foregroundStyle(Color(UIColor(.brandPrimary)))
+                }
+            }
+        }
+        #Preview { V() }
+        "#;
+    let r = inline(source, Scheme::Light);
+    let errors: Vec<_> = r
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity != Severity::Info)
+        .collect();
+    assert!(errors.is_empty(), "{errors:#?}");
+    assert!(r.shows_text("ok"));
 }

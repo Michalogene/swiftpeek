@@ -17,6 +17,16 @@ All notable changes to SwiftPeek are listed here. The format follows
   `#Predicate`), keys added to `EnvironmentValues` and `@Entry`, `StateObject(wrappedValue:)`, and Combine
   (subjects, `$published`, timers, operators, `onReceive`) on virtual time.
 - Resources of the project are found by `Bundle.url(forResource:)` and can be decoded.
+- Drawing (ADR-0032): `Path` and the `Shape`s of a project, stroke styles and `trim`, `rotationEffect`,
+  `mask`, `blur`, `blendMode` and color filters, real angular gradients, `Canvas` (paths, text, images,
+  symbols, layers and filters), `TimelineView`, `PhaseAnimator` and `KeyframeAnimator` on virtual time.
+- Geometry: preferences and anchors (`onPreferenceChange`, `overlayPreferenceValue`, `proxy[anchor]`),
+  named coordinate spaces, `visualEffect`, `ModifiedContent`, `layoutValue` in custom layouts,
+  `contentMargins`, `backgroundStyle`, `AnyShapeStyle`, `ContainerRelativeShape`.
+- Values from UIKit: `UIColor` (with `dynamicProvider`), `UIFont`, `UIImage` from assets, resources and
+  symbols, `Color.resolve(in:)`, `AttributedString`, `UITraitCollection` and `UIContentSizeCategory`.
+- Asset symbols of folders that provide a namespace (`ImageResource.Fountain.terracotta`), and
+  `OpenURLAction { url in … }` handlers set with `.environment(\.openURL, …)`.
 
 ### Fixed
 - Every live preview of the surveyed projects is found (previews in extensions, under `if #available`…).
@@ -28,6 +38,11 @@ All notable changes to SwiftPeek are listed here. The format follows
 - An icon-only `Label` keeps its title for VoiceOver, the UI tree and `tap`.
 - A view that contains itself no longer takes up to a minute when its inputs hold unknown values.
 - A value that cannot be computed shows `…` instead of a diagnostic drawn as text.
+- Overloads: a UIKit or Foundation value no longer picks a project's `init(_ hex: UInt32)` or another
+  numeric overload; operators and implicit members of a project's extensions of `CGPoint` and `CGRect` are
+  found; `Angle` arithmetic (`.degrees(x) / 8`, `-angle`).
+- A `ShapeStyle` shortcut declared `where Self == Color` no longer applies to other styles, which made
+  `Color(.assetSymbol)` loop when both had the same name.
 - Large projects open faster (DuckDuckGo: 4.2 s to 2.7 s when measured for Stage 17).
 
 ## [0.3.0] — 2026-12-19

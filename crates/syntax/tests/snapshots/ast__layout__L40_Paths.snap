@@ -1,0 +1,149 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct Wedge @4:1
+  (: Shape)
+  (func path @5:5
+    (params (in rect : CGRect))
+    ->
+    Path
+    (body
+      (var @6:9 p = (call Path))
+      (call (. p move) (to: (call CGPoint (x: (. rect midX)) (y: (. rect minY)))))
+      (call (. p addLine) (to: (call CGPoint (x: (. rect maxX)) (y: (. rect maxY)))))
+      (call (. p addLine) (to: (call CGPoint (x: (. rect minX)) (y: (. rect maxY)))))
+      (call (. p closeSubpath))
+      (return p))))
+(struct PathsView @15:1
+  (: View)
+  (var @16:5 body : some View
+    (get
+      (call VStack
+        (spacing: 20)
+        (trailing
+          (closure
+            (call HStack
+              (spacing: 20)
+              (trailing
+                (closure
+                  (call
+                    (.
+                      (call (. (call (. (call Wedge) fill) .red) frame) (width: 80) (height: 60))
+                      accessibilityIdentifier)
+                    "wedge")
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call
+                            (. (call Wedge) stroke)
+                            .blue
+                            (style: (call StrokeStyle (lineWidth: 4) (lineCap: .round) (lineJoin: .round) (dash: (array 8 6)))))
+                          frame)
+                        (width: 80)
+                        (height: 60))
+                      accessibilityIdentifier)
+                    "dashed")
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (. (call (. (call Circle) trim) (from: 0) (to: 0.75)) stroke)
+                                .orange
+                                (style: (call StrokeStyle (lineWidth: 8) (lineCap: .round))))
+                              rotationEffect)
+                            (call .degrees (prefix- 90)))
+                          frame)
+                        (width: 60)
+                        (height: 60))
+                      accessibilityIdentifier)
+                    "ring"))))
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call Path
+                          (trailing
+                            (closure
+                              (params (p))
+                              (call (. p move) (to: (call CGPoint (x: 0) (y: 30))))
+                              (call
+                                (. p addCurve)
+                                (to: (call CGPoint (x: 240) (y: 30)))
+                                (control1: (call CGPoint (x: 80) (y: (prefix- 20))))
+                                (control2: (call CGPoint (x: 160) (y: 80)))))))
+                        stroke)
+                      .green
+                      (lineWidth: 3))
+                    frame)
+                  (width: 240)
+                  (height: 60))
+                accessibilityIdentifier)
+              "curve")
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call Path
+                          (trailing
+                            (closure
+                              (params (p))
+                              (call (. p move) (to: (call CGPoint (x: 40) (y: 40))))
+                              (call
+                                (. p addArc)
+                                (center: (call CGPoint (x: 40) (y: 40)))
+                                (radius: 36)
+                                (startAngle: (call .degrees 0))
+                                (endAngle: (call .degrees 270))
+                                (clockwise: false))
+                              (call (. p closeSubpath)))))
+                        fill)
+                      .purple)
+                    frame)
+                  (width: 80)
+                  (height: 80))
+                accessibilityIdentifier)
+              "pie")
+            (call HStack
+              (spacing: 30)
+              (trailing
+                (closure
+                  (call
+                    (.
+                      (call
+                        (. (call (. (call (. (call Rectangle) fill) .teal) frame) (width: 50) (height: 50)) rotationEffect)
+                        (call .degrees 45))
+                      accessibilityIdentifier)
+                    "diamond")
+                  (call
+                    (.
+                      (call
+                        (. (call (. (call Text "Tilted") font) .title2) rotationEffect)
+                        (call .degrees (prefix- 12))
+                        (anchor: .leading))
+                      accessibilityIdentifier)
+                    "tilted")
+                  (call
+                    (.
+                      (call
+                        (. (call (. (call Image (systemName: "star.fill")) font) .largeTitle) foregroundStyle)
+                        .yellow)
+                      rotationEffect)
+                    (call .degrees 20)))))
+            (call
+              (.
+                (call
+                  (. (call (. (call RoundedRectangle (cornerRadius: 12)) strokeBorder) .indigo (lineWidth: 6)) frame)
+                  (width: 200)
+                  (height: 50))
+                accessibilityIdentifier)
+              "border")))))))
+(#Preview (trailing (closure (call PathsView))))

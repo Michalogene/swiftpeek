@@ -200,3 +200,142 @@ fn hostile_lists_are_total() {
     assert_eq!(f.rgba.len(), (f.width * f.height * 4) as usize);
     assert!(decode_png(b"not a png").is_err());
 }
+
+fn black_square(x: f32, y: f32, side: f32) -> Item {
+    Item::Fill {
+        shape: Shape::Rect(Rect::new(x, y, side, side)),
+        paint: Paint::Solid(Color::BLACK),
+    }
+}
+
+#[test]
+fn transforms_turn_what_follows_until_their_pop() {
+    // A bar along the top edge of a 10 pt square, turned a quarter about its centre.
+    let turn = Affine::rotate(0.25).about(Point::new(15.0, 10.0));
+    let l = list(vec![
+        Item::PushTransform(turn),
+        Item::Fill {
+            shape: Shape::Rect(Rect::new(10.0, 5.0, 10.0, 2.0)),
+            paint: Paint::Solid(Color::BLACK),
+        },
+        Item::Pop,
+        black_square(30.0, 5.0, 4.0),
+    ]);
+    let f = rasterize(&l, 2.0);
+    assert_eq!(px(&f, 37, 20), [0, 0, 0, 255]);
+    assert_eq!(px(&f, 24, 11), [255; 4]);
+    // The next command is not turned.
+    assert_eq!(px(&f, 64, 14), [0, 0, 0, 255]);
+}
+
+#[test]
+fn a_blur_spreads_and_a_mask_cuts() {
+    let blurred = rasterize(
+        &list(vec![
+            Item::PushEffect(Effect::Blur(2.0)),
+            black_square(15.0, 5.0, 10.0),
+            Item::Pop,
+        ]),
+        2.0,
+    );
+    let edge = px(&blurred, 30, 20)[0];
+    assert!((110..=145).contains(&edge), "{edge}");
+    assert!(px(&blurred, 27, 20)[0] < 250);
+    assert_eq!(px(&blurred, 5, 20), [255; 4]);
+    let masked = rasterize(
+        &list(vec![
+            Item::PushEffect(Effect::Mask(vec![Item::Fill {
+                shape: Shape::Rect(Rect::new(0.0, 0.0, 20.0, 20.0)),
+                paint: Paint::Solid(Color::rgba(1.0, 0.0, 0.0, 0.5)),
+            }])),
+            black_square(15.0, 5.0, 10.0),
+            Item::Pop,
+        ]),
+        2.0,
+    );
+    assert_eq!(px(&masked, 45, 20), [255; 4]);
+    let half = px(&masked, 35, 20)[0];
+    assert!((126..=129).contains(&half), "{half}");
+}
+
+#[test]
+fn blends_and_colors_apply_to_the_group() {
+    let gray = Paint::Solid(Color::rgba(0.5, 0.5, 0.5, 1.0));
+    let full = Shape::Rect(Rect::new(0.0, 0.0, 40.0, 20.0));
+    let f = rasterize(
+        &list(vec![
+            Item::Fill {
+                shape: full.clone(),
+                paint: red(),
+            },
+            Item::PushBlend(Blend::Multiply),
+            Item::Fill {
+                shape: full.clone(),
+                paint: gray.clone(),
+            },
+            Item::Pop,
+        ]),
+        1.0,
+    );
+    let [r, g, b, _] = px(&f, 5, 5);
+    assert!((126..=129).contains(&r) && g == 0 && b == 0, "{r} {g} {b}");
+    let f = rasterize(
+        &list(vec![
+            Item::PushEffect(Effect::Colors(ColorMatrix::invert())),
+            Item::Fill {
+                shape: full,
+                paint: red(),
+            },
+            Item::Pop,
+        ]),
+        1.0,
+    );
+    assert_eq!(px(&f, 5, 5), [0, 255, 255, 255]);
+}
+
+#[test]
+fn a_sweep_gradient_turns_clockwise_from_its_start() {
+    let f = rasterize(
+        &list(vec![Item::Fill {
+            shape: Shape::Rect(Rect::new(0.0, 0.0, 40.0, 20.0)),
+            paint: Paint::Sweep {
+                center: Point::new(20.0, 10.0),
+                start: 0.25,
+                stops: vec![
+                    Stop {
+                        offset: 0.0,
+                        color: Color::BLACK,
+                    },
+                    Stop {
+                        offset: 1.0,
+                        color: Color::WHITE,
+                    },
+                ],
+            },
+        }]),
+        1.0,
+    );
+    // From the bottom: left is a quarter, top half, right three quarters.
+    let at = |x, y| px(&f, x, y)[0];
+    assert!((55..=75).contains(&at(1, 10)), "{}", at(1, 10));
+    assert!((115..=140).contains(&at(20, 0)), "{}", at(20, 0));
+    assert!((180..=200).contains(&at(38, 9)), "{}", at(38, 9));
+}
+
+#[test]
+fn hostile_groups_do_not_panic() {
+    let nan = f32::NAN;
+    let mut items = Vec::new();
+    for _ in 0..200 {
+        items.push(Item::PushEffect(Effect::Blur(1e9)));
+        items.push(Item::PushTransform(Affine::new(
+            nan, 1e30, -1e30, 0.0, nan, 1e30,
+        )));
+    }
+    items.push(black_square(1e30, nan, 1e30));
+    items.push(black_square(-1e6, -1e6, 3e6));
+    items.push(Item::Pop);
+    items.push(Item::PushEffect(Effect::Mask(Vec::new())));
+    let f = rasterize(&list(items), 3.0);
+    assert_eq!((f.width, f.height), (120, 60));
+}

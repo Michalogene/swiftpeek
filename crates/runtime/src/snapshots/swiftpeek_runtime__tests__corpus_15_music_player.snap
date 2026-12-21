@@ -13,7 +13,7 @@ PlayerView @ 0 62 402×778
           .shadow(radius: 20) @ 28 148.67 346×346.33
             .overlay @ 28 148.67 346×346.33
               .aspectRatio @ 28 148.67 346×346.33
-                RoundedRectangle(cornerRadius: 12, fill: linear(#bf5af2ff #0a84ffff #40cbe0ff #bf5af2ff)) @ 28 148.67 346×346.33
+                RoundedRectangle(cornerRadius: 12, fill: angular(#bf5af2ff #0a84ffff #40cbe0ff #bf5af2ff)) @ 28 148.67 346×346.33
               Image(systemName: "music.note") @ 163.67 271.33 75×101
         HStack @ 28 523 346×54
           VStack(spacing: 4) @ 28 523 161.33×54

@@ -1,0 +1,14 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 3967  lines: 101
+nodes: 1330 (909 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     5  struct MeasuredWidthKey
+    12  struct ItemBoundsKey
+    19  struct BadgeModifier
+    27  struct PreferencesView
+    99  #Preview
+diagnostics: none

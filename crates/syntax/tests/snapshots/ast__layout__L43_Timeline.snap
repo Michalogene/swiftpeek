@@ -1,0 +1,85 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct TimelineFixtureView @5:1
+  (: View)
+  (var @6:5 body : some View
+    (get
+      (call VStack
+        (spacing: 20)
+        (trailing
+          (closure
+            (call
+              (.
+                (call TimelineView
+                  (call .periodic (from: .now) (by: 1))
+                  (trailing
+                    (closure
+                      (params (context))
+                      (call (. (call (. (call Circle) fill) .blue) frame) (width: 40) (height: 40)))))
+                accessibilityIdentifier)
+              "periodic")
+            (call
+              (.
+                (call TimelineView .animation
+                  (trailing
+                    (closure
+                      (params (context))
+                      (call
+                        (.
+                          (call Canvas
+                            (trailing
+                              (closure
+                                (params (gc) (size))
+                                (call
+                                  (. gc fill)
+                                  (call Path (call CGRect (origin: .zero) (size: size)))
+                                  (with: (call .color .orange))))))
+                          frame)
+                        (width: 120)
+                        (height: 30)))))
+                accessibilityIdentifier)
+              "animated")
+            (call
+              (.
+                (call TimelineView .everyMinute (trailing (closure (params (context)) (call Text "Every minute"))))
+                accessibilityIdentifier)
+              "minute")
+            (call
+              (.
+                (call PhaseAnimator
+                  (array 0.5 1.0)
+                  (trailing
+                    (closure
+                      (params (phase))
+                      (call
+                        (.
+                          (call
+                            (. (call (. (call RoundedRectangle (cornerRadius: 8)) fill) .green) frame)
+                            (width: 80)
+                            (height: 40))
+                          opacity)
+                        phase))))
+                accessibilityIdentifier)
+              "phases")
+            (call
+              (.
+                (call KeyframeAnimator
+                  (initialValue: 1.0)
+                  (trailing
+                    (closure
+                      (params (scale))
+                      (call
+                        (. (call (. (call (. (call Capsule) fill) .purple) frame) (width: 100) (height: 30)) scaleEffect)
+                        scale)))
+                  (trailing keyframes: (closure (params (_)) (call LinearKeyframe 1.2 (duration: 0.5)))))
+                accessibilityIdentifier)
+              "keyframes")
+            (call TimelineView
+              (call .periodic (from: .now) (by: 1))
+              (trailing
+                (closure
+                  (params (context))
+                  (call (. (call Text (. context date) (style: .time)) font) (call (. .title monospacedDigit))))))))))))
+(#Preview (trailing (closure (call TimelineFixtureView))))

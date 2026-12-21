@@ -12,6 +12,7 @@
 #![forbid(unsafe_code)]
 
 mod call;
+pub mod canvas;
 mod chars;
 pub mod check;
 mod codable;
@@ -45,6 +46,7 @@ mod stdlib;
 mod stmt;
 mod swiftdata;
 mod tree;
+mod uikit;
 mod url;
 pub mod value;
 
@@ -63,7 +65,9 @@ use swiftpeek_syntax::visit::{self, Visitor};
 use swiftpeek_syntax::{ParsedFile, Span};
 
 pub use crate::host::{EnvReads, HostRequest, Job, StateCells};
-pub use crate::interp::{AssetSymbols, Config, Interp, Limits, ResourceReader};
+pub use crate::interp::{
+    AssetSymbols, Config, Interp, Limits, ReadColor, ReadImage, ResourceReader, StyleReader,
+};
 pub use crate::port::same_shape;
 pub use crate::program::{FileId, Program, warm_up};
 pub use crate::value::Value;

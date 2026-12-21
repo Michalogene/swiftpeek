@@ -62,6 +62,7 @@ impl Builder<'_> {
                 shape,
                 fill: Some(Fill::Color(fill)),
                 stroke,
+                style: None,
             },
         );
         if let ShapeKind::RoundedRect { radius, .. } = shape {

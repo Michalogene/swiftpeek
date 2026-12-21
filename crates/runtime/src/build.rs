@@ -245,6 +245,12 @@ pub(crate) struct Env {
     pub(crate) rtl: bool,
     /// The iOS major whose palette and look are drawn (18 or 26).
     pub(crate) ios: u8,
+    /// `.backgroundStyle(_:)`.
+    pub(crate) background: Option<Fill>,
+    /// `.contentMargins(…)`: insets of the content of the scroll views below.
+    pub(crate) content_margins: Insets,
+    /// The shape set by `.containerShape(_:)` around here.
+    pub(crate) container: Option<Rc<crate::shapes::Container>>,
     /// `\.locale`: the locale the program formats numbers and dates in below.
     pub(crate) locale: &'static Locale,
 }
@@ -292,6 +298,9 @@ impl Env {
             chart: None,
             rtl: false,
             ios: 18,
+            container: None,
+            background: None,
+            content_margins: Insets::default(),
             locale: &swiftpeek_interp::locale::EN_US,
         }
     }
@@ -335,6 +344,7 @@ impl Env {
             scheme: self.scheme,
             ios: self.ios,
             foreground: self.foreground.clone(),
+            background: self.background.clone(),
             tint: self.accent(),
         }
     }
@@ -344,14 +354,6 @@ impl Env {
         spec.tracking += self.tracking;
         spec
     }
-}
-
-/// A `GeometryReader` whose content waits for the reader's size.
-pub(crate) struct Deferred {
-    pub(crate) node: NodeId,
-    pub(crate) content: Value,
-    pub(crate) env: Env,
-    pub(crate) path: String,
 }
 
 /// State storage of user views by identity.
@@ -401,6 +403,8 @@ pub(crate) struct ChangeEvent {
     pub(crate) value: Value,
     pub(crate) action: Value,
     pub(crate) initial: bool,
+    /// The action takes the new value only (`onPreferenceChange`).
+    pub(crate) new_only: bool,
     pub(crate) scope: Scope,
 }
 
@@ -437,9 +441,16 @@ pub(crate) struct Builder<'a> {
     pub(crate) matched: Vec<crate::animate::Matched>,
     /// Editable text fields, by node identity.
     pub(crate) fields: BTreeMap<String, Field>,
-    pub(crate) deferred: Vec<Deferred>,
+    pub(crate) deferred: Vec<crate::preferences::Deferred>,
+    /// `Canvas`es, drawn once laid out.
+    pub(crate) canvases: Vec<crate::canvas::PendingCanvas>,
+    pub(crate) preferences: crate::preferences::Preferences,
+    /// `.layoutValue(key:value:)` by node: names of the keys and values.
+    pub(crate) layout_values: BTreeMap<NodeId, Vec<(String, Value)>>,
     /// The user `Layout` value of each custom layout node.
-    pub(crate) layouts: BTreeMap<NodeId, Value>,
+    pub(crate) layouts: BTreeMap<NodeId, crate::paint::CustomLayout>,
+    /// Shapes whose outline waits for the layout, by [`ShapeKind::Path`] index.
+    pub(crate) shapes: Vec<crate::shapes::PendingShape>,
     pub(crate) nav_title: Option<String>,
     pub(crate) nav_inline: Option<bool>,
     pub(crate) toolbar: Vec<ToolbarEntry>,
@@ -541,7 +552,11 @@ impl<'a> Builder<'a> {
             matched: Vec::new(),
             fields: BTreeMap::new(),
             deferred: Vec::new(),
+            canvases: Vec::new(),
+            preferences: crate::preferences::Preferences::default(),
             layouts: BTreeMap::new(),
+            layout_values: BTreeMap::new(),
+            shapes: Vec::new(),
             nav_title: None,
             nav_inline: None,
             toolbar: Vec::new(),
@@ -799,6 +814,17 @@ impl<'a> Builder<'a> {
                 }
                 b.native_view(n, v, env, path)
             }),
+            Value::Struct(_) | Value::Object(_) | Value::Enum(_)
+                if crate::shapes::is_user_shape(self.interp, v)
+                    && !self.interp.has_member(v, "body") =>
+            {
+                let name = self
+                    .interp
+                    .type_name_of(v)
+                    .map_or_else(|| "Shape".to_owned(), |n| n.to_string());
+                let shape = self.register_shape(v.clone(), env);
+                vec![self.shape_node(shape, Some(env.foreground_fill()), path, &name)]
+            }
             Value::Struct(_) | Value::Object(_) | Value::Enum(_)
                 if self.interp.is_view_value(v) =>
             {
@@ -1246,6 +1272,7 @@ impl<'a> Builder<'a> {
                 shape,
                 fill,
                 stroke: None,
+                style: None,
             },
         );
         if let ShapeKind::RoundedRect { radius, .. } = shape {
@@ -1255,6 +1282,20 @@ impl<'a> Builder<'a> {
     }
 
     /// Applies a modifier to `base`.
+    /// The `.layoutValue` pairs of subview `id` of a custom layout: on it or on the nearest
+    /// view it wraps alone (`.layoutValue(…).padding()`).
+    pub(crate) fn layout_values_of(&self, mut id: NodeId) -> Vec<(String, Value)> {
+        loop {
+            if let Some(v) = self.layout_values.get(&id) {
+                return v.clone();
+            }
+            match self.tree.nodes.get(id).map(|n| n.children.as_slice()) {
+                Some(&[only]) => id = only,
+                _ => return Vec::new(),
+            }
+        }
+    }
+
     fn modifier(&mut self, n: &NativeValue, base: &Value, env: &Env, path: &str) -> Vec<NodeId> {
         let member: &str = &n.member;
         let first = n.args.first().map(|(_, a)| a.clone());
@@ -1262,6 +1303,9 @@ impl<'a> Builder<'a> {
             return kids;
         }
         if let Some(kids) = self.animation_modifier(n, member, base, env, path) {
+            return kids;
+        }
+        if let Some(kids) = self.preference_modifier(n, member, base, env, path) {
             return kids;
         }
         if let Some(kids) = self.chart_modifier(n, member, base, env, path) {
@@ -1364,6 +1408,21 @@ impl<'a> Builder<'a> {
                     .as_ref()
                     .and_then(|c| self.color_of(c, env))
                     .or(env.tint);
+                true
+            }
+            "backgroundStyle" => {
+                e.background = first.as_ref().and_then(|s| self.fill_of(s, env));
+                true
+            }
+            "contentMargins" => {
+                if member_name(n.arg("placement")).as_deref() != Some("scrollIndicators") {
+                    let i = padding_insets(n);
+                    let m = &mut e.content_margins;
+                    m.top += i.top;
+                    m.leading += i.leading;
+                    m.bottom += i.bottom;
+                    m.trailing += i.trailing;
+                }
                 true
             }
             "disabled" => {
@@ -1713,6 +1772,28 @@ impl<'a> Builder<'a> {
                 .unwrap_or_default();
             return self.build(base, env, &format!("{path}#id={key}"));
         }
+        if member == "containerShape"
+            && let Some(shape) = first.as_ref()
+        {
+            // The node first: the shapes inside need its frame.
+            let w = self.container(
+                &format!("{path}|.containerShape"),
+                ".containerShape",
+                Kind::Passthrough,
+                Vec::new(),
+            );
+            let mut e = env.clone();
+            e.container = Some(Rc::new(crate::shapes::Container {
+                shape: shape.clone(),
+                node: w,
+            }));
+            let kids = self.build(base, &e, path);
+            if let (&[kid], Some(node)) = (&kids[..], self.tree.nodes.get_mut(w)) {
+                node.children.push(kid);
+                return vec![w];
+            }
+            return kids;
+        }
         // Modifiers that change the node they apply to.
         let kids = self.build(base, env, path);
         match member {
@@ -1768,19 +1849,34 @@ impl<'a> Builder<'a> {
                 let from = arg(["startFraction", "from"]).unwrap_or(0.0);
                 let to = arg(["endFraction", "to"]).unwrap_or(1.0);
                 for &k in &kids {
-                    if let Some(node) = self.tree.nodes.get_mut(k)
-                        && let Draw::Shape { shape, .. } = &mut node.draw
-                        && let Some(t) = shape.trimmed(from, to)
-                    {
-                        *shape = t;
-                    }
+                    let Some(Draw::Shape { shape, .. }) = self.tree.nodes.get(k).map(|n| &n.draw)
+                    else {
+                        continue;
+                    };
+                    let t = match shape.trimmed(from, to) {
+                        Some(t) => t,
+                        None => self.register_shape(Value::Native(Rc::new(n.clone())), env),
+                    };
+                    self.set_shape(k, t);
                 }
                 return kids;
             }
-            "rotationEffect" if kids.iter().all(|&k| self.is_arc(k)) && !kids.is_empty() => {
+            "rotation" | "inset" | "scale" | "size" | "transform"
+                if kids.iter().any(|&k| self.is_shape(k)) =>
+            {
+                let shape = self.register_shape(Value::Native(Rc::new(n.clone())), env);
+                for &k in &kids {
+                    self.set_shape(k, shape);
+                }
+                return kids;
+            }
+            "rotationEffect"
+                if kids.iter().all(|&k| self.is_arc(k))
+                    && !kids.is_empty()
+                    && first.as_ref().and_then(style::quarter_turns).is_some() =>
+            {
                 // A trimmed circle turned by quarter turns (the usual progress ring:
-                // `.rotationEffect(.degrees(-90))`) only moves its start point. Other angles
-                // and other views are not rotated (no wrapper node, as before).
+                // `.rotationEffect(.degrees(-90))`) only moves its start point.
                 if let Some(q) = first.as_ref().and_then(style::quarter_turns) {
                     for &k in &kids {
                         if let Some(node) = self.tree.nodes.get_mut(k)
@@ -1816,33 +1912,29 @@ impl<'a> Builder<'a> {
                             .and_then(number)
                     })
                     .unwrap_or(1.0);
-                for &k in &kids {
-                    if let Some(node) = self.tree.nodes.get_mut(k)
-                        && let Draw::Shape {
-                            shape,
-                            fill,
-                            stroke,
-                        } = &mut node.draw
-                    {
-                        if member == "fill" {
-                            *fill = Some(style.clone());
-                        } else if let ShapeKind::Arc { round_caps, .. } = shape {
-                            *fill = None;
-                            *round_caps = n
-                                .arg("style")
-                                .and_then(native)
-                                .and_then(|s| s.arg("lineCap"))
-                                .and_then(native)
-                                .is_some_and(|c| c.member.as_ref() == "round");
-                            *stroke = Some((style.clone(), width, false));
-                        } else {
-                            *fill = None;
-                            *stroke = Some((style.clone(), width, member == "strokeBorder"));
-                        }
-                        node.props.push((member.to_owned(), style.describe()));
-                    }
+                let line = n
+                    .arg("style")
+                    .and_then(crate::shapes::stroke_style)
+                    .filter(|l| !l.is_plain());
+                let even_odd = n.arg("style").and_then(native).is_some_and(|f| {
+                    &*f.ty == "FillStyle" && matches!(f.arg("eoFill"), Some(Value::Bool(true)))
+                });
+                // iOS 17: a filled or stroked shape can be styled again; each style is drawn
+                // over the previous ones.
+                let over = matches!(base, Value::Native(b)
+                    if b.recv.is_some() && matches!(&*b.member, "fill" | "stroke" | "strokeBorder"));
+                let mut out = Vec::with_capacity(kids.len());
+                for k in kids {
+                    out.push(self.styled_shape(
+                        k,
+                        member,
+                        (&style, width),
+                        line.as_ref(),
+                        (even_odd, over),
+                        env,
+                    ));
                 }
-                return kids;
+                return out;
             }
             "gridCellColumns" | "gridColumnAlignment" | "gridCellUnsizedAxes" => {
                 for &k in &kids {
@@ -1871,6 +1963,18 @@ impl<'a> Builder<'a> {
                             }
                         }
                         node.cell = Some(cell);
+                    }
+                }
+                return kids;
+            }
+            "layoutValue" => {
+                if let (Some(key), Some(value)) = (n.arg("key"), n.arg("value")) {
+                    let key = type_key(self.interp, key);
+                    for &k in &kids {
+                        self.layout_values
+                            .entry(k)
+                            .or_default()
+                            .push((key.clone(), value.clone()));
                     }
                 }
                 return kids;
@@ -2095,6 +2199,7 @@ impl<'a> Builder<'a> {
                         value,
                         action,
                         initial: matches!(n.arg("initial"), Some(Value::Bool(true))),
+                        new_only: false,
                         scope: self.scope.clone(),
                     });
                 }
@@ -2341,6 +2446,30 @@ impl<'a> Builder<'a> {
                 self.wrap(k, &name, Kind::AspectRatio { ratio, fill }, Draw::None)
             }
             "background" | "overlay" => self.decoration(n, member, k, env, path),
+            "rotationEffect"
+            | "rotation3DEffect"
+            | "transformEffect"
+            | "projectionEffect"
+            | "flipsForRightToLeftLayoutDirection"
+            | "blur"
+            | "blendMode"
+            | "compositingGroup"
+            | "drawingGroup"
+            | "brightness"
+            | "contrast"
+            | "saturation"
+            | "grayscale"
+            | "hueRotation"
+            | "colorMultiply"
+            | "colorInvert"
+            | "luminanceToAlpha"
+            | "mask" => match self.effect_modifier(n, member, k, env, path) {
+                Some(w) => w,
+                None => {
+                    self.unsupported_modifier(member);
+                    k
+                }
+            },
             "border" => {
                 let style = first
                     .as_ref()
@@ -2355,6 +2484,7 @@ impl<'a> Builder<'a> {
                         shape: ShapeKind::Rect,
                         fill: None,
                         stroke: Some((style, width, true)),
+                        style: None,
                     },
                 ));
                 let w = self.wrap(
@@ -2374,20 +2504,16 @@ impl<'a> Builder<'a> {
                 self.prop(w, "", num(o));
                 w
             }
-            "clipShape" | "clipped" | "cornerRadius" | "mask" => {
+            "clipShape" | "clipped" | "cornerRadius" => {
                 let shape = match member {
                     "clipShape" => first
                         .as_ref()
-                        .and_then(style::shape)
+                        .and_then(|s| self.shape_of(s, env))
                         .unwrap_or(ShapeKind::Rect),
                     "cornerRadius" => ShapeKind::RoundedRect {
                         radius: first.as_ref().and_then(number).unwrap_or(0.0),
                         continuous: false,
                     },
-                    "mask" => {
-                        self.unsupported_modifier(member);
-                        return k;
-                    }
                     _ => ShapeKind::Rect,
                 };
                 let w = self.wrap(k, &name, Kind::Passthrough, Draw::Clip(shape));
@@ -2421,7 +2547,7 @@ impl<'a> Builder<'a> {
                 let (kind, tint) = self.glass_of(n.arg("glass"), env);
                 let shape = n
                     .arg("shape")
-                    .and_then(style::shape)
+                    .and_then(|s| self.shape_of(s, env))
                     .unwrap_or(ShapeKind::Capsule);
                 self.on_glass(k, shape, kind, tint, env)
             }
@@ -2435,9 +2561,11 @@ impl<'a> Builder<'a> {
                         1.0
                     }
                 };
-                let (x, y) = if let Some(s) = n.arg("s").and_then(number) {
+                // A number may come under either label (`scaleEffect(on ? 1 : 0.85)`).
+                let (x, y) = if let Some(s) = n.arg("s").or_else(|| n.arg("scale")).and_then(number)
+                {
                     (s, s)
-                } else if let Some(size) = n.arg("scale").and_then(native) {
+                } else if let Some(size) = n.arg("scale").or_else(|| n.arg("s")).and_then(native) {
                     (
                         style::arg_f(size, "width").unwrap_or(1.0),
                         style::arg_f(size, "height").unwrap_or(1.0),
@@ -2553,6 +2681,100 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// `true` when node `k` draws a shape.
+    fn is_shape(&self, k: NodeId) -> bool {
+        matches!(
+            self.tree.nodes.get(k).map(|n| &n.draw),
+            Some(Draw::Shape { .. })
+        )
+    }
+
+    fn set_shape(&mut self, k: NodeId, new: ShapeKind) {
+        if let Some(node) = self.tree.nodes.get_mut(k)
+            && let Draw::Shape { shape, .. } = &mut node.draw
+        {
+            *shape = new;
+            if matches!(new, ShapeKind::Path(_)) && node.layout == Kind::Square {
+                node.layout = Kind::Flexible;
+            }
+        }
+    }
+
+    /// `fill`, `stroke` or `strokeBorder` of the shape node `k`: the node styled, or a node
+    /// with the new style over it when it already has one (`over`).
+    fn styled_shape(
+        &mut self,
+        k: NodeId,
+        member: &str,
+        (paint, width): (&Fill, f32),
+        line: Option<&swiftpeek_render::StrokeStyle>,
+        (even_odd, over): (bool, bool),
+        env: &Env,
+    ) -> NodeId {
+        let Some(Draw::Shape {
+            shape,
+            fill,
+            stroke,
+            ..
+        }) = self.tree.nodes.get(k).map(|n| n.draw.clone())
+        else {
+            return k;
+        };
+        if over && (stroke.is_some() || member == "fill") {
+            let id = format!("{}|{member}", self.node_id(k));
+            let top = self.shape_node(shape, None, &id, "Shape");
+            let top = self.styled_shape(top, member, (paint, width), line, (even_odd, false), env);
+            let kind = Kind::Overlay {
+                alignment: Alignment::CENTER,
+            };
+            let w = self.wrap(k, &format!(".{member}"), kind, Draw::None);
+            self.add_child(w, top);
+            return w;
+        }
+        let mut shape = shape;
+        let mut inset = member == "strokeBorder";
+        // The outline of any other shape is inset itself.
+        if inset && matches!(shape, ShapeKind::Path(_)) {
+            shape = self.inset_shape(shape, width / 2.0, env);
+            inset = false;
+        }
+        if even_odd
+            && let ShapeKind::Path(i) = shape
+            && let Some(p) = self.tree.paths.get_mut(i)
+        {
+            p.even_odd = true;
+        }
+        let Some(node) = self.tree.nodes.get_mut(k) else {
+            return k;
+        };
+        let (fill, stroke, style) = if member == "fill" {
+            (Some(paint.clone()), None, None)
+        } else {
+            let mut style = line.cloned().map(Box::new);
+            if let ShapeKind::Arc { round_caps, .. } = &mut shape
+                && let Some(l) = line
+                && l.cap == swiftpeek_render::Cap::Round
+                && l.dash.is_empty()
+            {
+                *round_caps = true;
+                style = None;
+            }
+            if let ShapeKind::Arc { .. } = shape {
+                inset = false;
+            }
+            let fill = if over { fill } else { None };
+            (fill, Some((paint.clone(), width, inset)), style)
+        };
+        node.draw = Draw::Shape {
+            shape,
+            fill,
+            stroke,
+            style,
+        };
+        node.props.push((member.to_owned(), paint.describe()));
+        k
+    }
+
     /// `true` when node `k` draws a trimmed circle or ellipse.
     fn is_arc(&self, k: NodeId) -> bool {
         matches!(
@@ -2595,7 +2817,7 @@ impl<'a> Builder<'a> {
         let base_id = self.node_id(k);
         let deco_path = format!("{base_id}|{member}");
         let mut decorations: Vec<NodeId> = Vec::new();
-        let shape = n.arg("shape").and_then(style::shape);
+        let shape = n.arg("shape").and_then(|s| self.shape_of(s, env));
         if let Some(content) = n.arg("content").or_else(|| n.arg("view")).cloned() {
             decorations = self.build_arg(&content, env, &deco_path);
         } else if let Some(s) = n.arg("style").cloned() {
@@ -2619,7 +2841,10 @@ impl<'a> Builder<'a> {
                 None => decorations = self.build(&s, env, &deco_path),
             }
         } else if shape.is_some() || member == "background" {
-            let fill = Fill::Color(env.color("systemBackground"));
+            let fill = env
+                .background
+                .clone()
+                .unwrap_or_else(|| Fill::Color(env.color("systemBackground")));
             let d = self.shape_node(
                 shape.unwrap_or(ShapeKind::Rect),
                 Some(fill),
@@ -2761,8 +2986,6 @@ fn is_semantic_modifier(m: &str) -> bool {
                 | "fileImporter"
                 | "photosPicker"
                 | "safeAreaPadding"
-                | "compositingGroup"
-                | "drawingGroup"
                 | "defaultScrollAnchor"
                 | "containerRelativeFrame"
         )
@@ -2854,6 +3077,9 @@ pub(crate) fn text_content(interp: &mut Interp, n: &NativeValue) -> String {
         if let Some(v) = n.arg(key) {
             return match v {
                 Value::Str(s) => s.to_string(),
+                Value::Struct(_) if let Some(Value::Str(s)) = struct_field(v, "_string") => {
+                    s.to_string()
+                }
                 other => interp.display_string(other),
             };
         }
@@ -2953,4 +3179,47 @@ fn same_input(a: &Value, b: &Value) -> bool {
         }
         _ => values_equal(a, b),
     }
+}
+
+/// Stored property `name` of a project or prelude struct value.
+pub(crate) fn struct_field<'a>(v: &'a Value, name: &str) -> Option<&'a Value> {
+    match v {
+        Value::Struct(s) => s.fields.get(s.ty.field_index(name)?),
+        _ => None,
+    }
+}
+
+/// `Text(attributed)` whose whole string has a color or a font (prelude `AttributedString`):
+/// the plain text with those modifiers.
+pub(crate) fn attributed_text(n: &NativeValue) -> Option<Value> {
+    let a = n.arg("attributed")?;
+    let Some(Value::Str(text)) = struct_field(a, "_string") else {
+        return None;
+    };
+    if matches!(struct_field(a, "_partial"), Some(Value::Bool(true))) {
+        return None;
+    }
+    let attributes = struct_field(a, "_attributes")?;
+    let mut out = Value::native(
+        "Text",
+        "init",
+        None,
+        vec![(Rc::from("verbatim"), Value::Str(Rc::clone(text)))],
+    );
+    let mut changed = false;
+    for (field, modifier) in [("foregroundColor", "foregroundColor"), ("font", "font")] {
+        match struct_field(attributes, field) {
+            None | Some(Value::Nil) => {}
+            Some(v) => {
+                out = Value::native(
+                    "View",
+                    modifier,
+                    Some(out),
+                    vec![(Rc::from("_"), v.clone())],
+                );
+                changed = true;
+            }
+        }
+    }
+    changed.then_some(out)
 }

@@ -716,11 +716,21 @@ impl Assets {
         let mut s = AssetSymbols::default();
         for name in self.colors.keys() {
             if let Some(sym) = symbol_name(name, &["Color", "Colour"]) {
+                if let Some(ns) = namespace_path(name) {
+                    s.colors
+                        .entry(format!("{ns}.{sym}"))
+                        .or_insert_with(|| name.clone());
+                }
                 s.colors.entry(sym).or_insert_with(|| name.clone());
             }
         }
         for name in self.images.keys() {
             if let Some(sym) = symbol_name(name, &["Image"]) {
+                if let Some(ns) = namespace_path(name) {
+                    s.images
+                        .entry(format!("{ns}.{sym}"))
+                        .or_insert_with(|| name.clone());
+                }
                 s.images.entry(sym).or_insert_with(|| name.clone());
             }
         }
@@ -1054,6 +1064,24 @@ fn color_value(c: &Json) -> Option<AssetColor> {
     }
     let w = comps.get("white").and_then(component)?;
     Some(AssetColor::Rgba(Color::rgba(w, w, w, alpha)))
+}
+
+/// The nested type path Xcode generates for the namespace folders of an asset name
+/// (`Fountain/Terracotta` → `Fountain`): each folder's symbol in upper camel case.
+fn namespace_path(asset: &str) -> Option<String> {
+    let (folders, _) = asset.rsplit_once('/')?;
+    let parts: Vec<String> = folders
+        .split('/')
+        .filter_map(|f| symbol_name(f, &[]))
+        .map(|sym| {
+            let sym = sym.trim_start_matches('_');
+            let mut c = sym.chars();
+            c.next()
+                .map(|f| f.to_uppercase().chain(c).collect())
+                .unwrap_or_default()
+        })
+        .collect();
+    (!parts.is_empty()).then(|| parts.join("."))
 }
 
 /// The Swift symbol Xcode generates for an asset name (lower camel case, words split on

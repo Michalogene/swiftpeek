@@ -140,6 +140,14 @@ impl Interp {
                 "No overload of `{what}` takes the arguments ({}); it renders as a placeholder.",
                 labels.join("")
             );
+            // The project declares a method of that name on the type or on `View`
+            // (`Text("a").font(size: 12, style: .body)`).
+            if let Some(r) = &recv
+                && let Some(Value::Func(f)) = self.extension_member(r, member, span, ctx)?
+                && matches!(*f, Func::User { .. })
+            {
+                return self.call_value(&Value::Func(f), args, span, ctx, exp);
+            }
             if recv_is_view {
                 // An unsupported modifier is ignored: the view keeps rendering.
                 self.warn(ctx.file, span, "runtime.unknown-modifier", message);
@@ -165,6 +173,14 @@ impl Interp {
         }
         if let Some(v) = self.geometry_call(ty, member, recv.as_ref(), &out) {
             return Ok(v);
+        }
+        if ty == "UIColor"
+            && let Some(provider) = out
+                .iter()
+                .find(|(k, _)| &**k == "dynamicProvider")
+                .map(|(_, v)| v.clone())
+        {
+            out = self.dynamic_color(&provider);
         }
         let result: String = if member == "init" {
             self.api.resolve_name(ty, None).unwrap_or(ty).to_owned()
@@ -269,6 +285,18 @@ impl Interp {
             return Ok(Value::Void);
         };
         let ty = n.ty.to_string();
+        // `ImageResource.Fountain.terracotta`: a namespaced asset folder.
+        if ty == crate::interp::ASSET_NAMESPACE {
+            let owner = match n.arg("ty") {
+                Some(Value::Str(t)) if !t.is_empty() => Some(t.to_string()),
+                _ => None,
+            };
+            if let Some(Value::Str(path)) = n.arg("path")
+                && let Some(v) = self.asset_static(owner.as_deref(), &format!("{path}.{name}"))
+            {
+                return Ok(v);
+            }
+        }
         if ty == "URL" && n.recv.is_none() {
             if let Some(v) = self.extension_member(recv, name, span, ctx)? {
                 return Ok(v);
@@ -295,7 +323,9 @@ impl Interp {
             }
             return crate::foundation::call(self, &ty, name, Some(recv), Vec::new(), span, ctx);
         }
-        if let Some(v) = crate::geometry::member(n, name) {
+        if let Some(v) =
+            crate::geometry::member(n, name).or_else(|| self.styled_member(n, recv, name))
+        {
             return Ok(v);
         }
         if matches!(name, "isAccessibilitySize" | "isAccessibilityCategory")

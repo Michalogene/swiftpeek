@@ -3,7 +3,7 @@
 //! data (no interpreter value), so it can be laid out, painted, snapshotted and serialized.
 
 use swiftpeek_layout::{Edges, Kind};
-use swiftpeek_render::Color;
+use swiftpeek_render::{Affine, Blend, Color, ColorMatrix, PathEl, StrokeStyle};
 use swiftpeek_text::{FontSpec, TextAlign};
 
 /// Index of a node in a [`ViewTree`].
@@ -51,6 +51,17 @@ pub enum Fill {
         /// End radius in points.
         end_radius: f32,
     },
+    /// `AngularGradient`.
+    Angular {
+        /// Stops `(offset, color)`.
+        stops: Vec<(f32, Color)>,
+        /// Centre.
+        center: UnitPoint,
+        /// Start angle, in turns clockwise from the trailing side.
+        start: f32,
+        /// End angle, in turns.
+        end: f32,
+    },
 }
 
 impl Fill {
@@ -75,6 +86,17 @@ impl Fill {
                 start_radius: *start_radius,
                 end_radius: *end_radius,
             },
+            Self::Angular {
+                stops,
+                center,
+                start,
+                end,
+            } => Self::Angular {
+                stops: stops.iter().map(|(p, c)| (*p, c.with_opacity(o))).collect(),
+                center: *center,
+                start: *start,
+                end: *end,
+            },
         }
     }
 
@@ -83,9 +105,9 @@ impl Fill {
     pub fn main_color(&self) -> Color {
         match self {
             Self::Color(c) => *c,
-            Self::Linear { stops, .. } | Self::Radial { stops, .. } => {
-                stops.first().map_or(Color::CLEAR, |s| s.1)
-            }
+            Self::Linear { stops, .. }
+            | Self::Radial { stops, .. }
+            | Self::Angular { stops, .. } => stops.first().map_or(Color::CLEAR, |s| s.1),
         }
     }
 
@@ -104,6 +126,14 @@ impl Fill {
             ),
             Self::Radial { stops, .. } => format!(
                 "radial({})",
+                stops
+                    .iter()
+                    .map(|s| s.1.hex())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            ),
+            Self::Angular { stops, .. } => format!(
+                "angular({})",
                 stops
                     .iter()
                     .map(|s| s.1.hex())
@@ -147,6 +177,20 @@ pub enum ShapeKind {
         /// `StrokeStyle(lineCap: .round)`.
         round_caps: bool,
     },
+    /// Any other shape (`Path`, a shape of the project, a transformed or trimmed shape): its
+    /// outline in [`ViewTree::paths`], known once the view has its frame.
+    Path(usize),
+}
+
+/// The outline of a [`ShapeKind::Path`].
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct PathShape {
+    /// The outline, relative to the origin of the frame it was made for.
+    pub elements: Vec<PathEl>,
+    /// The size of that frame.
+    pub size: swiftpeek_layout::Size,
+    /// `FillStyle(eoFill: true)`.
+    pub even_odd: bool,
 }
 
 impl ShapeKind {
@@ -221,6 +265,7 @@ impl ShapeKind {
                 },
                 if *round_caps { " round" } else { "" }
             ),
+            Self::Path(_) => "Path".to_owned(),
         }
     }
 }
@@ -372,6 +417,8 @@ pub enum Draw {
         fill: Option<Fill>,
         /// Stroke: style, width, inset inside the frame (`strokeBorder`).
         stroke: Option<(Fill, f32, bool)>,
+        /// Caps, joins and dashes of the stroke, when they are not the default ones.
+        style: Option<Box<StrokeStyle>>,
     },
     /// An image asset drawn into the frame.
     Image {
@@ -479,6 +526,24 @@ pub enum Draw {
         /// Anchor, `(0.5, 0.5)` for the centre.
         anchor: (f32, f32),
     },
+    /// `rotationEffect`, `rotation3DEffect`, `transformEffect`: the children are drawn through
+    /// a transform about a point of the frame; the layout does not change.
+    Transform {
+        /// The transform.
+        matrix: Affine,
+        /// Anchor, in unit coordinates.
+        anchor: (f32, f32),
+    },
+    /// `blur`: the radius.
+    Blur(f32),
+    /// `brightness`, `contrast`, `saturation`, `colorMultiply`…
+    Colors(Box<ColorMatrix>),
+    /// `blendMode` (`Normal`: a `compositingGroup`).
+    Blend(Blend),
+    /// `mask`: the first child is drawn where the others are opaque.
+    Mask,
+    /// `Canvas`: commands of [`ViewTree::drawings`].
+    Canvas(usize),
 }
 
 /// A node of the view tree.
@@ -578,6 +643,10 @@ pub struct ViewTree {
     pub root: Option<NodeId>,
     /// Image assets referenced by [`Draw::Image`].
     pub images: Vec<ImageDraw>,
+    /// Outlines referenced by [`ShapeKind::Path`].
+    pub paths: Vec<PathShape>,
+    /// What each [`Draw::Canvas`] draws, from the origin of its frame.
+    pub drawings: Vec<Vec<swiftpeek_render::Item>>,
 }
 
 /// What a [`Draw::Image`] draws.
