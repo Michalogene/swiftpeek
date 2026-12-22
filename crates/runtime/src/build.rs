@@ -17,6 +17,7 @@ use swiftpeek_text::{Design, DynamicTypeSize, TextAlign};
 use crate::assets::Assets;
 use crate::interact::{Action, Field, Registered, Scope, UiState};
 use crate::present::Presentation;
+use crate::scrolling::Identity;
 use crate::style::{
     self, FontDesc, Scheme, StyleCtx, StyleIssue, native, number, system_color_for,
 };
@@ -973,6 +974,7 @@ impl<'a> Builder<'a> {
         let Some(f) = f else {
             return Vec::new();
         };
+        let positional = id_arg.is_none() && matches!(data, Value::Range(_));
         let items = self.interp.for_each_items(&data);
         if items.len() > MAX_ROWS {
             self.diag(
@@ -996,7 +998,8 @@ impl<'a> Builder<'a> {
                 .unwrap_or_else(|| format!("#{i}"));
             let row = self.interp.call_closure(&f, vec![item]);
             let path = format!("{path}/[{key}]");
-            if let Some(id) = id {
+            if let Some(value) = id {
+                let id = Identity { value, positional };
                 self.scrolling.rows.insert(path.clone(), id);
             }
             out.push((row, path));
@@ -1890,6 +1893,10 @@ impl<'a> Builder<'a> {
                 .unwrap_or_default();
             let kids = self.build(base, env, &format!("{path}#id={key}"));
             if let Some(id) = first {
+                let id = Identity {
+                    value: id,
+                    positional: false,
+                };
                 self.scrolling.identify(kids.first(), id);
             }
             return kids;

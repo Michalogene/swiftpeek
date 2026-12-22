@@ -32,90 +32,90 @@ CarouselsView @ 0 140.5 375×406
             Tile #rest-7 @ 1504 140.5 200×70
               .frame(width: 200, height: 70) @ 1504 140.5 200×70
                 RoundedRectangle(cornerRadius: 12, fill: #e65cc3ff) @ 1504 140.5 200×70
-    ScrollView(axes: horizontal, offset: (501, 0)) #nearest @ 0 224.5 375×70
-      .contentMargins @ -501 224.5 1724×70
-        HStack @ -481 224.5 1684×70
-          HStack(spacing: 12) @ -481 224.5 1684×70
-            Tile #nearest-0 @ -481 224.5 200×70
-              .frame(width: 200, height: 70) @ -481 224.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #e65c5cff) @ -481 224.5 200×70
-            Tile #nearest-1 @ -269 224.5 200×70
-              .frame(width: 200, height: 70) @ -269 224.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #e6c35cff) @ -269 224.5 200×70
-            Tile #nearest-2 @ -57 224.5 200×70
-              .frame(width: 200, height: 70) @ -57 224.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #a1e65cff) @ -57 224.5 200×70
-            Tile #nearest-3 @ 155 224.5 200×70
-              .frame(width: 200, height: 70) @ 155 224.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #5ce67eff) @ 155 224.5 200×70
-            Tile #nearest-4 @ 367 224.5 200×70
-              .frame(width: 200, height: 70) @ 367 224.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #5ce6e6ff) @ 367 224.5 200×70
-            Tile #nearest-5 @ 579 224.5 200×70
-              .frame(width: 200, height: 70) @ 579 224.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #5c7ee6ff) @ 579 224.5 200×70
-            Tile #nearest-6 @ 791 224.5 200×70
-              .frame(width: 200, height: 70) @ 791 224.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #a15ce6ff) @ 791 224.5 200×70
-            Tile #nearest-7 @ 1003 224.5 200×70
-              .frame(width: 200, height: 70) @ 1003 224.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #e65cc3ff) @ 1003 224.5 200×70
-    ScrollView(axes: horizontal, offset: (636, 0)) #leading @ 0 308.5 375×70
-      .contentMargins @ -636 308.5 1724×70
-        HStack @ -616 308.5 1684×70
-          HStack(spacing: 12) @ -616 308.5 1684×70
-            Tile #leading-0 @ -616 308.5 200×70
-              .frame(width: 200, height: 70) @ -616 308.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #e65c5cff) @ -616 308.5 200×70
-            Tile #leading-1 @ -404 308.5 200×70
-              .frame(width: 200, height: 70) @ -404 308.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #e6c35cff) @ -404 308.5 200×70
-            Tile #leading-2 @ -192 308.5 200×70
-              .frame(width: 200, height: 70) @ -192 308.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #a1e65cff) @ -192 308.5 200×70
-            Tile #leading-3 @ 20 308.5 200×70
+    ScrollView(axes: horizontal) #nearest @ 0 224.5 375×70
+      .contentMargins @ 0 224.5 1724×70
+        HStack @ 20 224.5 1684×70
+          HStack(spacing: 12) @ 20 224.5 1684×70
+            Tile #nearest-0 @ 20 224.5 200×70
+              .frame(width: 200, height: 70) @ 20 224.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #e65c5cff) @ 20 224.5 200×70
+            Tile #nearest-1 @ 232 224.5 200×70
+              .frame(width: 200, height: 70) @ 232 224.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #e6c35cff) @ 232 224.5 200×70
+            Tile #nearest-2 @ 444 224.5 200×70
+              .frame(width: 200, height: 70) @ 444 224.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #a1e65cff) @ 444 224.5 200×70
+            Tile #nearest-3 @ 656 224.5 200×70
+              .frame(width: 200, height: 70) @ 656 224.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #5ce67eff) @ 656 224.5 200×70
+            Tile #nearest-4 @ 868 224.5 200×70
+              .frame(width: 200, height: 70) @ 868 224.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #5ce6e6ff) @ 868 224.5 200×70
+            Tile #nearest-5 @ 1080 224.5 200×70
+              .frame(width: 200, height: 70) @ 1080 224.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #5c7ee6ff) @ 1080 224.5 200×70
+            Tile #nearest-6 @ 1292 224.5 200×70
+              .frame(width: 200, height: 70) @ 1292 224.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #a15ce6ff) @ 1292 224.5 200×70
+            Tile #nearest-7 @ 1504 224.5 200×70
+              .frame(width: 200, height: 70) @ 1504 224.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #e65cc3ff) @ 1504 224.5 200×70
+    ScrollView(axes: horizontal) #leading @ 0 308.5 375×70
+      .contentMargins @ 0 308.5 1724×70
+        HStack @ 20 308.5 1684×70
+          HStack(spacing: 12) @ 20 308.5 1684×70
+            Tile #leading-0 @ 20 308.5 200×70
               .frame(width: 200, height: 70) @ 20 308.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #5ce67eff) @ 20 308.5 200×70
-            Tile #leading-4 @ 232 308.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #e65c5cff) @ 20 308.5 200×70
+            Tile #leading-1 @ 232 308.5 200×70
               .frame(width: 200, height: 70) @ 232 308.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #5ce6e6ff) @ 232 308.5 200×70
-            Tile #leading-5 @ 444 308.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #e6c35cff) @ 232 308.5 200×70
+            Tile #leading-2 @ 444 308.5 200×70
               .frame(width: 200, height: 70) @ 444 308.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #5c7ee6ff) @ 444 308.5 200×70
-            Tile #leading-6 @ 656 308.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #a1e65cff) @ 444 308.5 200×70
+            Tile #leading-3 @ 656 308.5 200×70
               .frame(width: 200, height: 70) @ 656 308.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #a15ce6ff) @ 656 308.5 200×70
-            Tile #leading-7 @ 868 308.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #5ce67eff) @ 656 308.5 200×70
+            Tile #leading-4 @ 868 308.5 200×70
               .frame(width: 200, height: 70) @ 868 308.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #e65cc3ff) @ 868 308.5 200×70
-    ScrollView(axes: horizontal, offset: (568.5, 0)) #centre @ 0 392.5 375×70
-      .contentMargins @ -568.5 392.5 1724×70
-        HStack @ -548.5 392.5 1684×70
-          HStack(spacing: 12) @ -548.5 392.5 1684×70
-            Tile #centre-0 @ -548.5 392.5 200×70
-              .frame(width: 200, height: 70) @ -548.5 392.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #e65c5cff) @ -548.5 392.5 200×70
-            Tile #centre-1 @ -336.5 392.5 200×70
-              .frame(width: 200, height: 70) @ -336.5 392.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #e6c35cff) @ -336.5 392.5 200×70
-            Tile #centre-2 @ -124.5 392.5 200×70
-              .frame(width: 200, height: 70) @ -124.5 392.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #a1e65cff) @ -124.5 392.5 200×70
-            Tile #centre-3 @ 87.5 392.5 200×70
-              .frame(width: 200, height: 70) @ 87.5 392.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #5ce67eff) @ 87.5 392.5 200×70
-            Tile #centre-4 @ 299.5 392.5 200×70
-              .frame(width: 200, height: 70) @ 299.5 392.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #5ce6e6ff) @ 299.5 392.5 200×70
-            Tile #centre-5 @ 511.5 392.5 200×70
-              .frame(width: 200, height: 70) @ 511.5 392.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #5c7ee6ff) @ 511.5 392.5 200×70
-            Tile #centre-6 @ 723.5 392.5 200×70
-              .frame(width: 200, height: 70) @ 723.5 392.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #a15ce6ff) @ 723.5 392.5 200×70
-            Tile #centre-7 @ 935.5 392.5 200×70
-              .frame(width: 200, height: 70) @ 935.5 392.5 200×70
-                RoundedRectangle(cornerRadius: 12, fill: #e65cc3ff) @ 935.5 392.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #5ce6e6ff) @ 868 308.5 200×70
+            Tile #leading-5 @ 1080 308.5 200×70
+              .frame(width: 200, height: 70) @ 1080 308.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #5c7ee6ff) @ 1080 308.5 200×70
+            Tile #leading-6 @ 1292 308.5 200×70
+              .frame(width: 200, height: 70) @ 1292 308.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #a15ce6ff) @ 1292 308.5 200×70
+            Tile #leading-7 @ 1504 308.5 200×70
+              .frame(width: 200, height: 70) @ 1504 308.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #e65cc3ff) @ 1504 308.5 200×70
+    ScrollView(axes: horizontal) #centre @ 0 392.5 375×70
+      .contentMargins @ 0 392.5 1724×70
+        HStack @ 20 392.5 1684×70
+          HStack(spacing: 12) @ 20 392.5 1684×70
+            Tile #centre-0 @ 20 392.5 200×70
+              .frame(width: 200, height: 70) @ 20 392.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #e65c5cff) @ 20 392.5 200×70
+            Tile #centre-1 @ 232 392.5 200×70
+              .frame(width: 200, height: 70) @ 232 392.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #e6c35cff) @ 232 392.5 200×70
+            Tile #centre-2 @ 444 392.5 200×70
+              .frame(width: 200, height: 70) @ 444 392.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #a1e65cff) @ 444 392.5 200×70
+            Tile #centre-3 @ 656 392.5 200×70
+              .frame(width: 200, height: 70) @ 656 392.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #5ce67eff) @ 656 392.5 200×70
+            Tile #centre-4 @ 868 392.5 200×70
+              .frame(width: 200, height: 70) @ 868 392.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #5ce6e6ff) @ 868 392.5 200×70
+            Tile #centre-5 @ 1080 392.5 200×70
+              .frame(width: 200, height: 70) @ 1080 392.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #5c7ee6ff) @ 1080 392.5 200×70
+            Tile #centre-6 @ 1292 392.5 200×70
+              .frame(width: 200, height: 70) @ 1292 392.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #a15ce6ff) @ 1292 392.5 200×70
+            Tile #centre-7 @ 1504 392.5 200×70
+              .frame(width: 200, height: 70) @ 1504 392.5 200×70
+                RoundedRectangle(cornerRadius: 12, fill: #e65cc3ff) @ 1504 392.5 200×70
     ScrollView(axes: horizontal, offset: (1349, 0)) #edge @ 0 476.5 375×70
       .contentMargins @ -1349 476.5 1724×70
         HStack @ -1329 476.5 1684×70

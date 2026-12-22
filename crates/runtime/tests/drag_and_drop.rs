@@ -226,7 +226,7 @@ struct Cards: View {
                 LazyHStack(spacing: 10) {
                     ForEach(0..<8) { i in
                         Text("Card \(i)").frame(width: 200, height: 100).background(.blue)
-                            .accessibilityIdentifier("c\(i)")
+                            .accessibilityIdentifier("c\(i)").id(i)
                     }
                 }
                 .scrollTargetLayout()
@@ -426,7 +426,7 @@ struct Row: View {
             ScrollView(.horizontal) {
                 HStack(spacing: 0) {
                     ForEach(0..<10) { i in
-                        Color.red.frame(width: 100, height: 30).accessibilityIdentifier("\(name)-\(i)")
+                        Color.red.frame(width: 100, height: 30).accessibilityIdentifier("\(name)-\(i)").id(i)
                     }
                 }
             }
@@ -450,5 +450,50 @@ struct Row: View {
             .map(|id| x(&r, id))
             .collect();
         assert_eq!(at, [0.0, 500.0, 302.0]);
+    });
+}
+
+/// The rows of `ForEach(0..<n)` cannot be scrolled to without an `.id(…)`, and the first value
+/// of `scrollPosition(id:)` does not move the view (iOS 18 Simulator, L48).
+#[test]
+fn what_a_program_cannot_scroll_to() {
+    run(|| {
+        let mut s = inline(
+            r#"
+import SwiftUI
+struct Screen: View {
+    @State private var shown: Int? = 5
+    @State private var range: Int?
+    var body: some View {
+        VStack {
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    ForEach(0..<10) { i in
+                        Color.red.frame(width: 100, height: 30).accessibilityIdentifier("a\(i)").id(i)
+                    }
+                }
+            }
+            .scrollPosition(id: $shown, anchor: .leading)
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    ForEach(0..<10) { i in
+                        Color.red.frame(width: 100, height: 30).accessibilityIdentifier("b\(i)")
+                    }
+                }
+            }
+            .scrollPosition(id: $range, anchor: .leading)
+            Button("Four") { shown = 4; range = 4 }
+        }
+    }
+}
+#Preview { Screen() }
+"#,
+        );
+        let r = settled(&mut s);
+        clean(&r);
+        assert_eq!((x(&r, "a0"), x(&r, "b0")), (0.0, 0.0));
+        assert!(s.tap("Four"));
+        let r = settled(&mut s);
+        assert_eq!((x(&r, "a4"), x(&r, "b0")), (0.0, 0.0));
     });
 }

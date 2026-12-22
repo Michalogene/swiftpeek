@@ -153,6 +153,60 @@ struct ExplicitPositionsView: View {
     }
 }
 
+private struct Item: Identifiable {
+    let id: Int
+}
+
+/// Rows of data, without an explicit `id`.
+struct DataPositionsView: View {
+    private let items = (0..<10).map { Item(id: $0) }
+    @State private var first: Int? = 5
+    @State private var appeared: Int?
+    @State private var byID = ScrollPosition(id: 5)
+    @State private var byIDLater = ScrollPosition(idType: Int.self)
+
+    private func tile(_ name: String, _ i: Int) -> some View {
+        RoundedRectangle(cornerRadius: 6)
+            .fill(Color(hue: Double(i) / 10, saturation: 0.6, brightness: 0.9))
+            .frame(width: 100, height: 30)
+            .accessibilityIdentifier("\(name)-\(i)")
+    }
+
+    private func rows(_ name: String) -> some View {
+        HStack { ForEach(items) { tile(name, $0.id) } }.scrollTargetLayout()
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) { rows("items") }
+                    .onAppear { proxy.scrollTo(5, anchor: .leading) }
+                    .accessibilityIdentifier("items")
+            }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) { HStack { ForEach(0..<10, id: \.self) { tile("self", $0) } } }
+                    .onAppear { proxy.scrollTo(5, anchor: .leading) }
+                    .accessibilityIdentifier("self")
+            }
+            ScrollView(.horizontal) { rows("item-first") }
+                .scrollPosition(id: $first)
+                .accessibilityIdentifier("item-first")
+            ScrollView(.horizontal) { rows("item-appeared") }
+                .scrollPosition(id: $appeared)
+                .onAppear { appeared = 5 }
+                .accessibilityIdentifier("item-appeared")
+            ScrollView(.horizontal) { rows("item-by-id") }
+                .scrollPosition($byID)
+                .accessibilityIdentifier("item-by-id")
+            ScrollView(.horizontal) { rows("item-by-id-later") }
+                .scrollPosition($byIDLater)
+                .onAppear { byIDLater.scrollTo(id: 5) }
+                .accessibilityIdentifier("item-by-id-later")
+        }
+    }
+}
+
 #Preview("bound") { BoundPositionsView() }
 #Preview("proxy") { ProxyPositionsView() }
 #Preview("explicit") { ExplicitPositionsView() }
+#Preview("data") { DataPositionsView() }

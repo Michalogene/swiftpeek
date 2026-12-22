@@ -66,11 +66,20 @@ pub(crate) struct ScrollEnv {
     pub(crate) disabled: bool,
 }
 
+/// An identity of a view.
+#[derive(Debug, Clone)]
+pub(crate) struct Identity {
+    pub(crate) value: Value,
+    /// The identity of a row of `ForEach(0..<n)`: a program cannot scroll to it, unless the
+    /// view also has an `.id(…)` (iOS 18 Simulator, L48).
+    pub(crate) positional: bool,
+}
+
 /// A view a scroll view can stop at, in the coordinates of its content.
 #[derive(Debug, Clone)]
 struct Stop {
-    /// Its identities: keys and values.
-    ids: Vec<(String, Value)>,
+    /// Its identities, with their keys.
+    ids: Vec<(String, Identity)>,
     frame: Rect,
 }
 
@@ -103,9 +112,9 @@ struct Relative {
 #[derive(Default)]
 pub(crate) struct Scrolling {
     /// Identity of the rows of `ForEach`, by path.
-    pub(crate) rows: BTreeMap<String, Value>,
+    pub(crate) rows: BTreeMap<String, Identity>,
     /// Identities of the nodes, innermost first.
-    ids: BTreeMap<NodeId, Vec<Value>>,
+    ids: BTreeMap<NodeId, Vec<Identity>>,
     /// The stacks of `scrollTargetLayout()`.
     layouts: BTreeSet<NodeId>,
     /// The views of `scrollTarget()`.
@@ -116,7 +125,7 @@ pub(crate) struct Scrolling {
 
 impl Scrolling {
     /// Gives `node` the identity `id`.
-    pub(crate) fn identify(&mut self, node: Option<&NodeId>, id: Value) {
+    pub(crate) fn identify(&mut self, node: Option<&NodeId>, id: Identity) {
         if let Some(&n) = node {
             self.ids.entry(n).or_default().push(id);
         }
@@ -435,13 +444,13 @@ impl Builder<'_> {
         out
     }
 
-    fn with_keys(&mut self, found: Vec<(Vec<Value>, Rect)>) -> Vec<Stop> {
+    fn with_keys(&mut self, found: Vec<(Vec<Identity>, Rect)>) -> Vec<Stop> {
         found
             .into_iter()
             .map(|(ids, frame)| Stop {
                 ids: ids
                     .into_iter()
-                    .map(|v| (self.interp.identity_key(&v), v))
+                    .map(|v| (self.interp.identity_key(&v.value), v))
                     .collect(),
                 frame,
             })
@@ -457,8 +466,8 @@ struct Walk<'a> {
     origin: Rect,
     rtl: bool,
     every: bool,
-    stops: Vec<(Vec<Value>, Rect)>,
-    all: Vec<(Vec<Value>, Rect)>,
+    stops: Vec<(Vec<Identity>, Rect)>,
+    all: Vec<(Vec<Identity>, Rect)>,
 }
 
 impl Walk<'_> {
@@ -520,7 +529,7 @@ impl Walk<'_> {
     }
 
     /// The identities of `id`, on it or on the only view it wraps.
-    fn ids_of(&self, id: NodeId) -> Vec<Value> {
+    fn ids_of(&self, id: NodeId) -> Vec<Identity> {
         let mut out = Vec::new();
         let mut cur = id;
         for _ in 0..64 {
@@ -585,12 +594,13 @@ impl ScrollInfo {
         )
     }
 
+    /// The frame of the view a program can scroll to by `key`.
     fn find(&self, key: &str) -> Option<Rect> {
         // An optional id is compared by what it wraps.
         self.stops
             .iter()
             .chain(&self.all)
-            .find(|s| s.ids.iter().any(|(k, _)| k == key))
+            .find(|s| s.ids.iter().any(|(k, id)| k == key && !id.positional))
             .map(|s| s.frame)
     }
 
@@ -797,7 +807,7 @@ impl Session {
             let view = seen.and_then(|ids| ids.into_iter().next());
             let args = vec![
                 ("user", Value::Bool(true)),
-                ("view", view.map_or(Value::Nil, |(_, v)| v)),
+                ("view", view.map_or(Value::Nil, |(_, id)| id.value)),
             ];
             self.interp.prelude_struct("ScrollPosition", args)
         } else {
@@ -807,7 +817,7 @@ impl Session {
             let was = self.interp.identity_key(&old);
             let same = ids.iter().find(|(k, _)| ty(k) == ty(&was));
             match same.or(ids.first()) {
-                Some((_, v)) => v.clone(),
+                Some((_, id)) => id.value.clone(),
                 None => return false,
             }
         };
@@ -836,7 +846,13 @@ impl Session {
         if old.as_deref() == Some(&key) || matches!(value, Value::Nil) {
             return now;
         }
-        if !matches!(value, Value::Struct(_)) || info.find(&key).is_some() {
+        let bound_id = !matches!(value, Value::Struct(_)) || info.find(&key).is_some();
+        if bound_id && old.is_none() {
+            // The first value of `scrollPosition(id:)` does not move the view, a later one
+            // does (iOS 18 Simulator, L48).
+            return now;
+        }
+        if bound_id {
             return info.find(&key).map_or(now, |f| info.show(f, anchor, now));
         }
         let (h, v) = info.spans();

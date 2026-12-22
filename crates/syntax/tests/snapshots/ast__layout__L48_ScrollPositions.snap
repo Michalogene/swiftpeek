@@ -382,6 +382,113 @@ source: crates/syntax/tests/fixtures.rs
                   (trailing (closure (call afterwards (trailing (closure (= later 5)))))))
                 accessibilityIdentifier)
               "bound-later")))))))
+(struct Item @156:1 private (: Identifiable) (let @157:5 id : Int))
+(struct DataPositionsView @161:1
+  (: View)
+  (let @162:5 private items = (call (. (..< 0 10) map) (trailing (closure (call Item (id: $0))))))
+  (var @163:5 @State private first : Int? = 5)
+  (var @164:5 @State private appeared : Int?)
+  (var @165:5 @State private byID = (call ScrollPosition (id: 5)))
+  (var @166:5 @State private byIDLater = (call ScrollPosition (idType: (. Int self))))
+  (func tile @168:5 private
+    (params (_ name : String) (_ i : Int))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call
+            (.
+              (call
+                (. (call RoundedRectangle (cornerRadius: 6)) fill)
+                (call Color (hue: (/ (call Double i) 10)) (saturation: 0.6) (brightness: 0.9)))
+              frame)
+            (width: 100)
+            (height: 30))
+          accessibilityIdentifier)
+        (str (\ name) "-" (\ i)))))
+  (func rows @175:5 private
+    (params (_ name : String))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call HStack
+            (trailing (closure (call ForEach items (trailing (closure (call tile name (. $0 id))))))))
+          scrollTargetLayout))))
+  (var @179:5 body : some View
+    (get
+      (call VStack
+        (spacing: 10)
+        (trailing
+          (closure
+            (call ScrollViewReader
+              (trailing
+                (closure
+                  (params (proxy))
+                  (call
+                    (.
+                      (call
+                        (. (call ScrollView .horizontal (trailing (closure (call rows "items")))) onAppear)
+                        (trailing (closure (call (. proxy scrollTo) 5 (anchor: .leading)))))
+                      accessibilityIdentifier)
+                    "items"))))
+            (call ScrollViewReader
+              (trailing
+                (closure
+                  (params (proxy))
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call ScrollView .horizontal
+                            (trailing
+                              (closure
+                                (call HStack
+                                  (trailing
+                                    (closure (call ForEach (..< 0 10) (id: \.self) (trailing (closure (call tile "self" $0))))))))))
+                          onAppear)
+                        (trailing (closure (call (. proxy scrollTo) 5 (anchor: .leading)))))
+                      accessibilityIdentifier)
+                    "self"))))
+            (call
+              (.
+                (call
+                  (. (call ScrollView .horizontal (trailing (closure (call rows "item-first")))) scrollPosition)
+                  (id: $first))
+                accessibilityIdentifier)
+              "item-first")
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (. (call ScrollView .horizontal (trailing (closure (call rows "item-appeared")))) scrollPosition)
+                      (id: $appeared))
+                    onAppear)
+                  (trailing (closure (= appeared 5))))
+                accessibilityIdentifier)
+              "item-appeared")
+            (call
+              (.
+                (call
+                  (. (call ScrollView .horizontal (trailing (closure (call rows "item-by-id")))) scrollPosition)
+                  $byID)
+                accessibilityIdentifier)
+              "item-by-id")
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (. (call ScrollView .horizontal (trailing (closure (call rows "item-by-id-later")))) scrollPosition)
+                      $byIDLater)
+                    onAppear)
+                  (trailing (closure (call (. byIDLater scrollTo) (id: 5)))))
+                accessibilityIdentifier)
+              "item-by-id-later")))))))
 (#Preview "bound" (trailing (closure (call BoundPositionsView))))
 (#Preview "proxy" (trailing (closure (call ProxyPositionsView))))
 (#Preview "explicit" (trailing (closure (call ExplicitPositionsView))))
+(#Preview "data" (trailing (closure (call DataPositionsView))))
