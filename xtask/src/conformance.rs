@@ -458,6 +458,24 @@ fn shoot_screen(
         ],
         None,
     )?;
+    // UIKit and SwiftUI keep the look of old systems for apps linked with an old SDK: the
+    // version of this one is written down.
+    println!("{}", tool("xcrun", &["vtool", "-show-build", &exe], None)?);
+    tool(
+        "xcrun",
+        &[
+            "vtool",
+            "-set-build-version",
+            "iossim",
+            "18.0",
+            sdk_version,
+            "-replace",
+            "-output",
+            &exe,
+            &exe,
+        ],
+        None,
+    )?;
     let app = app.to_string_lossy();
     tool("codesign", &["--force", "--sign", "-", &app], None)?;
     tool("xcrun", &["simctl", "install", udid, &app], None)?;
