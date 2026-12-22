@@ -53,6 +53,53 @@ Measured with `cargo xtask real-code` on the same files.
 The twelve screens of `fixtures/agent-code/` are all right since Stage 19b: no grey area, no error, no
 warning, each read by eye and covered by a golden.
 
+## Held-out check of 0.4 (Stage 20a, 2026-12-22)
+Code that no earlier stage has seen, to tell how much of the progress above is specific to the survey. It was
+measured **once** with the executable of the end of Stage 19b (commit `5f58014`), and the tables "Before" were
+written and committed before anything was fixed. The samples are never edited.
+
+### Twelve new screens
+`fixtures/held-out/`, written on 2026-12-22 by a new Claude session started in an empty folder, without the
+context, the tools or the name of this project. It was asked for "twelve SwiftUI screens for iOS 18, the kind you
+would ship in real apps", varied, without the usual tutorial subjects, with Apple frameworks only, in one go. It
+delivered thirteen; the rule, fixed before any render, was to keep the first twelve in the order they were
+written (the last one, an apartment listing, was not rendered and is not in the repository). There is no
+Simulator reference: each was judged by eye against its source. *Right* means that nothing visible in the first
+frame differs from what iOS is expected to draw, apart from the font and the drawing of the icons.
+
+**Before: 2 right of 12.**
+
+| Screen | Before | Why |
+|---|---|---|
+| BirdingOnboarding | wrong | The text of the "Continue" button is white on white, "Skip" is blue: `.foregroundStyle` set on a `Button` is ignored |
+| BoardingPass | wrong | No notches (`Path.subtracting`), a symbol for the QR code (`CIFilter`), "Boarding starts in in 1 hour" (`Text(_:style: .relative)`), `Duration` units |
+| CardControls | wrong | A `Section { } header: { } .disabled()` becomes one row with its header inside; italics lean to the left; no symbol for `wave.3.right` |
+| ClinicIntake | **right** | |
+| InvoiceEditor | wrong | Amounts without currency (`Decimal.FormatStyle.Currency` kept in a property), placeholder instead of the rate, bottom bar truncated and without the title of its button |
+| LibraryCatalog | wrong | Initials drawn as `["T", "G"]` (`joined()`), a button toggle that is off looks on |
+| MetroLineGuide | wrong | The line and the rings of the stops are missing (`.fill().stroke(_, lineWidth:)`, height of flexible shapes in a row) |
+| ParkingFinder | wrong | `Map` is a placeholder (known limit) |
+| ProPaywall | wrong | `MeshGradient` is a placeholder, button and link colors ignored, status bar black on black |
+| RunSplits | wrong | Chart axes ignore `AxisValueLabel { }` and `AxisMarks(values:)`, no annotation, last bar outside the plot; italics; status bar |
+| SeatPicker | **right** | By eye only: other seats are taken than on iOS, because arithmetic on `UInt64` is not exact |
+| SolarDashboard | wrong | No symbol for `battery.75percent`, curves drawn as straight lines, axis labels and unit ignored |
+
+Five of the twelve had no error and no warning (BirdingOnboarding, ClinicIntake, RunSplits, SeatPicker,
+SolarDashboard) and three of these five were wrong: a clean report does not prove that a screen is right.
+
+### Three projects
+Chosen for three different profiles before any render: a small app, a mature app in several modules, a recent
+library of components. None is in the survey. At most 60 files with previews each, drawn at random (Python
+`random.Random(20)` over the sorted list). Pinned commits and results by file:
+`fixtures/real-code/held-out-19b.json`.
+
+| Before | Files | No preview found | Grey | Partly grey | With warnings | Clean |
+|---|---|---|---|---|---|---|
+| foqos (`c31de2d`) | 60 | 0 | 3 (5 %) | 2 | 41 | 14 (23 %) |
+| swift-paperless (`ae3429a`) | 60 | 2 | 4 (7 %) | 6 | 43 | 5 (8 %) |
+| ShipSwift (`d05d75e`) | 60 | 0 | 4 (7 %) | 4 | 30 | 22 (37 %) |
+| **All** | 180 | 2 | **11 (6 %)** | 12 | 114 | **41 (23 %)** |
+
 ## Causes in the recent projects
 As found in 0.3.0.
 Files may count in several rows. "Grey" means that the cause is present in a grey file, not that it is the
