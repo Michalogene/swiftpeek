@@ -1333,10 +1333,11 @@ impl Session {
                     #[allow(clippy::cast_possible_truncation)]
                     let anchor = anchor.map(|(x, y)| (x as f32, y as f32));
                     if self.ui.scroll.requests.len() < 100 {
-                        self.ui
-                            .scroll
-                            .requests
-                            .push(crate::scrolling::ScrollRequest { id, anchor, reader });
+                        self.ui.scroll.requests.push(scrolling::ScrollRequest {
+                            id,
+                            anchor,
+                            reader,
+                        });
                     }
                 }
                 HostRequest::OpenUrl(u) => {
