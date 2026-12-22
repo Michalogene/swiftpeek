@@ -191,8 +191,18 @@ impl Interp {
                     if let Some(id) = arg("id").filter(|v| !matches!(v, Value::Nil)).cloned() {
                         let anchor = arg("anchor").and_then(crate::geometry::unit_point_of);
                         let id = self.identity_key(&id);
-                        self.requests
-                            .push(crate::host::HostRequest::ScrollTo { id, anchor });
+                        let reader = match &recv {
+                            Some(Value::Native(n)) => match n.arg("reader") {
+                                Some(Value::Str(r)) => Some(r.to_string()),
+                                _ => None,
+                            },
+                            _ => None,
+                        };
+                        self.requests.push(crate::host::HostRequest::ScrollTo {
+                            id,
+                            anchor,
+                            reader,
+                        });
                     }
                     return Ok(Value::Void);
                 }

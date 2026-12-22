@@ -146,7 +146,8 @@ impl Builder<'_> {
             }
             ("ScrollView", "init") => vec![self.scroll(n, env, &p)],
             ("ScrollViewReader", _) => {
-                let proxy = Value::native("ScrollViewProxy", "init", None, Vec::new());
+                let reader = vec![(Rc::from("reader"), Value::str(&p))];
+                let proxy = Value::native("ScrollViewProxy", "init", None, reader);
                 match n.arg("content").cloned() {
                     Some(f) => {
                         let content = self.interp.call_closure(&f, vec![proxy]);
@@ -770,7 +771,10 @@ impl Builder<'_> {
         };
         let offset = self.ui.scroll_offsets.get(p).copied().unwrap_or((0.0, 0.0));
         let options = env.scroll.as_deref().cloned().unwrap_or_default();
-        let anchor = options.align.unwrap_or((0.0, 0.0));
+        // Content shorter than the view starts at its edge, except in a view that scrolls
+        // both ways, which centres it (iOS 18 Simulator, L46).
+        let rest = if horizontal && vertical { 0.5 } else { 0.0 };
+        let anchor = options.align.unwrap_or((rest, rest));
         let clips = !options.unclipped;
         let id = self.container(
             p,

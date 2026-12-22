@@ -227,6 +227,7 @@ final class ConformanceRunner {
                     "frames": frames,
                 ])
                 log("\(fixture.file) #\(fixture.preview): \(frames.count) frames")
+                logScrollViews(in: window)
                 done()
             }
         }
@@ -403,6 +404,20 @@ final class ConformanceRunner {
 
     private func rect(_ r: CGRect) -> [Double] {
         [Double(r.minX), Double(r.minY), Double(r.width), Double(r.height)]
+    }
+
+    /// Where UIKit says the scroll views are: tells a scroll that did not happen from a
+    /// probe that did not see it.
+    private func logScrollViews(in root: UIView) {
+        var pending = [root]
+        while let view = pending.popLast() {
+            pending.append(contentsOf: view.subviews)
+            if let scroll = view as? UIScrollView {
+                log(
+                    "  scroll \(rect(inWindow: scroll)) offset \(scroll.contentOffset)"
+                        + " content \(scroll.contentSize) inset \(scroll.adjustedContentInset)")
+            }
+        }
     }
 
     private func log(_ message: String) {

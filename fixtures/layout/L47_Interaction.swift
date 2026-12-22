@@ -18,6 +18,7 @@ private struct Tile: View {
 struct CarouselsView: View {
     @State private var none: Int?
     @State private var third: Int? = 3
+    @State private var led: Int? = 3
     @State private var centred: Int? = 3
     @State private var edge = ScrollPosition(edge: .trailing)
 
@@ -28,7 +29,7 @@ struct CarouselsView: View {
             carousel("nearest")
                 .scrollPosition(id: $third)
             carousel("leading")
-                .scrollPosition(id: $third, anchor: .leading)
+                .scrollPosition(id: $led, anchor: .leading)
             carousel("centre")
                 .scrollPosition(id: $centred, anchor: .center)
             carousel("edge")

@@ -409,3 +409,46 @@ struct Picker: View {
         clean(&settled(&mut s));
     });
 }
+
+/// A `ScrollViewProxy` moves the scroll views of its reader only, whatever the identities the
+/// others hold.
+#[test]
+fn a_proxy_moves_the_scroll_views_of_its_reader() {
+    run(|| {
+        let mut s = inline(
+            r#"
+import SwiftUI
+struct Row: View {
+    let name: String
+    let anchor: UnitPoint?
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    ForEach(0..<10) { i in
+                        Color.red.frame(width: 100, height: 30).accessibilityIdentifier("\(name)-\(i)")
+                    }
+                }
+            }
+            .onAppear { if let anchor { proxy.scrollTo(5, anchor: anchor) } }
+        }
+    }
+}
+#Preview {
+    VStack {
+        Row(name: "start", anchor: .leading)
+        Row(name: "still", anchor: nil)
+        Row(name: "end", anchor: .trailing)
+    }
+}
+"#,
+        );
+        let r = settled(&mut s);
+        clean(&r);
+        let at: Vec<f32> = ["start-5", "still-5", "end-5"]
+            .iter()
+            .map(|id| x(&r, id))
+            .collect();
+        assert_eq!(at, [0.0, 500.0, 302.0]);
+    });
+}

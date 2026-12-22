@@ -20,9 +20,10 @@ source: crates/syntax/tests/fixtures.rs
   (: View)
   (var @19:5 @State private none : Int?)
   (var @20:5 @State private third : Int? = 3)
-  (var @21:5 @State private centred : Int? = 3)
-  (var @22:5 @State private edge = (call ScrollPosition (edge: .trailing)))
-  (var @24:5 body : some View
+  (var @21:5 @State private led : Int? = 3)
+  (var @22:5 @State private centred : Int? = 3)
+  (var @23:5 @State private edge = (call ScrollPosition (edge: .trailing)))
+  (var @25:5 body : some View
     (get
       (call VStack
         (spacing: 14)
@@ -30,10 +31,10 @@ source: crates/syntax/tests/fixtures.rs
           (closure
             (call (. (call carousel "rest") scrollPosition) (id: $none))
             (call (. (call carousel "nearest") scrollPosition) (id: $third))
-            (call (. (call carousel "leading") scrollPosition) (id: $third) (anchor: .leading))
+            (call (. (call carousel "leading") scrollPosition) (id: $led) (anchor: .leading))
             (call (. (call carousel "centre") scrollPosition) (id: $centred) (anchor: .center))
             (call (. (call carousel "edge") scrollPosition) $edge))))))
-  (func carousel @39:5 private
+  (func carousel @40:5 private
     (params (_ name : String))
     ->
     some View
@@ -68,9 +69,9 @@ source: crates/syntax/tests/fixtures.rs
             (for: .scrollContent))
           accessibilityIdentifier)
         name))))
-(struct ScrolledListView @56:1
+(struct ScrolledListView @57:1
   (: View)
-  (var @57:5 body : some View
+  (var @58:5 body : some View
     (get
       (call ScrollViewReader
         (trailing
@@ -110,14 +111,14 @@ source: crates/syntax/tests/fixtures.rs
                   "list")
                 onAppear)
               (trailing (closure (call (. proxy scrollTo) 20 (anchor: .center)))))))))))
-(struct DropsView @78:1
+(struct DropsView @79:1
   (: View)
-  (var @79:5 @State private photo : PhotosPickerItem?)
-  (var @80:5 @State private photos : [PhotosPickerItem] = (array))
-  (var @81:5 @State private dropped = "Nothing dropped")
-  (var @82:5 @State private isTargeted = false)
-  (var @83:5 @State private taps = 0)
-  (var @85:5 body : some View
+  (var @80:5 @State private photo : PhotosPickerItem?)
+  (var @81:5 @State private photos : [PhotosPickerItem] = (array))
+  (var @82:5 @State private dropped = "Nothing dropped")
+  (var @83:5 @State private isTargeted = false)
+  (var @84:5 @State private taps = 0)
+  (var @86:5 body : some View
     (get
       (call
         (.

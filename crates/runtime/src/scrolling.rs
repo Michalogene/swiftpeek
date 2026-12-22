@@ -126,11 +126,21 @@ impl Scrolling {
 /// The scroll views of the last build, by identity.
 pub(crate) type Scrolls = BTreeMap<String, ScrollInfo>;
 
+/// A call of `ScrollViewProxy.scrollTo(id, anchor:)`.
+#[derive(Debug, Clone)]
+pub(crate) struct ScrollRequest {
+    /// Key of the identity.
+    pub(crate) id: String,
+    pub(crate) anchor: Option<(f32, f32)>,
+    /// Path of the `ScrollViewReader` of the proxy.
+    pub(crate) reader: Option<String>,
+}
+
 /// What the session keeps about scroll views between builds.
 #[derive(Debug, Default, Clone)]
 pub(crate) struct ScrollState {
-    /// `scrollTo` calls waiting for the next layout: identity key and anchor.
-    pub(crate) requests: Vec<(String, Option<(f32, f32)>)>,
+    /// `scrollTo` calls waiting for the next layout.
+    pub(crate) requests: Vec<ScrollRequest>,
     /// Description of the last position read from (or written to) a `scrollPosition`.
     positions: BTreeMap<String, String>,
     /// Offset put by a `defaultScrollAnchor`: kept there as the content changes, until the
@@ -140,6 +150,12 @@ pub(crate) struct ScrollState {
     pub(crate) moving: BTreeMap<String, (f32, f32)>,
     /// Scroll views moved by the user since the last build.
     pub(crate) moved: BTreeSet<String>,
+}
+
+/// `true` if the view at `path` is the one at `parent` or inside it.
+fn inside(path: &str, parent: &str) -> bool {
+    path.strip_prefix(parent)
+        .is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_alphanumeric()))
 }
 
 #[allow(clippy::cast_possible_truncation)]
@@ -742,9 +758,11 @@ impl Session {
                     self.ui.scroll.anchored.insert(id.clone(), to);
                 }
             }
-            for (key, anchor) in &requests {
-                if let Some(f) = info.find(key) {
-                    to = info.show(f, *anchor, to);
+            for r in &requests {
+                if r.reader.as_ref().is_none_or(|p| inside(&id, p))
+                    && let Some(f) = info.find(&r.id)
+                {
+                    to = info.show(f, r.anchor, to);
                     self.ui.scroll.anchored.remove(&id);
                 }
             }

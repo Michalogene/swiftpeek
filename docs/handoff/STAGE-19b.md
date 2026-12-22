@@ -90,7 +90,8 @@ Against 0.3.0: 216 better, 11 worse. No panic, no timeout.
 Tests: 1 146 in the workspace, all green; fmt and clippy clean.
 Fuzzing, 60 s: `parse` 9 148 inputs, `eval` 2 980, `project` 1 209, `render` 5 838, no failure.
 Startup (`swiftpeek render` of a small screen, median of 30, `survey` profile): 106 → 117 ms (budget 300).
-Executable (`survey` profile): 19.2 → 19.8 MB. SIZE_LINE
+Executable (`survey` profile): 19.2 → 19.8 MB; the release one is
+17.62 MiB in CI (budget 20 MiB), first frame 140 ms, 41 MiB of RAM.
 
 ## Simulator references
 CONF_LINE

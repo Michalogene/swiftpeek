@@ -1,0 +1,14 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 4161  lines: 98
+nodes: 1484 (1004 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     6  struct Tiles
+    19  struct BoundPositionsView
+    60  struct ProxyPositionsView
+    97  #Preview bound
+    98  #Preview proxy
+diagnostics: none

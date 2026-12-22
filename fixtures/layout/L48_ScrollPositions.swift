@@ -1,0 +1,98 @@
+import SwiftUI
+
+/// Stage 19b: when a position given by the program moves a scroll view that has just appeared —
+/// from the first value of a binding, from `onAppear`, from a task.
+
+private struct Tiles: View {
+    let name: String
+    var body: some View {
+        ForEach(0..<10) { i in
+            RoundedRectangle(cornerRadius: 6)
+                .fill(Color(hue: Double(i) / 10, saturation: 0.6, brightness: 0.9))
+                .frame(width: 100, height: 30)
+                .accessibilityIdentifier("\(name)-\(i)")
+        }
+    }
+}
+
+/// `scrollPosition(id:)` and `scrollPosition(_:)`.
+struct BoundPositionsView: View {
+    @State private var first: Int? = 5
+    @State private var lazy: Int? = 5
+    @State private var appeared: Int?
+    @State private var awaited: Int?
+    @State private var byID = ScrollPosition(id: 5)
+    @State private var byIDLater = ScrollPosition(idType: Int.self)
+    @State private var byX = ScrollPosition(x: 300)
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ScrollView(.horizontal) { HStack { Tiles(name: "first") }.scrollTargetLayout() }
+                .scrollPosition(id: $first)
+                .accessibilityIdentifier("first")
+            ScrollView(.horizontal) { LazyHStack { Tiles(name: "lazy") }.scrollTargetLayout() }
+                .scrollPosition(id: $lazy)
+                .frame(height: 30)
+                .accessibilityIdentifier("lazy")
+            ScrollView(.horizontal) { HStack { Tiles(name: "appeared") }.scrollTargetLayout() }
+                .scrollPosition(id: $appeared)
+                .onAppear { appeared = 5 }
+                .accessibilityIdentifier("appeared")
+            ScrollView(.horizontal) { HStack { Tiles(name: "awaited") }.scrollTargetLayout() }
+                .scrollPosition(id: $awaited)
+                .task { awaited = 5 }
+                .accessibilityIdentifier("awaited")
+            ScrollView(.horizontal) { HStack { Tiles(name: "by-id") }.scrollTargetLayout() }
+                .scrollPosition($byID)
+                .accessibilityIdentifier("by-id")
+            ScrollView(.horizontal) { HStack { Tiles(name: "by-id-later") }.scrollTargetLayout() }
+                .scrollPosition($byIDLater)
+                .onAppear { byIDLater.scrollTo(id: 5) }
+                .accessibilityIdentifier("by-id-later")
+            ScrollView(.horizontal) { HStack { Tiles(name: "by-x") }.scrollTargetLayout() }
+                .scrollPosition($byX)
+                .accessibilityIdentifier("by-x")
+        }
+    }
+}
+
+/// `ScrollViewProxy.scrollTo`.
+struct ProxyPositionsView: View {
+    var body: some View {
+        VStack(spacing: 10) {
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) { HStack { Tiles(name: "outside") } }
+                    .onAppear { proxy.scrollTo(5) }
+                    .accessibilityIdentifier("outside")
+            }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) {
+                    HStack { Tiles(name: "inside") }
+                        .onAppear { proxy.scrollTo(5, anchor: .leading) }
+                }
+                .accessibilityIdentifier("inside")
+            }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) { LazyHStack { Tiles(name: "lazily") } }
+                    .frame(height: 30)
+                    .onAppear { proxy.scrollTo(5, anchor: .leading) }
+                    .accessibilityIdentifier("lazily")
+            }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) { HStack { Tiles(name: "task") } }
+                    .task { proxy.scrollTo(5, anchor: .leading) }
+                    .accessibilityIdentifier("task")
+            }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) { HStack { Tiles(name: "queued") } }
+                    .onAppear {
+                        DispatchQueue.main.async { proxy.scrollTo(5, anchor: .center) }
+                    }
+                    .accessibilityIdentifier("queued")
+            }
+        }
+    }
+}
+
+#Preview("bound") { BoundPositionsView() }
+#Preview("proxy") { ProxyPositionsView() }

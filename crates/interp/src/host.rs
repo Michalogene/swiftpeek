@@ -44,6 +44,8 @@ pub enum HostRequest {
         id: String,
         /// `anchor:` (`None`: the smallest move that shows the view).
         anchor: Option<(f64, f64)>,
+        /// Path of the `ScrollViewReader` of the proxy: only the scroll views inside move.
+        reader: Option<String>,
     },
 }
 

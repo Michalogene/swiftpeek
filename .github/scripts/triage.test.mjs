@@ -59,7 +59,8 @@ test("the generated docs give the known names", () => {
   assert.match(known.get("NavigationStack"), /supported view/);
   assert.match(known.get("sheet"), /supported modifier/);
   assert.match(known.get("MapKit"), /module is unsupported/);
-  assert.match(known.get("PhotosPicker"), /stub of `PhotosUI`/);
+  assert.match(known.get("PhotosPicker"), /supported view/);
+  assert.match(known.get("Marker"), /stub of `MapKit`/);
   assert.match(known.get("heart.fill"), /Phosphor's `heart`/);
   assert.match(known.get("iphone-air"), /device/);
 });

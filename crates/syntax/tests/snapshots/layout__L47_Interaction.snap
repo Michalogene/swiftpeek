@@ -1,17 +1,17 @@
 ---
 source: crates/syntax/tests/fixtures.rs
 ---
-bytes: 5478  lines: 141
-nodes: 1883 (1260 named)
+bytes: 5513  lines: 142
+nodes: 1904 (1274 named)
 errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
 top-level:
      1  import SwiftUI
      2  import PhotosUI
      7  struct Tile
     18  struct CarouselsView
-    56  struct ScrolledListView
-    78  struct DropsView
-   139  #Preview carousels
-   140  #Preview list
-   141  #Preview drops
+    57  struct ScrolledListView
+    79  struct DropsView
+   140  #Preview carousels
+   141  #Preview list
+   142  #Preview drops
 diagnostics: none

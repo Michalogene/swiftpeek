@@ -81,6 +81,8 @@ extension ConformanceFixtures {
         fixture_layout_L47_Interaction_0,
         fixture_layout_L47_Interaction_1,
         fixture_layout_L47_Interaction_2,
+        fixture_layout_L48_ScrollPositions_0,
+        fixture_layout_L48_ScrollPositions_1,
     ]
 }
 

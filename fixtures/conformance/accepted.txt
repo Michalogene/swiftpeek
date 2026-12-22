@@ -30,6 +30,7 @@ layout/L26_Symbols.swift star-large [iphone-16e] centred content off the pixel g
 
 # Decision (Stage 11c): a leaf that ignores the safe area reports the frame it draws.
 layout/L12_SafeArea.swift background SwiftUI's geometry keeps the safe-area layout frame of a leaf that ignores the safe area; SwiftPeek's UI tree reports the drawn (extended) frame on purpose (ADR-0016 §8)
+layout/L46_ScrollSizing.swift scroll the same for a scroll view that ignores the safe area under the navigation bar: its content is where the simulator puts it, only the reported frame is the drawn one
 
 # Open rules that the current fixtures cannot pin down (pointers for Stage 12).
 layout/L24_PlainList.swift inbox a badged list row's identifier covers the whole row content (362 pt wide, 22 pt high) in SwiftUI; SwiftPeek identifies the label inside it
