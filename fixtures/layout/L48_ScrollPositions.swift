@@ -94,5 +94,65 @@ struct ProxyPositionsView: View {
     }
 }
 
+/// The same with explicit identities, and later than the first frame. The rows carry no
+/// identifier: only the offsets of the scroll views count.
+struct ExplicitPositionsView: View {
+    @State private var first: Int? = 5
+    @State private var later: Int?
+
+    private func tile(_ i: Int) -> some View {
+        RoundedRectangle(cornerRadius: 6)
+            .fill(Color(hue: Double(i) / 10, saturation: 0.6, brightness: 0.9))
+            .frame(width: 100, height: 30)
+    }
+
+    private func afterwards(_ action: @escaping () -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: action)
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) { HStack { ForEach(0..<10) { i in tile(i).id(i) } } }
+                    .onAppear { proxy.scrollTo(5, anchor: .leading) }
+                    .accessibilityIdentifier("id-appear")
+            }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) { HStack { ForEach(0..<10) { i in tile(i) } } }
+                    .onAppear { afterwards { proxy.scrollTo(5, anchor: .leading) } }
+                    .accessibilityIdentifier("implicit-later")
+            }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) { HStack { ForEach(0..<10) { i in tile(i).id(i) } } }
+                    .onAppear { afterwards { proxy.scrollTo(5, anchor: .leading) } }
+                    .accessibilityIdentifier("id-later")
+            }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) { LazyHStack { ForEach(0..<10) { i in tile(i) } } }
+                    .frame(height: 30)
+                    .onAppear { afterwards { proxy.scrollTo(5, anchor: .leading) } }
+                    .accessibilityIdentifier("lazy-later")
+            }
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal) { HStack { Tiles(name: "probed") } }
+                    .onAppear { afterwards { proxy.scrollTo(5, anchor: .leading) } }
+                    .accessibilityIdentifier("probed")
+            }
+            ScrollView(.horizontal) {
+                HStack { ForEach(0..<10) { i in tile(i).id(i) } }.scrollTargetLayout()
+            }
+            .scrollPosition(id: $first)
+            .accessibilityIdentifier("bound-first")
+            ScrollView(.horizontal) {
+                HStack { ForEach(0..<10) { i in tile(i).id(i) } }.scrollTargetLayout()
+            }
+            .scrollPosition(id: $later)
+            .onAppear { afterwards { later = 5 } }
+            .accessibilityIdentifier("bound-later")
+        }
+    }
+}
+
 #Preview("bound") { BoundPositionsView() }
 #Preview("proxy") { ProxyPositionsView() }
+#Preview("explicit") { ExplicitPositionsView() }

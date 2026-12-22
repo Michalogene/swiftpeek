@@ -225,5 +225,163 @@ source: crates/syntax/tests/fixtures.rs
                               (trailing (closure (call (. proxy scrollTo) 5 (anchor: .center))))))))
                       accessibilityIdentifier)
                     "queued"))))))))))
+(struct ExplicitPositionsView @99:1
+  (: View)
+  (var @100:5 @State private first : Int? = 5)
+  (var @101:5 @State private later : Int?)
+  (func tile @103:5 private
+    (params (_ i : Int))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call
+            (. (call RoundedRectangle (cornerRadius: 6)) fill)
+            (call Color (hue: (/ (call Double i) 10)) (saturation: 0.6) (brightness: 0.9)))
+          frame)
+        (width: 100)
+        (height: 30))))
+  (func afterwards @109:5 private
+    (params (_ action @escaping : () -> Void))
+    (body
+      (call (. (. DispatchQueue main) asyncAfter) (deadline: (+ (call .now) 0.2)) (execute: action))))
+  (var @113:5 body : some View
+    (get
+      (call VStack
+        (spacing: 10)
+        (trailing
+          (closure
+            (call ScrollViewReader
+              (trailing
+                (closure
+                  (params (proxy))
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call ScrollView .horizontal
+                            (trailing
+                              (closure
+                                (call HStack
+                                  (trailing
+                                    (closure (call ForEach (..< 0 10) (trailing (closure (params (i)) (call (. (call tile i) id) i))))))))))
+                          onAppear)
+                        (trailing (closure (call (. proxy scrollTo) 5 (anchor: .leading)))))
+                      accessibilityIdentifier)
+                    "id-appear"))))
+            (call ScrollViewReader
+              (trailing
+                (closure
+                  (params (proxy))
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call ScrollView .horizontal
+                            (trailing
+                              (closure
+                                (call HStack
+                                  (trailing (closure (call ForEach (..< 0 10) (trailing (closure (params (i)) (call tile i))))))))))
+                          onAppear)
+                        (trailing
+                          (closure (call afterwards (trailing (closure (call (. proxy scrollTo) 5 (anchor: .leading))))))))
+                      accessibilityIdentifier)
+                    "implicit-later"))))
+            (call ScrollViewReader
+              (trailing
+                (closure
+                  (params (proxy))
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call ScrollView .horizontal
+                            (trailing
+                              (closure
+                                (call HStack
+                                  (trailing
+                                    (closure (call ForEach (..< 0 10) (trailing (closure (params (i)) (call (. (call tile i) id) i))))))))))
+                          onAppear)
+                        (trailing
+                          (closure (call afterwards (trailing (closure (call (. proxy scrollTo) 5 (anchor: .leading))))))))
+                      accessibilityIdentifier)
+                    "id-later"))))
+            (call ScrollViewReader
+              (trailing
+                (closure
+                  (params (proxy))
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call ScrollView .horizontal
+                                (trailing
+                                  (closure
+                                    (call LazyHStack
+                                      (trailing (closure (call ForEach (..< 0 10) (trailing (closure (params (i)) (call tile i))))))))))
+                              frame)
+                            (height: 30))
+                          onAppear)
+                        (trailing
+                          (closure (call afterwards (trailing (closure (call (. proxy scrollTo) 5 (anchor: .leading))))))))
+                      accessibilityIdentifier)
+                    "lazy-later"))))
+            (call ScrollViewReader
+              (trailing
+                (closure
+                  (params (proxy))
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call ScrollView .horizontal
+                            (trailing (closure (call HStack (trailing (closure (call Tiles (name: "probed"))))))))
+                          onAppear)
+                        (trailing
+                          (closure (call afterwards (trailing (closure (call (. proxy scrollTo) 5 (anchor: .leading))))))))
+                      accessibilityIdentifier)
+                    "probed"))))
+            (call
+              (.
+                (call
+                  (.
+                    (call ScrollView .horizontal
+                      (trailing
+                        (closure
+                          (call
+                            (.
+                              (call HStack
+                                (trailing
+                                  (closure (call ForEach (..< 0 10) (trailing (closure (params (i)) (call (. (call tile i) id) i)))))))
+                              scrollTargetLayout)))))
+                    scrollPosition)
+                  (id: $first))
+                accessibilityIdentifier)
+              "bound-first")
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call ScrollView .horizontal
+                          (trailing
+                            (closure
+                              (call
+                                (.
+                                  (call HStack
+                                    (trailing
+                                      (closure (call ForEach (..< 0 10) (trailing (closure (params (i)) (call (. (call tile i) id) i)))))))
+                                  scrollTargetLayout)))))
+                        scrollPosition)
+                      (id: $later))
+                    onAppear)
+                  (trailing (closure (call afterwards (trailing (closure (= later 5)))))))
+                accessibilityIdentifier)
+              "bound-later")))))))
 (#Preview "bound" (trailing (closure (call BoundPositionsView))))
 (#Preview "proxy" (trailing (closure (call ProxyPositionsView))))
+(#Preview "explicit" (trailing (closure (call ExplicitPositionsView))))
