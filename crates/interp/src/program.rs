@@ -10,6 +10,7 @@ use std::sync::{Arc, OnceLock};
 use swiftpeek_api::{ParamSpec, Ty};
 use swiftpeek_index::ProjectIndex;
 use swiftpeek_syntax::ast::{self, Decl, DeclKind, Stmt, StmtKind, TypeDeclKind};
+use swiftpeek_syntax::visit::{Visitor, walk_decl, walk_expr, walk_stmt};
 use swiftpeek_syntax::{ParsedFile, Span, parse_file};
 
 use crate::value::Str;
@@ -84,7 +85,7 @@ impl Wrapper {
             "Namespace" => Self::Namespace,
             "GestureState" => Self::GestureState,
             "ScaledMetric" => Self::ScaledMetric,
-            "Query" => Self::Query,
+            "Query" | "FetchRequest" => Self::Query,
             _ => return None,
         })
     }
@@ -329,6 +330,9 @@ pub struct TypeDef {
     pub inits: Vec<Rc<InitDef>>,
     /// Structs: the memberwise initializer exists (no `init` in the declaration body).
     pub memberwise: bool,
+    /// The declaration body has initializers. Those of extensions leave a class the ones it
+    /// inherits and its implicit `init()`.
+    pub own_inits: bool,
     /// Enum cases in order.
     pub cases: Vec<Rc<CaseDef>>,
     /// Raw-value type of an enum (`String`, `Int`).
@@ -396,6 +400,56 @@ pub struct Program {
     locals: BTreeMap<(FileId, u32), Str>,
     /// Names only a scope resolves: local types and generic parameters.
     pub(crate) scoped_names: BTreeSet<Str>,
+}
+
+/// The types declared in a body, with the block each one stands in, and the other names
+/// for types: generic parameters of its local functions, type aliases. The bodies of these types look for their own.
+#[derive(Default)]
+struct LocalTypes {
+    block: u32,
+    types: Vec<(u32, Decl)>,
+    names: Vec<Str>,
+}
+
+impl LocalTypes {
+    fn block(&mut self, start: u32, walk: impl FnOnce(&mut Self)) {
+        let outer = std::mem::replace(&mut self.block, start);
+        walk(self);
+        self.block = outer;
+    }
+}
+
+impl Visitor for LocalTypes {
+    fn visit_decl(&mut self, decl: &Decl) {
+        match &decl.kind {
+            DeclKind::Type(t) if t.kind == TypeDeclKind::Extension => {}
+            DeclKind::Type(_) => self.types.push((self.block, decl.clone())),
+            DeclKind::Func(f) => {
+                let names = f.generics.iter().map(|g| Rc::from(g.name.as_str()));
+                self.names.extend(names);
+                self.block(decl.span.start, |v| walk_decl(v, decl));
+            }
+            DeclKind::TypeAlias(a) => self.names.push(Rc::from(a.name.as_str())),
+            _ => walk_decl(self, decl),
+        }
+    }
+
+    fn visit_stmt(&mut self, stmt: &Stmt) {
+        match &stmt.kind {
+            StmtKind::Decl(_) | StmtKind::Expr(_) | StmtKind::Return(_) => walk_stmt(self, stmt),
+            _ => self.block(stmt.span.start, |v| walk_stmt(v, stmt)),
+        }
+    }
+
+    fn visit_expr(&mut self, expr: &ast::Expr) {
+        if matches!(expr.kind, ast::ExprKind::Closure(_)) {
+            self.block(expr.span.start, |v| walk_expr(v, expr));
+        } else {
+            walk_expr(self, expr);
+        }
+    }
+
+    fn visit_type(&mut self, _: &ast::Type) {}
 }
 
 /// Separates a name from the number that tells homonyms apart in type, variable and alias
@@ -704,7 +758,8 @@ impl Program {
 }
 
 /// The interpreter prelude: several files, so that they are parsed in parallel.
-const PRELUDE: [(&str, &str); 13] = [
+const PRELUDE: [(&str, &str); 17] = [
+    ("<prelude>/coredata", include_str!("prelude/coredata.swift")),
     ("<prelude>/core", include_str!("prelude/core.swift")),
     ("<prelude>/coding", include_str!("prelude/coding.swift")),
     (
@@ -727,8 +782,14 @@ const PRELUDE: [(&str, &str); 13] = [
         "<prelude>/publishers",
         include_str!("prelude/publishers.swift"),
     ),
+    (
+        "<prelude>/interaction",
+        include_str!("prelude/interaction.swift"),
+    ),
     ("<prelude>/drawing", include_str!("prelude/drawing.swift")),
     ("<prelude>/graphics", include_str!("prelude/graphics.swift")),
+    ("<prelude>/devices", include_str!("prelude/devices.swift")),
+    ("<prelude>/regex", include_str!("prelude/regex.swift")),
     ("<prelude>/uikit", include_str!("prelude/uikit.swift")),
 ];
 
@@ -930,6 +991,10 @@ impl Build {
                     let Some(name) = binding.pattern.binding_name() else {
                         continue;
                     };
+                    self.local_types_in(file, None, binding.init.as_ref());
+                    for body in binding.accessors.iter().filter_map(|a| a.body.as_ref()) {
+                        self.local_types(file, None, &body.stmts);
+                    }
                     let mut name: Str = Rc::from(name);
                     if let Some(first) = self.vars.get(&name) {
                         let first = (first.file, first.private);
@@ -1138,43 +1203,52 @@ impl Build {
         }
     }
 
-    /// Declares the types written inside a body. They are members of a nameless frame nested
-    /// in `owner`, so that they see each other and the members of `owner`; the body names
-    /// them through its scope (`Interp::exec_decl`).
+    /// Declares the types written inside a body, at any depth ([`LocalTypes`]). They are
+    /// members of a nameless frame nested in `owner`, so that they see each other and the
+    /// members of `owner`; the body names them through its scope (`Interp::exec_decl`).
     fn local_types(&mut self, file: FileId, owner: Option<&Str>, stmts: &[Stmt]) {
-        let mut frame: Option<Str> = None;
+        let mut found = LocalTypes::default();
         for s in stmts {
-            let StmtKind::Decl(d) = &s.kind else {
-                continue;
-            };
-            match &d.kind {
-                DeclKind::Func(f) => {
-                    self.note_generics(&f.generics);
-                    if let Some(b) = &f.body {
-                        self.local_types(file, owner, &b.stmts);
-                    }
-                }
-                DeclKind::Type(t) if t.kind != TypeDeclKind::Extension => {
-                    let frame = frame.get_or_insert_with(|| {
-                        let dot = if owner.is_some() { "." } else { "" };
-                        let owner = owner.map_or("", |o| &**o);
-                        Rc::from(format!("{owner}{dot}{HOMONYM}{file}{:010}", s.span.start))
-                    });
-                    let frame = Rc::clone(frame);
-                    self.types.entry(Rc::clone(&frame)).or_insert_with(|| {
-                        let mut b = TypeBuilder::new(file, d.span);
-                        b.parent = owner.cloned();
-                        b
-                    });
-                    self.type_decl(file, d, t, Some(&frame));
-                    self.scoped_names.insert(Rc::from(t.name.as_str()));
-                    self.locals.insert(
-                        (file, d.span.start),
-                        Rc::from(format!("{frame}.{}", t.name.name)),
-                    );
-                }
-                _ => {}
+            found.visit_stmt(s);
+        }
+        self.declare_locals(file, owner, found);
+    }
+
+    /// [`Self::local_types`] of the closures in an initial value.
+    fn local_types_in(&mut self, file: FileId, owner: Option<&Str>, value: Option<&ast::Expr>) {
+        let Some(value) = value else { return };
+        let mut found = LocalTypes::default();
+        found.visit_expr(value);
+        self.declare_locals(file, owner, found);
+    }
+
+    fn declare_locals(&mut self, file: FileId, owner: Option<&Str>, found: LocalTypes) {
+        self.scoped_names.extend(found.names);
+        for (block, d) in found.types {
+            let DeclKind::Type(t) = &d.kind else { continue };
+            let dot = if owner.is_some() { "." } else { "" };
+            let prefix = owner.map_or("", |o| &**o);
+            let frame_at = |at: u32| format!("{prefix}{dot}{HOMONYM}{file}{at:010}");
+            let mut frame = frame_at(block);
+            if self
+                .types
+                .contains_key(&*format!("{frame}.{}", t.name.name))
+            {
+                // The same name in two closures of a statement.
+                frame = frame_at(d.span.start);
             }
+            let frame: Str = Rc::from(frame);
+            self.types.entry(Rc::clone(&frame)).or_insert_with(|| {
+                let mut b = TypeBuilder::new(file, d.span);
+                b.parent = owner.cloned();
+                b
+            });
+            self.type_decl(file, &d, t, Some(&frame));
+            self.scoped_names.insert(Rc::from(t.name.as_str()));
+            self.locals.insert(
+                (file, d.span.start),
+                Rc::from(format!("{frame}.{}", t.name.name)),
+            );
         }
     }
 
@@ -1221,6 +1295,7 @@ impl Build {
                     if in_protocol && !computed {
                         continue; // requirement
                     }
+                    self.local_types_in(file, Some(owner), binding.init.as_ref());
                     for a in &binding.accessors {
                         if let Some(body) = &a.body {
                             self.local_types(file, Some(owner), &body.stmts);
@@ -1634,7 +1709,21 @@ impl Build {
                 .find(|i| {
                     matches!(
                         &***i,
-                        "String" | "Int" | "Double" | "Character" | "Float" | "UInt" | "Int8"
+                        "String"
+                            | "Int"
+                            | "Double"
+                            | "Character"
+                            | "Float"
+                            | "CGFloat"
+                            | "UInt"
+                            | "Int8"
+                            | "Int16"
+                            | "Int32"
+                            | "Int64"
+                            | "UInt8"
+                            | "UInt16"
+                            | "UInt32"
+                            | "UInt64"
                     )
                 })
                 .cloned()
@@ -1673,6 +1762,7 @@ impl Build {
             statics: b.statics.clone(),
             inits: b.inits.clone(),
             memberwise: b.kind == TypeDeclKind::Struct && !b.init_in_body,
+            own_inits: b.init_in_body,
             cases: b.cases.clone(),
             raw_type,
             is_view,

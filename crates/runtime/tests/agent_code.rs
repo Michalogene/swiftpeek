@@ -1,12 +1,13 @@
 //! Screens written by an agent that did not know this project (`fixtures/agent-code/`, not
-//! edited to fit the engine): each one renders, and what it still reports is a snapshot.
+//! edited to fit the engine): each one renders, and what it still reports is a snapshot (every
+//! severity; the goldens are in `src/tests.rs`).
 
 #![allow(clippy::unwrap_used)]
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use swiftpeek_index::{ProjectIndex, Severity};
+use swiftpeek_index::ProjectIndex;
 use swiftpeek_runtime::{Assets, RenderOptions, Session};
 
 fn repo() -> PathBuf {
@@ -48,7 +49,8 @@ fn agent_screens_render_with_known_diagnostics() {
             let mut lines: Vec<String> = r
                 .diagnostics
                 .iter()
-                .filter(|d| d.severity >= Severity::Warning)
+                // `import.partial` says nothing about a screen.
+                .filter(|d| d.code != "import.partial")
                 .map(|d| format!("  {}: {}", d.code, d.message))
                 .collect();
             lines.sort();

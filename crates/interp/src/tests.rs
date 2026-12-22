@@ -11,6 +11,7 @@ mod data;
 mod faults;
 mod foundation;
 mod lang;
+mod matching;
 mod real_code;
 mod state;
 mod strings;

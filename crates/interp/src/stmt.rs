@@ -525,11 +525,21 @@ impl Interp {
                 if top_level && self.prog.funcs.contains_key(f.name.as_str()) {
                     return Ok(());
                 }
-                let def = crate::program::local_func_def(ctx.file, d, f);
+                let mut defs = vec![crate::program::local_func_def(ctx.file, d, f)];
+                // Overloads: `func next(delay:)` then `func next(percentage:)` in one body.
+                if let Some((Value::Func(first), _)) = ctx.scope.take_here(f.name.as_str())
+                    && let Func::User {
+                        defs: first,
+                        recv: None,
+                        ..
+                    } = &*first
+                {
+                    defs.splice(0..0, first.iter().cloned());
+                }
                 ctx.scope.define(
                     f.name.as_str(),
                     Value::Func(Rc::new(Func::User {
-                        defs: Rc::from(vec![def].into_boxed_slice()),
+                        defs: Rc::from(defs.into_boxed_slice()),
                         recv: None,
                         env: Some(Rc::clone(&ctx.scope)),
                     })),
@@ -540,6 +550,13 @@ impl Interp {
                 if !top_level && let Some(def) = self.prog.local_type(ctx.file, d.span.start) {
                     let def = Value::Type(crate::value::TypeRef::User(Rc::clone(def)));
                     ctx.scope.define(t.name.as_str(), def);
+                }
+                Ok(())
+            }
+            DeclKind::TypeAlias(a) => {
+                if !top_level {
+                    let ty = self.resolve_type(&Ty::from_ast(&a.ty), ctx);
+                    ctx.scope.define(a.name.as_str(), Value::Type(ty));
                 }
                 Ok(())
             }

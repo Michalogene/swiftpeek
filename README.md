@@ -9,7 +9,7 @@ No Mac, no WSL, no cloud, no Swift toolchain: one portable `swiftpeek.exe` (17 M
   and lets you tap, scroll and type.
 - A built-in **MCP server**: Claude Code, Cursor or Codex can take screenshots (light and dark),
   read the UI tree, tap, type, navigate and read diagnostics — on the same window you see.
-- It **never refuses to preview**: what it does not understand (`import UIKit`, `Map`, a missing
+- It **never refuses to preview**: what it does not understand (UIKit views, `Map`, a missing
   image…) renders as a clean placeholder with a structured diagnostic.
 
 How: an error-tolerant Swift parser feeds an interpreter for the slice of Swift that UI code

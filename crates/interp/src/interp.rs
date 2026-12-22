@@ -53,6 +53,10 @@ pub struct Config {
     pub size_category: String,
     /// `compact` or `regular` (`@Environment(\.horizontalSizeClass)`).
     pub horizontal_size_class: String,
+    /// Size of the screen in points (`UIScreen.main.bounds`).
+    pub screen: (f64, f64),
+    /// Pixels per point (`UIScreen.main.scale`).
+    pub screen_scale: f64,
     /// `compact` or `regular` (`@Environment(\.verticalSizeClass)`).
     pub vertical_size_class: String,
     /// The locale numbers and dates are formatted in (`@Environment(\.locale)`,
@@ -73,6 +77,8 @@ impl Default for Config {
             dynamic_type: "large".to_owned(),
             size_category: "large".to_owned(),
             horizontal_size_class: "compact".to_owned(),
+            screen: (402.0, 874.0),
+            screen_scale: 3.0,
             vertical_size_class: "regular".to_owned(),
             locale: &crate::locale::EN_US,
             right_to_left: false,
@@ -161,6 +167,11 @@ pub struct Interp {
     pub(crate) jobs: Vec<crate::host::Job>,
     /// Repeating timers: they tick when the session moves its clock forward.
     pub(crate) ticks: Vec<crate::observe::Ticks>,
+    /// Compiled regular expressions, by pattern and flags.
+    /// Images inside strings, with their description ([`Self::inline_image`]).
+    pub(crate) inline_images: Vec<(String, Value)>,
+    pub(crate) live_preview: Option<crate::LivePreview>,
+    pub(crate) regexes: BTreeMap<(Str, Str), Rc<Result<crate::regex::Regex, String>>>,
     pub(crate) next_ticks: i64,
     /// The publishers of `@Published` properties and of `objectWillChange` in use, by object
     /// and name.
@@ -277,6 +288,9 @@ impl Interp {
             clock: 0.0,
             jobs: Vec::new(),
             ticks: Vec::new(),
+            inline_images: Vec::new(),
+            live_preview: None,
+            regexes: BTreeMap::new(),
             next_ticks: 0,
             published: BTreeMap::new(),
             received: Vec::new(),

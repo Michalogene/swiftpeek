@@ -810,7 +810,12 @@ impl Slot {
                 (1, None) => self.tap(&target),
                 _ => self.press(&target, count, duration),
             },
-            Command::Drag { from, to, steps } => self.drag(&from, &to, steps),
+            Command::Drag {
+                from,
+                to,
+                steps,
+                hold,
+            } => self.drag(&from, &to, steps, hold),
             Command::TypeText {
                 target,
                 text,
@@ -1370,12 +1375,17 @@ impl Slot {
         };
         let nodes = candidates(a, target)?;
         let node = one(a, target, &nodes, &nodes, "an element")?;
-        let f = a.rendered.frames.get(node).copied().unwrap_or_default();
+        // The middle of what shows: a finger stays on the screen.
+        let shown = a.rendered.visible_frames().get(node).copied().flatten();
+        let f = shown
+            .or_else(|| a.rendered.frames.get(node).copied())
+            .unwrap_or_default();
         Ok(Point::new(f.x + f.width / 2.0, f.y + f.height / 2.0))
     }
 
-    /// Drags a finger from `from` to `to` in `steps` moves (default: one per 10 pt).
-    fn drag(&mut self, from: &Target, to: &DragTo, steps: Option<u32>) -> Outcome {
+    /// Drags a finger from `from` to `to` in `steps` moves (default: one per 10 pt), after it
+    /// rested `hold` seconds.
+    fn drag(&mut self, from: &Target, to: &DragTo, steps: Option<u32>, hold: f64) -> Outcome {
         let start = match self.drag_point(from) {
             Ok(p) => p,
             Err(e) => return e,
@@ -1394,7 +1404,9 @@ impl Slot {
             "from": { "x": start.x, "y": start.y },
             "to": { "x": end.x, "y": end.y },
         });
-        self.act(Some(brief), move |a| Ok(a.session.swipe(start, end, steps)))
+        self.act(Some(brief), move |a| {
+            Ok(a.session.swipe_held(start, end, steps, hold))
+        })
     }
 
     fn type_text(
@@ -2059,8 +2071,13 @@ impl Slot {
 pub enum Input {
     /// A click.
     Tap(Point),
-    /// The button went down and the mouse started moving (a touch begins at `0`).
-    TouchBegin(Point),
+    /// The button went down and the mouse started moving (a touch begins at `at`).
+    TouchBegin {
+        /// Position.
+        at: Point,
+        /// How long the button was down before the mouse moved, in seconds.
+        held: f64,
+    },
     /// The button went up after a drag (the touch ends at `0`).
     TouchEnd(Point),
     /// The button was held without moving for `seconds` (a long press at `at`).
@@ -2142,7 +2159,9 @@ impl Slot {
         }
         match input {
             Input::Tap(p) => self.tap(&Target::Point { x: p.x, y: p.y }),
-            Input::TouchBegin(p) => self.act(None, |a| Ok(a.session.touch_begin(p))),
+            Input::TouchBegin { at, held } => {
+                self.act(None, |a| Ok(a.session.touch_begin_held(at, held)))
+            }
             Input::TouchEnd(p) => self.act(None, |a| Ok(a.session.touch_end(p))),
             Input::LongPress { at, seconds } => self.act(None, |a| {
                 Ok(a.session.long_press_at(at, seconds * 1000.0) || a.session.tap_at(at))

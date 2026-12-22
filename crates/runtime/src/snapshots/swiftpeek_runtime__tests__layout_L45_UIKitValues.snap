@@ -2,8 +2,8 @@
 source: crates/runtime/src/tests.rs
 expression: r.layout_dump()
 ---
-UIKitValuesView @ 0 20 375×647
-  ScrollView #scroll @ 0 20 375×647
+UIKitValuesView @ 17.5 20 340×647
+  ScrollView #scroll @ 17.5 20 340×647
     .contentMargins @ 17.5 20 340×448.5
       VStack @ 47.5 50 280×388.5
         VStack(spacing: 10) @ 47.5 50 280×388.5

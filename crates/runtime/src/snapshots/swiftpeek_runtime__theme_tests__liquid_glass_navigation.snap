@@ -97,7 +97,7 @@ NavigationGallery @ 0 62 402×778
                                       Text("Link") @ 32 527.67 31×20.33
                                     Image(systemName: "chevron.right") @ 360 531 10×13.67
                             SectionBackground(cornerRadius: 26) @ 16 459.67 370×104
-              ListBackground @ 0 228 402×514
+              ListBackground @ 0 0 402×874
           BottomBar @ 0 742 402×49
             .padding @ 0 742.67 402×48
               HStack @ 16 742.67 370×48
@@ -112,7 +112,7 @@ NavigationGallery @ 0 62 402×778
                   .shadow @ 156 742.67 90.33×48
                     Glass @ 156 742.67 90.33×48
                 Spacer @ 246.33 766.67 139.67×0
-        NavigationBackground @ 0 0 402×791
+        NavigationBackground @ 0 0 402×874
     .background @ 0 791 402×49
       TabBar @ 0 791 402×49
         .glassEffect @ 64 791 274×62

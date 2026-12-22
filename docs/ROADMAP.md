@@ -33,8 +33,8 @@ and the prompt of the next part.
 | 18a | Real code: data (`Data`, JSON, `Decimal`, formatters, inert services) | v0.4 | ✅ done |
 | 18b | Real code: state (SwiftData, `@Entry`, Combine) | v0.4 | ✅ done |
 | 19a | Real code: drawing | v0.4 | ✅ done |
-| 19b | Real code: interaction, first causes of the survey | v0.4 | next |
-| 20a | Check on code never seen | v0.4 | — |
+| 19b | Real code: interaction, first causes of the survey | v0.4 | ✅ done |
+| 20a | Check on code never seen | v0.4 | next |
 | 20b | Release v0.4 | v0.4 | — |
 
 ## v0.1 acceptance criteria (the target of stages 1–9)
@@ -45,7 +45,8 @@ and the prompt of the next part.
    buttons, navigates forth and back, and verifies the results.
 2. **Unsupported APIs** (`fixtures/acceptance/02_unsupported_apis`): `import UIKit`,
    `import MapKit`, a `Map()` view and a missing image asset. The screen renders, stays
-   interactive, never crashes, and MCP reports structured warnings.
+   interactive, never crashes, and MCP reports structured warnings. (Since Stage 19b, `UIKit` is a
+   partial module: the import itself is an info and its views warn, ADR-0033.)
 
 Both scenarios run as automated end-to-end tests (headless) **and** are checked live with
 Claude Code against the real window at Stage 9.

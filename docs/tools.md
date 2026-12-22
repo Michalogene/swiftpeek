@@ -98,12 +98,13 @@ Scroll a ScrollView or List: by direction (down reveals content below) and amoun
 | `to` | **target** | no | Scroll until this element is visible. |
 
 ## `drag`
-Drag a finger from an element (its centre) or a point to another element or point, or by a distance: drives DragGesture (onChanged on every step, then onEnded; @GestureState resets), scrolls the scroll view under the finger otherwise, and a pull of 60 pt or more on a scroll view at its top runs refreshable. Each step is one frame of virtual time. Answers like tap.
+Drag a finger from an element (its centre) or a point to another element or point, or by a distance: drives DragGesture (onChanged on every step, then onEnded; @GestureState resets), scrolls the scroll view under the finger otherwise, and a pull of 60 pt or more on a scroll view at its top runs refreshable. With hold 0.5, lifts a draggable view (gestures: draggable / onDrag in the UI tree) and drops it where the finger ends (dropDestination / onDrop). Each step is one frame of virtual time. Answers like tap.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `from` | **target** | yes | Where the finger goes down. |
 | `by` | object (`dx`, `dy`) | no | Instead of to: the distance in points (positive dy moves down). |
+| `hold` | number, 0 to 10 | no | Seconds the finger rests before it moves; 0.5 or more lifts a draggable view (drag and drop). Default 0. |
 | `screenshot` | boolean | no | Also return a PNG screenshot of the resulting state (saves a round trip). |
 | `session` | string | no | The session to act on ("s1", returned by open\_preview). Default: the session opened last. |
 | `steps` | integer, 1 to 120 | no | Moves along the way. Default: one per 10 pt, 2 to 30. |
@@ -133,7 +134,7 @@ Change the device, its orientation, the appearance (light / dark), the Dynamic T
 | `theme` | `auto`, `ios18`, `ios26` | no | iOS look of the bars and controls: `ios26` (Liquid Glass, approximated without blur) or `ios18`; `auto` (default) follows the device (iOS 26 on the iPhone 17 family and Air). |
 
 ## `get_diagnostics`
-Structured diagnostics of the project and the current render: code, severity, category, message, file, range (1-based lines and columns), hint, and the ref of the element they concern. Unsupported APIs (UIKit, MapKit…), missing assets and runtime faults are reported here while the rest of the screen keeps rendering. Category hig holds Human Interface Guidelines checks of the screen as rendered (touch targets under 44×44 pt, content under the Dynamic Island / status bar / home indicator, offscreen content, low text contrast measured on the pixels, truncated text, overlaps), each with the element ref and the frame concerned; they are computed when asked for here, not in action diffs.
+Structured diagnostics of the project and the current render: code, severity, category, message, file, range (1-based lines and columns), hint, and the ref of the element they concern. Unsupported APIs (UIKit views, MapKit…), missing assets and runtime faults are reported here while the rest of the screen keeps rendering. Category hig holds Human Interface Guidelines checks of the screen as rendered (touch targets under 44×44 pt, content under the Dynamic Island / status bar / home indicator, offscreen content, low text contrast measured on the pixels, truncated text, overlaps), each with the element ref and the frame concerned; they are computed when asked for here, not in action diffs.
 
 | Argument | Type | Required | Description |
 |---|---|---|---|

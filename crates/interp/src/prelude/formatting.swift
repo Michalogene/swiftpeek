@@ -26,6 +26,23 @@ extension String {
     }
 }
 
+extension Date {
+    mutating func addTimeInterval(_ interval: TimeInterval) { self = addingTimeInterval(interval) }
+}
+
+// The bytes stay as they are: nothing measures them.
+extension Data {
+    func compressed(using algorithm: Any) throws -> Data { self }
+    func decompressed(using algorithm: Any) throws -> Data { self }
+}
+
+// Sizes as if every value took a word.
+enum MemoryLayout<T> {
+    static var size: Int { 8 }
+    static var stride: Int { 8 }
+    static var alignment: Int { 8 }
+}
+
 extension Data {
     struct Base64EncodingOptions: OptionSet { let rawValue: Int }
     struct WritingOptions: OptionSet {

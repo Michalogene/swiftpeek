@@ -11,6 +11,13 @@ struct ObjCBool {
 class NSObject: Hashable {
     init() {}
     static func == (lhs: NSObject, rhs: NSObject) -> Bool { lhs === rhs }
+    static func description() -> String { String(describing: self) }
+}
+
+// The `null` of a JSON object.
+class NSNull: NSObject {
+    static let _shared = NSNull()
+    static func == (lhs: NSNull, rhs: NSNull) -> Bool { true }
 }
 
 let NSLocalizedDescriptionKey = "NSLocalizedDescription"
@@ -168,14 +175,6 @@ class FileManager {
     func moveItem(at source: URL, to target: URL) throws {}
 }
 
-struct NSRange {
-    var location = 0
-    var length = 0
-    var lowerBound: Int { location }
-    var upperBound: Int { location + length }
-    func contains(_ index: Int) -> Bool { index >= location && index < location + length }
-}
-
 let NSNotFound = Int.max
 let NSEC_PER_SEC = 1_000_000_000
 let NSEC_PER_MSEC = 1_000_000
@@ -263,13 +262,23 @@ struct URLError: Error {
 func _offline() -> URLError { URLError(.notConnectedToInternet) }
 
 struct URLRequest: Hashable {
-    enum CachePolicy { case useProtocolCachePolicy, reloadIgnoringLocalCacheData, reloadIgnoringLocalAndRemoteCacheData, returnCacheDataElseLoad, returnCacheDataDontLoad, reloadRevalidatingCacheData }
+    enum CachePolicy: UInt {
+        case useProtocolCachePolicy, reloadIgnoringLocalCacheData, returnCacheDataElseLoad
+        case returnCacheDataDontLoad, reloadIgnoringLocalAndRemoteCacheData, reloadRevalidatingCacheData
+    }
     var url: URL?
     var httpMethod: String? = "GET"
     var httpBody: Data?
     var allHTTPHeaderFields: [String: String]? = [:]
     var cachePolicy: CachePolicy = .useProtocolCachePolicy
     var timeoutInterval: TimeInterval = 60
+    var httpBodyStream: Any?
+    var mainDocumentURL: URL?
+    var allowsCellularAccess = true
+    var allowsExpensiveNetworkAccess = true
+    var allowsConstrainedNetworkAccess = true
+    var httpShouldHandleCookies = true
+    var httpShouldUsePipelining = false
     init(url: URL, cachePolicy: CachePolicy = .useProtocolCachePolicy, timeoutInterval: TimeInterval = 60) {
         self.url = url
         self.cachePolicy = cachePolicy
@@ -327,12 +336,54 @@ class URLSessionConfiguration {
     var httpShouldSetCookies = true
 }
 
+class Progress {
+    var totalUnitCount: Int
+    var completedUnitCount = 0
+    var isCancelled = false
+    var isPaused = false
+    var localizedDescription: String?
+    init(totalUnitCount: Int = 0) { self.totalUnitCount = totalUnitCount }
+    var fractionCompleted: Double { totalUnitCount > 0 ? Double(completedUnitCount) / Double(totalUnitCount) : 0 }
+    var isFinished: Bool { totalUnitCount > 0 && completedUnitCount >= totalUnitCount }
+    func cancel() { isCancelled = true }
+}
+
 class URLSessionTask {
     enum State { case running, suspended, canceling, completed }
     var state: State = .suspended
     var taskIdentifier = 0
+    var taskDescription: String?
+    var originalRequest: URLRequest?
+    var currentRequest: URLRequest?
+    var response: URLResponse?
+    var error: Error?
+    var priority: Float = 0.5
+    var countOfBytesReceived = 0
+    var countOfBytesSent = 0
+    var countOfBytesExpectedToReceive = 0
+    var countOfBytesExpectedToSend = 0
+    var progress = Progress(totalUnitCount: 1)
+    static let defaultPriority: Float = 0.5
+    static let lowPriority: Float = 0.25
+    static let highPriority: Float = 0.75
     var _done: (Any?, Any?, Any?) -> Void
-    init(_ done: @escaping (Any?, Any?, Any?) -> Void) { _done = done }
+    init(_ request: Any? = nil, _ done: @escaping (Any?, Any?, Any?) -> Void) {
+        _done = done
+        if let url = request as? URL { originalRequest = URLRequest(url: url) }
+        if let request = request as? URLRequest { originalRequest = request }
+        currentRequest = originalRequest
+    }
+    // Key-value coding on the read-only properties, as test doubles do.
+    func setValue(_ value: Any?, forKey key: String) {
+        switch key {
+        case "originalRequest": originalRequest = value as? URLRequest
+        case "currentRequest": currentRequest = value as? URLRequest
+        case "response": response = value as? URLResponse
+        case "error": error = value as? Error
+        case "taskDescription": taskDescription = value as? String
+        default: break
+        }
+    }
     func resume() {
         state = .completed
         DispatchQueue.main.async { self._done(nil, nil, _offline()) }
@@ -344,6 +395,33 @@ class URLSessionTask {
 typealias URLSessionDataTask = URLSessionTask
 typealias URLSessionDownloadTask = URLSessionTask
 typealias URLSessionUploadTask = URLSessionTask
+
+class URLSessionTaskMetrics {
+    enum ResourceFetchType: Int { case unknown, networkLoad, serverPush, localCache }
+    var taskInterval = DateInterval(start: Date(), duration: 0)
+    var redirectCount = 0
+    var transactionMetrics: [URLSessionTaskTransactionMetrics] = []
+}
+
+class URLSessionTaskTransactionMetrics {
+    var request = URLRequest(url: URL(string: "about:blank")!)
+    var response: URLResponse?
+    var fetchStartDate: Date?
+    var domainLookupStartDate: Date?
+    var domainLookupEndDate: Date?
+    var connectStartDate: Date?
+    var secureConnectionStartDate: Date?
+    var secureConnectionEndDate: Date?
+    var connectEndDate: Date?
+    var requestStartDate: Date?
+    var requestEndDate: Date?
+    var responseStartDate: Date?
+    var responseEndDate: Date?
+    var networkProtocolName: String?
+    var isProxyConnection = false
+    var isReusedConnection = false
+    var resourceFetchType: URLSessionTaskMetrics.ResourceFetchType = .networkLoad
+}
 
 class URLSession {
     static let shared = URLSession()
@@ -359,12 +437,18 @@ class URLSession {
     func upload(for request: URLRequest, from data: Data, delegate: Any? = nil) async throws -> (Data, URLResponse) { throw _offline() }
     func bytes(from url: URL, delegate: Any? = nil) async throws -> (Any, URLResponse) { throw _offline() }
     func dataTask(with request: Any, completionHandler: @escaping (Any?, Any?, Any?) -> Void) -> URLSessionTask {
-        URLSessionTask(completionHandler)
+        URLSessionTask(request, completionHandler)
     }
-    func dataTask(with request: Any) -> URLSessionTask { URLSessionTask { _, _, _ in } }
+    func dataTask(with request: Any) -> URLSessionTask { URLSessionTask(request) { _, _, _ in } }
     func downloadTask(with request: Any, completionHandler: @escaping (Any?, Any?, Any?) -> Void) -> URLSessionTask {
-        URLSessionTask(completionHandler)
+        URLSessionTask(request, completionHandler)
     }
+    func downloadTask(with request: Any) -> URLSessionTask { URLSessionTask(request) { _, _, _ in } }
+    func uploadTask(with request: Any, from data: Data?, completionHandler: @escaping (Any?, Any?, Any?) -> Void) -> URLSessionTask {
+        URLSessionTask(request, completionHandler)
+    }
+    func uploadTask(with request: Any, from data: Data) -> URLSessionTask { URLSessionTask(request) { _, _, _ in } }
+    func uploadTask(with request: Any, fromFile url: URL) -> URLSessionTask { URLSessionTask(request) { _, _, _ in } }
     func dataTaskPublisher(for request: Any) -> AnyPublisher {
         AnyPublisher { down in _on(nil) { down.fail(_offline()) } }
     }

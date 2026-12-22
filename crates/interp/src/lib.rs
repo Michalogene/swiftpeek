@@ -32,6 +32,7 @@ mod infer;
 mod interp;
 mod json;
 pub mod locale;
+mod matching;
 mod measure;
 mod member;
 mod native;
@@ -42,6 +43,7 @@ mod place;
 mod plist;
 mod port;
 pub mod program;
+mod regex;
 mod stdlib;
 mod stmt;
 mod swiftdata;
@@ -178,6 +180,82 @@ impl Interp {
         }
     }
 
+    /// The body of the last evaluated preview again, when its `@Previewable` state changed
+    /// since it ran.
+    pub fn refresh_preview(&mut self) -> Option<Value> {
+        let ctx = self.live_preview.as_ref()?.ctx.clone();
+        let now = self.state_digest(&ctx);
+        let live = self.live_preview.as_mut()?;
+        if live.seen == now {
+            return None;
+        }
+        live.seen = now;
+        Some(self.run_live_preview())
+    }
+
+    fn run_live_preview(&mut self) -> Value {
+        let Some(live) = &self.live_preview else {
+            return Value::Void;
+        };
+        let (body, ctx, span) = (Rc::clone(&live.body), live.ctx.child(), live.span);
+        let r = self.eval_builder(&body, &ctx);
+        self.settle(r, ctx.file, span)
+    }
+
+    /// A digest of what the property wrappers declared in `ctx` hold.
+    fn state_digest(&mut self, ctx: &Ctx) -> u64 {
+        let mut h = std::hash::DefaultHasher::new();
+        let mut budget = 20_000;
+        for v in ctx.scope.wrapped() {
+            self.digest(&v, 0, &mut budget, &mut h);
+        }
+        std::hash::Hasher::finish(&h)
+    }
+
+    fn digest(
+        &mut self,
+        v: &Value,
+        depth: usize,
+        budget: &mut u32,
+        h: &mut std::hash::DefaultHasher,
+    ) {
+        use std::hash::Hash;
+        if depth > 16 || *budget == 0 {
+            return;
+        }
+        *budget -= 1;
+        let fields: Vec<Value> = match v {
+            Value::Binding(_) => vec![self.read_binding(v)],
+            Value::Struct(s) => s.fields.clone(),
+            Value::Object(o) => {
+                o.id.hash(h);
+                o.fields.try_borrow().map(|f| f.clone()).unwrap_or_default()
+            }
+            Value::Enum(e) => {
+                e.case.hash(h);
+                e.payload.iter().map(|(_, v)| v.clone()).collect()
+            }
+            Value::Array(l) | Value::Set(l) => {
+                l.len().hash(h);
+                l.iter().cloned().collect()
+            }
+            Value::Dict(d) => {
+                d.entries.len().hash(h);
+                d.entries
+                    .iter()
+                    .flat_map(|(k, v)| [k.clone(), v.clone()])
+                    .collect()
+            }
+            other => {
+                self.describe_value(other).hash(h);
+                return;
+            }
+        };
+        for f in &fields {
+            self.digest(f, depth + 1, budget, h);
+        }
+    }
+
     /// Evaluates a preview of `file`: the `#Preview` closure (with `@Previewable` state) or the
     /// child expression of a `PreviewProvider`.
     pub fn eval_preview(&mut self, file: FileId, preview: &Preview) -> Value {
@@ -185,6 +263,7 @@ impl Interp {
             return Value::Void;
         };
         self.refuel();
+        self.live_preview = None;
         let span = preview.body;
         if let PreviewSource::Provider { type_name, .. } = &preview.source {
             let mut provider = ProviderBody {
@@ -208,6 +287,25 @@ impl Interp {
         match finder.found {
             Some(Found::Closure(c)) => {
                 let ctx = self.file_ctx(file).child();
+                let previewable =
+                    |s: &Stmt| matches!(&s.kind, StmtKind::Decl(d) if d.has_attr("Previewable"));
+                let (state, body): (Vec<Stmt>, Vec<Stmt>) =
+                    c.body.iter().cloned().partition(previewable);
+                if !state.is_empty() {
+                    // The macro makes a view of the body, with these declarations as its
+                    // properties: the body runs again when they change.
+                    let r = self.eval_builder(&state, &ctx);
+                    self.settle(r, file, span);
+                    let live = LivePreview {
+                        body: Rc::new(body),
+                        ctx,
+                        span,
+                        seen: 0,
+                    };
+                    let seen = self.state_digest(&live.ctx);
+                    self.live_preview = Some(LivePreview { seen, ..live });
+                    return self.run_live_preview();
+                }
                 let r = self.eval_builder(&c.body, &ctx);
                 self.settle(r, file, span)
             }
@@ -224,6 +322,15 @@ impl Interp {
             ),
         }
     }
+}
+
+/// A `#Preview` with `@Previewable` state: what runs again when that state changes.
+#[derive(Debug)]
+pub(crate) struct LivePreview {
+    body: Rc<Vec<Stmt>>,
+    ctx: Ctx,
+    span: Span,
+    seen: u64,
 }
 
 /// Finds the `previews` body of a `PreviewProvider` and reduces it to the preview at `target`.

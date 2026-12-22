@@ -15,25 +15,25 @@ Symbols of unsupported modules listed as stubs render as labelled placeholders o
 | `AVKit` | unsupported | media playback is not simulated | `VideoPlayer`, `AVPlayer` |
 | `Charts` | partial | charts are drawn statically (marks, axes, legend); vectorized plots, selection and scrolling are not simulated | `AreaPlot`, `BarPlot`, `LinePlot`, `PointPlot`, `RectanglePlot`, `RulePlot`, `SectorPlot`, `ChartProxy`, `chartAngleSelection`, `chartScrollPosition`, `chartGesture` |
 | `Combine` | partial | publishers run on the session's virtual time, without back-pressure | `AnySubscriber`, `AnySubject`, `Record` |
-| `CoreData` | unsupported | persistence is not simulated | `FetchRequest`, `NSManagedObject`, `NSManagedObjectContext`, `NSPersistentContainer`, `NSFetchRequest` |
+| `CoreData` | partial | objects of the classes the project declares live in memory; model files are not read | `SectionedFetchRequest` |
 | `CoreLocation` | unsupported | location services are not simulated | `CLLocationCoordinate2D`, `CLLocation`, `CLLocationManager` |
 | `Dispatch` | supported | queued work runs on the virtual clock |  |
 | `Foundation` | supported | deterministic subset (dates, UUIDs, data, JSON, decimals, units, formatters, localization defaults); no network and an empty disk |  |
 | `MapKit` | unsupported | maps render as placeholders | `Map`, `Marker`, `Annotation`, `MapPolyline`, `MapCameraPosition`, `MKCoordinateRegion`, `MKCoordinateSpan`, `CLLocationCoordinate2D`, `mapStyle`, `mapControls` |
 | `OSLog` | supported | log calls are accepted and do nothing |  |
 | `Observation` | supported | @Observable and @Bindable are supported |  |
-| `PhotosUI` | unsupported | the photo picker is not simulated | `PhotosPicker`, `PhotosPickerItem` |
+| `PhotosUI` | partial | `PhotosPicker` is drawn; there is no photo library, so nothing is picked | `PHPickerViewController`, `LivePhotoView` |
 | `SafariServices` | unsupported | web content is not rendered | `SFSafariViewController` |
 | `StoreKit` | unsupported | purchases are not simulated | `ProductView`, `StoreView`, `SubscriptionStoreView`, `Product`, `storeButton` |
 | `SwiftData` | partial | models live in memory; nothing is saved to a file | `ModelActor`, `DefaultSerialModelExecutor`, `HistoryDescriptor` |
 | `SwiftUI` | supported | the SwiftPeek runtime |  |
 | `Synchronization` | partial | `Mutex` runs its closure; atomics are not modelled | `Atomic`, `AtomicLazyReference` |
-| `UIKit` | unsupported | UIKit views are not rendered; UIKit color names used from SwiftUI are supported | `UIImage`, `UIColor`, `UIFont`, `UIApplication`, `UIDevice`, `UIScreen`, `UIPasteboard`, `UIImpactFeedbackGenerator`, `UINotificationFeedbackGenerator`, `UISelectionFeedbackGenerator`, `UIViewRepresentable`, `UIViewControllerRepresentable` |
+| `UIKit` | partial | the values SwiftUI code takes from it (colors, fonts, images, the device, the application, the pasteboard) work; UIKit views are not rendered | `UIView`, `UIViewController`, `UIHostingController`, `UIActivityViewController`, `UIViewRepresentable`, `UIViewControllerRepresentable` |
 | `WebKit` | unsupported | web content is not rendered | `WebView`, `WKWebView` |
 | `os` | supported | log calls are accepted and do nothing; locks run their closure |  |
 
 ## Views
-79 views, shapes and view protocols:
+80 views, shapes and view protocols:
 
 - `AngularGradient`, `AnyShape`, `AnyView`, `AsyncImage`, `AxisGridLine`, `AxisMarks`, `AxisTick`, `AxisValueLabel`
 - `Button`
@@ -48,7 +48,7 @@ Symbols of unsupported modules listed as stubs render as labelled placeholders o
 - `Label`, `LabeledContent`, `LazyHGrid`, `LazyHStack`, `LazyVGrid`, `LazyVStack`, `LinearGradient`, `Link`, `List`
 - `Material`, `Menu`
 - `NavigationLink`, `NavigationSplitView`, `NavigationStack`, `NavigationView`
-- `PhaseAnimator`, `Picker`, `ProgressView`
+- `PhaseAnimator`, `PhotosPicker`, `Picker`, `ProgressView`
 - `RadialGradient`, `Rectangle`, `RoundedRectangle`
 - `ScrollView`, `ScrollViewReader`, `Section`, `SecureField`, `Shape`, `ShareLink`, `Slider`, `Spacer`, `Stepper`
 - `Tab`, `TabView`, `Text`, `TextEditor`, `TextField`, `TimelineView`, `Toggle`
@@ -57,12 +57,12 @@ Symbols of unsupported modules listed as stubs render as labelled placeholders o
 - `ZStack`
 
 ## Modifiers
-223 modifiers:
+235 modifiers:
 
 - `accessibilityAction`, `accessibilityAddTraits`, `accessibilityElement`, `accessibilityHidden`, `accessibilityHint`, `accessibilityIdentifier`, `accessibilityLabel`, `accessibilityRemoveTraits`, `accessibilitySortPriority`, `accessibilityValue`, `alert`, `alignmentGuide`, `allowsHitTesting`, `allowsTightening`, `anchorPreference`, `animation`, `aspectRatio`, `autocorrectionDisabled`
 - `background`, `backgroundExtensionEffect`, `backgroundPreferenceValue`, `backgroundStyle`, `badge`, `blendMode`, `blur`, `bold`, `border`, `brightness`, `buttonBorderShape`, `buttonStyle`
 - `chartBackground`, `chartForegroundStyleScale`, `chartLegend`, `chartOverlay`, `chartPlotStyle`, `chartScrollableAxes`, `chartXAxis`, `chartXAxisLabel`, `chartXScale`, `chartXSelection`, `chartYAxis`, `chartYAxisLabel`, `chartYScale`, `clipShape`, `clipped`, `colorInvert`, `colorMultiply`, `compositingGroup`, `confirmationDialog`, `containerRelativeFrame`, `containerShape`, `contentMargins`, `contentShape`, `contentTransition`, `contextMenu`, `contrast`, `controlSize`, `coordinateSpace`, `cornerRadius`
-- `datePickerStyle`, `defaultScrollAnchor`, `deleteDisabled`, `disabled`, `drawingGroup`, `dynamicTypeSize`
+- `datePickerStyle`, `defaultScrollAnchor`, `deleteDisabled`, `disabled`, `draggable`, `drawingGroup`, `dropDestination`, `dynamicTypeSize`
 - `environment`, `environmentObject`
 - `fixedSize`, `flipsForRightToLeftLayoutDirection`, `focused`, `font`, `fontDesign`, `fontWeight`, `fontWidth`, `foregroundColor`, `foregroundStyle`, `formStyle`, `frame`, `fullScreenCover`
 - `gaugeStyle`, `gesture`, `glassEffect`, `glassEffectID`, `grayscale`, `gridCellAnchor`, `gridCellColumns`, `gridCellUnsizedAxes`, `gridColumnAlignment`
@@ -72,10 +72,10 @@ Symbols of unsupported modules listed as stubs render as labelled placeholders o
 - `labelStyle`, `labelsHidden`, `layoutPriority`, `layoutValue`, `lineLimit`, `lineSpacing`, `listRowBackground`, `listRowInsets`, `listRowSeparator`, `listRowSeparatorTint`, `listRowSpacing`, `listSectionSeparator`, `listSectionSpacing`, `listStyle`, `luminanceToAlpha`
 - `mask`, `matchedGeometryEffect`, `menuStyle`, `minimumScaleFactor`, `modelContainer`, `modelContext`, `modifier`, `monospaced`, `monospacedDigit`, `moveDisabled`, `multilineTextAlignment`
 - `navigationBarBackButtonHidden`, `navigationBarHidden`, `navigationBarTitle`, `navigationBarTitleDisplayMode`, `navigationDestination`, `navigationSubtitle`, `navigationTitle`, `navigationViewStyle`
-- `offset`, `onAppear`, `onChange`, `onDelete`, `onDisappear`, `onLongPressGesture`, `onMove`, `onOpenURL`, `onPreferenceChange`, `onReceive`, `onSubmit`, `onTapGesture`, `opacity`, `overlay`, `overlayPreferenceValue`
-- `padding`, `phaseAnimator`, `pickerStyle`, `popover`, `position`, `preference`, `preferredColorScheme`, `presentationBackground`, `presentationCornerRadius`, `presentationDetents`, `presentationDragIndicator`, `previewDevice`, `previewDisplayName`, `previewLayout`, `progressViewStyle`, `projectionEffect`
+- `offset`, `onAppear`, `onChange`, `onDelete`, `onDisappear`, `onDrag`, `onDrop`, `onLongPressGesture`, `onMove`, `onOpenURL`, `onPreferenceChange`, `onReceive`, `onSubmit`, `onTapGesture`, `opacity`, `overlay`, `overlayPreferenceValue`
+- `padding`, `phaseAnimator`, `photosPicker`, `photosPickerAccessoryVisibility`, `photosPickerDisabledCapabilities`, `photosPickerStyle`, `pickerStyle`, `popover`, `position`, `preference`, `preferredColorScheme`, `presentationBackground`, `presentationCornerRadius`, `presentationDetents`, `presentationDragIndicator`, `previewDevice`, `previewDisplayName`, `previewLayout`, `progressViewStyle`, `projectionEffect`
 - `redacted`, `refreshable`, `rotation3DEffect`, `rotationEffect`
-- `safeAreaInset`, `safeAreaPadding`, `saturation`, `scaleEffect`, `scaledToFill`, `scaledToFit`, `scrollContentBackground`, `scrollDismissesKeyboard`, `scrollEdgeEffectStyle`, `scrollIndicators`, `scrollPosition`, `scrollTargetBehavior`, `scrollTargetLayout`, `searchSuggestions`, `searchable`, `sensoryFeedback`, `shadow`, `sheet`, `simultaneousGesture`, `strikethrough`, `submitLabel`, `swipeActions`, `symbolEffect`, `symbolRenderingMode`, `symbolVariant`
+- `safeAreaInset`, `safeAreaPadding`, `saturation`, `scaleEffect`, `scaledToFill`, `scaledToFit`, `scrollClipDisabled`, `scrollContentBackground`, `scrollDisabled`, `scrollDismissesKeyboard`, `scrollEdgeEffectStyle`, `scrollIndicators`, `scrollPosition`, `scrollTarget`, `scrollTargetBehavior`, `scrollTargetLayout`, `searchSuggestions`, `searchable`, `sensoryFeedback`, `shadow`, `sheet`, `simultaneousGesture`, `strikethrough`, `submitLabel`, `swipeActions`, `symbolEffect`, `symbolEffectsRemoved`, `symbolRenderingMode`, `symbolVariant`
 - `tabBarMinimizeBehavior`, `tabItem`, `tabViewStyle`, `tag`, `task`, `textCase`, `textContentType`, `textFieldStyle`, `textInputAutocapitalization`, `textSelection`, `tint`, `toggleStyle`, `toolbar`, `toolbarBackground`, `toolbarColorScheme`, `toolbarRole`, `toolbarTitleDisplayMode`, `tracking`, `transformAnchorPreference`, `transformEffect`, `transformEnvironment`, `transformPreference`, `transition`, `truncationMode`
 - `underline`, `unredacted`
 - `visualEffect`
@@ -94,4 +94,4 @@ Measurements and sources: [device profiles](devices.md).
 | `iphone-air` | iPhone Air | 420 × 912 | @3x | dynamic-island | `ios26` |
 
 ## SF Symbols
-1310 names are drawn with open-source glyphs: [SF Symbols coverage](symbols.md).
+1359 names are drawn with open-source glyphs: [SF Symbols coverage](symbols.md).

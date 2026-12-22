@@ -580,6 +580,18 @@ impl Scope {
         }
     }
 
+    /// The property-wrapper variables of this scope (not the chain).
+    #[must_use]
+    pub fn wrapped(&self) -> Vec<Value> {
+        self.vars.try_borrow().map_or_else(
+            |_| Vec::new(),
+            |vars| {
+                let all = vars.iter().filter(|v| v.wrapped);
+                all.map(|v| v.value.clone()).collect()
+            },
+        )
+    }
+
     /// Looks `name` up through the scope chain: `(value, wrapped)`.
     #[must_use]
     pub fn lookup(&self, name: &str) -> Option<(Value, bool)> {

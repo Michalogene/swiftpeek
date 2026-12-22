@@ -83,7 +83,14 @@ impl Interp {
             ExprKind::Subscript { base, args } => {
                 let mut place = self.base_place(base, ctx)?;
                 let recv = self.read_place(&place, e.span, ctx)?;
-                let index = self.subscript_args(args, &recv, ctx)?;
+                // `attributes[.font] = …` in a dictionary that is still empty.
+                let declared = match (&recv, args.first().map(|a| &a.value.kind)) {
+                    (Value::Dict(d), Some(ExprKind::ImplicitMember(_))) if d.entries.is_empty() => {
+                        self.place_type(&place, e.span, ctx)
+                    }
+                    _ => None,
+                };
+                let index = self.subscript_args(args, &recv, declared, ctx)?;
                 // `value[keyPath: \.a.b]` is the place `value.a.b`.
                 match crate::member::key_path_index(&index) {
                     Some(kp) => place.path.extend(kp.comps.iter().cloned()),
@@ -732,6 +739,17 @@ impl Interp {
                         *other = changed;
                         return Ok(r);
                     }
+                }
+                // `items.first!.name = …`: an object behind a property that is only read is
+                // changed itself, nothing is written back.
+                if !rest.is_empty()
+                    && let Ok(mut part) = {
+                        let base = other.clone();
+                        self.get_member(&base, name, span, ctx, None)
+                    }
+                    && matches!(&part, Value::Object(_))
+                {
+                    return self.modify_at(&mut part, rest, span, ctx, f);
                 }
                 // Other built-in values (`range.lowerBound`) cannot be changed in place.
                 let ty = other.type_name();

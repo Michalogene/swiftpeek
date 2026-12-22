@@ -166,5 +166,5 @@ CartView @ 0 62 402×778
                                   Button @ 164.67 786.33 72.67×20.33
                                     Text("Checkout") @ 164.67 786.33 72.67×20.33
                           SectionBackground(cornerRadius: 10) @ 20 774.67 362×44
-            ListBackground @ 0 152.33 402×721.67
+            ListBackground @ 0 0 402×874
     NavigationBackground @ 0 0 402×874

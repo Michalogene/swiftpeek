@@ -404,17 +404,19 @@ pub(crate) fn fill(v: &Value, cx: &StyleCtx<'_>, issues: &mut Vec<StyleIssue>) -
         ("SeparatorShapeStyle", _) => system_color("separator", cx.scheme).map(Fill::Color),
         ("FillShapeStyle", _) => system_color("systemFill", cx.scheme).map(Fill::Color),
         ("Material", name) => {
-            issues.push(StyleIssue::Approximated(format!("material `.{name}`")));
             let a = match name {
                 "ultraThinMaterial" => 0.55,
                 "thinMaterial" => 0.7,
                 "regularMaterial" | "bar" => 0.8,
                 _ => 0.9,
             };
-            Some(Fill::Color(match cx.scheme {
-                Scheme::Light => Color::rgba(0.97, 0.97, 0.97, a),
-                Scheme::Dark => Color::rgba(0.15, 0.15, 0.16, a),
-            }))
+            Some(Fill::Material {
+                tint: match cx.scheme {
+                    Scheme::Light => Color::rgba(0.97, 0.97, 0.97, a),
+                    Scheme::Dark => Color::rgba(0.15, 0.15, 0.16, a),
+                },
+                opacity: 1.0,
+            })
         }
         ("LinearGradient", "init") => {
             let stops = gradient_stops(n, cx, issues);

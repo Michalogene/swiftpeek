@@ -25,6 +25,7 @@ mod lower;
 pub mod modules;
 mod postfix_if;
 mod print;
+mod regex_literal;
 mod span;
 mod summary;
 pub mod visit;
@@ -213,7 +214,7 @@ impl ParsedFile {
         let root = tree.root_node();
         let mut diagnostics = diag::walk(root, parsed, &lines).diagnostics;
         let (ast, lowering) = {
-            let mut lowerer = lower::Lowerer::new(parsed, &lines);
+            let mut lowerer = lower::Lowerer::new(parsed, &source, &lines);
             let ast = lowerer.source_file(root);
             (ast, lowerer.diagnostics)
         };
@@ -239,6 +240,8 @@ impl ParsedFile {
 pub fn parse_file(source: &str) -> ParsedFile {
     let resolved = postfix_if::resolve(source);
     let text = resolved.as_deref().unwrap_or(source);
+    let masked = regex_literal::resolve(text);
+    let text = masked.as_deref().unwrap_or(text);
     let tree = parse_tree(text);
     ParsedFile::from_tree(Arc::from(source), text, tree.as_ref())
 }

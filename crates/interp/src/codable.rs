@@ -132,7 +132,10 @@ impl Interp {
                 self.check_str(text.len(), ctx.file, span)?;
                 Ok(Value::data(text.as_bytes()))
             }
-            "_jsonObject" => Ok(untyped(&next())),
+            "_jsonObject" => {
+                let (tree, null) = (next(), next());
+                Ok(untyped(&tree, &null))
+            }
             "_decodeNode" => {
                 let (ty, node, path, options) = (next(), next(), next(), next());
                 let mut at = at(&path, options);
@@ -568,7 +571,7 @@ impl Interp {
                 let args = vec![(Rc::from(a), n(0)), (Rc::from(b), n(1))];
                 Value::native(name, "init", None, args)
             }
-            ("Any" | "Codable" | "Decodable", _) => untyped(node),
+            ("Any" | "Codable" | "Decodable", _) => untyped(node, &Value::Nil),
             _ => {
                 let text = type_text(t);
                 let fail = mismatch(&text);
@@ -1062,6 +1065,7 @@ impl Interp {
             return Ok(boxed(&field(&encoder, "box"), 0));
         }
         Ok(match v {
+            Value::Object(o) if &*o.ty.name == "NSNull" => Value::Nil,
             Value::Array(l) | Value::Set(l) => {
                 let mut out = Vec::with_capacity(l.len());
                 for (i, x) in l.iter().enumerate() {
@@ -1321,15 +1325,16 @@ fn boxed(b: &Value, depth: usize) -> Value {
 }
 
 /// A tree as `JSONSerialization` gives it: fractions are `Double`s.
-fn untyped(v: &Value) -> Value {
+fn untyped(v: &Value, null: &Value) -> Value {
     match v {
+        Value::Nil => null.clone(),
         Value::Decimal(d) => Value::Double(d.to_f64()),
-        Value::Array(l) => Value::array(l.iter().map(untyped).collect()),
+        Value::Array(l) => Value::array(l.iter().map(|v| untyped(v, null)).collect()),
         Value::Dict(d) => Value::Dict(Rc::new(Dict {
             entries: d
                 .entries
                 .iter()
-                .map(|(k, v)| (k.clone(), untyped(v)))
+                .map(|(k, v)| (k.clone(), untyped(v, null)))
                 .collect(),
         })),
         _ => v.clone(),

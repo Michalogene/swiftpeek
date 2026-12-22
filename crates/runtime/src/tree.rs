@@ -62,6 +62,13 @@ pub enum Fill {
         /// End angle, in turns.
         end: f32,
     },
+    /// `Material`: what is behind, blurred under a tint.
+    Material {
+        /// The tint over the blurred background.
+        tint: Color,
+        /// Opacity of the whole.
+        opacity: f32,
+    },
 }
 
 impl Fill {
@@ -70,6 +77,10 @@ impl Fill {
     pub fn with_opacity(&self, o: f32) -> Self {
         match self {
             Self::Color(c) => Self::Color(c.with_opacity(o)),
+            Self::Material { tint, opacity } => Self::Material {
+                tint: *tint,
+                opacity: opacity * o,
+            },
             Self::Linear { stops, start, end } => Self::Linear {
                 stops: stops.iter().map(|(p, c)| (*p, c.with_opacity(o))).collect(),
                 start: *start,
@@ -105,6 +116,7 @@ impl Fill {
     pub fn main_color(&self) -> Color {
         match self {
             Self::Color(c) => *c,
+            Self::Material { tint, opacity } => tint.with_opacity(*opacity),
             Self::Linear { stops, .. }
             | Self::Radial { stops, .. }
             | Self::Angular { stops, .. } => stops.first().map_or(Color::CLEAR, |s| s.1),
@@ -116,6 +128,9 @@ impl Fill {
     pub fn describe(&self) -> String {
         match self {
             Self::Color(c) => c.hex(),
+            Self::Material { tint, opacity } => {
+                format!("material({})", tint.with_opacity(*opacity).hex())
+            }
             Self::Linear { stops, .. } => format!(
                 "linear({})",
                 stops
@@ -355,6 +370,8 @@ pub struct ChartMark {
     pub corner: f32,
     /// Line width of lines and rules.
     pub line_width: f32,
+    /// Dashes and gaps of lines and rules (empty: solid).
+    pub dash: Vec<f32>,
     /// Diameter of the point symbol (points, or lines with `symbol`).
     pub symbol: Option<f32>,
     /// `width:` of bars and rectangles.
@@ -371,9 +388,24 @@ pub struct ChartMark {
     pub stacked: bool,
 }
 
+/// One mark of a category axis: the category, its grid line and its label.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ChartTick {
+    /// The category.
+    pub value: String,
+    /// `AxisGridLine`.
+    pub grid: bool,
+    /// `AxisValueLabel`.
+    pub label: Option<String>,
+}
+
 /// A `Chart`, drawn into its frame (axes, grid, marks, legend).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChartDraw {
+    /// The marks an `AxisMarks` gives a category x axis (`None`: automatic).
+    pub x_ticks: Option<Vec<ChartTick>>,
+    /// The marks an `AxisMarks` gives a category y axis (`None`: automatic).
+    pub y_ticks: Option<Vec<ChartTick>>,
     /// Marks, in declaration order.
     pub marks: Vec<ChartMark>,
     /// The x axis is shown.
@@ -564,6 +596,11 @@ pub struct ViewNode {
     /// The content is laid out again in the extended frame (a user `ignoresSafeArea()`);
     /// `false`: only the frame grows (backgrounds and system chrome).
     pub extends_content: bool,
+    /// The content of a screen between its bars ([`swiftpeek_layout::Node::safe_region`]).
+    pub safe_region: bool,
+    /// Drawn over its siblings, and touched before them, wherever it stands among them (the
+    /// bars of a screen, over the content that reaches under them).
+    pub in_front: bool,
     /// Lazy stacks and grids fill their cross axis.
     pub fill: Option<swiftpeek_layout::CrossFill>,
     /// `Grid` cell options (`gridCellColumns`…).
@@ -619,6 +656,8 @@ impl ViewNode {
             priority: 0.0,
             ignores_safe_area: Edges::NONE,
             extends_content: false,
+            safe_region: false,
+            in_front: false,
             fill: None,
             cell: None,
             draw,
@@ -673,6 +712,16 @@ impl ViewTree {
     pub fn push(&mut self, node: ViewNode) -> NodeId {
         self.nodes.push(node);
         self.nodes.len() - 1
+    }
+
+    /// `children` in drawing order: those in front of their siblings last
+    /// ([`ViewNode::in_front`]).
+    #[must_use]
+    pub fn painted(&self, children: &[NodeId]) -> Vec<NodeId> {
+        let front = |c: &NodeId| self.get(*c).is_some_and(|n| n.in_front);
+        let (over, mut out): (Vec<NodeId>, Vec<NodeId>) = children.iter().copied().partition(front);
+        out.extend(over);
+        out
     }
 
     /// The node `id`.

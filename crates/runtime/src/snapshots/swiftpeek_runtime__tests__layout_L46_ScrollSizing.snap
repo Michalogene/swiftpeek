@@ -1,0 +1,55 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+NarrowScrollsView @ 107.5 118.5 160×450
+  .background @ 107.5 118.5 160×450
+    VStack(spacing: 10) @ 107.5 118.5 160×450
+      .frame(height: 50) @ 137.5 118.5 100×50
+        ScrollView #plain @ 137.5 118.5 100×50
+          VStack @ 137.5 118.5 100×20
+            Block @ 137.5 118.5 100×20
+              .frame(width: 100, height: 20) #plain-content @ 137.5 118.5 100×20
+                Color(#ff9500ff) @ 137.5 118.5 100×20
+      .frame(height: 70) @ 117.5 178.5 140×70
+        ScrollView #all @ 117.5 178.5 140×70
+          .contentMargins @ 117.5 178.5 140×60
+            VStack @ 137.5 198.5 100×20
+              Block @ 137.5 198.5 100×20
+                .frame(width: 100, height: 20) #all-content @ 137.5 198.5 100×20
+                  Color(#ff9500ff) @ 137.5 198.5 100×20
+      .frame(height: 50) @ 107.5 258.5 160×50
+        ScrollView #sides @ 107.5 258.5 160×50
+          .contentMargins @ 107.5 258.5 160×20
+            VStack @ 137.5 258.5 100×20
+              Block @ 137.5 258.5 100×20
+                .frame(width: 100, height: 20) #sides-content @ 137.5 258.5 100×20
+                  Color(#ff9500ff) @ 137.5 258.5 100×20
+      .frame(height: 50) @ 117.5 318.5 140×50
+        ScrollView #leading @ 117.5 318.5 140×50
+          .contentMargins @ 117.5 318.5 140×20
+            VStack @ 157.5 318.5 100×20
+              Block @ 157.5 318.5 100×20
+                .frame(width: 100, height: 20) #leading-content @ 157.5 318.5 100×20
+                  Color(#ff9500ff) @ 157.5 318.5 100×20
+      .frame(height: 50) @ 137.5 378.5 100×50
+        ScrollView #top @ 137.5 378.5 100×50
+          .contentMargins @ 137.5 378.5 100×35
+            VStack @ 137.5 393.5 100×20
+              Block @ 137.5 393.5 100×20
+                .frame(width: 100, height: 20) #top-content @ 137.5 393.5 100×20
+                  Color(#ff9500ff) @ 137.5 393.5 100×20
+      .frame(height: 50) @ 137.5 438.5 100×50
+        ScrollView #indicators @ 137.5 438.5 100×50
+          VStack @ 137.5 438.5 100×20
+            Block @ 137.5 438.5 100×20
+              .frame(width: 100, height: 20) #indicators-content @ 137.5 438.5 100×20
+                Color(#ff9500ff) @ 137.5 438.5 100×20
+      .frame(height: 70) @ 117.5 498.5 140×70
+        ScrollView #automatic @ 117.5 498.5 140×70
+          .contentMargins @ 117.5 498.5 140×60
+            VStack @ 137.5 518.5 100×20
+              Block @ 137.5 518.5 100×20
+                .frame(width: 100, height: 20) #automatic-content @ 137.5 518.5 100×20
+                  Color(#ff9500ff) @ 137.5 518.5 100×20
+    Fill @ 107.5 118.5 160×450

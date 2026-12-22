@@ -56,7 +56,7 @@ TodoListView @ 0 62 402×778
                                 HStack @ 20 249.33 113×26
                                   Image(systemName: "circle") @ 20 249.33 25.67×26
                                   Text("Plan sprint") @ 53.67 252.33 79.33×20.33
-            ListBackground @ 0 152.33 402×638.67
+            ListBackground @ 0 0 402×874
         .overlay @ 0 791 402×49
           .background @ 0 791 402×49
             BottomBar @ 0 791 402×49

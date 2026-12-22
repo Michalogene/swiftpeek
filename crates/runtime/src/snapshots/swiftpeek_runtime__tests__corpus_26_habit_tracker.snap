@@ -163,5 +163,5 @@ HabitTrackerView @ 0 62 402×778
                                       Text("S") @ 297 612 8.33×14.33
                                     Circle(fill: #8e8e9326) @ 284 602.33 34×34
                         Fill(cornerRadius: 14) @ 16 556 370×96.33
-            Fill @ 0 152.33 402×721.67
+            Fill @ 0 0 402×874
     NavigationBackground @ 0 0 402×874

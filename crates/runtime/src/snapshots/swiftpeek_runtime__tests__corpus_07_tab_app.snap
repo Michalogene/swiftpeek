@@ -145,8 +145,8 @@ MainTabView @ 0 62 402×778
                                   .padding @ 20 1009.33 104.33×42.33
                                     Text("Story 20") @ 40 1020.33 64.33×20.33
                               SectionBackground(cornerRadius: 10) @ 20 172.33 362×880
-                ListBackground @ 0 152.33 402×638.67
-        NavigationBackground @ 0 0 402×791
+                ListBackground @ 0 0 402×874
+        NavigationBackground @ 0 0 402×874
     .overlay @ 0 791 402×49
       .background @ 0 791 402×49
         TabBar @ 0 791 402×49

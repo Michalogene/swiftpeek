@@ -1,5 +1,6 @@
 //! Rasterization of a [`DisplayList`] with `vello_cpu` at the scalar SIMD level (ADR-0004).
 
+use std::cell::Cell;
 use std::sync::Arc;
 
 use vello_cpu::color::{AlphaColor, Srgb};
@@ -87,12 +88,21 @@ pub fn rasterize(list: &DisplayList, scale: f32) -> Frame {
         x1: i64::from(w),
         y1: i64::from(h),
     };
+    let under = Under {
+        items: &[],
+        base: Affine::IDENTITY,
+        below: None,
+        screen: region,
+        background: list.background.clamped(),
+        budget: &Cell::new(MAX_BACKDROP_ITEMS),
+    };
     let pixmap = draw(
         &list.items,
         Affine::scale(f64::from(scale)),
         region,
         list.background.clamped(),
         0,
+        Some(&under),
     );
     let Some(pixmap) = pixmap else {
         // Unreachable: a frame side is at most MAX_FRAME_SIDE.
@@ -109,13 +119,46 @@ pub fn rasterize(list: &DisplayList, scale: f32) -> Frame {
     }
 }
 
+/// Commands drawn again behind materials, for a whole frame: past it they are plain colors.
+const MAX_BACKDROP_ITEMS: usize = 400_000;
+
+/// Standard deviation, in pixels, at which backdrops are blurred: what is behind a material is
+/// drawn smaller, since the blur removes its details anyway.
+const BACKDROP_SIGMA: f64 = 4.0;
+
+/// What a canvas is drawn over: the commands before it.
+#[derive(Clone, Copy)]
+struct Under<'a> {
+    items: &'a [Item],
+    /// Points to device pixels.
+    base: Affine,
+    below: Option<&'a Under<'a>>,
+    /// The whole frame.
+    screen: Region,
+    background: Color,
+    budget: &'a Cell<usize>,
+}
+
 /// Draws `items` over `background` in the pixels of `region`; `base` maps points to pixels.
+/// Without `under`, materials are plain colors.
 fn draw(
     items: &[Item],
     base: Affine,
     region: Region,
     background: Color,
     depth: usize,
+    under: Option<&Under<'_>>,
+) -> Option<Pixmap> {
+    render(&[(items, base)], region, background, depth, under)
+}
+
+/// Draws lists of commands one over the other.
+fn render(
+    lists: &[(&[Item], Affine)],
+    region: Region,
+    background: Color,
+    depth: usize,
+    under: Option<&Under<'_>>,
 ) -> Option<Pixmap> {
     let (w, h) = region.sides()?;
     let mut ctx = RenderContext::new_with(
@@ -133,16 +176,19 @@ fn draw(
         ctx.set_paint(color(background));
         ctx.fill_rect(&KRect::new(0.0, 0.0, f64::from(w), f64::from(h)));
     }
-    let base = origin * base;
-    ctx.set_transform(base);
     let mut canvas = Canvas {
         ctx,
         resources: Resources::new(),
-        transform: base,
+        transform: origin,
         region,
         depth,
+        under,
     };
-    canvas.items(items);
+    for (items, base) in lists {
+        canvas.transform = origin * *base;
+        canvas.ctx.set_transform(canvas.transform);
+        canvas.items(items);
+    }
     let Canvas {
         mut ctx,
         mut resources,
@@ -198,7 +244,7 @@ fn mean_scale(t: Affine) -> f32 {
     if s.is_finite() { s } else { 1.0 }
 }
 
-struct Canvas {
+struct Canvas<'a> {
     ctx: RenderContext,
     resources: Resources,
     /// Points to pixels of this canvas.
@@ -207,10 +253,20 @@ struct Canvas {
     region: Region,
     /// Groups drawn apart around this canvas.
     depth: usize,
+    /// What this canvas is drawn over, for its materials.
+    under: Option<&'a Under<'a>>,
 }
 
-impl Canvas {
+impl Canvas<'_> {
+    /// Points of this canvas to device pixels.
+    fn to_device(&self) -> Affine {
+        #[allow(clippy::cast_precision_loss)]
+        let origin = Affine::translate((self.region.x0 as f64, self.region.y0 as f64));
+        origin * self.transform
+    }
+
     fn items(&mut self, items: &[Item]) {
+        let base = self.to_device();
         let mut stack: Vec<Open> = Vec::new();
         let mut at = 0;
         while let Some(item) = items.get(at) {
@@ -244,13 +300,17 @@ impl Canvas {
                     if deep {
                         self.items(group);
                     } else {
-                        self.effect(effect, group, stack.len());
+                        let before = items.get(..at - 1).unwrap_or_default();
+                        self.effect(effect, group, stack.len(), (before, base));
                     }
                     at += end + 1;
                 }
                 Item::PushOpacity(_) | Item::PushBlend(_) => stack.push(Open::Ignored),
                 Item::Pop => self.close(stack.pop()),
-                other => self.item(other),
+                other => {
+                    let before = items.get(..at - 1).unwrap_or_default();
+                    self.item(other, (before, base));
+                }
             }
         }
         while let Some(open) = stack.pop() {
@@ -270,10 +330,14 @@ impl Canvas {
     }
 
     /// Draws `group` apart, applies `effect` to its pixels and draws the result.
-    fn effect(&mut self, effect: &Effect, group: &[Item], layers: usize) {
-        #[allow(clippy::cast_precision_loss)]
-        let base =
-            Affine::translate((self.region.x0 as f64, self.region.y0 as f64)) * self.transform;
+    fn effect(
+        &mut self,
+        effect: &Effect,
+        group: &[Item],
+        layers: usize,
+        before: (&[Item], Affine),
+    ) {
+        let base = self.to_device();
         let sigma = match effect {
             Effect::Blur(radius) => finite(*radius).min(500.0) * mean_scale(base),
             Effect::Colors(_) | Effect::Mask(_) => 0.0,
@@ -297,7 +361,14 @@ impl Canvas {
             return;
         };
         let depth = self.depth + layers + 1;
-        let Some(mut pixmap) = draw(group, base, region, Color::CLEAR, depth) else {
+        let under = self.under.map(|u| Under {
+            items: before.0,
+            base: before.1,
+            below: Some(u),
+            ..*u
+        });
+        let Some(mut pixmap) = draw(group, base, region, Color::CLEAR, depth, under.as_ref())
+        else {
             return;
         };
         let (w, h) = (pixmap.width(), pixmap.height());
@@ -309,7 +380,7 @@ impl Canvas {
                 sigma,
             ),
             Effect::Colors(m) => crate::effects::color_matrix(pixmap.data_as_u8_slice_mut(), m),
-            Effect::Mask(mask) => match draw(mask, base, region, Color::CLEAR, depth) {
+            Effect::Mask(mask) => match draw(mask, base, region, Color::CLEAR, depth, None) {
                 Some(mask) => {
                     crate::effects::mask(pixmap.data_as_u8_slice_mut(), mask.data_as_u8_slice());
                 }
@@ -331,8 +402,94 @@ impl Canvas {
         self.ctx.set_transform(self.transform);
     }
 
-    fn fill(&mut self, path: &BezPath, paint: &Paint, even_odd: bool) {
-        set_paint(&mut self.ctx, paint);
+    /// Sets a paint; a material becomes the picture of what is behind `area` (in points).
+    fn set_paint(&mut self, paint: &Paint, area: KRect, before: (&[Item], Affine)) {
+        if let Paint::Backdrop {
+            blur,
+            saturation,
+            tint,
+            opacity,
+        } = paint
+            && let Some((pixmap, place)) =
+                self.backdrop(area, before, finite(*blur), *saturation, *tint, *opacity)
+        {
+            self.ctx.set_paint(VImage {
+                image: ImageSource::Pixmap(Arc::new(pixmap)),
+                sampler: ImageSampler::default().with_quality(ImageQuality::Medium),
+            });
+            self.ctx.set_paint_transform(place);
+        } else {
+            set_paint(&mut self.ctx, paint);
+        }
+    }
+
+    /// The picture a material shows over `area`, and where it goes in points.
+    fn backdrop(
+        &self,
+        area: KRect,
+        before: (&[Item], Affine),
+        blur: f32,
+        saturation: f32,
+        tint: Color,
+        opacity: f32,
+    ) -> Option<(Pixmap, Affine)> {
+        let under = self.under?;
+        let base = self.to_device();
+        let sigma = f64::from(blur.min(500.0) * mean_scale(base));
+        if base.determinant().abs() < 1e-9 || !area.is_finite() {
+            return None;
+        }
+        // Everything below is drawn at `k` times its size.
+        let k = (BACKDROP_SIGMA / sigma.max(0.01)).min(1.0);
+        let shrink = Affine::scale(k);
+        let mut lists = vec![(before.0, shrink * before.1)];
+        let mut next = Some(under);
+        while let Some(u) = next {
+            lists.push((u.items, shrink * u.base));
+            next = u.below;
+        }
+        lists.reverse();
+        let cost = lists.iter().map(|(l, _)| l.len()).sum::<usize>();
+        under.budget.set(under.budget.get().checked_sub(cost)?);
+        let r = (shrink * base).transform_rect_bbox(area);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+        let region = {
+            let margin = (sigma * k * 3.0).ceil();
+            let screen = under.screen;
+            Region {
+                x0: (r.x0 - margin).clamp(-1e9, 1e9).floor() as i64,
+                y0: (r.y0 - margin).clamp(-1e9, 1e9).floor() as i64,
+                x1: (r.x1 + margin).clamp(-1e9, 1e9).ceil() as i64,
+                y1: (r.y1 + margin).clamp(-1e9, 1e9).ceil() as i64,
+            }
+            .intersection(Region {
+                x0: (screen.x0 as f64 * k).floor() as i64,
+                y0: (screen.y0 as f64 * k).floor() as i64,
+                x1: (screen.x1 as f64 * k).ceil() as i64,
+                y1: (screen.y1 as f64 * k).ceil() as i64,
+            })?
+        };
+        let mut pixmap = render(&lists, region, under.background, self.depth + 1, None)?;
+        let (w, h) = (usize::from(pixmap.width()), usize::from(pixmap.height()));
+        #[allow(clippy::cast_possible_truncation)]
+        crate::effects::backdrop(
+            pixmap.data_as_u8_slice_mut(),
+            (w, h),
+            (sigma * k) as f32,
+            saturation,
+            tint,
+            unit(opacity),
+        );
+        pixmap.set_may_have_transparency(true);
+        #[allow(clippy::cast_precision_loss)]
+        let place = base.inverse()
+            * Affine::scale(1.0 / k)
+            * Affine::translate((region.x0 as f64, region.y0 as f64));
+        Some((pixmap, place))
+    }
+
+    fn fill(&mut self, path: &BezPath, paint: &Paint, even_odd: bool, before: (&[Item], Affine)) {
+        self.set_paint(paint, path.bounding_box(), before);
         if even_odd {
             self.ctx.set_fill_rule(vello_cpu::peniko::Fill::EvenOdd);
             self.ctx.fill_path(path);
@@ -340,14 +497,15 @@ impl Canvas {
         } else {
             self.ctx.fill_path(path);
         }
+        self.ctx.reset_paint_transform();
     }
 
-    /// Draws a command that opens no group.
-    fn item(&mut self, item: &Item) {
+    /// Draws a command that opens no group; `before` are the ones it is drawn over.
+    fn item(&mut self, item: &Item, before: (&[Item], Affine)) {
         match item {
             Item::Fill { shape, paint } => {
                 if let Some(path) = shape_path(shape) {
-                    self.fill(&path, paint, matches!(shape, Shape::EvenOdd(_)));
+                    self.fill(&path, paint, matches!(shape, Shape::EvenOdd(_)), before);
                 }
             }
             Item::Stroke {
@@ -359,11 +517,11 @@ impl Canvas {
                     let w = f64::from(width.min(1000.0));
                     if let Some(ring) = stroke_ring(shape, w) {
                         // Closed shapes: the band between the outset and inset outlines.
-                        self.fill(&ring, paint, true);
+                        self.fill(&ring, paint, true, before);
                     } else if let Some(path) = shape_path(shape) {
                         // Open paths (lines): butt caps and miter joins, SwiftUI's defaults,
                         // which kurbo expands without trigonometry.
-                        set_paint(&mut self.ctx, paint);
+                        self.set_paint(paint, path.bounding_box().inflate(w, w), before);
                         self.ctx.set_stroke(
                             Stroke::new(w)
                                 .with_caps(vello_cpu::kurbo::Cap::Butt)
@@ -514,6 +672,10 @@ fn set_paint(ctx: &mut RenderContext, paint: &Paint) {
     ctx.reset_paint_transform();
     match paint {
         Paint::Solid(c) => ctx.set_paint(color(*c)),
+        // Behind another material, or on text: its tint alone.
+        Paint::Backdrop { tint, opacity, .. } => {
+            ctx.set_paint(color(tint.with_opacity(unit(*opacity))));
+        }
         Paint::Linear {
             start,
             end,

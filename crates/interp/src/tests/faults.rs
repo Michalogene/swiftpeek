@@ -205,7 +205,7 @@ fn custom_limits_apply() {
 #[test]
 fn unsupported_constructs_are_diagnosed() {
     expect_codes(
-        "let r = /a+b/\nprint(\"after\")",
+        "let r = /(?C)a/\nprint(\"after\")",
         "after",
         &["runtime.unsupported"],
     );

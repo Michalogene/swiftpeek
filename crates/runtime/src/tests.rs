@@ -105,18 +105,31 @@ fn crate_name_is_prefixed() {
     assert!(CRATE_NAME.starts_with("swiftpeek-"));
 }
 
-/// The screens of `fixtures/agent-code/` that were reviewed by eye and found right.
+/// The screens of `fixtures/agent-code/`, each reviewed by eye.
 #[test]
-fn reviewed_agent_screens_match_their_goldens() {
+fn agent_screens_match_their_goldens() {
     let failures = on_stack(|| {
-        ["ExpenseList", "ProductCatalog", "WeatherHome"]
-            .iter()
-            .filter_map(|name| {
-                let file = repo().join(format!("fixtures/agent-code/{name}/{name}.swift"));
-                let r = render_file(&file, 0, RenderOptions::default());
-                check_golden(&format!("agent/{name}"), &r.frame).err()
-            })
-            .collect::<Vec<_>>()
+        [
+            "ChatScreen",
+            "ExpenseList",
+            "HabitDashboard",
+            "KanbanBoard",
+            "MusicPlayer",
+            "OnboardingFlow",
+            "ProductCatalog",
+            "ProfileEditor",
+            "RecipeDetail",
+            "SettingsScreen",
+            "WeatherHome",
+            "WorkoutTimer",
+        ]
+        .iter()
+        .filter_map(|name| {
+            let file = repo().join(format!("fixtures/agent-code/{name}/{name}.swift"));
+            let r = render_file(&file, 0, RenderOptions::default());
+            check_golden(&format!("agent/{name}"), &r.frame).err()
+        })
+        .collect::<Vec<_>>()
     });
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }

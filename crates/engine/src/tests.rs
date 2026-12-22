@@ -246,7 +246,8 @@ fn unsupported_apis_degrade_with_located_diagnostics() {
             list.iter()
                 .any(|x| x["code"] == code && x["range"]["start"]["line"] == line)
         };
-        assert!(has("import.unsupported", 2), "{d}");
+        // UIKit is partial since Stage 19b (ADR-0033).
+        assert!(has("import.partial", 2), "{d}");
         assert!(has("import.unsupported", 3), "{d}");
         assert!(has("runtime.stubbed", 35), "{d}");
         assert!(has("asset.missing", 24), "{d}");
@@ -419,11 +420,12 @@ fn degradation_fixture() {
         };
         for (code, line) in [
             ("import.partial", 2),
-            ("import.unsupported", 6),
+            ("import.unsupported", 3),
+            ("import.partial", 4),
+            ("import.partial", 6),
             ("runtime.fault", 27),
             ("runtime.fuel", 34),
             ("runtime.stubbed", 53),
-            ("runtime.stubbed", 57),
             ("asset.missing", 58),
             ("asset.missing", 59),
             ("runtime.stubbed", 60),
@@ -439,15 +441,15 @@ fn degradation_fixture() {
             .filter(|e| e["role"] == "placeholder")
             .map(|e| e["label"].as_str().unwrap())
             .collect();
-        for l in [
-            "Map",
-            "PhotosPicker",
-            "missing-banner",
-            "VideoPlayer",
-            "MysteryView",
-        ] {
+        for l in ["Map", "missing-banner", "VideoPlayer", "MysteryView"] {
             assert!(labels.contains(&l), "{labels:?}");
         }
+        // The photo picker is a button since Stage 19b.
+        assert!(
+            find(&els, |e| e["label"] == "Pick a photo"
+                && e["role"] == "button")
+            .is_some()
+        );
         assert!(find(&els, |e| e["label"] == "Glow").is_some());
         assert!(find(&els, |e| e["label"] == "Trips: 0").is_some());
         let out = c.call("tap", json!({ "target": { "id": "tapMe" } }));
@@ -741,6 +743,32 @@ fn hig_checks_follow_navigation() {
                 "{x}"
             );
         }
+    });
+}
+
+#[test]
+fn a_held_drag_moves_a_card_to_another_column() {
+    with_engine(|c| {
+        c.open("agent-code/KanbanBoard", "KanbanBoard.swift");
+        let column = |c: &mut Call, card: &str| {
+            let els = flatten(&c.tree());
+            let el = find(&els, |e| {
+                e["label"].as_str().is_some_and(|l| l.contains(card))
+            });
+            el.unwrap()["frame"][0].as_f64().unwrap()
+        };
+        let before = column(c, "Draft pricing page");
+        let drag = |hold: f64| {
+            json!({
+                "from": { "text": "Draft pricing page" },
+                "to": { "text": "Empty state illustrations" },
+                "hold": hold,
+            })
+        };
+        // The column of the target is cut by the screen: the card lands on what shows of it.
+        let out = c.call("drag", drag(0.6));
+        assert_eq!(out["reacted"], true, "{out}");
+        assert!(column(c, "Draft pricing page") > before + 200.0, "{out}");
     });
 }
 

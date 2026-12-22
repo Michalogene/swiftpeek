@@ -197,6 +197,8 @@ pub(crate) struct Env {
     pub(crate) tint: Option<Color>,
     pub(crate) disabled: bool,
     pub(crate) line_limit: Option<usize>,
+    /// Lines whose room is kept even when unused (`lineLimit(3...6)`, `reservesSpace: true`).
+    pub(crate) line_min: usize,
     pub(crate) text_align: TextAlign,
     pub(crate) uppercase: Option<bool>,
     pub(crate) tracking: f32,
@@ -220,6 +222,8 @@ pub(crate) struct Env {
     /// above the tab bar instead of hanging into the bottom inset).
     pub(crate) above_tab_bar: bool,
     pub(crate) page_dots_background: bool,
+    /// `.tabViewStyle(.page(indexDisplayMode: .never))`.
+    pub(crate) page_dots_hidden: bool,
     pub(crate) hide_list_background: bool,
     /// A custom `ButtonStyle` value (`makeBody(configuration:)`).
     pub(crate) custom_button: Option<Value>,
@@ -249,6 +253,9 @@ pub(crate) struct Env {
     pub(crate) background: Option<Fill>,
     /// `.contentMargins(…)`: insets of the content of the scroll views below.
     pub(crate) content_margins: Insets,
+    /// `scrollTargetBehavior`, `scrollPosition`, `defaultScrollAnchor`… for the scroll view
+    /// below.
+    pub(crate) scroll: Option<Rc<crate::scrolling::ScrollEnv>>,
     /// The shape set by `.containerShape(_:)` around here.
     pub(crate) container: Option<Rc<crate::shapes::Container>>,
     /// `\.locale`: the locale the program formats numbers and dates in below.
@@ -265,6 +272,7 @@ impl Env {
             tint: None,
             disabled: false,
             line_limit: None,
+            line_min: 1,
             text_align: TextAlign::Leading,
             uppercase: None,
             tracking: 0.0,
@@ -285,6 +293,7 @@ impl Env {
             page_tabs: false,
             above_tab_bar: false,
             page_dots_background: false,
+            page_dots_hidden: false,
             hide_list_background: false,
             custom_button: None,
             in_bar: false,
@@ -301,6 +310,7 @@ impl Env {
             container: None,
             background: None,
             content_margins: Insets::default(),
+            scroll: None,
             locale: &swiftpeek_interp::locale::EN_US,
         }
     }
@@ -437,11 +447,21 @@ pub(crate) struct Builder<'a> {
     pub(crate) gestures: crate::gesture::Gestures,
     /// `refreshable` actions by the identity of the node they wrap.
     pub(crate) refreshables: BTreeMap<String, (Value, Scope)>,
+    /// Drag sources and drop targets, by node identity.
+    pub(crate) drags: crate::drag::Drags,
+    /// Scroll views, the views that have an identity, and container-relative frames.
+    pub(crate) scrolling: crate::scrolling::Scrolling,
     /// Views with `matchedGeometryEffect`, in build order.
     pub(crate) matched: Vec<crate::animate::Matched>,
     /// Editable text fields, by node identity.
     pub(crate) fields: BTreeMap<String, Field>,
     pub(crate) deferred: Vec<crate::preferences::Deferred>,
+    /// `presentationDetents` of the sheet being built: the one it opens at.
+    pub(crate) detent: Option<crate::present::Detent>,
+    /// `presentationDragIndicator(.visible)` of the sheet being built.
+    pub(crate) drag_indicator: bool,
+    /// The dates of the chart being built, by the category that shows them.
+    pub(crate) chart_dates: Vec<(String, Value)>,
     /// `Canvas`es, drawn once laid out.
     pub(crate) canvases: Vec<crate::canvas::PendingCanvas>,
     pub(crate) preferences: crate::preferences::Preferences,
@@ -549,9 +569,14 @@ impl<'a> Builder<'a> {
             actions: BTreeMap::new(),
             gestures: BTreeMap::new(),
             refreshables: BTreeMap::new(),
+            drags: crate::drag::Drags::default(),
+            scrolling: crate::scrolling::Scrolling::default(),
             matched: Vec::new(),
             fields: BTreeMap::new(),
             deferred: Vec::new(),
+            detent: None,
+            drag_indicator: false,
+            chart_dates: Vec::new(),
             canvases: Vec::new(),
             preferences: crate::preferences::Preferences::default(),
             layouts: BTreeMap::new(),
@@ -797,6 +822,9 @@ impl<'a> Builder<'a> {
         self.depth += 1;
         let out = self.build_inner(v, env, path);
         self.depth -= 1;
+        if let Some(id) = self.scrolling.rows.get(path) {
+            self.scrolling.identify(out.first(), id.clone());
+        }
         out
     }
 
@@ -905,7 +933,14 @@ impl<'a> Builder<'a> {
                 }
                 ("ForEach", "init") => {
                     for (row, p) in self.rows(n, path) {
+                        let first = out.len();
                         self.flatten(&row, &p, out);
+                        // The views of the row share its identity.
+                        if let Some(id) = self.scrolling.rows.get(&p).cloned() {
+                            for (_, q) in out.iter().skip(first).filter(|(_, q)| *q != p) {
+                                self.scrolling.rows.insert(q.clone(), id.clone());
+                            }
+                        }
                     }
                 }
                 _ => out.push((v.clone(), path.to_owned())),
@@ -953,13 +988,18 @@ impl<'a> Builder<'a> {
         let mut out = Vec::new();
         let mut used = BTreeSet::new();
         for (i, item) in items.into_iter().take(MAX_ROWS).enumerate() {
-            let key = self
-                .interp
-                .row_identity(&item, id_arg.as_ref())
+            let id = self.interp.row_identity(&item, id_arg.as_ref());
+            let key = id
+                .as_ref()
+                .map(|id| self.interp.describe_value(id))
                 .filter(|k| used.insert(k.clone()))
                 .unwrap_or_else(|| format!("#{i}"));
             let row = self.interp.call_closure(&f, vec![item]);
-            out.push((row, format!("{path}/[{key}]")));
+            let path = format!("{path}/[{key}]");
+            if let Some(id) = id {
+                self.scrolling.rows.insert(path.clone(), id);
+            }
+            out.push((row, path));
         }
         out
     }
@@ -1149,6 +1189,40 @@ impl<'a> Builder<'a> {
         self.push(n)
     }
 
+    /// A text with images in it: its parts in a row, on one baseline (the images do not flow
+    /// from line to line with the words).
+    fn text_with_images(&mut self, text: &str, env: &Env, path: &str) -> NodeId {
+        let mut kids = Vec::new();
+        let mut run = String::new();
+        let mut plain = String::new();
+        for (i, c) in text.char_indices() {
+            let Some(image) = self.interp.image_in_text(c).cloned() else {
+                run.push(c);
+                plain.push(c);
+                continue;
+            };
+            if !run.is_empty() {
+                let part = std::mem::take(&mut run);
+                kids.push(self.text_node(&part, env, &format!("{path}/{i}")));
+            }
+            kids.extend(self.build(&image, env, &format!("{path}/{i}/image")));
+        }
+        if !run.is_empty() {
+            kids.push(self.text_node(&run, env, &format!("{path}/end")));
+        }
+        let id = self.hstack(
+            &format!("{path}:Text"),
+            kids,
+            Some(0.0),
+            VAlign::FirstBaseline,
+        );
+        if let Some(n) = self.tree.nodes.get_mut(id) {
+            n.name = "Text".to_owned();
+            n.props = vec![(String::new(), quote(plain.trim()))];
+        }
+        id
+    }
+
     /// A text leaf.
     pub(crate) fn text_node(&mut self, text: &str, env: &Env, path: &str) -> NodeId {
         let text = match env.uppercase {
@@ -1156,6 +1230,9 @@ impl<'a> Builder<'a> {
             Some(false) => text.to_lowercase(),
             None => text.to_owned(),
         };
+        if text.chars().any(|c| self.interp.image_in_text(c).is_some()) {
+            return self.text_with_images(&text, env, path);
+        }
         let mut n = ViewNode::new(
             format!("{path}:Text"),
             "Text",
@@ -1302,6 +1379,12 @@ impl<'a> Builder<'a> {
         if let Some(kids) = self.gesture_modifier(n, member, base, env, path) {
             return kids;
         }
+        if let Some(kids) = self.drag_modifier(n, member, base, env, path) {
+            return kids;
+        }
+        if let Some(kids) = self.scroll_modifier(n, member, base, env, path) {
+            return kids;
+        }
         if let Some(kids) = self.animation_modifier(n, member, base, env, path) {
             return kids;
         }
@@ -1440,6 +1523,15 @@ impl<'a> Builder<'a> {
                         .and_then(|(_, hi)| usize::try_from(hi.saturating_sub(1)).ok()),
                     _ => None,
                 };
+                e.line_min = match (first.as_ref(), n.arg("reservesSpace")) {
+                    (Some(Value::Range(r)), _) => r
+                        .int_bounds()
+                        .and_then(|(lo, _)| usize::try_from(lo).ok())
+                        .unwrap_or(1),
+                    (_, Some(Value::Bool(true))) => e.line_limit.unwrap_or(1),
+                    _ => 1,
+                }
+                .clamp(1, 1000);
                 true
             }
             "multilineTextAlignment" => {
@@ -1561,6 +1653,12 @@ impl<'a> Builder<'a> {
             }
             "tabViewStyle" => {
                 e.page_tabs = member_name(first.as_ref()).as_deref() == Some("page");
+                e.page_dots_hidden = first
+                    .as_ref()
+                    .and_then(native)
+                    .and_then(|n| member_name(n.arg("indexDisplayMode")))
+                    .as_deref()
+                    == Some("never");
                 true
             }
             "indexViewStyle" => {
@@ -1601,6 +1699,26 @@ impl<'a> Builder<'a> {
                         (!s.is_empty()).then_some(s)
                     }
                 };
+                true
+            }
+            "presentationDetents" => {
+                self.detent = match n.arg("selection") {
+                    Some(b @ Value::Binding(_)) => {
+                        let v = self.interp.read_binding(&b.clone());
+                        crate::present::detent(&v)
+                    }
+                    _ => match first.as_ref() {
+                        Some(Value::Set(all) | Value::Array(all)) => all
+                            .iter()
+                            .filter_map(crate::present::detent)
+                            .min_by(|a, b| a.height(800.0).total_cmp(&b.height(800.0))),
+                        _ => None,
+                    },
+                };
+                true
+            }
+            "presentationDragIndicator" => {
+                self.drag_indicator = member_name(first.as_ref()).as_deref() == Some("visible");
                 true
             }
             "navigationBarTitleDisplayMode" => {
@@ -1770,7 +1888,11 @@ impl<'a> Builder<'a> {
                 .as_ref()
                 .map(|v| self.interp.describe_value(v))
                 .unwrap_or_default();
-            return self.build(base, env, &format!("{path}#id={key}"));
+            let kids = self.build(base, env, &format!("{path}#id={key}"));
+            if let Some(id) = first {
+                self.scrolling.identify(kids.first(), id);
+            }
+            return kids;
         }
         if member == "containerShape"
             && let Some(shape) = first.as_ref()
@@ -2887,12 +3009,17 @@ pub(crate) fn member_name(v: Option<&Value>) -> Option<String> {
 
 /// Insets of a `padding` modifier (16 pt by default on iOS).
 fn padding_insets(n: &NativeValue) -> Insets {
+    padding_insets_or(n, 16.0)
+}
+
+/// Insets of a `padding`-like modifier, `default` pt without a length.
+pub(crate) fn padding_insets_or(n: &NativeValue, default: f32) -> Insets {
     // `padding(_ insets: EdgeInsets)`: whichever overload resolved the unlabeled argument,
     // an `EdgeInsets` value means per-edge insets.
     if let Some(i) = n.args.iter().find_map(|(_, v)| style::insets(v)) {
         return i;
     }
-    let length = n.arg("length").and_then(number).unwrap_or(16.0);
+    let length = n.arg("length").and_then(number).unwrap_or(default);
     let edges = n.arg("edges").map_or(Edges::ALL, style::edges);
     let e = |x: Edges| if edges.contains(x) { length } else { 0.0 };
     Insets::new(
@@ -2981,14 +3108,11 @@ fn is_semantic_modifier(m: &str) -> bool {
                 | "headerProminence"
                 | "deleteDisabled"
                 | "moveDisabled"
-                | "draggable"
-                | "dropDestination"
                 | "fileImporter"
-                | "photosPicker"
-                | "safeAreaPadding"
-                | "defaultScrollAnchor"
-                | "containerRelativeFrame"
+                | "symbolEffectsRemoved"
+                | "textContentType"
         )
+        || m.starts_with("photosPicker")
 }
 
 /// The children of a `TupleView` / `_ConditionalContent` / `ForEach` array native.
@@ -3080,7 +3204,10 @@ pub(crate) fn text_content(interp: &mut Interp, n: &NativeValue) -> String {
                 Value::Struct(_) if let Some(Value::Str(s)) = struct_field(v, "_string") => {
                     s.to_string()
                 }
-                other => interp.display_string(other),
+                other => match interp.inline_image(other) {
+                    Some(c) => c.to_string(),
+                    None => interp.display_string(other),
+                },
             };
         }
     }
@@ -3097,7 +3224,10 @@ pub(crate) fn text_content(interp: &mut Interp, n: &NativeValue) -> String {
         return formatted.unwrap_or_else(|| interp.format_value(date, style));
     }
     if let Some(v) = n.args.first().map(|a| &a.1) {
-        return interp.display_string(v);
+        return match interp.inline_image(v) {
+            Some(c) => c.to_string(),
+            None => interp.display_string(v),
+        };
     }
     String::new()
 }

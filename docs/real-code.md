@@ -48,6 +48,10 @@ Measured with `cargo xtask real-code` on the same files.
 | Stage 18a (data, inert services) | 4 | 113 | 59 | 187 | 54 |
 | Stage 18b (state: SwiftData, environment, Combine) | 4 | 102 | 62 | 167 | 82 |
 | Stage 19a (drawing, UIKit values) | 4 | 93 | 38 | 181 | 101 |
+| Stage 19b (interaction, UIKit services, Core Data) | 4 | 77 | 40 | 186 | 110 |
+
+The twelve screens of `fixtures/agent-code/` are all right since Stage 19b: no grey area, no error, no
+warning, each read by eye and covered by a golden.
 
 ## Causes in the recent projects
 As found in 0.3.0.

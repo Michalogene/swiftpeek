@@ -256,6 +256,8 @@ pub enum Command {
         to: DragTo,
         /// Moves along the way (one frame of virtual time each; default from the distance).
         steps: Option<u32>,
+        /// Seconds the finger rests before it moves (0.5 lifts a `draggable` view).
+        hold: f64,
     },
     /// Type into a text field.
     TypeText {
@@ -778,7 +780,11 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
             )
         }
         "drag" => {
-            let a = Args::new(tool, args, &["from", "to", "by", "steps", SESSION, SHOT])?;
+            let a = Args::new(
+                tool,
+                args,
+                &["from", "to", "by", "steps", "hold", SESSION, SHOT],
+            )?;
             let from = a
                 .target("from")?
                 .ok_or_else(|| ArgError::new("`drag` requires the argument `from`"))?;
@@ -807,7 +813,20 @@ pub fn parse_request(tool: &str, args: &Json) -> Result<Request, ArgError> {
                 Some(n) if n.fract() == 0.0 && (1.0..=120.0).contains(&n) => Some(n as u32),
                 Some(_) => return Err(a.bad("steps", "an integer from 1 to 120")),
             };
-            (Command::Drag { from, to, steps }, a.bool(SHOT)?)
+            let hold = match a.number("hold")? {
+                None => 0.0,
+                Some(n) if (0.0..=10.0).contains(&n) => n,
+                Some(_) => return Err(a.bad("hold", "a number of seconds from 0 to 10")),
+            };
+            (
+                Command::Drag {
+                    from,
+                    to,
+                    steps,
+                    hold,
+                },
+                a.bool(SHOT)?,
+            )
         }
         "type_text" => {
             let a = Args::new(

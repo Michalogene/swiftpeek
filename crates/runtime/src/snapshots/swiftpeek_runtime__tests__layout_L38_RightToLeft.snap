@@ -90,5 +90,5 @@ RightToLeftView @ 0 20 375×647
                               .padding(0, 30, 0, 0) #padded @ 252.5 471.5 90.5×20.5
                                 Text("Leading") @ 252.5 471.5 60.5×20.5
                         SectionBackground(cornerRadius: 10) @ 16 415.5 343×88
-          ListBackground @ 0 121.5 375×545.5
+          ListBackground @ 0 0 375×667
     NavigationBackground @ 0 0 375×667

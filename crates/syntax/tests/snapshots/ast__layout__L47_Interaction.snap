@@ -1,0 +1,240 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(import PhotosUI @2:1)
+(struct Tile @7:1 private
+  (: View)
+  (let @8:5 index : Int)
+  (var @10:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (. (call RoundedRectangle (cornerRadius: 12)) fill)
+            (call Color (hue: (/ (call Double index) 8)) (saturation: 0.6) (brightness: 0.9)))
+          frame)
+        (width: 200)
+        (height: 70)))))
+(struct CarouselsView @18:1
+  (: View)
+  (var @19:5 @State private none : Int?)
+  (var @20:5 @State private third : Int? = 3)
+  (var @21:5 @State private centred : Int? = 3)
+  (var @22:5 @State private edge = (call ScrollPosition (edge: .trailing)))
+  (var @24:5 body : some View
+    (get
+      (call VStack
+        (spacing: 14)
+        (trailing
+          (closure
+            (call (. (call carousel "rest") scrollPosition) (id: $none))
+            (call (. (call carousel "nearest") scrollPosition) (id: $third))
+            (call (. (call carousel "leading") scrollPosition) (id: $third) (anchor: .leading))
+            (call (. (call carousel "centre") scrollPosition) (id: $centred) (anchor: .center))
+            (call (. (call carousel "edge") scrollPosition) $edge))))))
+  (func carousel @39:5 private
+    (params (_ name : String))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call ScrollView .horizontal
+                    (trailing
+                      (closure
+                        (call
+                          (.
+                            (call HStack
+                              (spacing: 12)
+                              (trailing
+                                (closure
+                                  (call ForEach
+                                    (..< 0 8)
+                                    (trailing
+                                      (closure
+                                        (params (i))
+                                        (call (. (call Tile (index: i)) accessibilityIdentifier) (str (\ name) "-" (\ i)))))))))
+                            scrollTargetLayout)))))
+                  scrollTargetBehavior)
+                .viewAligned)
+              contentMargins)
+            .horizontal
+            20
+            (for: .scrollContent))
+          accessibilityIdentifier)
+        name))))
+(struct ScrolledListView @56:1
+  (: View)
+  (var @57:5 body : some View
+    (get
+      (call ScrollViewReader
+        (trailing
+          (closure
+            (params (proxy))
+            (call
+              (.
+                (call
+                  (.
+                    (call ScrollView
+                      (trailing
+                        (closure
+                          (call
+                            (.
+                              (call VStack
+                                (spacing: 8)
+                                (trailing
+                                  (closure
+                                    (call ForEach
+                                      (..< 0 40)
+                                      (trailing
+                                        (closure
+                                          (params (i))
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call (. (call (. (call Text (str "Row " (\ i))) frame) (maxWidth: .infinity)) frame) (height: 36))
+                                                  background)
+                                                .quaternary
+                                                (in: (call .rect (cornerRadius: 8))))
+                                              accessibilityIdentifier)
+                                            (str "row-" (\ i)))))))))
+                              padding)
+                            .horizontal))))
+                    accessibilityIdentifier)
+                  "list")
+                onAppear)
+              (trailing (closure (call (. proxy scrollTo) 20 (anchor: .center)))))))))))
+(struct DropsView @78:1
+  (: View)
+  (var @79:5 @State private photo : PhotosPickerItem?)
+  (var @80:5 @State private photos : [PhotosPickerItem] = (array))
+  (var @81:5 @State private dropped = "Nothing dropped")
+  (var @82:5 @State private isTargeted = false)
+  (var @83:5 @State private taps = 0)
+  (var @85:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (spacing: 16)
+            (trailing
+              (closure
+                (call HStack
+                  (spacing: 12)
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (. (call (. (call Text "Word") frame) (width: 90) (height: 50)) background)
+                                .yellow
+                                (in: (call .rect (cornerRadius: 10))))
+                              draggable)
+                            "Word")
+                          accessibilityIdentifier)
+                        "draggable")
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (. (call (. (call Text "Provider") frame) (width: 90) (height: 50)) background)
+                                .mint
+                                (in: (call .rect (cornerRadius: 10))))
+                              onDrag)
+                            (trailing (closure (call NSItemProvider (object: (as "Provider" NSString))))))
+                          accessibilityIdentifier)
+                        "on-drag")
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (. (call (. (call Text "Preview") frame) (width: 90) (height: 50)) background)
+                                (call (. .pink opacity) 0.5)
+                                (in: (call .rect (cornerRadius: 10))))
+                              draggable)
+                            "Preview"
+                            (trailing (closure (call (. (call (. (call Text "Preview") padding)) background) .thinMaterial))))
+                          accessibilityIdentifier)
+                        "with-preview"))))
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call (. (call (. (call Text dropped) frame) (maxWidth: .infinity)) frame) (height: 80))
+                            background)
+                          (?: isTargeted (call (. (. Color green) opacity) 0.3) (call (. (. Color gray) opacity) 0.2))
+                          (in: (call .rect (cornerRadius: 14))))
+                        dropDestination)
+                      (for: (. String self))
+                      (trailing
+                        (closure (params (items) (_)) (= dropped (call (. items joined) (separator: ", "))) (return true)))
+                      (trailing isTargeted: (closure (= isTargeted $0))))
+                    accessibilityIdentifier)
+                  "drop")
+                (call
+                  (.
+                    (call PhotosPicker "Choose a photo" (selection: $photo) (matching: .images))
+                    accessibilityIdentifier)
+                  "picker")
+                (call
+                  (.
+                    (call
+                      (.
+                        (call PhotosPicker
+                          (selection: $photos)
+                          (maxSelectionCount: 3)
+                          (matching: (call .any (of: (array .images .videos))))
+                          (trailing (closure (call Label "Add photos" (systemImage: "photo.on.rectangle")))))
+                        buttonStyle)
+                      .borderedProminent)
+                    accessibilityIdentifier)
+                  "picker-label")
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call Button
+                              (trailing (closure (+= taps 1)))
+                              (trailing label:
+                                (closure
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call
+                                            (. (call (. (call Image (systemName: "heart.fill")) font) .largeTitle) symbolEffect)
+                                            (. (. .bounce up) byLayer)
+                                            (options: (call (. (call .speed 2) repeat) 2))
+                                            (value: taps))
+                                          symbolEffect)
+                                        .pulse
+                                        (isActive: (> taps 100)))
+                                      contentTransition)
+                                    (call .symbolEffect (. .replace downUp))))))
+                            sensoryFeedback)
+                          (call .impact (weight: .heavy) (intensity: 0.7))
+                          (trigger: taps))
+                        sensoryFeedback)
+                      .success
+                      (trigger: taps)
+                      (trailing (closure (params (_) (new)) (> new 3))))
+                    accessibilityIdentifier)
+                  "heart"))))
+          padding)))))
+(#Preview "carousels" (trailing (closure (call CarouselsView))))
+(#Preview "list" (trailing (closure (call ScrolledListView))))
+(#Preview "drops" (trailing (closure (call DropsView))))

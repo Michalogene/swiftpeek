@@ -9,8 +9,9 @@
 //!   first appearance (dates are shown as short dates, evenly spaced);
 //! - styles: `foregroundStyle(_:)`, `foregroundStyle(by:)` (series colors from the default
 //!   palette or `chartForegroundStyleScale`, with a legend), `cornerRadius`, `opacity`,
-//!   `lineStyle(StrokeStyle(lineWidth:))`, `symbol`, `symbolSize`;
-//! - chart modifiers: axis visibility, `AxisMarks(position: .leading)` for the y axis,
+//!   `lineStyle(StrokeStyle(lineWidth:dash:))`, `symbol`, `symbolSize`;
+//! - chart modifiers: axis visibility, `AxisMarks(position: .leading)` for the y axis, the values,
+//!   grid lines and labels of `AxisMarks` on an axis of categories or dates (`.stride(by: .day)`),
 //!   `chartXScale` / `chartYScale` domains (`.automatic(includesZero: false)`), legend
 //!   visibility. Annotations, selections, scrolling and interpolation methods are accepted
 //!   and not drawn (lines are straight segments).
@@ -26,14 +27,15 @@ use swiftpeek_index::{Category, Severity};
 use swiftpeek_interp::Value;
 use swiftpeek_interp::value::NativeValue;
 use swiftpeek_layout::{Kind, Rect};
-use swiftpeek_render::{Color, Item, Paint, PathEl, Point, Shape};
+use swiftpeek_render::{Color, Item, Paint, PathEl, Point, Shape, StrokeStyle, stroke_outline};
 use swiftpeek_text::{TextAlign, TextStyle, style_spec};
 
-use crate::build::{Builder, Env, member_name};
+use crate::build::{Builder, Env, member_name, quote};
 use crate::paint::{Painter, arc_to, fit_text, on_circle, paint_of};
 use crate::style::number;
 use crate::tree::{
-    ChartDraw, ChartMark, ChartValue, Draw, Fill, MarkKind, MarkSize, NodeId, TextDraw, ViewNode,
+    ChartDraw, ChartMark, ChartTick, ChartValue, Draw, Fill, MarkKind, MarkSize, NodeId, TextDraw,
+    ViewNode,
 };
 
 /// Most marks drawn in one chart.
@@ -51,7 +53,7 @@ const POINT_SIZE: f32 = 6.2;
 const BAR_RATIO: f32 = 0.6;
 
 /// Options set by the `chart…` view modifiers, flowing down the environment.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub(crate) struct ChartOpts {
     x_hidden: bool,
     y_hidden: bool,
@@ -62,6 +64,8 @@ pub(crate) struct ChartOpts {
     x_zero: bool,
     y_zero: bool,
     scale: Vec<(String, Fill)>,
+    x_marks: Option<Rc<NativeValue>>,
+    y_marks: Option<Rc<NativeValue>>,
 }
 
 impl Default for ChartOpts {
@@ -76,7 +80,30 @@ impl Default for ChartOpts {
             x_zero: true,
             y_zero: true,
             scale: Vec::new(),
+            x_marks: None,
+            y_marks: None,
         }
+    }
+}
+
+/// What the content of an `AxisMarks` shows for one value.
+struct AxisMark {
+    grid: bool,
+    label: Option<String>,
+}
+
+/// Days in one `Calendar.Component` step, for the axis strides (months and years are average
+/// ones: a stride shows the first date of each step).
+fn stride_days(component: &str) -> f64 {
+    match component {
+        "second" => 1.0 / 86_400.0,
+        "minute" => 1.0 / 1440.0,
+        "hour" => 1.0 / 24.0,
+        "weekOfYear" | "weekOfMonth" | "yearForWeekOfYear" => 7.0,
+        "month" => 30.436_875,
+        "quarter" => 91.310_625,
+        "year" => 365.2425,
+        _ => 1.0,
     }
 }
 
@@ -103,6 +130,7 @@ impl Builder<'_> {
             self.flatten(&content, p, &mut items);
         }
         let opts = env.chart.as_deref().cloned().unwrap_or_default();
+        self.chart_dates.clear();
         let mut raw = Vec::new();
         let mut skipped = 0usize;
         for (v, _) in items.iter().take(MAX_MARKS) {
@@ -179,7 +207,16 @@ impl Builder<'_> {
                 .collect()
         };
         let count = marks.len();
+        let x_ticks = self.axis_ticks(opts.x_marks.as_ref(), &marks, true);
+        let y_ticks = self.axis_ticks(opts.y_marks.as_ref(), &marks, false);
+        let named = |ticks: &Option<Vec<ChartTick>>| -> Option<String> {
+            let labels = ticks.as_ref()?.iter().filter_map(|t| t.label.as_deref());
+            Some(quote(&labels.collect::<Vec<_>>().join(", ")))
+        };
+        let axes = [("xAxis", named(&x_ticks)), ("yAxis", named(&y_ticks))];
         let draw = ChartDraw {
+            x_ticks,
+            y_ticks,
             marks,
             x_axis: !opts.x_hidden,
             y_axis: !opts.y_hidden,
@@ -201,6 +238,11 @@ impl Builder<'_> {
             Draw::Chart(Box::new(draw)),
         );
         node.props.push(("marks".to_owned(), count.to_string()));
+        for (key, labels) in axes {
+            if let Some(labels) = labels {
+                node.props.push((key.to_owned(), labels));
+            }
+        }
         self.push(node)
     }
 
@@ -221,9 +263,11 @@ impl Builder<'_> {
         match member {
             "chartXAxis" | "chartYAxis" => {
                 let x = member == "chartXAxis";
+                let mut spec = None;
                 let (is_hidden, leading) = match n.arg("content").cloned() {
                     Some(c) => {
                         let marks = self.axis_marks(&c);
+                        spec = marks.first().cloned();
                         let leading = marks
                             .iter()
                             .any(|m| member_name(m.arg("position")).as_deref() == Some("leading"));
@@ -233,8 +277,10 @@ impl Builder<'_> {
                 };
                 if x {
                     o.x_hidden = is_hidden;
+                    o.x_marks = spec;
                 } else {
                     o.y_hidden = is_hidden;
+                    o.y_marks = spec;
                     o.y_leading = leading;
                 }
             }
@@ -299,6 +345,173 @@ impl Builder<'_> {
             .collect()
     }
 
+    /// The values an `AxisMarks` names on an axis of categories, with the grid line and the
+    /// label its content gives each of them; `None` for the automatic marks of the axis
+    /// (numeric axes keep them: only their categories are laid out before drawing).
+    fn axis_ticks(
+        &mut self,
+        spec: Option<&Rc<NativeValue>>,
+        marks: &[ChartMark],
+        x: bool,
+    ) -> Option<Vec<ChartTick>> {
+        let spec = spec?;
+        let mut cats: Vec<String> = Vec::new();
+        for m in marks {
+            let vals = if x {
+                [&m.x, &m.x_end]
+            } else {
+                [&m.y, &m.y_end]
+            };
+            for v in vals.into_iter().flatten() {
+                if let ChartValue::Cat(s) = v
+                    && !cats.contains(s)
+                {
+                    cats.push(s.clone());
+                }
+            }
+        }
+        if cats.is_empty() {
+            return None;
+        }
+        let dates = std::mem::take(&mut self.chart_dates);
+        let date = |c: &String| dates.iter().find(|(k, _)| k == c).map(|(_, d)| d.clone());
+        let shown: Vec<String> = match spec.arg("values") {
+            Some(Value::Array(list)) => {
+                let mut named = Vec::new();
+                for v in list.iter() {
+                    let v = match v {
+                        Value::Date(d) => {
+                            // The category of the same day (or the same instant).
+                            let near = dates.iter().min_by(|a, b| {
+                                let gap = |v: &Value| match v {
+                                    Value::Date(e) => (e - d).abs(),
+                                    _ => f64::INFINITY,
+                                };
+                                gap(&a.1).total_cmp(&gap(&b.1))
+                            });
+                            near.map(|(k, _)| k.clone())
+                        }
+                        Value::Str(s) => Some(s.to_string()),
+                        other => Some(self.interp.display_string(other)),
+                    };
+                    named.extend(v);
+                }
+                cats.into_iter().filter(|c| named.contains(c)).collect()
+            }
+            Some(Value::Native(n)) if &*n.member == "stride" => {
+                let unit = member_name(n.arg("component"));
+                let count = match n.arg("count") {
+                    Some(Value::Int(i)) => (*i).clamp(1, 10_000),
+                    _ => 1,
+                };
+                #[allow(clippy::cast_precision_loss)]
+                let step = stride_days(unit.as_deref().unwrap_or("day")) * 86_400.0 * count as f64;
+                let mut first = None;
+                let mut last = None;
+                cats.into_iter()
+                    .filter(|c| {
+                        let Some(Value::Date(t)) = date(c) else {
+                            return true;
+                        };
+                        let start = *first.get_or_insert(t);
+                        // A little early for the days of a clock change.
+                        let bucket = ((t - start) / step + 0.05).floor();
+                        let new = last != Some(bucket);
+                        last = Some(bucket);
+                        new
+                    })
+                    .collect()
+            }
+            _ => cats,
+        };
+        let total = shown.len();
+        let content = spec.arg("content").cloned();
+        let mut ticks = Vec::with_capacity(total);
+        for (i, c) in shown.into_iter().enumerate() {
+            let value = date(&c).unwrap_or_else(|| Value::Str(c.as_str().into()));
+            let mark = match &content {
+                Some(f) => self.axis_mark(f, &value, &c, i, total),
+                None => AxisMark {
+                    grid: true,
+                    label: Some(c.clone()),
+                },
+            };
+            ticks.push(ChartTick {
+                value: c,
+                grid: mark.grid,
+                label: mark.label,
+            });
+        }
+        self.chart_dates = dates;
+        Some(ticks)
+    }
+
+    /// Runs the content of an `AxisMarks` for `value`, shown as `text` by default.
+    fn axis_mark(
+        &mut self,
+        content: &Value,
+        value: &Value,
+        text: &str,
+        index: usize,
+        count: usize,
+    ) -> AxisMark {
+        let int = |n: usize| Value::Int(i64::try_from(n).unwrap_or(0));
+        let args = vec![
+            ("_value", value.clone()),
+            ("index", int(index)),
+            ("count", int(count)),
+        ];
+        let axis_value = self.interp.prelude_struct("AxisValue", args);
+        let built = if matches!(content, Value::Func(_)) {
+            self.interp.call_closure(content, vec![axis_value])
+        } else {
+            self.content_value(content)
+        };
+        let mut items = Vec::new();
+        self.flatten(&built, "axis", &mut items);
+        let mut out = AxisMark {
+            grid: false,
+            label: None,
+        };
+        for (v, _) in items {
+            let mut cur = v;
+            // Under its modifiers (`.foregroundStyle`, `.font`…).
+            for _ in 0..64 {
+                match &cur {
+                    Value::Native(n) if &*n.member != "init" => match &n.recv {
+                        Some(r) => cur = r.clone(),
+                        None => break,
+                    },
+                    _ => break,
+                }
+            }
+            let Value::Native(n) = &cur else { continue };
+            match &*n.ty {
+                "AxisGridLine" => out.grid = true,
+                "AxisValueLabel" => {
+                    out.label = Some(if let Some(f) = n.arg("format") {
+                        self.interp.format_value(value, f)
+                    } else if let Some(c) = n.arg("content").cloned() {
+                        let c = self.content_value(&c);
+                        let mut parts = Vec::new();
+                        self.flatten(&c, "label", &mut parts);
+                        parts
+                            .iter()
+                            .map(|(v, _)| crate::build::text_of_value(self.interp, v))
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                    } else if let Some(Value::Str(s)) = n.arg("label") {
+                        s.to_string()
+                    } else {
+                        text.to_owned()
+                    });
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
     /// A mark and its chart content modifiers; `None` for anything else.
     fn chart_mark(&mut self, v: &Value, env: &Env) -> Option<RawMark> {
         let mut mods = Vec::new();
@@ -351,6 +564,7 @@ impl Builder<'_> {
             group: None,
             corner: 0.0,
             line_width: if kind == MarkKind::Rule { 1.0 } else { 2.0 },
+            dash: Vec::new(),
             symbol: (kind == MarkKind::Point).then_some(POINT_SIZE),
             width: dimension(base.arg("width")),
             height: dimension(base.arg("height")),
@@ -387,10 +601,13 @@ impl Builder<'_> {
                     raw.opacity *= md.arg("opacity").and_then(number).unwrap_or(1.0);
                 }
                 "lineStyle" => {
-                    if let Some(Value::Native(s)) = md.arg("style")
-                        && let Some(w) = s.arg("lineWidth").and_then(number)
-                    {
-                        m.line_width = w.clamp(0.0, 100.0);
+                    if let Some(Value::Native(s)) = md.arg("style") {
+                        if let Some(w) = s.arg("lineWidth").and_then(number) {
+                            m.line_width = w.clamp(0.0, 100.0);
+                        }
+                        if let Some(Value::Array(d)) = s.arg("dash") {
+                            m.dash = d.iter().take(16).filter_map(number).collect();
+                        }
                     }
                 }
                 "symbol" => {
@@ -437,7 +654,11 @@ impl Builder<'_> {
                     .interp
                     .format_date(inner, Some("abbreviated"), None)
                     .unwrap_or_default();
-                ChartValue::Cat(short_date(&full, unit.as_deref()))
+                let name = short_date(&full, unit.as_deref());
+                if !self.chart_dates.iter().any(|(k, _)| *k == name) {
+                    self.chart_dates.push((name.clone(), inner.clone()));
+                }
+                ChartValue::Cat(name)
             }
             Value::Str(s) => ChartValue::Cat(s.to_string()),
             other => ChartValue::Cat(self.interp.display_string(other)),
@@ -455,6 +676,28 @@ fn short_date(full: &str, unit: Option<&str>) -> String {
         Some("month") => day.split(' ').next().unwrap_or_default().to_owned(),
         _ => day.to_owned(),
     }
+}
+
+/// The marks of a category axis: `named`, or one with a grid line and a label per category.
+fn ticks_of(named: Option<&Vec<ChartTick>>, cats: &[String]) -> Vec<ChartTick> {
+    named.cloned().unwrap_or_else(|| {
+        cats.iter()
+            .map(|c| ChartTick {
+                value: c.clone(),
+                grid: true,
+                label: Some(c.clone()),
+            })
+            .collect()
+    })
+}
+
+/// The dashes of a line of `m`, as an outline to fill.
+fn dashes(line: &[PathEl], m: &ChartMark) -> Vec<PathEl> {
+    let style = StrokeStyle {
+        dash: m.dash.clone(),
+        ..StrokeStyle::new(m.line_width)
+    };
+    stroke_outline(line, &style)
 }
 
 /// A `MarkDimension`.
@@ -802,7 +1045,10 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
                 .into_iter()
                 .map(|t| (t as f32, number_text(t, *step)))
                 .collect(),
-            Scale::Cat(cats) => cats.iter().map(|s| (0.0, s.clone())).collect(),
+            Scale::Cat(cats) => ticks_of(c.y_ticks.as_ref(), cats)
+                .into_iter()
+                .filter_map(|t| t.label.map(|l| (0.0, l)))
+                .collect(),
             Scale::None => Vec::new(),
         }
     } else {
@@ -919,10 +1165,11 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
                 }
             }
             Scale::Cat(cats) => {
-                for name in cats {
-                    let Some(y) = place(&ys, yspan, &ChartValue::Cat(name.clone())) else {
+                for t in ticks_of(c.y_ticks.as_ref(), cats) {
+                    let Some(y) = place(&ys, yspan, &ChartValue::Cat(t.value)) else {
                         continue;
                     };
+                    let Some(name) = t.label else { continue };
                     let l = fit_text(p.text, &label(name.clone()), None, None, p.scale);
                     let dx = if c.y_leading { y_width - l.width } else { 0.0 };
                     p.text(
@@ -956,9 +1203,11 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
                 }
             }
             Scale::Cat(cats) => {
-                let b = band(&xs, xspan);
-                let widest = cats
+                let ticks = ticks_of(c.x_ticks.as_ref(), cats);
+                let b = xspan.len.abs() / ticks.len().max(1) as f32;
+                let widest = ticks
                     .iter()
+                    .filter_map(|t| t.label.as_ref())
                     .map(|s| fit_text(p.text, &label(s.clone()), None, None, p.scale).width)
                     .fold(0.0_f32, f32::max);
                 let every = if b > 0.0 {
@@ -966,18 +1215,20 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
                 } else {
                     1
                 };
-                for (i, name) in cats.iter().enumerate() {
-                    let Some(x) = place(&xs, xspan, &ChartValue::Cat(name.clone())) else {
+                for (i, t) in ticks.into_iter().enumerate() {
+                    let Some(x) = place(&xs, xspan, &ChartValue::Cat(t.value)) else {
                         continue;
                     };
-                    fill_rect(
-                        p,
-                        Rect::new(x - hair / 2.0, plot.y, hair, plot.height),
-                        c.grid,
-                    );
-                    if i % every != 0 {
-                        continue;
+                    if t.grid {
+                        fill_rect(
+                            p,
+                            Rect::new(x - hair / 2.0, plot.y, hair, plot.height),
+                            c.grid,
+                        );
                     }
+                    let Some(name) = t.label.filter(|_| i % every == 0) else {
+                        continue;
+                    };
                     let l = fit_text(p.text, &label(name.clone()), None, None, p.scale);
                     p.text(
                         &label(name.clone()),
@@ -1119,10 +1370,17 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
                     });
                 } else {
                     if top.len() > 1 && m.line_width > 0.0 {
-                        p.items.push(Item::Stroke {
-                            shape: Shape::Path(els),
-                            paint: paint(plot),
-                            width: m.line_width,
+                        p.items.push(if m.dash.is_empty() {
+                            Item::Stroke {
+                                shape: Shape::Path(els),
+                                paint: paint(plot),
+                                width: m.line_width,
+                            }
+                        } else {
+                            Item::Fill {
+                                shape: Shape::Path(dashes(&els, m)),
+                                paint: paint(plot),
+                            }
                         });
                     }
                     if let Some(d) = m.symbol {
@@ -1171,8 +1429,20 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
                     }
                     _ => continue,
                 };
+                let shape = if m.dash.is_empty() {
+                    Shape::Rect(r)
+                } else {
+                    let (a, b) = if r.width >= r.height {
+                        let y = r.y + r.height / 2.0;
+                        (Point::new(r.x, y), Point::new(r.max_x(), y))
+                    } else {
+                        let x = r.x + r.width / 2.0;
+                        (Point::new(x, r.y), Point::new(x, r.max_y()))
+                    };
+                    Shape::Path(dashes(&[PathEl::MoveTo(a), PathEl::LineTo(b)], m))
+                };
                 p.items.push(Item::Fill {
-                    shape: Shape::Rect(r),
+                    shape,
                     paint: paint(r),
                 });
             }

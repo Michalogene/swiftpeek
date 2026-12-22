@@ -1860,7 +1860,8 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                     u.dragging = true;
                     if let Some(p) = u.to_screen(dx0, dy0) {
                         u.touch_last = Some(p);
-                        u.post_input(Input::TouchBegin(p));
+                        let held = u.down_at.map_or(0.0, |t| t.elapsed().as_secs_f64());
+                        u.post_input(Input::TouchBegin { at: p, held });
                     }
                 }
                 if u.dragging

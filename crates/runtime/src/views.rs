@@ -109,7 +109,10 @@ impl Builder<'_> {
                 self.prop(id, "", fill.describe());
                 vec![id]
             }
-            ("Button", "init") => vec![self.button(n, env, &p, "Button")],
+            // There is no photo library: the picker is a button that picks nothing.
+            ("Button", "init") | ("PhotosPicker", "init") => {
+                vec![self.button(n, env, &p, &n.ty)]
+            }
             ("Link" | "ShareLink" | "EditButton" | "PasteButton" | "RenameButton", _) => {
                 vec![self.link_like(n, env, &p, ty)]
             }
@@ -646,6 +649,10 @@ impl Builder<'_> {
             None => self.spacer(p),
         };
         let mut row = vec![self.full_width(label, HAlign::Leading)];
+        // The badge of the label stands before the chevron.
+        if let Some(b) = self.row.badge.take() {
+            row.push(self.row_badge(&b, env, p));
+        }
         let chevron_env = Self::symbol_env(env, 13.0, Some(600.0));
         let fill = Fill::Color(env.color("tertiaryLabel"));
         row.push(self.symbol_node(
@@ -718,11 +725,12 @@ impl Builder<'_> {
         // `.contentMargins`: the content is inset; scroll views inside it are not.
         let margins = env.content_margins;
         let inner;
-        let child_env = if margins == swiftpeek_layout::Insets::default() {
+        let child_env = if margins == swiftpeek_layout::Insets::default() && env.scroll.is_none() {
             env
         } else {
             inner = Env {
                 content_margins: swiftpeek_layout::Insets::default(),
+                scroll: None,
                 ..env.clone()
             };
             &inner
@@ -761,6 +769,9 @@ impl Builder<'_> {
             )
         };
         let offset = self.ui.scroll_offsets.get(p).copied().unwrap_or((0.0, 0.0));
+        let options = env.scroll.as_deref().cloned().unwrap_or_default();
+        let anchor = options.align.unwrap_or((0.0, 0.0));
+        let clips = !options.unclipped;
         let id = self.container(
             p,
             "ScrollView",
@@ -768,10 +779,14 @@ impl Builder<'_> {
                 horizontal,
                 vertical,
                 offset,
+                anchor,
             },
             vec![content],
         );
-        if let Some(node) = self.tree.nodes.get_mut(id) {
+        self.register_scroll(id, options, margins);
+        if let Some(node) = self.tree.nodes.get_mut(id)
+            && clips
+        {
             node.draw = Draw::Clip(ShapeKind::Rect);
         }
         if horizontal {

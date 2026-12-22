@@ -97,7 +97,8 @@ fn unsupported_imports_are_warned_and_stubs_are_named() {
     assert_eq!(
         imports,
         [
-            ("import.unsupported", Severity::Warning, 2),
+            // UIKit is partial since Stage 19b (ADR-0033): its values and services work.
+            ("import.partial", Severity::Info, 2),
             ("import.unsupported", Severity::Warning, 3)
         ]
     );
@@ -115,11 +116,11 @@ fn unsupported_imports_are_warned_and_stubs_are_named() {
         ("MapKit", "Map", StubKind::View),
         ("MapKit", "Marker", StubKind::Type),
         ("MapKit", "CLLocationCoordinate2D", StubKind::Type),
-        ("UIKit", "UIImpactFeedbackGenerator", StubKind::Type),
-        ("UIKit", "UIPasteboard", StubKind::Type),
     ] {
         assert!(stubs.contains(&expected), "{expected:?} not in {stubs:?}");
     }
+    // The feedback generator and the pasteboard run (ADR-0033).
+    assert!(stubs.iter().all(|s| s.0 != "UIKit"), "{stubs:?}");
     // `Map(...)` is on line 35 (EXPECTED.md).
     let map = file
         .facts

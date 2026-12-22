@@ -75,7 +75,7 @@ fn opacity_and_clip_groups() {
     ]);
     let f = rasterize(&l, 1.0);
     let inside = px(&f, 5, 5);
-    assert!((126..=129).contains(&inside[0]), "{inside:?}");
+    assert!((127..=128).contains(&inside[0]), "{inside:?}");
     assert_eq!(px(&f, 30, 5), [255, 255, 255, 255]);
 }
 
@@ -255,7 +255,7 @@ fn a_blur_spreads_and_a_mask_cuts() {
     );
     assert_eq!(px(&masked, 45, 20), [255; 4]);
     let half = px(&masked, 35, 20)[0];
-    assert!((126..=129).contains(&half), "{half}");
+    assert!((127..=128).contains(&half), "{half}");
 }
 
 #[test]
@@ -278,7 +278,7 @@ fn blends_and_colors_apply_to_the_group() {
         1.0,
     );
     let [r, g, b, _] = px(&f, 5, 5);
-    assert!((126..=129).contains(&r) && g == 0 && b == 0, "{r} {g} {b}");
+    assert!((127..=128).contains(&r) && g == 0 && b == 0, "{r} {g} {b}");
     let f = rasterize(
         &list(vec![
             Item::PushEffect(Effect::Colors(ColorMatrix::invert())),
@@ -338,4 +338,70 @@ fn hostile_groups_do_not_panic() {
     items.push(Item::PushEffect(Effect::Mask(Vec::new())));
     let f = rasterize(&list(items), 3.0);
     assert_eq!((f.width, f.height), (120, 60));
+}
+
+/// Halves of black and red under a material that covers the middle of them.
+fn backdrop(opacity: f32) -> Frame {
+    let half = |x: f32, paint: Paint| Item::Fill {
+        shape: Shape::Rect(Rect::new(x, 0.0, 20.0, 20.0)),
+        paint,
+    };
+    rasterize(
+        &list(vec![
+            half(0.0, Paint::Solid(Color::rgba(0.0, 0.0, 0.0, 1.0))),
+            half(20.0, red()),
+            Item::Fill {
+                shape: Shape::Rect(Rect::new(10.0, 0.0, 20.0, 20.0)),
+                paint: Paint::Backdrop {
+                    blur: 2.0,
+                    saturation: 1.0,
+                    tint: Color::rgba(1.0, 1.0, 1.0, 0.5),
+                    opacity,
+                },
+            },
+        ]),
+        2.0,
+    )
+}
+
+#[test]
+fn a_backdrop_blurs_and_tints_what_is_under_it() {
+    let f = backdrop(1.0);
+    // Outside: untouched, with a sharp edge between frames.
+    assert_eq!(px(&f, 10, 20), [0, 0, 0, 255]);
+    assert_eq!(px(&f, 70, 20), [255, 0, 0, 255]);
+    // Inside: the edge at x = 20 pt is spread, and half white covers it.
+    let reds: Vec<u8> = [24, 37, 40, 43, 56]
+        .iter()
+        .map(|&x| px(&f, x, 20)[0])
+        .collect();
+    assert!(reds.windows(2).all(|w| w[0] < w[1]), "{reds:?}");
+    for x in [24, 40, 56] {
+        let [_, g, b, a] = px(&f, x, 20);
+        assert!(
+            (127..=128).contains(&g) && g == b && a == 255,
+            "{g} {b} {a}"
+        );
+    }
+    // Deterministic, and without effect when transparent.
+    assert_eq!(f, backdrop(1.0));
+    let clear = backdrop(0.0);
+    assert_eq!(px(&clear, 38, 20), [0, 0, 0, 255]);
+    assert_eq!(px(&clear, 42, 20), [255, 0, 0, 255]);
+}
+
+#[test]
+fn many_backdrops_stay_bounded() {
+    // Each one would redraw all the previous ones: past the budget they are flat tints.
+    let one = Item::Fill {
+        shape: Shape::Rect(Rect::new(0.0, 0.0, 40.0, 20.0)),
+        paint: Paint::Backdrop {
+            blur: 1.0e9,
+            saturation: f32::NAN,
+            tint: Color::rgba(0.0, 0.0, 1.0, 0.1),
+            opacity: 1.0,
+        },
+    };
+    let f = rasterize(&list(vec![one; 400]), 1.0);
+    assert!(px(&f, 20, 10)[2] > 200);
 }

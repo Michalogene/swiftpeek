@@ -127,14 +127,15 @@ returned to every client. A screenshot is always of a settled generation.
   (`ProjectIndex::set_file`).
 - Discovers `#Preview { }`, `#Preview("Name", traits: …) { }` (several per file), legacy
   `PreviewProvider`, and `@main struct …: App`. Without previews, a target view can be named.
-- Imports: `SwiftUI`, `Foundation`, `Observation` are supported; `Combine`, `SwiftData`
-  (in memory, ADR-0031) and `Charts` (static charts, ADR-0018) are partial (`import.partial` info).
+- Imports: `SwiftUI`, `Foundation`, `Observation` are supported; `Combine`, `SwiftData` and
+  `CoreData` (in memory, ADR-0031 and ADR-0033) and `Charts` (static charts, ADR-0018) are partial (`import.partial` info).
   The values screens take from `UIKit` (`UIColor`, `UIFont`, `UIImage`, `UITraitCollection`) and
-  `AttributedString` live in the interpreter prelude (ADR-0032); UIKit views are not drawn, and the
-  import still warns.
-  `MapKit`, `PhotosUI`, `AVKit`, … produce an `import.unsupported` warning, and a **module
+  `AttributedString` live in the interpreter prelude (ADR-0032), with the services screens call
+  (`UIApplication`, `UIDevice`, haptics) and the photo picker (ADR-0033): `UIKit` and `PhotosUI` are
+  partial modules, and UIKit views are not drawn.
+  `MapKit`, `AVKit`, … produce an `import.unsupported` warning, and a **module
   stub registry** maps their well-known symbols (`Map`, `Marker`, `UIImage`,
-  `PhotosPicker`, `BarPlot`, …) to stubs with meaningful placeholders instead of
+  `VideoPlayer`, `BarPlot`, …) to stubs with meaningful placeholders instead of
   "unknown identifier".
 
 ### 4.3 Interpreter (`crates/interp`)
@@ -356,7 +357,7 @@ returned to every client. A screenshot is always of a settled generation.
 | `tap` | `target`, `count?`, `duration?` | UI diff, diagnostics delta, `generation` |
 | `type_text` | `target?`, `text`, `replace?`, `submit?` | idem |
 | `scroll` | `target?`, `direction` + `amount` or `to` | idem |
-| `drag` | `from`, `to` or `by`, `steps?` | idem (drag gestures, scrolling, `refreshable`; ADR-0018) |
+| `drag` | `from`, `to` or `by`, `steps?`, `hold?` | idem (drag gestures, scrolling, `refreshable`; ADR-0018; `hold` lifts a draggable view, ADR-0033) |
 | `navigate_back` | — | pops the stack or dismisses the top presentation |
 | `set_environment` | `device?`, `appearance?`, `orientation?`, `dynamic_type?`, `locale?`, `layout_direction?` | idem |
 | `get_diagnostics` | `severity?`, `category?` | structured diagnostics |

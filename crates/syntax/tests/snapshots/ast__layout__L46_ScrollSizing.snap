@@ -1,0 +1,495 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct Block @7:1 private
+  (: View)
+  (let @8:5 id : String)
+  (var @9:5 width : CGFloat = 100)
+  (var @10:5 height : CGFloat = 20)
+  (var @12:5 body : some View
+    (get
+      (call
+        (. (call (. (. Color orange) frame) (width: width) (height: height)) accessibilityIdentifier)
+        (str (\ id) "-content")))))
+(struct NarrowScrollsView @20:1
+  (: View)
+  (var @21:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (spacing: 10)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (. (call ScrollView (trailing (closure (call Block (id: "plain"))))) accessibilityIdentifier)
+                      "plain")
+                    frame)
+                  (height: 50))
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (. (call ScrollView (trailing (closure (call Block (id: "all"))))) contentMargins)
+                          20
+                          (for: .scrollContent))
+                        accessibilityIdentifier)
+                      "all")
+                    frame)
+                  (height: 70))
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (. (call ScrollView (trailing (closure (call Block (id: "sides"))))) contentMargins)
+                          .horizontal
+                          30
+                          (for: .scrollContent))
+                        accessibilityIdentifier)
+                      "sides")
+                    frame)
+                  (height: 50))
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (. (call ScrollView (trailing (closure (call Block (id: "leading"))))) contentMargins)
+                          .leading
+                          40
+                          (for: .scrollContent))
+                        accessibilityIdentifier)
+                      "leading")
+                    frame)
+                  (height: 50))
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (. (call ScrollView (trailing (closure (call Block (id: "top"))))) contentMargins)
+                          .top
+                          15
+                          (for: .scrollContent))
+                        accessibilityIdentifier)
+                      "top")
+                    frame)
+                  (height: 50))
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (. (call ScrollView (trailing (closure (call Block (id: "indicators"))))) contentMargins)
+                          20
+                          (for: .scrollIndicators))
+                        accessibilityIdentifier)
+                      "indicators")
+                    frame)
+                  (height: 50))
+                (call
+                  (.
+                    (call
+                      (.
+                        (call (. (call ScrollView (trailing (closure (call Block (id: "automatic"))))) contentMargins) 20)
+                        accessibilityIdentifier)
+                      "automatic")
+                    frame)
+                  (height: 70)))))
+          background)
+        (call (. .gray opacity) 0.2)))))
+(struct WideScrollsView @56:1
+  (: View)
+  (var @57:5 body : some View
+    (get
+      (call VStack
+        (spacing: 10)
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call ScrollView
+                          (trailing
+                            (closure
+                              (call
+                                (.
+                                  (call (. (call (. (. Color orange) frame) (height: 20)) frame) (maxWidth: .infinity))
+                                  accessibilityIdentifier)
+                                "fill-content"))))
+                        contentMargins)
+                      .horizontal
+                      25
+                      (for: .scrollContent))
+                    accessibilityIdentifier)
+                  "fill")
+                frame)
+              (height: 50))
+            (call
+              (.
+                (call
+                  (.
+                    (call ScrollView (trailing (closure (call Block (id: "wide") (width: 500)))))
+                    accessibilityIdentifier)
+                  "wide")
+                frame)
+              (height: 50))
+            (call
+              (.
+                (call
+                  (.
+                    (call ScrollView
+                      (trailing
+                        (closure
+                          (call
+                            (.
+                              (call VStack
+                                (alignment: .leading)
+                                (spacing: 4)
+                                (trailing
+                                  (closure
+                                    (call (. (. Color green) frame) (width: 60) (height: 10))
+                                    (call (. (. Color blue) frame) (width: 140) (height: 10)))))
+                              accessibilityIdentifier)
+                            "stack-content"))))
+                    accessibilityIdentifier)
+                  "stack")
+                frame)
+              (height: 50))
+            (call
+              (.
+                (call HStack
+                  (spacing: 10)
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call ScrollView (trailing (closure (call Block (id: "left") (width: 60)))))
+                          accessibilityIdentifier)
+                        "left")
+                      (call (. (call (. (. Color purple) frame) (height: 30)) accessibilityIdentifier) "rest"))))
+                frame)
+              (height: 50))
+            (call
+              (.
+                (call
+                  (.
+                    (call VStack
+                      (trailing
+                        (closure
+                          (call
+                            (. (call ScrollView (trailing (closure (call Block (id: "inherited"))))) accessibilityIdentifier)
+                            "inherited"))))
+                    contentMargins)
+                  20
+                  (for: .scrollContent))
+                frame)
+              (height: 70))))))))
+(struct HorizontalScrollsView @96:1
+  (: View)
+  (var @97:5 body : some View
+    (get
+      (call VStack
+        (spacing: 10)
+        (trailing
+          (closure
+            (call
+              (.
+                (call ScrollView .horizontal (trailing (closure (call Block (id: "row")))))
+                accessibilityIdentifier)
+              "row")
+            (call
+              (.
+                (call
+                  (. (call ScrollView .horizontal (trailing (closure (call Block (id: "row-all"))))) contentMargins)
+                  20
+                  (for: .scrollContent))
+                accessibilityIdentifier)
+              "row-all")
+            (call
+              (.
+                (call
+                  (. (call ScrollView .horizontal (trailing (closure (call Block (id: "row-top"))))) contentMargins)
+                  .top
+                  15
+                  (for: .scrollContent))
+                accessibilityIdentifier)
+              "row-top")
+            (call
+              (.
+                (call
+                  (.
+                    (call ScrollView (array .horizontal .vertical) (trailing (closure (call Block (id: "both")))))
+                    accessibilityIdentifier)
+                  "both")
+                frame)
+              (height: 60))
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call ScrollView (array .horizontal .vertical) (trailing (closure (call Block (id: "both-all")))))
+                        contentMargins)
+                      20
+                      (for: .scrollContent))
+                    accessibilityIdentifier)
+                  "both-all")
+                frame)
+              (height: 80))))))))
+(struct ScrollAnchorsView @119:1
+  (: View)
+  (var @120:5 body : some View
+    (get
+      (call VStack
+        (spacing: 10)
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (. (call ScrollView (trailing (closure (call Block (id: "short-bottom"))))) defaultScrollAnchor)
+                      .bottom)
+                    accessibilityIdentifier)
+                  "short-bottom")
+                frame)
+              (height: 60))
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (. (call ScrollView (trailing (closure (call Block (id: "short-center"))))) defaultScrollAnchor)
+                      .center)
+                    accessibilityIdentifier)
+                  "short-center")
+                frame)
+              (height: 60))
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call ScrollView (trailing (closure (call Block (id: "long-bottom") (height: 200)))))
+                        defaultScrollAnchor)
+                      .bottom)
+                    accessibilityIdentifier)
+                  "long-bottom")
+                frame)
+              (height: 60))
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call ScrollView (trailing (closure (call Block (id: "long-center") (height: 200)))))
+                        defaultScrollAnchor)
+                      .center)
+                    accessibilityIdentifier)
+                  "long-center")
+                frame)
+              (height: 60))
+            (call
+              (.
+                (call
+                  (.
+                    (call ScrollView .horizontal (trailing (closure (call Block (id: "row-trailing") (width: 900)))))
+                    defaultScrollAnchor)
+                  .trailing)
+                accessibilityIdentifier)
+              "row-trailing")
+            (call
+              (.
+                (call
+                  (.
+                    (call ScrollView .horizontal (trailing (closure (call Block (id: "row-short")))))
+                    defaultScrollAnchor)
+                  .trailing)
+                accessibilityIdentifier)
+              "row-short")))))))
+(struct RelativeFramesView @149:1
+  (: View)
+  (var @150:5 body : some View
+    (get
+      (call VStack
+        (spacing: 10)
+        (trailing
+          (closure
+            (call
+              (.
+                (call ScrollView .horizontal
+                  (trailing
+                    (closure
+                      (call HStack
+                        (spacing: 10)
+                        (trailing
+                          (closure
+                            (call ForEach
+                              (..< 0 3)
+                              (trailing
+                                (closure
+                                  (params (i))
+                                  (call
+                                    (.
+                                      (call (. (call (. (. Color blue) frame) (height: 30)) containerRelativeFrame) .horizontal)
+                                      accessibilityIdentifier)
+                                    (str "full-" (\ i))))))))))))
+                accessibilityIdentifier)
+              "full")
+            (call
+              (.
+                (call
+                  (.
+                    (call ScrollView .horizontal
+                      (trailing
+                        (closure
+                          (call HStack
+                            (spacing: 10)
+                            (trailing
+                              (closure
+                                (call ForEach
+                                  (..< 0 3)
+                                  (trailing
+                                    (closure
+                                      (params (i))
+                                      (call
+                                        (.
+                                          (call (. (call (. (. Color green) frame) (height: 30)) containerRelativeFrame) .horizontal)
+                                          accessibilityIdentifier)
+                                        (str "margins-" (\ i))))))))))))
+                    contentMargins)
+                  .horizontal
+                  30
+                  (for: .scrollContent))
+                accessibilityIdentifier)
+              "margins")
+            (call
+              (.
+                (call
+                  (.
+                    (call ScrollView .horizontal
+                      (trailing
+                        (closure
+                          (call HStack
+                            (spacing: 10)
+                            (trailing
+                              (closure
+                                (call ForEach
+                                  (..< 0 5)
+                                  (trailing
+                                    (closure
+                                      (params (i))
+                                      (call
+                                        (.
+                                          (call
+                                            (. (call (. (. Color red) frame) (height: 30)) containerRelativeFrame)
+                                            .horizontal
+                                            (count: 3)
+                                            (span: 1)
+                                            (spacing: 10))
+                                          accessibilityIdentifier)
+                                        (str "third-" (\ i))))))))))))
+                    safeAreaPadding)
+                  .horizontal
+                  20)
+                accessibilityIdentifier)
+              "third")
+            (call
+              (.
+                (call
+                  (. (call (. (. Color purple) frame) (height: 30)) containerRelativeFrame)
+                  .horizontal
+                  (trailing (closure (params (length) (_)) (* length 0.6))))
+                accessibilityIdentifier)
+              "screen")
+            (call
+              (.
+                (call (. (call (. (. Color teal) frame) (width: 80) (height: 30)) safeAreaPadding) 12)
+                accessibilityIdentifier)
+              "padded")))))))
+(struct UnderTheBarView @195:1
+  (: View)
+  (var @196:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call ScrollView
+                              (trailing
+                                (closure
+                                  (call VStack
+                                    (spacing: 0)
+                                    (trailing
+                                      (closure
+                                        (call (. (call (. (. Color orange) frame) (height: 200)) accessibilityIdentifier) "hero")
+                                        (call (. (call (. (. Color blue) frame) (height: 60)) accessibilityIdentifier) "below")))))))
+                            ignoresSafeArea)
+                          (edges: .top))
+                        accessibilityIdentifier)
+                      "scroll")
+                    navigationTitle)
+                  "Details")
+                navigationBarTitleDisplayMode)
+              .inline)))))))
+(struct PagesView @213:1
+  (: View)
+  (var @214:5 @State private page = 0)
+  (var @216:5 body : some View
+    (get
+      (call VStack
+        (spacing: 0)
+        (trailing
+          (closure
+            (call HStack
+              (trailing
+                (closure
+                  (call (. (call (. (. Color red) frame) (width: 44)) accessibilityIdentifier) "flexible")
+                  (call Spacer))))
+            (call
+              (.
+                (call
+                  (.
+                    (call TabView
+                      (selection: $page)
+                      (trailing
+                        (closure
+                          (call
+                            (.
+                              (call
+                                (. (call (. (. Color yellow) frame) (width: 120) (height: 700)) accessibilityIdentifier)
+                                "tall")
+                              tag)
+                            0))))
+                    tabViewStyle)
+                  (call .page (indexDisplayMode: .never)))
+                accessibilityIdentifier)
+              "pages")
+            (call (. (call (. (. Color green) frame) (height: 50)) accessibilityIdentifier) "footer")))))))
+(#Preview "narrow" (trailing (closure (call NarrowScrollsView))))
+(#Preview "wide" (trailing (closure (call WideScrollsView))))
+(#Preview "horizontal" (trailing (closure (call HorizontalScrollsView))))
+(#Preview "anchors" (trailing (closure (call ScrollAnchorsView))))
+(#Preview "relative" (trailing (closure (call RelativeFramesView))))
+(#Preview "bar" (trailing (closure (call UnderTheBarView))))
+(#Preview "pages" (trailing (closure (call PagesView))))

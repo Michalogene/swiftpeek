@@ -420,4 +420,4 @@ source: crates/syntax/tests/fixtures.rs
 (#Preview (trailing (closure (call ProductCatalog))))
 (#Preview "Detail"
   (trailing
-    (closure (call ProductDetailSheet (product: (subscript (try! (call (. CatalogLoader load))) 0))))))
+    (closure (call ProductDetailSheet (product: (try! (subscript (call (. CatalogLoader load)) 0)))))))

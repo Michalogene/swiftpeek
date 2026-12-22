@@ -156,6 +156,8 @@ enum DispatchTimeInterval {
     case microseconds(Int)
     case nanoseconds(Int)
     case never
+    // `DispatchTime.now() + .milliseconds(300)`
+    static func + (lhs: Double, rhs: DispatchTimeInterval) -> Double { lhs + _seconds(rhs) }
 }
 
 enum MainActor {

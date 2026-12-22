@@ -18,8 +18,8 @@ with each stage. Errors of the MCP tools themselves (`target.not-found`…) are 
 ## Files and imports (`crates/index`)
 | Code | Severity | Category | Meaning |
 |---|---|---|---|
-| `import.unsupported` | warning | semantic | The module is not rendered (`UIKit`, `MapKit`, `PhotosUI`, `AVKit`, …). Its well-known symbols are stubbed (module stub registry, `crates/index/src/modules.rs`). |
-| `import.partial` | info | semantic | Only a subset of the module is supported (`Combine`, `SwiftData`, `Charts`). |
+| `import.unsupported` | warning | semantic | The module is not rendered (`MapKit`, `AVKit`, `WebKit`, …). Its well-known symbols are stubbed (module stub registry, `crates/index/src/modules.rs`). |
+| `import.partial` | info | semantic | Only a subset of the module is supported (`Combine`, `SwiftData`, `CoreData` in memory, `Charts`; the values and services of `UIKit` and `PhotosUI`, not their views). |
 | `import.unknown` | warning | semantic | Not a known module and not a local SwiftPM target; its symbols render as placeholders. |
 | `decl.duplicate` | warning | semantic | A type is declared twice outside `#if`; the first declaration (by file key, then position) is used. |
 | `app.multiple-main` | warning | semantic | More than one `@main` type; the first one is the entry point. |
@@ -45,7 +45,7 @@ Placeholders absorb further member accesses, calls and operators silently (no ca
 | `runtime.stubbed` | warning / info | A symbol of an unsupported imported module (`Map` from MapKit, `BarPlot` from Charts…, see the stub registry); a view renders as a placeholder, a type's values are inert and its calls do nothing (`UIPasteboard`, `CLLocationCoordinate2D`) (warning). A modifier of such a module is ignored (info). |
 | `runtime.unknown-member` | warning / error | A property, method or initializer that the value's type does not have (or that SwiftPeek does not implement yet), e.g. ``Value of type `Int` has no member `foo`.`` |
 | `runtime.unknown-modifier` | warning | A view modifier that is not in the API registry; the view is kept without it. |
-| `runtime.unsupported` | warning / error | Valid Swift that the interpreter does not evaluate yet: regex literals, some macros (`#{name}`), local types and local computed variables, set operators, an environment value that is not modelled, a custom `@propertyWrapper` (the property keeps its initial value), a preview whose body was not found. |
+| `runtime.unsupported` | warning / error | Valid Swift that the interpreter does not evaluate yet: a regular expression construct that is not supported, some macros (`#{name}`), set operators, an environment value that is not modelled, a custom `@propertyWrapper` (the property keeps its initial value), a preview whose body was not found. |
 
 ## Rendering (`crates/runtime`)
 Since Stage 7, rendering diagnostics carry the file and range of the call that built the view
@@ -57,7 +57,7 @@ Since Stage 7, rendering diagnostics carry the file and range of the call that b
 | `view.unsupported-gesture` | info | runtime | A gesture SwiftPeek cannot run (handlers on a composed gesture, a value that is not a gesture); the view is drawn without it (ADR-0018). |
 | `view.unsupported-chart-content` | info | runtime | `Chart` content that is not a mark SwiftPeek draws (a view, a vectorized plot); it is skipped and the other marks are drawn. |
 | `view.unsupported-style` | info | layout | A style (button style, shape style, mask…) that is not modelled; a default is used. |
-| `view.approximated` | info | layout | Drawn with an approximation (materials, angular gradients, blend modes…). |
+| `view.approximated` | info | layout | Drawn with an approximation (angular gradients, blend modes…). |
 | `view.not-a-view` | warning | layout | A value that is not a view in view position (a number, a string…); it renders as a placeholder. |
 | `view.too-large` | warning | layout | The view tree is deeper than 96 levels or larger than 50 000 nodes; the rest is not rendered. |
 | `view.too-many-rows` | info | layout | A `ForEach` / `List` with more than 500 rows; only the first 500 are rendered. |

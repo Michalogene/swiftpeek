@@ -71,6 +71,16 @@ extension ConformanceFixtures {
         fixture_layout_L43_Timeline_0,
         fixture_layout_L44_Preferences_0,
         fixture_layout_L45_UIKitValues_0,
+        fixture_layout_L46_ScrollSizing_0,
+        fixture_layout_L46_ScrollSizing_1,
+        fixture_layout_L46_ScrollSizing_2,
+        fixture_layout_L46_ScrollSizing_3,
+        fixture_layout_L46_ScrollSizing_4,
+        fixture_layout_L46_ScrollSizing_5,
+        fixture_layout_L46_ScrollSizing_6,
+        fixture_layout_L47_Interaction_0,
+        fixture_layout_L47_Interaction_1,
+        fixture_layout_L47_Interaction_2,
     ]
 }
 

@@ -53,9 +53,9 @@ impl Interp {
                     self.match_pattern(inner, v, ctx, bind)
                 }
             }
-            PatternKind::Is(ty) => Ok(self.value_is(v, &Ty::from_ast(ty), ctx)),
+            PatternKind::Is(ty) => Ok(self.value_is(v, &self.concrete(Ty::from_ast(ty), ctx), ctx)),
             PatternKind::Cast { pattern, ty } => {
-                let t = Ty::from_ast(ty);
+                let t = self.concrete(Ty::from_ast(ty), ctx);
                 if !self.value_is(v, &t, ctx) {
                     return Ok(false);
                 }

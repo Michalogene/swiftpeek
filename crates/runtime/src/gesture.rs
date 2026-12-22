@@ -446,7 +446,29 @@ impl Session {
     /// view first, `simultaneousGesture`s of enclosing views too), or scroll the scroll view
     /// under it. `false` if nothing there reacts to a drag.
     pub fn touch_begin(&mut self, p: Point) -> bool {
+        self.touch_begin_held(p, 0.0)
+    }
+
+    /// [`Self::touch_begin`] where the finger rested `held` seconds before it moves: half a
+    /// second lifts the `draggable` view under it, which then follows the finger to a drop
+    /// target.
+    pub fn touch_begin_held(&mut self, p: Point, held: f64) -> bool {
         self.touch = None;
+        if held >= crate::drag::LIFT_S && self.lift(p) {
+            self.touch = Some(Touch {
+                start: p,
+                last: p,
+                prev: (p, self.interp.clock()),
+                velocity: (0.0, 0.0),
+                targets: Vec::new(),
+                scroll: None,
+                at_top: false,
+                saved: Vec::new(),
+            });
+            self.drag_to(p);
+            return true;
+        }
+        self.dragging = None;
         let Some((tree, frames)) = self.last.as_ref() else {
             return false;
         };
@@ -526,6 +548,12 @@ impl Session {
             t.velocity = ((p.x - t.prev.0.x) / dt, (p.y - t.prev.0.y) / dt);
             t.prev = (p, now);
         }
+        if self.dragging.is_some() {
+            self.drag_to(p);
+            t.last = p;
+            self.touch = Some(t);
+            return true;
+        }
         let mut ran = false;
         // The scroll view the touch landed on scrolls (with any simultaneous gesture); with
         // no target at all, a plain drag (the back swipe from the leading edge).
@@ -576,6 +604,11 @@ impl Session {
         let Some(t) = self.touch.take() else {
             return ran;
         };
+        if self.dragging.is_some() {
+            // Dropped on nothing, the preview flies back: the drag happened all the same.
+            self.drop_here();
+            return true;
+        }
         for (id, frame, started) in &t.targets {
             if !started {
                 continue;
@@ -592,6 +625,20 @@ impl Session {
             }
         }
         ran |= self.restore_states(&t.saved);
+        // A scroll view with a target behavior stops at a view, as far as the finger's speed
+        // takes it.
+        let sign = |id: &String| {
+            if self.ui.rtl_scrolls.contains(id) {
+                1.0
+            } else {
+                -1.0
+            }
+        };
+        let released = t
+            .scroll
+            .as_ref()
+            .map(|id| (id.as_str(), (sign(id) * t.velocity.0, -t.velocity.1)));
+        self.stop_scrolls(released);
         if let Some(scroll) = &t.scroll
             && t.at_top
             && t.last.y - t.start.y >= REFRESH_PULL
@@ -605,8 +652,20 @@ impl Session {
     /// (the MCP `drag` tool): drag gestures see their changes and end, or the scroll view
     /// moves. `false` if nothing reacted.
     pub fn swipe(&mut self, from: Point, to: Point, steps: u32) -> bool {
+        self.swipe_held(from, to, steps, 0.0)
+    }
+
+    /// [`Self::swipe`] after the finger rested `hold` seconds of virtual time (0 to 60) at
+    /// `from`: half a second lifts a `draggable` view, dropped at `to`.
+    pub fn swipe_held(&mut self, from: Point, to: Point, steps: u32, hold: f64) -> bool {
         let steps = steps.clamp(1, 120);
-        let mut ran = self.touch_begin(from);
+        let hold = if hold.is_finite() {
+            hold.clamp(0.0, 60.0)
+        } else {
+            0.0
+        };
+        self.advance(hold * 1000.0);
+        let mut ran = self.touch_begin_held(from, hold);
         for i in 1..=steps {
             self.advance(interact::FRAME_MS);
             let f = i as f32 / steps as f32;

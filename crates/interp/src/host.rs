@@ -37,6 +37,14 @@ pub enum HostRequest {
     Dismiss,
     /// `openURL(url)`.
     OpenUrl(String),
+    /// `ScrollViewProxy.scrollTo(id, anchor:)`: the [`Interp::identity_key`] of the view and
+    /// the unit point put there.
+    ScrollTo {
+        /// Key of the identity.
+        id: String,
+        /// `anchor:` (`None`: the smallest move that shows the view).
+        anchor: Option<(f64, f64)>,
+    },
 }
 
 /// Most jobs waiting at once (a runaway loop of `Task { }` stops there).
@@ -52,6 +60,11 @@ pub struct EnvReads {
     locale: &'static crate::locale::Locale,
     right_to_left: bool,
 }
+
+/// The first character that stands for an image in a string (plane 16, private use).
+const INLINE_IMAGES: u32 = 0x10_0000;
+/// Most different images in the strings of a session.
+const MAX_INLINE_IMAGES: usize = 1000;
 
 impl Interp {
     /// Queues `work` at virtual time `due`.
@@ -165,6 +178,12 @@ impl Interp {
     pub fn set_size_classes(&mut self, horizontal: &str, vertical: &str) {
         horizontal.clone_into(&mut self.config.horizontal_size_class);
         vertical.clone_into(&mut self.config.vertical_size_class);
+    }
+
+    /// The screen `UIScreen.main` describes: its size in points and its scale.
+    pub fn set_screen(&mut self, width: f64, height: f64, scale: f64) {
+        self.config.screen = (width, height);
+        self.config.screen_scale = scale;
     }
 
     /// The locale numbers and dates are formatted in, and the layout direction
@@ -368,7 +387,7 @@ impl Interp {
             *slot = Value::Binding(Rc::new(BindingValue::Cell(Rc::clone(&cell))));
         }
         let span = Span::default();
-        let r = self.invoke_closure_with(c, args, &[inout], span);
+        let r = self.invoke_closure_with(c, args, &[inout], span, None);
         let ok = r.is_ok();
         let _ = self.settle(r, c.file, span);
         let out = cell.borrow().clone();
@@ -525,7 +544,7 @@ impl Interp {
 
     /// A stable identity for a `ForEach` row: the `id:` key path applied to the item, its
     /// `id` property when it has one, else `None` (the caller uses the offset).
-    pub fn row_identity(&mut self, item: &Value, id: Option<&Value>) -> Option<String> {
+    pub fn row_identity(&mut self, item: &Value, id: Option<&Value>) -> Option<Value> {
         let item = self.read_binding(item);
         let key = match id {
             Some(Value::KeyPath(kp)) => {
@@ -552,13 +571,55 @@ impl Interp {
         };
         match key {
             Value::Opaque(_) | Value::Void => None,
-            k => Some(self.value_text(&k, 0)),
+            k => Some(k),
         }
+    }
+
+    /// What tells the identities of views apart (`.id(_:)`, the rows of a `ForEach`,
+    /// `scrollTo(_:)`): the type and the description of `v`, seen through optionals.
+    pub fn identity_key(&mut self, v: &Value) -> String {
+        let ty = self
+            .type_name_of(v)
+            .map_or_else(|| v.type_name(), |n| n.to_string());
+        format!("{ty}:{}", self.value_text(v, 0))
     }
 
     /// A one-line description of a value (arguments in trees and diagnostics).
     pub fn describe_value(&mut self, v: &Value) -> String {
         self.value_text(v, 0)
+    }
+
+    /// The character that stands for an `Image` inside a string (`Text("\(Image(…)) 4.8")`):
+    /// one of a private-use plane, that [`Self::image_in_text`] gives back. `None` for other
+    /// values.
+    pub fn inline_image(&mut self, v: &Value) -> Option<char> {
+        let mut base = v;
+        for _ in 0..64 {
+            match base {
+                Value::Native(n) if &*n.ty == "Image" && n.recv.is_none() => {
+                    let text = self.value_text(v, 0);
+                    let known = self.inline_images.iter().position(|(t, _)| *t == text);
+                    let i = known.unwrap_or_else(|| {
+                        if self.inline_images.len() < MAX_INLINE_IMAGES {
+                            self.inline_images.push((text, v.clone()));
+                        }
+                        self.inline_images.len() - 1
+                    });
+                    return char::from_u32(INLINE_IMAGES + u32::try_from(i).ok()?);
+                }
+                Value::Native(n) => base = n.recv.as_ref()?,
+                _ => return None,
+            }
+        }
+        None
+    }
+
+    /// The image `c` stands for in a string.
+    #[must_use]
+    pub fn image_in_text(&self, c: char) -> Option<&Value> {
+        let i = u32::from(c).checked_sub(INLINE_IMAGES)?;
+        let i = usize::try_from(i).ok()?;
+        self.inline_images.get(i).map(|(_, v)| v)
     }
 
     /// `String(describing:)` of a value (the text a `Text` shows for it).

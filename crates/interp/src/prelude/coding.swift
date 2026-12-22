@@ -195,7 +195,7 @@ class JSONSerialization {
         static let withoutEscapingSlashes = WritingOptions(rawValue: 8)
     }
     static func jsonObject(with data: Any, options: ReadingOptions = []) throws -> Any {
-        _jsonObject(try _jsonParse(data))
+        _jsonObject(try _jsonParse(data), NSNull._shared)
     }
     static func data(withJSONObject object: Any, options: WritingOptions = []) throws -> Data {
         var layout: [String] = []

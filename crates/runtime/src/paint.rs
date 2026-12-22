@@ -39,7 +39,7 @@ fn vector(
             return paint_of(t, f);
         }
         match p {
-            Paint::Solid(c) => Paint::Solid(*c),
+            Paint::Solid(_) | Paint::Backdrop { .. } => p.clone(),
             Paint::Linear { start, end, stops } => Paint::Linear {
                 start: map(*start),
                 end: map(*end),
@@ -174,6 +174,7 @@ pub(crate) fn layout_tree(tree: &ViewTree) -> Tree {
         node.priority = n.priority;
         node.ignores_safe_area = n.ignores_safe_area;
         node.extends_content = n.extends_content;
+        node.safe_region = n.safe_region;
         node.fill = n.fill;
         node.cell = n.cell;
         t.push(node);
@@ -347,6 +348,11 @@ pub(crate) struct Painter<'a> {
     pub(crate) rtl: bool,
 }
 
+/// Standard deviation of the blur of a `Material`, in points, and how much it saturates what
+/// shows through: chosen by eye, Apple publishes no figure.
+const MATERIAL_BLUR: f32 = 22.0;
+const MATERIAL_SATURATION: f32 = 1.8;
+
 /// A render paint for a fill over `frame`.
 pub(crate) fn paint_of(fill: &Fill, frame: Rect) -> Paint {
     let at = |u: crate::tree::UnitPoint| {
@@ -362,6 +368,12 @@ pub(crate) fn paint_of(fill: &Fill, frame: Rect) -> Paint {
     };
     match fill {
         Fill::Color(c) => Paint::Solid(*c),
+        Fill::Material { tint, opacity } => Paint::Backdrop {
+            blur: MATERIAL_BLUR,
+            saturation: MATERIAL_SATURATION,
+            tint: *tint,
+            opacity: *opacity,
+        },
         Fill::Linear {
             stops: s,
             start,
@@ -882,7 +894,7 @@ impl Painter<'_> {
                 }
             }
             _ => {
-                for &c in children {
+                for c in self.tree.painted(children) {
                     self.paint(c, depth + 1);
                 }
             }
@@ -1511,6 +1523,7 @@ impl ScaleAbout {
     fn paint(self, p: &mut Paint) {
         match p {
             Paint::Solid(_) => {}
+            Paint::Backdrop { blur, .. } => *blur = self.len(*blur),
             Paint::Linear { start, end, .. } => {
                 *start = self.point(*start);
                 *end = self.point(*end);

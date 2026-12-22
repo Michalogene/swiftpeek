@@ -75,6 +75,7 @@ pub(crate) fn is_global_builtin(name: &str) -> bool {
                 || crate::observe::BUILTINS.contains(&name)
                 || crate::swiftdata::BUILTINS.contains(&name)
                 || crate::canvas::BUILTINS.contains(&name)
+                || crate::matching::BUILTINS.contains(&name)
                 || crate::uikit::BUILTINS.contains(&name)))
 }
 
@@ -161,6 +162,13 @@ const STRING_METHODS: &[&str] = &[
     "appendingPathComponent",
     "appendingPathExtension",
     "write",
+    "wholeMatch",
+    "firstMatch",
+    "prefixMatch",
+    "matches",
+    "ranges",
+    "firstRange",
+    "replace",
 ];
 /// Methods of `Decimal`.
 const DECIMAL_METHODS: &[&str] = &["formatted", "isEqual", "advanced", "distance", "clamped"];
@@ -729,7 +737,7 @@ fn pair(k: Value, v: Value) -> Value {
     ])
 }
 
-fn range(lo: i64, hi: i64) -> Value {
+pub(crate) fn range(lo: i64, hi: i64) -> Value {
     Value::Range(Rc::new(RangeValue {
         lower: Some(Value::Int(lo)),
         upper: Some(Value::Int(hi)),
@@ -861,7 +869,7 @@ pub(crate) fn is_mutating(name: &str) -> bool {
         "Bool" => method == "toggle",
         "String" => matches!(
             method,
-            "append" | "removeAll" | "removeLast" | "removeFirst" | "insert"
+            "append" | "removeAll" | "removeLast" | "removeFirst" | "insert" | "replace"
         ),
         "Double" => method == "round",
         "Data" => method == "append",
@@ -1101,6 +1109,7 @@ fn global(
         n if crate::swiftdata::BUILTINS.contains(&n) => interp.data_builtin(n, args, span, ctx),
         n if crate::observe::BUILTINS.contains(&n) => interp.observe_builtin(n, &args, span, ctx),
         n if crate::canvas::BUILTINS.contains(&n) => Ok(interp.canvas_builtin(&args)),
+        n if crate::matching::BUILTINS.contains(&n) => interp.regex_builtin(n, &args, span, ctx),
         n if crate::uikit::BUILTINS.contains(&n) => Ok(interp.uikit_builtin(n, &args)),
         n if crate::formatters::BUILTINS.contains(&n) => {
             crate::formatters::call(interp, n, &args, span, ctx)
@@ -1393,6 +1402,9 @@ fn string_method(
         Value::Str(s) => Rc::clone(s),
         _ => Rc::from(""),
     };
+    if let Some(v) = interp.regex_method(&s, method, &args, span, ctx)? {
+        return Ok(v);
+    }
     let arg_str = |i: usize| -> String {
         match args.get(i).map(|(_, v)| v) {
             Some(Value::Str(x)) => x.to_string(),
@@ -2400,6 +2412,12 @@ pub(crate) fn call_mut(
                     interp.check_str(text.len(), file, span)?;
                     Value::Void
                 }
+                "replace" => {
+                    let new =
+                        string_method(interp, &Value::str(&text), "replacing", args, span, ctx)?;
+                    text = crate::describe::description(&new);
+                    Value::Void
+                }
                 "removeAll" => {
                     if let Some(f) = args.first().map(|(_, v)| v.clone()) {
                         let mut kept = String::new();
@@ -3172,7 +3190,18 @@ pub(crate) fn construct(
                 other => Value::Binding(Rc::new(BindingValue::Constant(other))),
             },
         },
-        "Range" | "ClosedRange" => v,
+        // `Range(match.range, in: text)`.
+        "Range" | "ClosedRange" => match &v {
+            Value::Struct(s) if &*s.ty.name == "NSRange" => {
+                match (s.fields.first(), s.fields.get(1)) {
+                    (Some(Value::Int(at)), Some(Value::Int(n))) if *at != i64::MAX => {
+                        range(*at, at.saturating_add(*n))
+                    }
+                    _ => Value::Nil,
+                }
+            }
+            _ => v,
+        },
         _ => return crate::foundation::construct(interp, name, args, span, ctx),
     })
 }

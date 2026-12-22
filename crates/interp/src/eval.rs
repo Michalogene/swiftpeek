@@ -176,7 +176,7 @@ impl Interp {
             ExprKind::Call(call) => self.eval_call(call, e.span, ctx, exp),
             ExprKind::Subscript { base, args } => {
                 let recv = self.eval_link(base, ctx, None)?;
-                let index = self.subscript_args(args, &recv, ctx)?;
+                let index = self.subscript_args(args, &recv, None, ctx)?;
                 self.subscript_get(&recv, &index, e.span, ctx)
             }
             ExprKind::OptionalChain(base) => {
@@ -216,12 +216,7 @@ impl Interp {
             ExprKind::Bool(b) => Ok(Value::Bool(*b)),
             ExprKind::Nil => Ok(Value::Nil),
             ExprKind::Str(lit) => self.eval_string(lit, span, ctx),
-            ExprKind::Regex(_) => Ok(self.opaque(
-                ctx.file,
-                span,
-                "runtime.unsupported",
-                "Regex literals are not supported yet.".into(),
-            )),
+            ExprKind::Regex(source) => self.regex_literal(source, span, ctx),
             ExprKind::MagicLiteral(name) => Ok(self.magic_literal(name, span, ctx)),
             ExprKind::Array(items) => self.eval_array(items, span, ctx, exp),
             ExprKind::Dict(pairs) => self.eval_dict(pairs, span, ctx, exp),
@@ -297,7 +292,11 @@ impl Interp {
             ExprKind::Cast { expr, kind, ty } => self.eval_cast(expr, *kind, ty, span, ctx),
             ExprKind::Is { expr, ty } => {
                 let v = self.eval(expr, ctx, None)?;
-                Ok(Value::Bool(self.value_is(&v, &Ty::from_ast(ty), ctx)))
+                Ok(Value::Bool(self.value_is(
+                    &v,
+                    &self.concrete(Ty::from_ast(ty), ctx),
+                    ctx,
+                )))
             }
             ExprKind::Try { kind, expr } => match kind {
                 TryKind::Plain => self.eval(expr, ctx, exp),
@@ -453,6 +452,10 @@ impl Interp {
                     if v.is_opaque() {
                         // The rest of the text is still worth showing.
                         out.push_str(crate::describe::UNKNOWN_TEXT);
+                        continue;
+                    }
+                    if let Some(c) = self.inline_image(&v) {
+                        out.push(c);
                         continue;
                     }
                     let spec = args
@@ -736,7 +739,7 @@ impl Interp {
         span: Span,
         ctx: &Ctx,
     ) -> R<Value> {
-        let target = Ty::from_ast(ty);
+        let target = self.concrete(Ty::from_ast(ty), ctx);
         let v = self.eval(expr, ctx, Some(&target))?;
         let v = crate::ops::coerce(v, &target);
         match kind {
@@ -846,6 +849,38 @@ impl Interp {
     /// A type as a value.
     pub(crate) fn type_value(&self, ty: &Ty, ctx: &Ctx) -> Value {
         Value::Type(self.resolve_type(ty, ctx))
+    }
+
+    /// The type a generic parameter stands for in `ctx` (`value as? T`); other types as they
+    /// are.
+    pub(crate) fn concrete(&self, ty: Ty, ctx: &Ctx) -> Ty {
+        fn of(t: &TypeRef, depth: u8) -> Ty {
+            let arg = |a: &crate::value::AppliedType, i: usize| {
+                let t = a.args.get(i).filter(|_| depth < 32);
+                Box::new(t.map_or(Ty::Any, |t| of(t, depth + 1)))
+            };
+            match t {
+                TypeRef::Applied(a) => match a.base.name() {
+                    "Array" => Ty::Array(arg(a, 0)),
+                    "Dictionary" => Ty::Dict(arg(a, 0), arg(a, 1)),
+                    "Optional" => Ty::Optional(arg(a, 0)),
+                    _ => of(&a.base, depth + 1),
+                },
+                t if t.name() == "Any" => Ty::Any,
+                t => Ty::Named {
+                    name: t.name().to_owned(),
+                    args: Vec::new(),
+                },
+            }
+        }
+        if let Ty::Named { name, args } = &ty
+            && args.is_empty()
+            && self.prog.scoped_names.contains(name.as_str())
+            && let Some((Value::Type(t), _)) = ctx.scope.lookup(name)
+        {
+            return of(&t, 0);
+        }
+        ty
     }
 
     /// `ty` written in `ctx`, resolved with its arguments.

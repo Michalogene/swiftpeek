@@ -36,5 +36,5 @@ LandscapeListView @ 0 0 667×375
                             .padding @ 16 128 122.5×42.5
                               Text("Second row") #second @ 32 139 90.5×20.5
                         SectionBackground(cornerRadius: 10) @ 16 83 635×88
-          ListBackground @ 0 44 667×331
+          ListBackground @ 0 0 667×375
     NavigationBackground @ 0 0 667×375

@@ -448,6 +448,43 @@ fn nested_ternaries_are_right_associative() {
 }
 
 #[test]
+fn try_and_await_cover_the_suffixes_on_their_right() {
+    let dump = ast("let v = try? store.first(1) { x }\n").dump_ast();
+    assert!(
+        dump.contains("(try? (call (. store first) 1 (trailing"),
+        "{dump}"
+    );
+    let dump = ast("let v = try await store.first(1) { x }.name\n").dump_ast();
+    assert!(
+        dump.contains("(try (await (. (call (. store first) 1 (trailing"),
+        "{dump}"
+    );
+}
+
+#[test]
+fn members_of_generic_types_in_operator_chains() {
+    let dump = ast("let v = a + Box<Int>.size * 2\n").dump_ast();
+    assert!(
+        dump.contains("(+ a (* (. (type Box<Int>) size) 2))"),
+        "{dump}"
+    );
+    let dump = ast("let v = f(a.count + Box<[Int]>.make(3).b)\n").dump_ast();
+    assert!(
+        dump.contains("(+ (. a count) (. (call (. (type Box<[Int]>) make) 3) b))"),
+        "{dump}"
+    );
+    // The dot belongs to the first operand, not to the chain.
+    let dump = ast("let v = a > .zero * 2 && .b.c(1) + f(3) == d\n").dump_ast();
+    assert!(
+        dump.contains("(&& (> a (* .zero 2)) (== (+ (call (. .b c) 1) (call f 3)) d))"),
+        "{dump}"
+    );
+    // Comparisons of values stay.
+    let dump = ast("let v = a < b && c > .zero\n").dump_ast();
+    assert!(dump.contains("(&& (< a b) (> c .zero))"), "{dump}");
+}
+
+#[test]
 fn trailing_closure_after_a_ternary_belongs_to_its_last_operand() {
     let dump = ast("let v = q.isEmpty ? names : names.filter { $0 > 1 }\n").dump_ast();
     assert!(

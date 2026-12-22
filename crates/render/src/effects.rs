@@ -172,6 +172,45 @@ pub(crate) fn mask(data: &mut [u8], mask: &[u8]) {
     }
 }
 
+/// What a material shows: premultiplied pixels blurred (the picture goes on past its edges
+/// with the colors nearest to them), saturated, tinted, then given an opacity.
+pub(crate) fn backdrop(
+    data: &mut [u8],
+    (w, h): (usize, usize),
+    sigma: f32,
+    saturation: f32,
+    tint: Color,
+    opacity: f32,
+) {
+    blur(data, w, h, sigma);
+    // Outside the picture counts as empty: dividing by what was gathered puts back the color.
+    for px in data.as_chunks_mut::<4>().0 {
+        let a = f32::from(px[3]) / 255.0;
+        if a > 0.0 {
+            let [r, g, b, _] = px.map(|v| byte(f32::from(v) / 255.0 / a));
+            *px = [r, g, b, 255];
+        }
+    }
+    if saturation.is_finite() {
+        color_matrix(data, &ColorMatrix::saturation(saturation));
+    }
+    let t = tint.clamped();
+    for px in data.as_chunks_mut::<4>().0 {
+        let a = f32::from(px[3]) / 255.0;
+        let mix = |v: u8, c: f32| {
+            let v = f32::from(v) / 255.0;
+            byte((c * t.a + v * (1.0 - t.a)) * opacity)
+        };
+        let [r, g, b, _] = *px;
+        *px = [
+            mix(r, t.r),
+            mix(g, t.g),
+            mix(b, t.b),
+            byte((t.a + a * (1.0 - t.a)) * opacity),
+        ];
+    }
+}
+
 /// Largest standard deviation convolved directly, in pixels; larger blurs are computed on a
 /// reduced image.
 const DIRECT_SIGMA: f32 = 6.0;

@@ -95,6 +95,7 @@ fn tap_counts_long_presses_and_drags_parse() {
             from: Target::Point { x: 1.0, y: 2.0 },
             to: DragTo::Target(Target::Ref("e3".into())),
             steps: Some(4),
+            hold: 0.0,
         }
     );
     assert!(r.command.is_action());
@@ -106,6 +107,9 @@ fn tap_counts_long_presses_and_drags_parse() {
     assert!(parse("drag", json!({"from": "e1", "to": "e2", "by": {"dx": 1}})).is_err());
     assert!(parse("drag", json!({"from": "e1", "by": {}})).is_err());
     assert!(parse("drag", json!({"from": "e1", "by": {"dx": 1}, "steps": 0})).is_err());
+    let held = parse("drag", json!({"from": "e1", "to": "e2", "hold": 0.6})).unwrap();
+    assert!(matches!(held.command, Command::Drag { hold, .. } if (hold - 0.6).abs() < 1e-9));
+    assert!(parse("drag", json!({"from": "e1", "to": "e2", "hold": -1})).is_err());
 }
 
 #[test]

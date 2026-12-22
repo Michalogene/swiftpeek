@@ -231,6 +231,13 @@ impl Interp {
             }
             _ => {
                 let f = self.eval_link(callee, ctx, None)?;
+                // `let color: Color = { switch kind { case .hot: return .red … } }()`.
+                if let ExprKind::Closure(_) = &callee.kind
+                    && let Value::Func(func) = &f
+                    && let Func::Closure(c) = &**func
+                {
+                    return self.call_closure_places(c, args, span, ctx, exp);
+                }
                 self.call_value(&f, args, span, ctx, exp)
             }
         }
@@ -526,6 +533,8 @@ impl Interp {
             | Value::Uuid(_)
             | Value::Decimal(_)
             | Value::Tuple(_) => true,
+            // `url.flatMap { … }`: a system value without such a method of its own.
+            Value::Native(n) => self.api.methods(&n.ty, name).is_empty(),
             _ => false,
         }
     }
@@ -589,7 +598,7 @@ impl Interp {
     ) -> R<Value> {
         match f {
             Value::Func(func) => match &**func {
-                Func::Closure(c) => self.call_closure_places(c, args, span, ctx),
+                Func::Closure(c) => self.call_closure_places(c, args, span, ctx, None),
                 Func::User { defs, recv, env } => {
                     if let Some(system) = self.system_version(f, &args) {
                         return self.call_value(&system, args, span, ctx, exp);
@@ -727,6 +736,7 @@ impl Interp {
         mut args: Vec<CallArg<'_>>,
         span: Span,
         ctx: &Ctx,
+        result: Option<&Ty>,
     ) -> R<Value> {
         let mut written = Vec::new();
         for (i, a) in args.iter_mut().enumerate() {
@@ -743,7 +753,7 @@ impl Interp {
         }
         let values = self.eval_plain_args(args, ctx)?;
         let inout: Vec<usize> = written.iter().map(|(i, _, _)| *i).collect();
-        let r = self.invoke_closure_with(c, values, &inout, span)?;
+        let r = self.invoke_closure_with(c, values, &inout, span, result)?;
         for (_, place, cell) in written {
             let v = cell.borrow().clone();
             self.assign_place(&place, v, span, ctx)?;
@@ -759,6 +769,10 @@ impl Interp {
         span: Span,
         ctx: &Ctx,
     ) -> R<Value> {
+        let args = match spread(f, &args) {
+            Some(parts) => parts,
+            None => args,
+        };
         let args = args.into_iter().map(|v| CallArg::value(v, span)).collect();
         self.call_value(f, args, span, ctx, None)
     }
@@ -1148,13 +1162,36 @@ impl Interp {
     }
 
     fn arg_score(&mut self, p: &ParamSpec, a: &CallArg<'_>, ctx: &Ctx) -> i32 {
+        // `on ? 1 : 0.85` fits what both of its branches fit.
+        if let ArgSrc::Expr(e) = &a.src
+            && let ExprKind::Ternary {
+                then, otherwise, ..
+            } = &e.kind
+        {
+            let mut branch = |e| {
+                let a = CallArg {
+                    label: a.label.clone(),
+                    src: ArgSrc::Expr(e),
+                    trailing: false,
+                    span: a.span,
+                };
+                self.arg_score(p, &a, ctx)
+            };
+            return branch(then).min(branch(otherwise));
+        }
         let ty = match p.ty.unwrap_optional() {
             Ty::Func { result, .. } if p.autoclosure => result.unwrap_optional(),
             ty => ty,
         };
         let closure_params = |c: &ast::Closure| c.params.as_ref().map(Vec::len);
+        // A trailing closure never stands for an untyped value when an overload declares a
+        // closure (`AxisValueLabel { … }`, not `AxisValueLabel(format:)`).
+        if a.trailing && matches!(ty, Ty::Any) && !p.builder {
+            return -50;
+        }
         match &a.src {
             ArgSrc::Closure(c) => closure_score(p, closure_params(c)),
+            ArgSrc::Value(Value::Type(_)) if self.is_own_type(ty, ctx) => -5,
             ArgSrc::Value(v) => value_score(self, ty, v),
             ArgSrc::Expr(e) => match &e.kind {
                 ExprKind::Closure(c) => closure_score(p, closure_params(c)),
@@ -1229,6 +1266,12 @@ impl Interp {
                     _ if ty.name().is_some_and(|n| n.ends_with("KeyPath")) => 3,
                     _ => -10,
                 },
+                // `Item.self`: a type is no instance of a class or struct of the project.
+                ExprKind::Member { name, .. }
+                    if name.as_str() == "self" && self.is_own_type(ty, ctx) =>
+                {
+                    -5
+                }
                 // `.system(size: 12).bold()`, `.red.opacity(0.5)`.
                 ExprKind::Call(_) | ExprKind::Member { .. } => match implicit_chain_root(e) {
                     Some(_) if matches!(ty, Ty::Any) => 0,
@@ -1238,6 +1281,7 @@ impl Interp {
                 },
                 ExprKind::Ident(name) => match ctx.scope.lookup(name) {
                     Some((v, false)) if v.is_nil() => self.static_score(ty, e, ctx),
+                    Some((Value::Type(_), _)) if self.is_own_type(ty, ctx) => -5,
                     Some((v, false)) => value_score(self, ty, &v),
                     _ => {
                         // `$binding` arguments.
@@ -1518,6 +1562,7 @@ impl Interp {
         mut args: Vec<Value>,
         inout: &[usize],
         span: Span,
+        result: Option<&Ty>,
     ) -> R<Value> {
         self.enter_call(c.file, span)?;
         let scope = Scope::child(&c.env);
@@ -1578,7 +1623,10 @@ impl Interp {
             scope,
             file: c.file,
             ty: c.self_ty.clone(),
-            ret: code.result.as_ref().map(|t| Rc::new(Ty::from_ast(t))),
+            ret: match &code.result {
+                Some(t) => Some(Rc::new(Ty::from_ast(t))),
+                None => result.cloned().map(Rc::new),
+            },
         };
         let r = if c.builder {
             self.eval_builder(&code.body, &ctx)
@@ -1764,21 +1812,8 @@ impl Interp {
         }
         // Candidate initializers: explicit ones (inherited by classes that declare none),
         // then the memberwise / default initializer.
-        let mut inits: Vec<Rc<InitDef>> = def.inits.clone();
-        if def.is_class() && inits.is_empty() {
-            let mut sup = def.superclass.clone();
-            while let Some(s) = sup {
-                let Some(t) = self.prog.types.get(&s).cloned() else {
-                    break;
-                };
-                if !t.inits.is_empty() {
-                    inits = t.inits.clone();
-                    break;
-                }
-                sup = t.superclass.clone();
-            }
-        }
-        let synthesized = self.synthesized_init(def, inits.is_empty());
+        let (inits, implicit) = self.explicit_inits(def);
+        let synthesized = self.synthesized_init(def, implicit);
         let mut candidates: Vec<&[ParamSpec]> = inits.iter().map(|i| i.params.as_slice()).collect();
         if let Some(s) = &synthesized {
             candidates.push(s.as_slice());
@@ -1829,9 +1864,26 @@ impl Interp {
         self.memberwise(def, &params, bound, span)
     }
 
+    /// The initializers `def` declares and inherits, and `true` if it also has the implicit
+    /// `init()` of a class whose body, like those above it, declares none.
+    fn explicit_inits(&self, def: &TypeDef) -> (Vec<Rc<InitDef>>, bool) {
+        let mut inits: Vec<Rc<InitDef>> = def.inits.clone();
+        let mut implicit = def.is_class() && !def.own_inits;
+        let mut sup = def.superclass.clone().filter(|_| implicit);
+        while let Some(t) = sup.and_then(|s| self.prog.types.get(&s).cloned()) {
+            inits.extend(t.inits.iter().cloned());
+            if t.own_inits {
+                implicit = false;
+                break;
+            }
+            sup = t.superclass.clone();
+        }
+        (inits, implicit)
+    }
+
     /// The memberwise initializer of a struct, the default initializer of a class, or
     /// `init?(rawValue:)` of an enum with raw values.
-    fn synthesized_init(&self, def: &TypeDef, no_explicit: bool) -> Option<Vec<ParamSpec>> {
+    fn synthesized_init(&self, def: &TypeDef, implicit: bool) -> Option<Vec<ParamSpec>> {
         match def.kind {
             TypeDeclKind::Struct if def.memberwise => Some(
                 def.stored
@@ -1862,7 +1914,7 @@ impl Interp {
                     })
                     .collect(),
             ),
-            TypeDeclKind::Class | TypeDeclKind::Actor if no_explicit => Some(Vec::new()),
+            TypeDeclKind::Class | TypeDeclKind::Actor if implicit => Some(Vec::new()),
             TypeDeclKind::Enum if def.raw_type.is_some() => {
                 let ty = def.raw_type.as_deref().map_or(Ty::Any, Ty::named);
                 Some(vec![ParamSpec::new(Some("rawValue"), "rawValue", ty)])
@@ -1939,6 +1991,9 @@ impl Interp {
                         }
                     }
                     None if matches!(prop.ty, Some(Ty::Optional(_))) && !prop.is_let => Value::Nil,
+                    None if prop.other_attrs.iter().any(|a| a.name.name == "NSManaged") => {
+                        self.managed_zero(prop, &ctx)?
+                    }
                     None => Value::Void,
                 },
             };
@@ -1963,6 +2018,23 @@ impl Interp {
                 fields,
             })))
         }
+    }
+
+    /// What an `@NSManaged` attribute nobody set reads as: the zero of its type.
+    fn managed_zero(&mut self, prop: &crate::program::StoredProp, ctx: &Ctx) -> R<Value> {
+        let name = prop.ty.as_ref().and_then(Ty::name).unwrap_or_default();
+        let zero = match name {
+            "Bool" => Value::Bool(false),
+            "String" => Value::str(""),
+            "Double" | "Float" | "CGFloat" | "TimeInterval" => Value::Double(0.0),
+            n if n.starts_with("Int") || n.starts_with("UInt") => Value::Int(0),
+            "Date" | "UUID" | "Data" | "Set" | "NSSet" | "NSOrderedSet" => {
+                let t = self.type_ref(name, ctx);
+                return self.construct(&t, Vec::new(), prop.span, ctx, None);
+            }
+            _ => Value::Nil,
+        };
+        Ok(zero)
     }
 
     /// Evaluates the initial value of the lazy property `i` of `recv` if nothing has yet; an
@@ -2039,7 +2111,7 @@ impl Interp {
         {
             return Ok(initial.unwrap_or(Value::Void));
         }
-        let synthesized = self.synthesized_init(&def, def.inits.is_empty());
+        let synthesized = self.synthesized_init(&def, !def.own_inits);
         let label = def
             .inits
             .iter()
@@ -2193,8 +2265,8 @@ impl Interp {
                 self.decode_super(&sup, &mut selfv, &v, span, ctx)?;
                 return Ok(Value::Void);
             }
-            let inits = sup.inits.clone();
-            if inits.is_empty() {
+            let (inits, implicit) = self.explicit_inits(&sup);
+            if inits.is_empty() || (implicit && args.is_empty()) {
                 return Ok(Value::Void);
             }
             let params: Vec<&[ParamSpec]> = inits.iter().map(|i| i.params.as_slice()).collect();
@@ -2242,6 +2314,13 @@ impl Interp {
     /// `self.init(…)` (delegating initializer).
     fn delegate_init(&mut self, args: Vec<CallArg<'_>>, span: Span, ctx: &Ctx) -> R<Value> {
         let t = match &ctx.ty {
+            // A convenience initializer inherited by the class being made.
+            Some(def)
+                if def.is_class()
+                    && let Value::Object(o) = self.self_value(ctx) =>
+            {
+                TypeRef::User(Rc::clone(&o.ty))
+            }
             Some(def) if def.declared => TypeRef::User(Rc::clone(def)),
             Some(def) => TypeRef::Named(Rc::clone(&def.name)),
             None => {
@@ -2473,4 +2552,16 @@ fn value_score(interp: &Interp, ty: &Ty, v: &Value) -> i32 {
         }
         _ => 0,
     }
+}
+
+/// `items.enumerated().map(row)`: a pair given to a function of two parameters is its arguments.
+fn spread(f: &Value, args: &[Value]) -> Option<Vec<Value>> {
+    let (Value::Func(func), [Value::Tuple(t)]) = (f, args) else {
+        return None;
+    };
+    let Func::User { defs, .. } = &**func else {
+        return None;
+    };
+    let takes = |n: usize| defs.iter().any(|d| d.params.len() == n);
+    (!takes(1) && takes(t.0.len())).then(|| t.0.iter().map(|(_, v)| v.clone()).collect())
 }

@@ -281,6 +281,9 @@ impl Builder<'_> {
             pinned.dynamic_type = DynamicTypeSize::Large;
             column.push(self.search_field(search, &pinned, p));
         }
+        for &c in &column {
+            self.bring_to_front(c);
+        }
         column.push(filled);
         if !bottom.is_empty() {
             column.push(self.bottom_bar(&bottom, env, p));
@@ -454,16 +457,35 @@ impl Builder<'_> {
                 Draw::None,
             )),
         };
-        self.wrap(
+        self.screen_area(content, "Content")
+    }
+
+    /// `content` in the area a screen's bars leave it: as large as proposed, whatever the
+    /// content needs, and a safe area of its own.
+    fn screen_area(&mut self, content: NodeId, name: &str) -> NodeId {
+        let id = self.wrap(
             content,
-            "Content",
+            name,
             Kind::FlexFrame(FlexFrame {
+                min_width: Some(0.0),
+                min_height: Some(0.0),
                 max_width: Some(f32::INFINITY),
                 max_height: Some(f32::INFINITY),
                 ..FlexFrame::default()
             }),
             Draw::None,
-        )
+        );
+        if let Some(node) = self.tree.nodes.get_mut(id) {
+            node.safe_region = true;
+        }
+        id
+    }
+
+    /// Draws `id` over its siblings ([`ViewNode::in_front`]).
+    fn bring_to_front(&mut self, id: NodeId) {
+        if let Some(node) = self.tree.nodes.get_mut(id) {
+            node.in_front = true;
+        }
     }
 
     /// The background of a screen: grouped for lists and forms.
@@ -1039,17 +1061,10 @@ impl Builder<'_> {
                 Draw::None,
             )),
         };
-        let filled = self.wrap(
-            content,
-            "TabContent",
-            Kind::FlexFrame(FlexFrame {
-                max_width: Some(f32::INFINITY),
-                max_height: Some(f32::INFINITY),
-                ..FlexFrame::default()
-            }),
-            Draw::None,
-        );
-        let id = if env.page_tabs {
+        let filled = self.screen_area(content, "TabContent");
+        let id = if env.page_tabs && env.page_dots_hidden {
+            self.vstack(p, vec![filled], Some(0.0), HAlign::Center)
+        } else if env.page_tabs {
             let dots = self.page_dots(items.len(), index, env, p);
             self.overlaid(filled, dots, Alignment::new(HAlign::Center, VAlign::Bottom))
         } else {

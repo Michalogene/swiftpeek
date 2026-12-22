@@ -202,6 +202,7 @@ fn hscroll(b: &mut B, content: NodeId) -> NodeId {
             horizontal: true,
             vertical: false,
             offset: (0.0, 0.0),
+            anchor: (0.0, 0.0),
         },
         &[content],
     )
@@ -601,7 +602,7 @@ fn aspect_ratio_fit_and_fill() {
 }
 
 #[test]
-fn scroll_view_proposes_nil_and_takes_the_proposal() {
+fn a_vertical_scroll_view_takes_the_height_and_hugs_the_width() {
     let mut b = B::new();
     let items: Vec<NodeId> = (0..60).map(|_| b.fixed(100.0, 30.0)).collect();
     let v = b.vstack(0.0, &items);
@@ -610,11 +611,12 @@ fn scroll_view_proposes_nil_and_takes_the_proposal() {
             horizontal: false,
             vertical: true,
             offset: (0.0, 0.0),
+            anchor: (0.0, 0.0),
         },
         &[v],
     );
     let f = b.run(s);
-    assert_eq!(f[s], r(0.0, 50.0, 400.0, 720.0));
+    assert_eq!(f[s], r(150.0, 50.0, 100.0, 720.0));
     assert_eq!(f[v].height, 1800.0);
     assert_eq!(f[v].y, 50.0);
 }
@@ -629,6 +631,7 @@ fn horizontal_scroll_view_is_as_tall_as_its_content() {
             horizontal: true,
             vertical: false,
             offset: (0.0, 0.0),
+            anchor: (0.0, 0.0),
         },
         &[h],
     );
@@ -907,6 +910,7 @@ fn scroll_offset_moves_the_content_and_is_clamped() {
             horizontal: false,
             vertical: true,
             offset: (40.0, 300.0),
+            anchor: (0.0, 0.0),
         },
         &[v],
     );
@@ -922,6 +926,7 @@ fn scroll_offset_moves_the_content_and_is_clamped() {
             horizontal: false,
             vertical: true,
             offset: (0.0, 1e9),
+            anchor: (0.0, 0.0),
         },
         &[v],
     );

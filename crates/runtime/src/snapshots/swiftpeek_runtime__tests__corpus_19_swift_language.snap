@@ -127,5 +127,5 @@ LanguageFeaturesView @ 0 62 402×778
                               .padding @ 20 770.67 150.33×42.33
                                 Text("No description") @ 40 781.67 110.33×20.33
                           SectionBackground(cornerRadius: 10) @ 20 769.67 362×44
-            ListBackground @ 0 152.33 402×721.67
+            ListBackground @ 0 0 402×874
     NavigationBackground @ 0 0 402×874

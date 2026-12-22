@@ -158,12 +158,13 @@ pub fn tool_specs() -> Vec<Json> {
         tool(
             "drag",
             "Drag",
-            "Drag a finger from an element (its centre) or a point to another element or point, or by a distance: drives DragGesture (onChanged on every step, then onEnded; @GestureState resets), scrolls the scroll view under the finger otherwise, and a pull of 60 pt or more on a scroll view at its top runs refreshable. Each step is one frame of virtual time. Answers like tap.",
+            "Drag a finger from an element (its centre) or a point to another element or point, or by a distance: drives DragGesture (onChanged on every step, then onEnded; @GestureState resets), scrolls the scroll view under the finger otherwise, and a pull of 60 pt or more on a scroll view at its top runs refreshable. With hold 0.5, lifts a draggable view (gestures: draggable / onDrag in the UI tree) and drops it where the finger ends (dropDestination / onDrop). Each step is one frame of virtual time. Answers like tap.",
             json!({
                 "from": target_schema("Where the finger goes down"),
                 "to": target_schema("Where it ends (an element's centre or {\"point\": …})"),
                 "by": { "type": "object", "properties": { "dx": { "type": "number" }, "dy": { "type": "number" } }, "additionalProperties": false, "description": "Instead of to: the distance in points (positive dy moves down)." },
                 "steps": { "type": "integer", "minimum": 1, "maximum": 120, "description": "Moves along the way. Default: one per 10 pt, 2 to 30." },
+                "hold": { "type": "number", "minimum": 0, "maximum": 10, "description": "Seconds the finger rests before it moves; 0.5 or more lifts a draggable view (drag and drop). Default 0." },
                 "screenshot": shot()
             }),
             &["from"],
@@ -198,7 +199,7 @@ pub fn tool_specs() -> Vec<Json> {
         tool(
             "get_diagnostics",
             "Get diagnostics",
-            "Structured diagnostics of the project and the current render: code, severity, category, message, file, range (1-based lines and columns), hint, and the ref of the element they concern. Unsupported APIs (UIKit, MapKit…), missing assets and runtime faults are reported here while the rest of the screen keeps rendering. Category hig holds Human Interface Guidelines checks of the screen as rendered (touch targets under 44×44 pt, content under the Dynamic Island / status bar / home indicator, offscreen content, low text contrast measured on the pixels, truncated text, overlaps), each with the element ref and the frame concerned; they are computed when asked for here, not in action diffs.",
+            "Structured diagnostics of the project and the current render: code, severity, category, message, file, range (1-based lines and columns), hint, and the ref of the element they concern. Unsupported APIs (UIKit views, MapKit…), missing assets and runtime faults are reported here while the rest of the screen keeps rendering. Category hig holds Human Interface Guidelines checks of the screen as rendered (touch targets under 44×44 pt, content under the Dynamic Island / status bar / home indicator, offscreen content, low text contrast measured on the pixels, truncated text, overlaps), each with the element ref and the frame concerned; they are computed when asked for here, not in action diffs.",
             json!({
                 "severity": { "type": "string", "enum": ["error", "warning", "info"], "description": "Minimum severity." },
                 "category": {

@@ -655,3 +655,36 @@ baseball                            ph baseball
 tennisball                          ph tennis-ball
 volleyball                          ph volleyball
 dumbbell                            ph barbell
+
+# --- Stage 19b: rooms, weather and numbers ---------------------------------------------
+water.waves                         ph waves
+frying.pan                          ph cooking-pot
+lamp.desk                           lu lamp-desk
+lamp.desk.fill                      lu lamp-desk
+lamp.floor                          lu lamp-floor
+lamp.floor.fill                     lu lamp-floor
+lamp.ceiling                        lu lamp-ceiling
+lamp.ceiling.fill                   lu lamp-ceiling
+sun.haze                            lu haze
+sun.haze.fill                       lu haze
+text.magnifyingglass                lu text-search
+tray.2                              ph tray
+exclamationmark.bubble              lu message-square-warning
+exclamationmark.bubble.fill         lu message-square-warning
+person.crop.circle.fill.badge.checkmark ph user-circle-check fill
+leaf.arrow.circlepath               ph recycle
+moon.zzz                            ph moon
+eyedropper.full                     ph eyedropper fill
+eyedropper.halffull                 ph eyedropper
+wallet.pass                         ph wallet
+chevron.left.slash.chevron.right    ph code
+0.circle                            ph number-circle-zero
+1.circle                            ph number-circle-one
+2.circle                            ph number-circle-two
+3.circle                            ph number-circle-three
+4.circle                            ph number-circle-four
+5.circle                            ph number-circle-five
+6.circle                            ph number-circle-six
+7.circle                            ph number-circle-seven
+8.circle                            ph number-circle-eight
+9.circle                            ph number-circle-nine

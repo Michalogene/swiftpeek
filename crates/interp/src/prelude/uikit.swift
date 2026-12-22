@@ -537,8 +537,73 @@ struct AttributedString: Hashable {
     static func += (lhs: inout AttributedString, rhs: AttributedString) { lhs.append(rhs) }
 }
 
+enum NSTextAlignment: Int { case left, center, right, justified, natural }
+enum NSLineBreakMode: Int { case byWordWrapping, byCharWrapping, byClipping, byTruncatingHead, byTruncatingTail, byTruncatingMiddle }
+enum NSWritingDirection: Int { case natural = -1, leftToRight, rightToLeft }
+
+class NSParagraphStyle: NSObject {
+    static let `default` = NSParagraphStyle()
+    var alignment: NSTextAlignment = .natural
+    var lineBreakMode: NSLineBreakMode = .byWordWrapping
+    var baseWritingDirection: NSWritingDirection = .natural
+    var lineSpacing: CGFloat = 0
+    var paragraphSpacing: CGFloat = 0
+    var paragraphSpacingBefore: CGFloat = 0
+    var firstLineHeadIndent: CGFloat = 0
+    var headIndent: CGFloat = 0
+    var tailIndent: CGFloat = 0
+    var minimumLineHeight: CGFloat = 0
+    var maximumLineHeight: CGFloat = 0
+    var lineHeightMultiple: CGFloat = 0
+    var hyphenationFactor: Float = 0
+    var tabStops: [Any] = []
+    var defaultTabInterval: CGFloat = 0
+    func mutableCopy() -> NSMutableParagraphStyle {
+        let copy = NSMutableParagraphStyle()
+        copy.setParagraphStyle(self)
+        return copy
+    }
+}
+
+class NSMutableParagraphStyle: NSParagraphStyle {
+    func setParagraphStyle(_ style: NSParagraphStyle) {
+        alignment = style.alignment
+        lineBreakMode = style.lineBreakMode
+        baseWritingDirection = style.baseWritingDirection
+        lineSpacing = style.lineSpacing
+        paragraphSpacing = style.paragraphSpacing
+        headIndent = style.headIndent
+        firstLineHeadIndent = style.firstLineHeadIndent
+        tailIndent = style.tailIndent
+        minimumLineHeight = style.minimumLineHeight
+        maximumLineHeight = style.maximumLineHeight
+        lineHeightMultiple = style.lineHeightMultiple
+    }
+}
+
 class NSAttributedString: Hashable {
-    enum Key { case font, foregroundColor, backgroundColor, kern, paragraphStyle, underlineStyle, strikethroughStyle, link, baselineOffset, attachment, shadow }
+    struct Key: Hashable {
+        var rawValue: String
+        init(rawValue: String) { self.rawValue = rawValue }
+        init(_ rawValue: String) { self.rawValue = rawValue }
+        static let font = Key("NSFont")
+        static let foregroundColor = Key("NSColor")
+        static let backgroundColor = Key("NSBackgroundColor")
+        static let kern = Key("NSKern")
+        static let tracking = Key("CTTracking")
+        static let ligature = Key("NSLigature")
+        static let paragraphStyle = Key("NSParagraphStyle")
+        static let underlineStyle = Key("NSUnderline")
+        static let underlineColor = Key("NSUnderlineColor")
+        static let strikethroughStyle = Key("NSStrikethrough")
+        static let strikethroughColor = Key("NSStrikethroughColor")
+        static let strokeColor = Key("NSStrokeColor")
+        static let strokeWidth = Key("NSStrokeWidth")
+        static let link = Key("NSLink")
+        static let baselineOffset = Key("NSBaselineOffset")
+        static let attachment = Key("NSAttachment")
+        static let shadow = Key("NSShadow")
+    }
     var string: String
     init() { self.string = "" }
     init(string: String, attributes: [NSAttributedString.Key: Any]? = nil) { self.string = string }

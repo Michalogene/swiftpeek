@@ -33,7 +33,7 @@ hig.contrast warning [1.58:1] WeatherView.swift:62:37 | Text “22°” has a co
 hig.contrast warning [1.61:1] WeatherView.swift:56:37 | Text “18” has a contrast ratio of 1.61:1 against what is drawn behind it; 15 pt text needs at least 4.5:1.
 hig.contrast warning [1.58:1] WeatherView.swift:62:37 | Text “20°” has a contrast ratio of 1.58:1 against what is drawn behind it; large text needs at least 3:1.
 hig.contrast warning [1.61:1] WeatherView.swift:56:37 | Text “19” has a contrast ratio of 1.61:1 against what is drawn behind it; 15 pt text needs at least 4.5:1.
-hig.contrast warning [1.58:1] WeatherView.swift:62:37 | Text “18°” has a contrast ratio of 1.58:1 against what is drawn behind it; large text needs at least 3:1.
+hig.contrast warning [1.57:1] WeatherView.swift:62:37 | Text “18°” has a contrast ratio of 1.57:1 against what is drawn behind it; large text needs at least 3:1.
 ## corpus/08_product_grid/ProductGridView.swift #0 light
 hig.touch-target warning [37×33.67] ProductGridView.swift:39:37 | Button “heart” is 37×33.67 pt; touch targets should be at least 44×44 pt.
 hig.touch-target warning [37×33.67] ProductGridView.swift:39:37 | Button “heart.fill” is 37×33.67 pt; touch targets should be at least 44×44 pt.

@@ -11,7 +11,14 @@ use crate::stdlib::Args;
 use crate::value::{NativeValue, Str, Value};
 
 /// The internal functions of this module the prelude calls.
-pub(crate) const BUILTINS: &[&str] = &["_rgba", "_isDark", "_plainMarkdown"];
+pub(crate) const BUILTINS: &[&str] = &[
+    "_rgba",
+    "_isDark",
+    "_plainMarkdown",
+    "_openURL",
+    "_screenSize",
+    "_screenScale",
+];
 
 impl Interp {
     /// Calls one of [`BUILTINS`].
@@ -28,6 +35,16 @@ impl Interp {
                 Value::array(c.into_iter().map(Value::Double).collect())
             }
             "_isDark" => Value::Bool(self.is_dark(None)),
+            "_openURL" => {
+                let url = crate::describe::description(first);
+                self.requests.push(crate::host::HostRequest::OpenUrl(url));
+                Value::Void
+            }
+            "_screenSize" => {
+                let (w, h) = self.config.screen;
+                size_value(w, h)
+            }
+            "_screenScale" => Value::Double(self.config.screen_scale),
             _ => match first {
                 Value::Str(s) => Value::str(&plain_markdown(s)),
                 other => other.clone(),

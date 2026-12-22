@@ -102,5 +102,5 @@ ExpenseListView @ 0 62 402×778
                                   Spacer @ 176.67 543.67 122.33×0
                                   Text("$12.99") @ 311 533.67 51×20.33
                           SectionBackground(cornerRadius: 10) @ 20 521.67 362×44
-            ListBackground @ 0 152.33 402×721.67
+            ListBackground @ 0 0 402×874
     NavigationBackground @ 0 0 402×874

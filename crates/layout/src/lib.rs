@@ -173,6 +173,9 @@ pub enum Kind {
         vertical: bool,
         /// Requested content offset `(x, y)` in points (positive: scrolled towards the end).
         offset: (f32, f32),
+        /// Where content shorter than the view sits along the scroll axes (`(0, 0)`: at the
+        /// start, `(1, 1)`: at the end; `defaultScrollAnchor`).
+        anchor: (f32, f32),
     },
     /// `LazyVGrid` / `LazyHGrid`: children in tracks described by [`Tree::grids`]`[spec]`.
     Grid {
@@ -266,6 +269,10 @@ pub struct Node {
     /// screen edges too (a view modified by `ignoresSafeArea()`). `false`: only the frame
     /// grows after layout (backgrounds, system chrome).
     pub extends_content: bool,
+    /// The content of a screen between its bars: the safe area of its descendants is its own
+    /// frame, and what ignores it reaches under the bars, to the edges of the parent's frame
+    /// (and to the screen edges where that frame touches the outer safe area).
+    pub safe_region: bool,
     /// The node fills its cross axis ([`CrossFill`]).
     pub fill: Option<CrossFill>,
     /// Grid cell options (on the cell or a modifier wrapping it).
@@ -282,6 +289,7 @@ impl Node {
             priority: 0.0,
             ignores_safe_area: Edges::NONE,
             extends_content: false,
+            safe_region: false,
             fill: None,
             cell: None,
         }
@@ -478,14 +486,6 @@ pub fn layout_detailed(
     engine.place(root, origin, proposal, 0);
     let engine_choices = std::mem::take(&mut engine.choices);
     let mut frames = engine.frames;
-    for (id, node) in tree.nodes.iter().enumerate() {
-        if !node.ignores_safe_area.is_empty()
-            && id != root
-            && let Some(f) = frames.get_mut(id)
-        {
-            *f = extend_to_screen(*f, screen.safe_area, full, node.ignores_safe_area);
-        }
-    }
     for f in &mut frames {
         *f = sanitize_rect(*f).rounded(screen.scale);
     }
@@ -668,6 +668,8 @@ struct Engine<'a> {
     frames: Vec<Rect>,
     /// Safe area and full screen, when placing (views that extend their content need them).
     safe: Option<(Rect, Rect)>,
+    /// The bounds the next placed node's safe region can be left to ([`Node::safe_region`]).
+    region: Option<Rect>,
     /// Size and cell placements of each `GridRow`, set when its grid is arranged.
     rows: HashMap<NodeId, (Size, Vec<Placement>)>,
     /// The child each placed `ViewThatFits` shows.
@@ -713,6 +715,7 @@ impl<'a> Engine<'a> {
             stack_axis,
             frames: vec![Rect::default(); tree.nodes.len()],
             safe: None,
+            region: None,
             rows: HashMap::new(),
             choices: Vec::new(),
             customs: HashMap::new(),
@@ -1141,6 +1144,7 @@ impl<'a> Engine<'a> {
                 horizontal,
                 vertical,
                 offset,
+                anchor,
             } => {
                 let cp = Proposal::new(
                     if horizontal { None } else { p.width },
@@ -1160,10 +1164,14 @@ impl<'a> Engine<'a> {
                     Some(h) => h,
                     None => content.height,
                 };
-                let size = Size::new(
-                    p.width.filter(|w| w.is_finite()).unwrap_or(content.width),
-                    height,
-                );
+                // The same across a vertical-only one: it is as wide as its content for the
+                // proposed width, margins included (iOS 18 Simulator, L45 and L46).
+                let width = match p.width.filter(|w| w.is_finite()) {
+                    Some(_) if vertical && !horizontal => content.width,
+                    Some(w) => w,
+                    None => content.width,
+                };
+                let size = Size::new(width, height);
                 let clamp = |o: f32, content: f32, view: f32| {
                     if o.is_finite() {
                         o.clamp(0.0, (content - view).max(0.0))
@@ -1181,17 +1189,18 @@ impl<'a> Engine<'a> {
                 } else {
                     0.0
                 };
+                let room = |view: f32, content: f32, a: f32| (view - content).max(0.0) * a;
                 let places = children
                     .iter()
                     .zip(&sizes)
                     .map(|(&c, s)| {
                         let x = if horizontal {
-                            -dx
+                            room(size.width, s.width, anchor.0) - dx
                         } else {
                             align_h(HAlign::Center, size.width, s.width)
                         };
                         let y = if vertical {
-                            -dy
+                            room(size.height, s.height, anchor.1) - dy
                         } else {
                             align_v(VAlign::Center, size.height, s.height)
                         };
@@ -2150,8 +2159,22 @@ impl<'a> Engine<'a> {
         if let Some((o, s, ps)) = self.extended(id, origin, size, depth) {
             (origin, size, places) = (o, s, ps);
         }
+        let frame = Rect::from_origin_size(origin, size.sanitized());
+        let outer = self.safe;
+        let ignores = self.node(id).map_or(Edges::NONE, |n| n.ignores_safe_area);
+        // A frame that touches the safe area grows after layout (the root was proposed the
+        // whole area it ignores).
+        let shown = match outer {
+            Some((safe, full)) if depth > 0 && !ignores.is_empty() => {
+                extend_to_screen(frame, safe, full, ignores)
+            }
+            _ => frame,
+        };
         if let Some(f) = self.frames.get_mut(id) {
-            *f = Rect::from_origin_size(origin, size.sanitized());
+            *f = shown;
+        }
+        if let Some(bounds) = self.region.take() {
+            self.safe = Some((frame, bounds));
         }
         if matches!(self.node(id).map(|n| n.kind), Some(Kind::FirstFit { .. }))
             && let Some(&(c, ..)) = places.first()
@@ -2159,6 +2182,12 @@ impl<'a> Engine<'a> {
             self.choices.push((id, c));
         }
         for (c, rel, cp) in places {
+            self.region = match self.safe {
+                Some((safe, full)) if self.node(c).is_some_and(|n| n.safe_region) => {
+                    Some(extend_to_screen(frame, safe, full, Edges::ALL))
+                }
+                _ => None,
+            };
             self.place(
                 c,
                 Point::new(origin.x + rel.x, origin.y + rel.y),
@@ -2166,6 +2195,7 @@ impl<'a> Engine<'a> {
                 depth + 1,
             );
         }
+        self.safe = outer;
     }
 }
 

@@ -24,6 +24,7 @@ mod chrome;
 mod compose;
 mod controls;
 mod direction;
+mod drag;
 mod effects;
 mod gesture;
 mod glass;
@@ -33,6 +34,7 @@ mod list;
 mod paint;
 mod preferences;
 mod present;
+mod scrolling;
 mod shapes;
 mod style;
 mod theme;
@@ -367,6 +369,12 @@ pub struct Session {
     refreshables: BTreeMap<String, (Value, Scope)>,
     /// The finger on the screen, between `touch_begin` and `touch_end`.
     touch: Option<gesture::Touch>,
+    /// Drag sources and drop targets of the last render.
+    drags: drag::Drags,
+    /// The view a finger lifted.
+    dragging: Option<drag::Dragging>,
+    /// Scroll views of the last render, with where they can stop.
+    scrolls: scrolling::Scrolls,
     fields: BTreeMap<String, Field>,
     presented: Vec<PresentedInfo>,
     /// Tree and frames of the last render (taps by point and by locator).
@@ -397,6 +405,11 @@ fn sync_environment(interp: &mut Interp, options: &RenderOptions) {
         "regular"
     };
     interp.set_size_classes(horizontal, vertical);
+    interp.set_screen(
+        f64::from(d.screen.width),
+        f64::from(d.screen.height),
+        f64::from(d.scale),
+    );
 }
 
 /// Landscape width from which an iPhone has a regular horizontal size class (the Plus / Max
@@ -456,6 +469,9 @@ impl Session {
             gestures: BTreeMap::new(),
             refreshables: BTreeMap::new(),
             touch: None,
+            drags: drag::Drags::default(),
+            dragging: None,
+            scrolls: BTreeMap::new(),
             fields: BTreeMap::new(),
             presented: Vec::new(),
             last: None,
@@ -523,7 +539,10 @@ impl Session {
     /// scheduling work (a repeating timer).
     #[must_use]
     pub fn is_idle(&self) -> bool {
-        !self.interp.has_jobs() && self.ui.momentum.is_empty() && self.ui.transition.is_none()
+        !self.interp.has_jobs()
+            && self.ui.momentum.is_empty()
+            && self.ui.transition.is_none()
+            && (self.touch.is_some() || self.ui.scroll.moving.is_empty())
     }
 
     /// Turns screen transitions on or off (off by default: every change shows at once).
@@ -546,6 +565,9 @@ impl Session {
         self.gestures.clear();
         self.refreshables.clear();
         self.touch = None;
+        self.drags = drag::Drags::default();
+        self.dragging = None;
+        self.scrolls.clear();
         self.fields.clear();
         self.presented.clear();
         self.last = None;
@@ -672,6 +694,9 @@ impl Session {
         if transition.is_none() {
             self.ui.transition = None;
         }
+        if let Some(root) = self.interp.refresh_preview() {
+            self.root = root;
+        }
         let mut builder = build::Builder::new(
             &mut self.interp,
             &mut self.store,
@@ -710,7 +735,9 @@ impl Session {
         );
         let mut frames = std::mem::take(&mut laid.frames);
         for _ in 0..preferences::MAX_ROUNDS {
-            if !builder.resolve_deferred(&frames, screen.safe_area) {
+            if !builder.resolve_relative(&frames)
+                && !builder.resolve_deferred(&frames, screen.safe_area)
+            {
                 break;
             }
             laid = laid_out(
@@ -749,12 +776,20 @@ impl Session {
         builder.resolve_shapes(&frames);
         builder.draw_canvases(&frames, &mut self.text);
         builder.watch_preferences(&frames);
+        self.scrolls = {
+            let waits = !builder.ui.scroll.requests.is_empty();
+            builder.measure_scrolls(&frames, waits)
+        };
+        if let Some(d) = &mut self.dragging {
+            builder.drag_preview(d, &mut self.text);
+        }
         builder.prune_state();
         let tree = std::mem::take(&mut builder.tree);
         let diagnostics = std::mem::take(&mut builder.diags);
         self.actions = std::mem::take(&mut builder.actions);
         self.gestures = std::mem::take(&mut builder.gestures);
         self.refreshables = std::mem::take(&mut builder.refreshables);
+        self.drags = std::mem::take(&mut builder.drags);
         self.fields = std::mem::take(&mut builder.fields);
         self.presented = builder
             .presentations
@@ -912,7 +947,10 @@ impl Session {
             let new_sheets = self.start_sheet_transitions(&sheets_before);
             let resigned = self.resign_under_new_modal(&modals_before, focus_before.as_deref());
             if !self.run_effects(effects, new_sheets || resigned) {
-                break;
+                self.update_scroll_limits(&tree, &frames);
+                if !self.sync_scrolls() {
+                    break;
+                }
             }
             self.interp.refuel();
             (tree, frames, diagnostics, effects) = self.build_once(&screen);
@@ -936,6 +974,9 @@ impl Session {
             items = painter.items;
             unmapped = painter.unmapped_symbols;
             approximated = painter.approximated_symbols;
+        }
+        if let Some(d) = &self.dragging {
+            items.extend(d.items());
         }
         let content_len = items.len();
         if self.options.chrome {
@@ -1136,10 +1177,11 @@ impl Session {
             .copied()
             .unwrap_or((0.0, 0.0));
         let next = ((cur.0 + dx).clamp(0.0, mx), (cur.1 + dy).clamp(0.0, my));
-        if next == cur {
+        if next == cur || self.scroll_disabled(id) {
             return false;
         }
         self.ui.scroll_offsets.insert(id.to_owned(), next);
+        self.note_scroll(id, cur);
         true
     }
 
@@ -1262,6 +1304,9 @@ impl Session {
             self.step_momentum(dt);
         }
         self.ui.momentum.clear();
+        if self.touch.is_none() {
+            self.stop_scrolls(None);
+        }
         for _ in 0..MAX_JOBS_PER_STEP {
             let Some(due) = self.interp.next_due() else {
                 break;
@@ -1283,6 +1328,13 @@ impl Session {
             match r {
                 HostRequest::Dismiss => {
                     self.dismiss(scope);
+                }
+                HostRequest::ScrollTo { id, anchor } => {
+                    #[allow(clippy::cast_possible_truncation)]
+                    let anchor = anchor.map(|(x, y)| (x as f32, y as f32));
+                    if self.ui.scroll.requests.len() < 100 {
+                        self.ui.scroll.requests.push((id, anchor));
+                    }
                 }
                 HostRequest::OpenUrl(u) => {
                     if self.opened_urls.len() < 100 {

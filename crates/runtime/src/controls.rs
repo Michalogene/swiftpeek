@@ -12,7 +12,7 @@ use swiftpeek_layout::{
     Alignment, FlexFrame, GridSpec, HAlign, Kind, Size, Track, TrackSize, VAlign,
 };
 use swiftpeek_render::Color;
-use swiftpeek_text::TextStyle;
+use swiftpeek_text::{SF_LINE_HEIGHT, TextStyle};
 
 use crate::build::{
     Builder, ButtonStyle, Env, LabelStyle, PickerStyle, ProgressStyle, ToggleStyle, is_function,
@@ -281,7 +281,7 @@ impl Builder<'_> {
             return;
         }
         let action = n.arg("action").filter(|a| is_function(a)).cloned();
-        if action.is_some() || env.close.is_some() {
+        if action.is_some() || env.close.is_some() || &*n.ty == "PhotosPicker" {
             self.register(
                 p,
                 Action::Run {
@@ -685,16 +685,33 @@ impl Builder<'_> {
         // A one-line field is as high as the text style's line pitch (22 pt at body in the
         // iOS 18 Simulator, where a `Text` is 20.33).
         let rounded = env.rounded_fields && !env.in_list;
-        let min_height = (!multiline && !rounded)
+        let mut min_height = (!multiline && !rounded)
             .then(|| env.font_spec().line_height)
             .flatten();
+        if multiline && env.line_min > 1 {
+            // `lineLimit(3...6)` keeps the room of three lines.
+            let spec = env.font_spec();
+            let scale = self.scale.max(1.0);
+            let line = (spec.size * SF_LINE_HEIGHT * scale).ceil() / scale;
+            let pitch = spec.line_height.unwrap_or(line);
+            #[allow(clippy::cast_precision_loss)]
+            let more = (env.line_min - 1) as f32;
+            min_height = Some(pitch.mul_add(more, line));
+        }
         let mut w = self.wrap(
             t,
             ".frame",
             Kind::FlexFrame(FlexFrame {
                 max_width: Some(f32::INFINITY),
                 min_height,
-                alignment: Alignment::new(HAlign::Leading, VAlign::Center),
+                alignment: Alignment::new(
+                    HAlign::Leading,
+                    if multiline {
+                        VAlign::Top
+                    } else {
+                        VAlign::Center
+                    },
+                ),
                 ..FlexFrame::default()
             }),
             Draw::None,

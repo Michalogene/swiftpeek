@@ -230,6 +230,7 @@ impl Builder<'_> {
         let deferred = std::mem::take(&mut self.deferred);
         let canvases = std::mem::take(&mut self.canvases);
         let preferences = std::mem::take(&mut self.preferences);
+        let scrolling = std::mem::take(&mut self.scrolling);
         // Nothing in a drawing appears, changes or is tapped.
         self.hidden_tab += 1;
         let nodes = self.build(view, env, &format!("{path}/symbol"));
@@ -242,6 +243,7 @@ impl Builder<'_> {
         self.deferred = deferred;
         self.canvases = canvases;
         self.preferences = preferences;
+        self.scrolling = scrolling;
         out
     }
 
@@ -331,6 +333,36 @@ impl Builder<'_> {
             );
         }
         items
+    }
+
+    /// Draws `view` from the origin in a tree of its own, at `size` or at its ideal size: the
+    /// commands and the size.
+    pub(crate) fn drawn_apart(
+        &mut self,
+        view: &Value,
+        env: &Env,
+        path: &str,
+        size: Option<Size>,
+        text: &mut TextSystem,
+    ) -> (Vec<Item>, Size) {
+        let ideal = self
+            .apart(view, env, path, |b, root| {
+                b.fitted(
+                    root,
+                    size.map_or(Proposal::UNSPECIFIED, Proposal::size),
+                    text,
+                )
+            })
+            .unwrap_or_default();
+        let size = size.unwrap_or(ideal);
+        let mut pen = Pen {
+            text,
+            env,
+            path,
+            ops: 0,
+        };
+        let place = Place::In(Rect::new(0.0, 0.0, size.width, size.height));
+        (self.canvas_place(view, &place, env, &mut pen), size)
     }
 
     /// The commands of a log of operations.

@@ -84,6 +84,16 @@ impl Interp {
     pub(crate) fn with_type(&self, v: Value, ty: TypeRef) -> Value {
         let i = match &v {
             Value::Struct(s) => s.ty.field_index("_type"),
+            Value::Object(o) => {
+                // `NSFetchRequest<Item>()` fetches items.
+                if let Some(i) = o.ty.field_index("_type")
+                    && let Ok(mut fields) = o.fields.try_borrow_mut()
+                    && let Some(f) = fields.get_mut(i)
+                {
+                    *f = Value::Type(ty.clone());
+                }
+                None
+            }
             _ => None,
         };
         match i {
@@ -352,9 +362,18 @@ impl Interp {
                 TypeRef::User(d) if d.is_model => Value::Type(TypeRef::User(d)),
                 _ => self.model_in_closures(fields).unwrap_or(Value::Nil),
             },
+            // `var items: FetchedResults<Item>` of Core Data.
+            Some(Ty::Named { name, args }) if name == "FetchedResults" => match args.first() {
+                Some(t) => Value::Type(self.resolve_type(t, &ctx)),
+                None => Value::Nil,
+            },
             _ => Value::Nil,
         };
-        let context = self.environment_named("modelContext", prop.file, prop.span, &ctx);
+        let key = match &query {
+            Value::Struct(s) if &*s.ty.short == "FetchRequest" => "managedObjectContext",
+            _ => "modelContext",
+        };
+        let context = self.environment_named(key, prop.file, prop.span, &ctx);
         let args = [context, element]
             .into_iter()
             .map(|v| crate::call::CallArg::value(v, prop.span))

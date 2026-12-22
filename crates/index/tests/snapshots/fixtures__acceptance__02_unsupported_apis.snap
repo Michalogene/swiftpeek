@@ -6,7 +6,7 @@ files: 1
 
 StoreView.swift
   import SwiftUI (Supported) @1:1
-  import UIKit (Unsupported) @2:1
+  import UIKit (Partial) @2:1
   import MapKit (Unsupported) @3:1
   struct Store @5:1
   struct StoreView : View @11:1
@@ -16,9 +16,7 @@ StoreView.swift
   stub MapKit.MKCoordinateSpan (Type) @37:27
   stub MapKit.Map (View) @35:17
   stub MapKit.Marker (Type) @39:21
-  stub UIKit.UIImpactFeedbackGenerator (Type) @45:21
-  stub UIKit.UIPasteboard (Type) @57:21
 
 diagnostics: 2
-  StoreView.swift:2:1-2:13  warning import.unsupported [semantic]  Module 'UIKit' is not supported; UIKit views are not rendered; UIKit color names used from SwiftUI are supported. (hint: Keep the import; SwiftPeek previews the rest of the screen.)
+  StoreView.swift:2:1-2:13  info import.partial [semantic]  Module 'UIKit' is partially supported: the values SwiftUI code takes from it (colors, fonts, images, the device, the application, the pasteboard) work; UIKit views are not rendered. (hint: Unsupported symbols render as placeholders.)
   StoreView.swift:3:1-3:14  warning import.unsupported [semantic]  Module 'MapKit' is not supported; maps render as placeholders. (hint: Keep the import; SwiftPeek previews the rest of the screen.)

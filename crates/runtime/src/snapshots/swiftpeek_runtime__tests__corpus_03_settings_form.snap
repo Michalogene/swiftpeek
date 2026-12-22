@@ -142,5 +142,5 @@ SettingsView @ 0 62 402×778
                                 Button(role: destructive) @ 40 818.33 65×20.33
                                   Text("Sign Out") @ 40 818.33 65×20.33
                           SectionBackground(cornerRadius: 10) @ 20 806.33 362×44
-            ListBackground @ 0 152.33 402×721.67
+            ListBackground @ 0 0 402×874
     NavigationBackground @ 0 0 402×874

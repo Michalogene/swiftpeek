@@ -16,7 +16,9 @@ use std::rc::Rc;
 use swiftpeek_interp::Value;
 use swiftpeek_layout::{Kind, Point, Rect};
 
-use crate::tree::{Draw, NodeId, ViewNode, ViewTree};
+use swiftpeek_render::PathEl;
+
+use crate::tree::{Draw, NodeId, ShapeKind, ViewNode, ViewTree};
 
 /// Where `dismiss()` applies for code registered in a part of the tree.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -228,6 +230,8 @@ pub(crate) struct UiState {
     pub(crate) rtl_scrolls: BTreeSet<String>,
     /// Scroll views moving after a fling.
     pub(crate) momentum: BTreeMap<String, Momentum>,
+    /// Positions of the scroll views that stop at views (ADR-0033).
+    pub(crate) scroll: crate::scrolling::ScrollState,
     /// Frames of the last render by identity (menus open next to their button).
     pub(crate) anchors: BTreeMap<String, Rect>,
     /// `@AppStorage` cells by key (shared by every view using the key).
@@ -303,11 +307,109 @@ fn draws_content(draw: &Draw) -> bool {
         | Draw::Ring { .. }
         | Draw::Chart(_)
         | Draw::Placeholder { .. } => true,
-        Draw::Shape { fill, stroke, .. } => {
-            fill.as_ref().is_some_and(|f| f.main_color().a > 0.0) || stroke.is_some()
-        }
+        Draw::Shape { fill, .. } => fill.as_ref().is_some_and(|f| f.main_color().a > 0.0),
         _ => false,
     }
+}
+
+/// `true` if `p` is on the line of a stroked shape: a card outlined by an overlay lets touches
+/// through to what it frames.
+fn on_stroke(tree: &ViewTree, draw: &Draw, f: Rect, p: Point) -> bool {
+    let Draw::Shape {
+        shape,
+        stroke: Some((_, width, inside)),
+        ..
+    } = draw
+    else {
+        return false;
+    };
+    let (w, h) = (f.width / 2.0, f.height / 2.0);
+    let (dx, dy) = ((p.x - f.x - w).abs(), (p.y - f.y - h).abs());
+    // The distance to the outline, negative inside of it.
+    let rounded = |radius: f32| {
+        let r = radius.min(w).min(h).max(0.0);
+        let (x, y) = (dx - w + r, dy - h + r);
+        x.max(0.0).hypot(y.max(0.0)) + x.max(y).min(0.0) - r
+    };
+    let ellipse = |rx: f32, ry: f32| {
+        let ratio = (dx / rx.max(0.01)).hypot(dy / ry.max(0.01));
+        (ratio - 1.0) * rx.min(ry)
+    };
+    let distance = match shape {
+        ShapeKind::Rect => rounded(0.0),
+        ShapeKind::RoundedRect { radius, .. } => rounded(*radius),
+        ShapeKind::Capsule => rounded(f32::MAX),
+        ShapeKind::Circle | ShapeKind::Arc { circle: true, .. } => ellipse(w.min(h), w.min(h)),
+        ShapeKind::Ellipse | ShapeKind::Arc { .. } => ellipse(w, h),
+        ShapeKind::Path(i) => match tree.paths.get(*i) {
+            Some(path) => distance_to(&path.elements, Point::new(p.x - f.x, p.y - f.y)),
+            None => return false,
+        },
+    };
+    if *inside {
+        distance <= 0.0 && distance > -width
+    } else {
+        distance.abs() < width / 2.0
+    }
+}
+
+/// The distance from `p` to the lines of a path, curves cut in eight.
+fn distance_to(path: &[PathEl], p: Point) -> f32 {
+    const CUTS: u8 = 8;
+    let segment = |a: Point, b: Point| {
+        let (x, y) = (b.x - a.x, b.y - a.y);
+        let len = x * x + y * y;
+        let t = if len > 0.0 {
+            (((p.x - a.x) * x + (p.y - a.y) * y) / len).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        (p.x - a.x - x * t).hypot(p.y - a.y - y * t)
+    };
+    let (mut best, mut start, mut at) = (f32::MAX, Point::default(), Point::default());
+    let mut line_to = |at: &mut Point, to: Point| {
+        best = best.min(segment(*at, to));
+        *at = to;
+    };
+    for el in path {
+        let (c1, c2, end) = match *el {
+            PathEl::MoveTo(to) => {
+                (start, at) = (to, to);
+                continue;
+            }
+            PathEl::LineTo(to) => {
+                line_to(&mut at, to);
+                continue;
+            }
+            PathEl::Close => {
+                line_to(&mut at, start);
+                continue;
+            }
+            PathEl::QuadTo(c, to) => {
+                let third = |a: f32, b: f32| a + (b - a) * 2.0 / 3.0;
+                (
+                    Point::new(third(at.x, c.x), third(at.y, c.y)),
+                    Point::new(third(to.x, c.x), third(to.y, c.y)),
+                    to,
+                )
+            }
+            PathEl::CurveTo(c1, c2, to) => (c1, c2, to),
+        };
+        let from = at;
+        for i in 1..=CUTS {
+            let t = f32::from(i) / f32::from(CUTS);
+            let u = 1.0 - t;
+            let mix = |a: f32, b: f32, c: f32, d: f32| {
+                u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d
+            };
+            let to = Point::new(
+                mix(from.x, c1.x, c2.x, end.x),
+                mix(from.y, c1.y, c2.y, end.y),
+            );
+            line_to(&mut at, to);
+        }
+    }
+    best
 }
 
 /// The deepest tappable node at `p`, if any: children are tested from the top of the
@@ -365,7 +467,11 @@ fn hit(
             }
             v
         }
-        _ => n.children.iter().rev().copied().collect(),
+        _ => {
+            let mut v = tree.painted(&n.children);
+            v.reverse();
+            v
+        }
     };
     for c in order {
         match hit(tree, frames, c, p, depth + 1, wants) {
@@ -377,7 +483,7 @@ fn hit(
         }
     }
     let wanted = wants(n);
-    if contains(f, p) && (wanted || draws_content(&n.draw)) {
+    if (contains(f, p) && (wanted || draws_content(&n.draw))) || on_stroke(tree, &n.draw, f, p) {
         return Hit::Absorbed(wanted.then_some(id));
     }
     Hit::Miss

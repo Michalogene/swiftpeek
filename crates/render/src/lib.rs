@@ -149,6 +149,17 @@ pub enum Paint {
         /// Stops, as fractions of the turn.
         stops: Vec<Stop>,
     },
+    /// What is already drawn there, blurred, saturated and tinted (a SwiftUI `Material`).
+    Backdrop {
+        /// Standard deviation of the blur, in points.
+        blur: f32,
+        /// `saturation(_:)` of what shows through.
+        saturation: f32,
+        /// Drawn over it.
+        tint: Color,
+        /// Opacity of the whole.
+        opacity: f32,
+    },
 }
 
 /// `BlendMode`: how a group mixes with what is under it.

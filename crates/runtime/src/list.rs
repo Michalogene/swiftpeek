@@ -25,6 +25,7 @@ impl Builder<'_> {
     pub(crate) fn list(&mut self, n: &NativeValue, env: &Env, p: &str, ty: &str) -> NodeId {
         let mut e = env.clone();
         e.in_list = true;
+        e.scroll = None;
         let style = env.list_style;
         let mut items: Vec<(Value, String)> = Vec::new();
         if n.arg("data").is_some() {
@@ -98,6 +99,20 @@ impl Builder<'_> {
             },
             built,
         );
+        // Rows are as wide as the list; an empty list still takes the proposed width.
+        let column = if count > 0 {
+            column
+        } else {
+            self.wrap(
+                column,
+                "empty",
+                Kind::FlexFrame(FlexFrame {
+                    max_width: Some(f32::INFINITY),
+                    ..FlexFrame::default()
+                }),
+                Draw::None,
+            )
+        };
         let padded = self.padded(column, Insets::new(0.0, 0.0, bottom, 0.0));
         let offset = self.ui.scroll_offsets.get(p).copied().unwrap_or((0.0, 0.0));
         let scroll = self.container(
@@ -107,9 +122,12 @@ impl Builder<'_> {
                 horizontal: false,
                 vertical: true,
                 offset,
+                anchor: (0.0, 0.0),
             },
             vec![padded],
         );
+        let options = env.scroll.as_deref().cloned().unwrap_or_default();
+        self.register_scroll(scroll, options, Insets::default());
         if let Some(node) = self.tree.nodes.get_mut(scroll) {
             node.draw = Draw::Clip(ShapeKind::Rect);
         }
@@ -172,6 +190,12 @@ impl Builder<'_> {
             }
         }
         false
+    }
+
+    /// The secondary text of a row's `.badge(…)`.
+    pub(crate) fn row_badge(&mut self, text: &str, env: &Env, path: &str) -> NodeId {
+        let color = Fill::Color(env.color("secondaryLabel"));
+        self.styled_text(text, env, &format!("{path}/badge"), None, None, Some(color))
     }
 
     /// One section: header, rows (on a card unless plain), footer, and the space around them.
@@ -237,14 +261,7 @@ impl Builder<'_> {
                     );
                 }
                 if let Some(b) = &opts.badge {
-                    let badge = self.styled_text(
-                        b,
-                        env,
-                        &format!("{rp}/badge"),
-                        None,
-                        None,
-                        Some(Fill::Color(env.color("secondaryLabel"))),
-                    );
+                    let badge = self.row_badge(b, env, rp);
                     let sp = self.spacer(&format!("{rp}/badge"));
                     content = self.hstack(
                         &format!("{rp}/badged"),

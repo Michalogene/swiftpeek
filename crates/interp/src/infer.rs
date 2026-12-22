@@ -301,7 +301,8 @@ impl Interp {
                 }
                 if param.is_numeric() && arg.is_numeric() {
                     return if param.is_float() == arg.is_float() {
-                        3
+                        // `Int32` is close to `Int`, which wins if there is one.
+                        2
                     } else {
                         -5
                     };

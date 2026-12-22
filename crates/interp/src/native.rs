@@ -186,6 +186,16 @@ impl Interp {
             self.api.resolve_name(ty, None).unwrap_or(ty).to_owned()
         } else {
             match &spec.result {
+                None if ty == "ScrollViewProxy" => {
+                    let arg = |k: &str| out.iter().find(|(n, _)| &**n == k).map(|(_, v)| v);
+                    if let Some(id) = arg("id").filter(|v| !matches!(v, Value::Nil)).cloned() {
+                        let anchor = arg("anchor").and_then(crate::geometry::unit_point_of);
+                        let id = self.identity_key(&id);
+                        self.requests
+                            .push(crate::host::HostRequest::ScrollTo { id, anchor });
+                    }
+                    return Ok(Value::Void);
+                }
                 None => {
                     // Void methods (`impactOccurred()`, `dismiss()`) have no effect at
                     // evaluation time.

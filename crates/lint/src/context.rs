@@ -140,6 +140,7 @@ impl<'a> Context<'a> {
                 horizontal,
                 vertical,
                 offset,
+                ..
             } = node.layout
             {
                 axes.0 |= horizontal;

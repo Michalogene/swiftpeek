@@ -383,8 +383,9 @@ fn acceptance_02_over_mcp() {
             .find(|x| x["code"] == code && x["range"]["start"]["line"] == line)
             .unwrap_or_else(|| panic!("no {code} at line {line}: {d}"))
     };
+    // UIKit is partial since Stage 19b (ADR-0033): a note, not a warning.
+    assert_eq!(at("import.partial", 2)["severity"], "info");
     for (code, line) in [
-        ("import.unsupported", 2),
         ("import.unsupported", 3),
         ("runtime.stubbed", 35),
         ("asset.missing", 24),
@@ -423,12 +424,14 @@ fn acceptance_02_over_mcp() {
     assert_eq!(out["diff"]["changed"][0]["label"]["to"], "Copied");
     let errors = c.ok("get_diagnostics", json!({ "severity": "error" }));
     assert_eq!(errors["diagnostics"], json!([]));
-    // The UIKit calls are stubs: at most informational.
+    // The pasteboard and the haptics run: nothing new is reported on line 45 or 57.
     for x in c.ok("get_diagnostics", json!({}))["diagnostics"]
         .as_array()
         .unwrap()
     {
         assert_ne!(x["severity"], "error", "{x}");
+        let line = x["range"]["start"]["line"].as_u64();
+        assert!(!matches!(line, Some(45 | 57)), "{x}");
     }
 }
 

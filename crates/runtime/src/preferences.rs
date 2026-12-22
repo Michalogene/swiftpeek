@@ -142,7 +142,7 @@ fn anchor_value(source: &Value, r: Rect) -> Value {
 }
 
 /// The parent of each node.
-fn parents(tree: &ViewTree) -> NodeParents {
+pub(crate) fn parents(tree: &ViewTree) -> NodeParents {
     let mut out = vec![None; tree.nodes.len()];
     for (id, n) in tree.nodes.iter().enumerate() {
         for &c in &n.children {

@@ -124,15 +124,9 @@ pub const MODULES: &[ModuleInfo] = &[
     },
     ModuleInfo {
         name: "CoreData",
-        support: ModuleSupport::Unsupported,
-        note: "persistence is not simulated",
-        stubs: &[
-            attr("FetchRequest"),
-            ty("NSManagedObject"),
-            ty("NSManagedObjectContext"),
-            ty("NSPersistentContainer"),
-            ty("NSFetchRequest"),
-        ],
+        support: ModuleSupport::Partial,
+        note: "objects of the classes the project declares live in memory; model files are not read",
+        stubs: &[attr("SectionedFetchRequest")],
     },
     ModuleInfo {
         name: "CoreLocation",
@@ -189,9 +183,9 @@ pub const MODULES: &[ModuleInfo] = &[
     },
     ModuleInfo {
         name: "PhotosUI",
-        support: ModuleSupport::Unsupported,
-        note: "the photo picker is not simulated",
-        stubs: &[view("PhotosPicker"), ty("PhotosPickerItem")],
+        support: ModuleSupport::Partial,
+        note: "`PhotosPicker` is drawn; there is no photo library, so nothing is picked",
+        stubs: &[ty("PHPickerViewController"), view("LivePhotoView")],
     },
     ModuleInfo {
         name: "SafariServices",
@@ -235,19 +229,14 @@ pub const MODULES: &[ModuleInfo] = &[
     },
     ModuleInfo {
         name: "UIKit",
-        support: ModuleSupport::Unsupported,
-        note: "UIKit views are not rendered; UIKit color names used from SwiftUI are supported",
+        support: ModuleSupport::Partial,
+        note: "the values SwiftUI code takes from it (colors, fonts, images, the device, the \
+               application, the pasteboard) work; UIKit views are not rendered",
         stubs: &[
-            ty("UIImage"),
-            ty("UIColor"),
-            ty("UIFont"),
-            ty("UIApplication"),
-            ty("UIDevice"),
-            ty("UIScreen"),
-            ty("UIPasteboard"),
-            ty("UIImpactFeedbackGenerator"),
-            ty("UINotificationFeedbackGenerator"),
-            ty("UISelectionFeedbackGenerator"),
+            ty("UIView"),
+            ty("UIViewController"),
+            ty("UIHostingController"),
+            ty("UIActivityViewController"),
             view("UIViewRepresentable"),
             view("UIViewControllerRepresentable"),
         ],

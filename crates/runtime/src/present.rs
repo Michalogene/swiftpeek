@@ -15,7 +15,7 @@ use swiftpeek_text::{TextAlign, TextStyle};
 
 use crate::build::{Builder, Env, is_function, member_name, text_content, text_of_value};
 use crate::interact::{Action, Scope, TransitionKind};
-use crate::style::{FontBase, FontDesc, native};
+use crate::style::{FontBase, FontDesc, native, number};
 use crate::tree::{Draw, Fill, NodeId, ShapeKind, ViewNode};
 
 /// Most presentations stacked at once.
@@ -95,6 +95,38 @@ struct DialogButton {
     role: Option<String>,
     closure: Option<Value>,
     path: String,
+}
+
+/// A `PresentationDetent`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Detent {
+    /// A part of the height of a large sheet (`.medium` is half of it).
+    Fraction(f32),
+    /// `.height(_:)`, in points.
+    Height(f32),
+}
+
+impl Detent {
+    /// The height of the sheet when a large one is `room` points high.
+    pub(crate) fn height(self, room: f32) -> f32 {
+        match self {
+            Self::Fraction(f) => room * f.clamp(0.0, 1.0),
+            Self::Height(h) => h.clamp(0.0, room.max(0.0)),
+        }
+    }
+}
+
+/// The detent `v` names; `None` for anything else.
+pub(crate) fn detent(v: &Value) -> Option<Detent> {
+    let Value::Native(n) = v else { return None };
+    let amount = n.args.first().and_then(|(_, a)| number(a));
+    match &*n.member {
+        "medium" => Some(Detent::Fraction(0.5)),
+        "large" => Some(Detent::Fraction(1.0)),
+        "fraction" => amount.map(Detent::Fraction),
+        "height" => amount.map(Detent::Height),
+        _ => None,
+    }
 }
 
 impl Builder<'_> {
@@ -378,7 +410,10 @@ impl Builder<'_> {
             (Some(c), None) => self.content_value(c),
             _ => Value::Void,
         };
+        let outer = (self.detent.take(), std::mem::take(&mut self.drag_indicator));
         let kids = self.build(&content, &env, &format!("{key}/content"));
+        let detent = std::mem::replace(&mut self.detent, outer.0);
+        let indicator = std::mem::replace(&mut self.drag_indicator, outer.1);
         let content = match self.vstack_or_single(&format!("{key}/stack"), kids).first() {
             Some(&c) => c,
             None => self.spacer(key),
@@ -425,6 +460,14 @@ impl Builder<'_> {
             } else {
                 b.sheet_top
             };
+            let c = if indicator {
+                self.grabber(c, &env, key)
+            } else {
+                c
+            };
+            // A detent is a height above the bottom safe area, within that of a large sheet.
+            let room = self.screen.safe_area.height - top;
+            let top = top + detent.map_or(0.0, |d| (room - d.height(room)).max(0.0));
             let p = self.padded(c, Insets::new(top, 0.0, 0.0, 0.0));
             if let Some(n) = self.tree.nodes.get_mut(p) {
                 n.ignores_safe_area = Edges::BOTTOM;
@@ -459,6 +502,23 @@ impl Builder<'_> {
         } else {
             vec![self.dim(key, 0.4 * e), layer]
         }
+    }
+
+    /// The drag indicator over the top of a sheet.
+    fn grabber(&mut self, sheet: NodeId, env: &Env, key: &str) -> NodeId {
+        let bar = self.shape_node(
+            ShapeKind::Capsule,
+            Some(Fill::Color(env.color("tertiaryLabel"))),
+            &format!("{key}/grabber"),
+            "Grabber",
+        );
+        let bar = self.sized(bar, Some(36.0), Some(5.0));
+        let bar = self.padded(bar, Insets::new(5.0, 0.0, 0.0, 0.0));
+        let id = self.overlaid(sheet, bar, Alignment::new(HAlign::Center, VAlign::Top));
+        if let Some(n) = self.tree.nodes.get_mut(id) {
+            n.ignores_safe_area = Edges::BOTTOM;
+        }
+        id
     }
 
     /// The buttons and other views of an alert's or dialog's actions.

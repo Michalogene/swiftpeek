@@ -289,6 +289,9 @@ impl Interp {
         if let Some(v) = self.conformance_native(recv, &def.conformances, def.is_view, name) {
             return Ok(v);
         }
+        if let Some(v) = Self::match_member(recv, name) {
+            return Ok(v);
+        }
         match name {
             "self" => return Ok(recv.clone()),
             "description" | "debugDescription" => {
@@ -967,8 +970,17 @@ impl Interp {
     }
 
     /// Evaluates subscript arguments: one unlabelled value, or a labelled tuple.
-    pub(crate) fn subscript_args(&mut self, args: &[Arg], recv: &Value, ctx: &Ctx) -> R<Value> {
+    pub(crate) fn subscript_args(
+        &mut self,
+        args: &[Arg],
+        recv: &Value,
+        declared: Option<Ty>,
+        ctx: &Ctx,
+    ) -> R<Value> {
         let key_ty = match recv {
+            _ if let Some(Ty::Dict(key, _)) = declared.as_ref().map(Ty::unwrap_optional) => {
+                Some((**key).clone())
+            }
             Value::Dict(d) => d
                 .entries
                 .first()

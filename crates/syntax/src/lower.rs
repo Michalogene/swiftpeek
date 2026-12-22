@@ -216,6 +216,8 @@ enum Piece {
 /// The lowering state for one file.
 pub(crate) struct Lowerer<'s> {
     src: &'s str,
+    /// The source as written (`src` has its regex literals masked).
+    original: &'s str,
     lines: &'s LineIndex,
     depth: usize,
     too_deep: bool,
@@ -223,9 +225,10 @@ pub(crate) struct Lowerer<'s> {
 }
 
 impl<'s> Lowerer<'s> {
-    pub(crate) fn new(src: &'s str, lines: &'s LineIndex) -> Self {
+    pub(crate) fn new(src: &'s str, original: &'s str, lines: &'s LineIndex) -> Self {
         Self {
             src,
+            original,
             lines,
             depth: 0,
             too_deep: false,
@@ -237,6 +240,13 @@ impl<'s> Lowerer<'s> {
 
     fn text(&self, node: Node<'_>) -> &'s str {
         self.src
+            .get(node.start_byte()..node.end_byte())
+            .unwrap_or("")
+    }
+
+    /// The text of `node` in the source as written.
+    fn written(&self, node: Node<'_>) -> &'s str {
+        self.original
             .get(node.start_byte()..node.end_byte())
             .unwrap_or("")
     }
@@ -1261,7 +1271,7 @@ impl<'s> Lowerer<'s> {
             "line_string_literal" | "multi_line_string_literal" | "raw_string_literal" => {
                 ExprKind::Str(self.string_lit(node))
             }
-            "regex_literal" => ExprKind::Regex(self.text(node).to_owned()),
+            "regex_literal" => ExprKind::Regex(self.written(node).to_owned()),
             "special_literal" => ExprKind::MagicLiteral(self.text(node).trim().to_owned()),
             "array_literal" => self.array_literal(node),
             "dictionary_literal" => ExprKind::Dict(self.dictionary(node)),
@@ -1306,7 +1316,11 @@ impl<'s> Lowerer<'s> {
                     && self.text(node).as_bytes().get(word.byte_range().len()) == Some(&b'.')
                 {
                     let name = self.ident(word);
-                    if restore_base(&mut inner, &name) {
+                    let base = Expr {
+                        kind: ExprKind::Ident(name.name),
+                        span: name.span,
+                    };
+                    if restore_base(&mut inner, &base) {
                         inner.span = span;
                     }
                 }
@@ -1362,7 +1376,11 @@ impl<'s> Lowerer<'s> {
                 cur = target;
                 continue;
             }
-            if is_binary_kind(target.kind()) || self.is_rotatable_prefix(target) {
+            if is_binary_kind(target.kind())
+                || self.dotted_chain(target).is_some()
+                || is_effect(target)
+                || self.is_rotatable_prefix(target)
+            {
                 chain.reverse();
                 return Some((target, chain));
             }
@@ -1379,33 +1397,48 @@ impl<'s> Lowerer<'s> {
                 .is_some_and(|(_, c)| self.text(*c).trim() != ".")
     }
 
+    /// `.zero + x` reads as `.(zero + x)`: the operator chain under the dot, which belongs to
+    /// its leftmost operand.
+    fn dotted_chain<'t>(&self, node: Node<'t>) -> Option<Node<'t>> {
+        if node.kind() != "prefix_expression" || self.is_rotatable_prefix(node) {
+            return None;
+        }
+        let (_, target) = kids(node)
+            .into_iter()
+            .find(|(f, c)| *f == Some("target") && c.is_named())?;
+        (is_binary_kind(target.kind()) && self.binary_parts(target).is_some()).then_some(target)
+    }
+
     /// Lowers an operator chain rooted at `node` (a binary expression or a misnested postfix
     /// chain); `suffixes` apply to its rightmost operand.
     fn binary_chain(&mut self, node: Node<'_>, suffixes: Vec<Node<'_>>) -> Expr {
         enum Item<'t> {
-            Node(Node<'t>, Vec<Node<'t>>),
+            /// A chain or operand, its suffixes, and the dot in front of it.
+            Node(Node<'t>, Vec<Node<'t>>, Option<Span>),
             Op(String),
         }
-        let mut operands: Vec<(Node<'_>, Vec<Node<'_>>)> = Vec::new();
+        let mut operands: Vec<(Node<'_>, Vec<Node<'_>>, Option<Span>)> = Vec::new();
         let mut ops: Vec<String> = Vec::new();
-        let mut work = vec![Item::Node(node, suffixes)];
+        let mut work = vec![Item::Node(node, suffixes, None)];
         while let Some(item) = work.pop() {
             match item {
                 Item::Op(op) => ops.push(op),
-                Item::Node(n, sfx) => {
+                Item::Node(n, sfx, dot) => {
                     if is_binary_kind(n.kind())
                         && let Some((lhs, op, rhs)) = self.binary_parts(n)
                     {
-                        work.push(Item::Node(rhs, sfx));
+                        work.push(Item::Node(rhs, sfx, None));
                         work.push(Item::Op(op));
-                        work.push(Item::Node(lhs, Vec::new()));
+                        work.push(Item::Node(lhs, Vec::new(), dot));
+                    } else if let Some(chain) = self.dotted_chain(n) {
+                        work.push(Item::Node(chain, sfx, Some(span_of(n))));
                     } else if is_postfix_kind(n.kind())
                         && let Some((base, mut chain)) = self.misnested_postfix(n)
                     {
                         chain.extend(sfx);
-                        work.push(Item::Node(base, chain));
+                        work.push(Item::Node(base, chain, dot));
                     } else {
-                        operands.push((n, sfx));
+                        operands.push((n, sfx, dot));
                     }
                 }
             }
@@ -1421,10 +1454,17 @@ impl<'s> Lowerer<'s> {
             }
             entered += 1;
         }
-        let exprs: Vec<Expr> = operands
+        let mut exprs: Vec<Expr> = operands
             .into_iter()
-            .map(|(n, sfx)| self.with_suffixes(n, sfx))
+            .map(|(n, sfx, dot)| {
+                let e = self.with_suffixes(n, sfx);
+                match dot {
+                    Some(dot) => reroot_implicit(e, dot),
+                    None => e,
+                }
+            })
             .collect();
+        join_generic_members(&mut exprs, &mut ops);
         for _ in 0..entered {
             self.leave();
         }
@@ -1462,6 +1502,9 @@ impl<'s> Lowerer<'s> {
         if is_binary_kind(node.kind()) && self.binary_parts(node).is_some() {
             return self.binary_chain(node, suffixes);
         }
+        if self.dotted_chain(node).is_some() {
+            return self.binary_chain(node, suffixes);
+        }
         if self.is_rotatable_prefix(node) {
             let ks = kids(node);
             let op = ks
@@ -1486,6 +1529,26 @@ impl<'s> Lowerer<'s> {
                     op,
                     operand: Box::new(operand),
                 },
+            };
+            return Expr { kind, span };
+        }
+        if is_effect(node)
+            && let ks = kids(node)
+            && let Some((_, inner)) = ks.iter().find(|(f, c)| *f == Some("expr") && c.is_named())
+        {
+            // `try? store.first(1) { … }`: `try` covers all that is on its right.
+            if !self.enter(node) {
+                return Expr::error(span);
+            }
+            let inner = Box::new(self.with_suffixes(*inner, suffixes));
+            self.leave();
+            let kind = if node.kind() == "try_expression" {
+                ExprKind::Try {
+                    kind: self.try_kind(&ks),
+                    expr: inner,
+                }
+            } else {
+                ExprKind::Await(inner)
             };
             return Expr { kind, span };
         }
@@ -1563,19 +1626,22 @@ impl<'s> Lowerer<'s> {
 
     fn try_expr(&mut self, node: Node<'_>, span: Span) -> ExprKind {
         let ks = kids(node);
+        let value = self.field_expr(&ks, "expr", span);
+        ExprKind::Try {
+            kind: self.try_kind(&ks),
+            expr: Box::new(value),
+        }
+    }
+
+    fn try_kind(&self, ks: &[(Option<&str>, Node<'_>)]) -> TryKind {
         let op = ks
             .iter()
             .find(|(_, c)| c.kind() == "try_operator")
             .map_or(String::new(), |(_, c)| compact(self.text(*c)));
-        let kind = match op.as_str() {
+        match op.as_str() {
             "try?" => TryKind::Optional,
             "try!" => TryKind::Forced,
             _ => TryKind::Plain,
-        };
-        let value = self.field_expr(&ks, "expr", span);
-        ExprKind::Try {
-            kind,
-            expr: Box::new(value),
         }
     }
 
@@ -1702,6 +1768,9 @@ impl<'s> Lowerer<'s> {
     }
 
     fn prefix(&mut self, node: Node<'_>, span: Span) -> Expr {
+        if self.dotted_chain(node).is_some() {
+            return self.binary_chain(node, Vec::new());
+        }
         let ks = kids(node);
         let op = ks
             .iter()
@@ -1783,16 +1852,7 @@ impl<'s> Lowerer<'s> {
             "*=" => AssignOp::Mul,
             "/=" => AssignOp::Div,
             "%=" => AssignOp::Rem,
-            other => {
-                return Expr {
-                    kind: ExprKind::Binary {
-                        op: BinaryOp::Custom(other.to_owned()),
-                        lhs: Box::new(target),
-                        rhs: Box::new(value),
-                    },
-                    span,
-                };
-            }
+            other => return binary_expr(other, target, value, span),
         };
         Expr {
             kind: ExprKind::Assign {
@@ -3704,6 +3764,11 @@ fn is_binary_kind(kind: &str) -> bool {
     )
 }
 
+/// `try x`, `await x`: what follows `x` belongs to it.
+fn is_effect(node: Node<'_>) -> bool {
+    matches!(node.kind(), "try_expression" | "await_expression")
+}
+
 /// Postfix CST kinds: calls and subscripts, member access, `!` / `?`.
 fn is_postfix_kind(kind: &str) -> bool {
     matches!(
@@ -3739,6 +3804,7 @@ fn precedence(op: &str) -> (u8, bool) {
         "<" | "<=" | ">" | ">=" | "==" | "!=" | "===" | "!==" | "~=" => (4, false),
         "&&" => (3, false),
         "||" => (2, false),
+        _ if is_compound_assignment(op) => (0, true),
         // Custom operators without a known group (DefaultPrecedence).
         _ => (4, false),
     }
@@ -3775,23 +3841,15 @@ fn build_chain(exprs: Vec<Expr>, ops: Vec<String>) -> Option<Expr> {
     out.pop()
 }
 
-/// `Page < Product` as the type `Page<Product>`.
-fn applied_type(e: &Expr) -> Option<Type> {
-    let ExprKind::Binary {
-        op: BinaryOp::Lt,
-        lhs,
-        rhs,
-    } = &e.kind
-    else {
-        return None;
-    };
+/// `Page` and `Product` as the type `Page<Product>`.
+fn applied_type(lhs: &Expr, rhs: &Expr) -> Option<Type> {
     let mut base = type_of_expr(lhs)?;
     let arg = type_of_expr(rhs)?;
     match &mut base.kind {
         TypeKind::Named(parts) => parts.last_mut()?.args.push(arg),
         _ => return None,
     }
-    base.span = e.span;
+    base.span = lhs.span.to(rhs.span);
     Some(base)
 }
 
@@ -3827,21 +3885,56 @@ fn type_of_expr(e: &Expr) -> Option<Type> {
     Some(Type { kind, span: e.span })
 }
 
-/// `lhs op rhs`. `Page<Product>.self` reads as `(Page < Product) > .self`, which means nothing
-/// else: it is the generic type.
+/// The bitwise and wrapping operators that assign.
+fn is_compound_assignment(op: &str) -> bool {
+    matches!(
+        op,
+        "&+=" | "&-=" | "&*=" | "<<=" | ">>=" | "&<<=" | "&>>=" | "^=" | "|=" | "&="
+    )
+}
+
+/// `Box<Int>.size` reads as the comparisons `Box < Int > .size`, which mean nothing else in
+/// Swift (comparisons do not chain): the member of a generic type.
+fn join_generic_members(exprs: &mut Vec<Expr>, ops: &mut Vec<String>) {
+    for i in 0..ops.len() {
+        let (Some([open, close]), Some([base, arg, member])) =
+            (ops.get(i..i + 2), exprs.get_mut(i..i + 3))
+        else {
+            return;
+        };
+        if open == "<"
+            && close == ">"
+            && let Some(ty) = applied_type(base, arg)
+        {
+            let ty = Expr {
+                span: ty.span,
+                kind: ExprKind::Type(ty),
+            };
+            if restore_base(member, &ty) {
+                member.span = ty.span.to(member.span);
+                exprs.drain(i..i + 2);
+                ops.drain(i..i + 2);
+            }
+        }
+    }
+}
+
 fn binary_expr(op: &str, lhs: Expr, rhs: Expr, span: Span) -> Expr {
-    if op == ">"
-        && let ExprKind::ImplicitMember(name) = &rhs.kind
-        && name.as_str() == "self"
-        && let Some(ty) = applied_type(&lhs)
-    {
+    if is_compound_assignment(op) {
+        // `hash &+= byte`: `hash = hash &+ byte`.
+        let value = Expr {
+            kind: ExprKind::Binary {
+                op: BinaryOp::from_spelling(op.trim_end_matches('=')),
+                lhs: Box::new(lhs.clone()),
+                rhs: Box::new(rhs),
+            },
+            span,
+        };
         return Expr {
-            kind: ExprKind::Member {
-                base: Box::new(Expr {
-                    kind: ExprKind::Type(ty),
-                    span: lhs.span,
-                }),
-                name: name.clone(),
+            kind: ExprKind::Assign {
+                op: AssignOp::Assign,
+                target: Box::new(lhs),
+                value: Box::new(value),
             },
             span,
         };
@@ -3917,15 +4010,12 @@ fn compound_reference(callee: Expr, labels: &[Ident], span: Span) -> Expr {
 
 /// Puts `base` back in front of the implicit member a chain starts with (`.items.count` →
 /// `base.items.count`). `false` if there is none.
-fn restore_base(e: &mut Expr, base: &Ident) -> bool {
+fn restore_base(e: &mut Expr, base: &Expr) -> bool {
     match &mut e.kind {
         ExprKind::ImplicitMember(name) => {
             let name = name.clone();
             e.kind = ExprKind::Member {
-                base: Box::new(Expr {
-                    kind: ExprKind::Ident(base.name.clone()),
-                    span: base.span,
-                }),
+                base: Box::new(base.clone()),
                 name,
             };
             true

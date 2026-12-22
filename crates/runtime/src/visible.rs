@@ -200,6 +200,7 @@ mod tests {
                 horizontal: false,
                 vertical: true,
                 offset: (0.0, 0.0),
+                anchor: (0.0, 0.0),
             },
             Draw::Clip(ShapeKind::Rect),
             vec![content],

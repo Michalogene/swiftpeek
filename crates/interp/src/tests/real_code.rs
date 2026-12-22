@@ -134,6 +134,149 @@ extension String { enum Tabs { static let title = "Tab %d" } }
 print(String(format: .Tabs.title, 3))
 "# => "Tab 3";
 
+    local_types_in_closures_and_initial_values: r#"
+let failure: String = {
+    struct Repo: Decodable { let id: String }
+    do {
+        _ = try JSONDecoder().decode(Repo.self, from: Data("{\"id\": 1}".utf8))
+        return "decoded"
+    } catch { return "failed" }
+}()
+struct K {
+    static let shared: Int = { struct Q { var a = 3 }; return Q().a }()
+    var own: Int = { enum Q { case x; var n: Int { 4 } }; return Q.x.n }()
+}
+func f(_ on: Bool) -> Int {
+    if on { struct Z { var b = 5 }; return Z().b }
+    let g = { () -> Int in struct Z { var c = 6 }; return Z().c }
+    return g()
+}
+let boxes: [Int] = {
+    typealias Pair = (Int, Int)
+    typealias Item = K
+    let p: Pair = (1, 2)
+    return [Item().own, p.1]
+}()
+print(failure, K.shared, K().own, f(true), f(false), boxes)
+"# => "failed 3 4 5 6 [4, 2]";
+
+    initializers_of_extensions_keep_the_implicit_one: r#"
+class Shape { var sides = 3 }
+extension Shape {
+    convenience init(sides: Int) {
+        self.init()
+        self.sides = sides
+    }
+}
+class Square: Shape { var name = "square" }
+class Named: Square {
+    init(name: String) { super.init(); self.name = name }
+}
+print(Shape().sides, Shape(sides: 5).sides, Square().sides, Square(sides: 4).name, Named(name: "n").name)
+"# => "3 5 3 square n";
+
+    a_type_is_no_instance: r#"
+class Item {}
+class Request { var name = "request" }
+struct Store {
+    func fetch(_ request: Request) -> String { request.name }
+    func fetch<T>(_ type: T.Type) -> String { fetch(Request()) + " \(type)" }
+}
+print(Store().fetch(Item.self), Store().fetch(Request()))
+"# => "request Item request";
+
+    try_covers_the_trailing_closure: r#"
+struct Store {
+    func first(_ n: Int, _ change: (Int) -> Int = { $0 }) throws -> Int? { change(n) }
+}
+let store = Store()
+let a = try? store.first(1) { $0 + 1 }
+let b = try! store.first(1) { $0 + 2 }.map { $0 * 10 }
+let c = (try? store.first(1))
+print(a ?? 0, b ?? 0, c ?? 0)
+"# => "2 30 1";
+
+    local_functions_overload: r#"
+func run() {
+    var t = 0
+    func next(by n: Int) -> Int { t += n; return t }
+    func next(times n: Int) -> Int { t *= n; return t }
+    print(next(by: 2), next(times: 5), next(by: 1))
+}
+run()
+run()
+"# => "2 10 11\n2 10 11";
+
+    foundation_of_loggers: r#"
+let url = URL(string: "https://example.org/a/b")
+print(url.flatMap { $0.path } ?? "none", url.map { $0.lastPathComponent } ?? "none")
+var date = Date(timeIntervalSince1970: 10)
+date.addTimeInterval(2.5)
+print(date.timeIntervalSince1970)
+let json = try! JSONSerialization.jsonObject(with: Data("{\"a\": null, \"b\": [1, null]}".utf8)) as! [String: Any]
+print(json["a"]! is NSNull, json["a"] as? String ?? "no", (json["b"] as! [Any]).count)
+print(String(data: try! JSONSerialization.data(withJSONObject: json, options: .sortedKeys), encoding: .utf8)!)
+print(2.0 + DispatchTimeInterval.milliseconds(500))
+"# => "/a/b b\n12.5\ntrue no 2\n{\"a\":null,\"b\":[1,null]}\n2.5";
+
+    a_pair_is_the_arguments_of_a_function_of_two: r#"
+func row(at index: Int, name: String) -> String { "\(index):\(name)" }
+func pair(_ p: (Int, String)) -> String { "\(p.0)=\(p.1)" }
+let names = ["a", "b"]
+print(names.enumerated().map(row).joined(separator: " "), names.enumerated().map(pair).joined(separator: " "))
+"# => "0:a 1:b 0=a 1=b";
+
+    closures_called_in_place_know_their_result: r#"
+enum Kind { case hot, cold }
+let kind = Kind.hot
+let other: Kind = { switch kind { case .hot: return .cold; case .cold: return .hot } }()
+func name(of kind: Kind) -> String { "\(kind)" }
+print(other, name(of: { return .hot }()))
+"# => "cold hot";
+
+    keys_of_an_empty_dictionary: r#"
+enum Kind: Hashable { case hot, cold }
+struct Box { var counts: [Kind: Int] = [:] }
+func count() -> Int {
+    var counts: [Kind: Int] = [:]
+    counts[.hot] = 1
+    counts[.cold] = 2
+    return counts.count
+}
+var box = Box()
+box.counts[.hot] = 1
+print(count(), box.counts[.hot] ?? 0)
+"# => "2 1";
+
+    raw_values_of_any_integer_type: r#"
+enum State: Int16 { case pending = 1, success }
+enum Flag: UInt32 { case low, high = 0x80 }
+print(State(rawValue: 2) == .success, State(rawValue: 9) == nil, State.pending.rawValue, Flag.high.rawValue)
+var hash = 5
+hash &+= 3 * 2
+hash <<= 2
+hash ^= 1
+hash |= 2
+print(hash)
+"# => "true true 1 128\n47";
+
+    integers_of_two_sizes_are_two_overloads: r#"
+enum Status {
+    static func string(for code: Int32) -> String { string(for: Int(code)) }
+    static func string(for code: Int) -> String { "status \(code)" }
+}
+let small: Int32 = 200
+print(Status.string(for: small), Status.string(for: 404))
+"# => "status 200 status 404";
+
+    objects_behind_read_only_properties_change: r#"
+class Box { var n = 0 }
+let boxes = [Box(), Box()]
+boxes.first!.n = 2
+boxes.last?.n += 3
+print(boxes[0].n, boxes[1].n)
+"# => "2 3";
+
     local_types_and_computed_variables: r#"
 struct Screen {
     let base = 2

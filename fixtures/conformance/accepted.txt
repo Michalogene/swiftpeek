@@ -51,4 +51,3 @@ layout/L26_Symbols.swift star-large [iphone-air] centred content off the pixel g
 
 # Stage 19a (first recording of L40–L45).
 layout/L44_Preferences.swift named-space [iphone-16-pro] the GeometryReader's minY in the named space is 14.83 in iOS (pixel rounding of the text heights above) and 15 here; the fixture multiplies it by 4
-layout/L45_UIKitValues.swift scroll with `.contentMargins(30)` iOS sizes the ScrollView to its content plus the margins across the scroll axis (280 + 60 = 340, centred); SwiftPeek fills the proposal as it does without margins (L31 shows iOS doing so too); to model in 19b with a fixture that varies the margins

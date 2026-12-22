@@ -41,7 +41,7 @@ fn no_warnings(r: &Rendered) {
     let bad: Vec<_> = r
         .diagnostics
         .iter()
-        .filter(|d| d.severity >= Severity::Warning)
+        .filter(|d| d.severity <= Severity::Warning)
         .collect();
     assert!(bad.is_empty(), "{bad:#?}");
 }

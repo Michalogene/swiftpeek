@@ -443,6 +443,7 @@ struct Visibility: Hashable {
 enum ColorScheme: Hashable { case light, dark }
 enum UserInterfaceSizeClass: Hashable { case compact, regular }
 enum DynamicTypeSize: Hashable { case xSmall, small, medium, large, xLarge, xxLarge, xxxLarge, accessibility1, accessibility2, accessibility3, accessibility4, accessibility5 }
+enum ContentSizeCategory: Hashable { case extraSmall, small, medium, large, extraLarge, extraExtraLarge, extraExtraExtraLarge, accessibilityMedium, accessibilityLarge, accessibilityExtraLarge, accessibilityExtraExtraLarge, accessibilityExtraExtraExtraLarge }
 enum LayoutDirection: Hashable { case leftToRight, rightToLeft }
 enum ScenePhase: Hashable { case background, inactive, active }
 enum ControlSize: Hashable { case mini, small, regular, large, extraLarge }
@@ -467,12 +468,19 @@ struct Animation: Hashable {
     static var bouncy: Animation
     static var smooth: Animation
     static var snappy: Animation
+    static var interactiveSpring: Animation
+    static var interpolatingSpring: Animation
     static func linear(duration: Double) -> Animation {}
     static func easeIn(duration: Double) -> Animation {}
     static func easeOut(duration: Double) -> Animation {}
     static func easeInOut(duration: Double) -> Animation {}
     static func spring(response: Double = 0.5, dampingFraction: Double = 0.825, blendDuration: Double = 0) -> Animation {}
     static func spring(duration: Double = 0.5, bounce: Double = 0, blendDuration: Double = 0) -> Animation {}
+    static func interactiveSpring(response: Double = 0.15, dampingFraction: Double = 0.86, blendDuration: Double = 0.25) -> Animation {}
+    static func interactiveSpring(duration: Double = 0.15, extraBounce: Double = 0, blendDuration: Double = 0.25) -> Animation {}
+    static func interpolatingSpring(mass: Double = 1, stiffness: Double, damping: Double, initialVelocity: Double = 0) -> Animation {}
+    static func interpolatingSpring(duration: Double = 0.5, bounce: Double = 0, initialVelocity: Double = 0) -> Animation {}
+    static func timingCurve(_ p1x: Double, _ p1y: Double, _ p2x: Double, _ p2y: Double, duration: Double = 0.35) -> Animation {}
     static func bouncy(duration: Double = 0.5, extraBounce: Double = 0) -> Animation {}
     static func smooth(duration: Double = 0.5, extraBounce: Double = 0) -> Animation {}
     static func snappy(duration: Double = 0.5, extraBounce: Double = 0) -> Animation {}
@@ -625,17 +633,116 @@ struct SymbolVariants: Hashable {
 }
 
 protocol SymbolEffect {}
-struct BounceSymbolEffect: SymbolEffect { static var bounce: BounceSymbolEffect }
-struct PulseSymbolEffect: SymbolEffect { static var pulse: PulseSymbolEffect }
-struct VariableColorSymbolEffect: SymbolEffect { static var variableColor: VariableColorSymbolEffect }
-struct ScaleSymbolEffect: SymbolEffect { static var scale: ScaleSymbolEffect }
-struct ReplaceSymbolEffect: SymbolEffect { static var replace: ReplaceSymbolEffect }
+struct BounceSymbolEffect: SymbolEffect {
+    static var bounce: BounceSymbolEffect
+    var up: BounceSymbolEffect
+    var down: BounceSymbolEffect
+    var byLayer: BounceSymbolEffect
+    var wholeSymbol: BounceSymbolEffect
+}
+struct PulseSymbolEffect: SymbolEffect {
+    static var pulse: PulseSymbolEffect
+    var byLayer: PulseSymbolEffect
+    var wholeSymbol: PulseSymbolEffect
+}
+struct VariableColorSymbolEffect: SymbolEffect {
+    static var variableColor: VariableColorSymbolEffect
+    var cumulative: VariableColorSymbolEffect
+    var iterative: VariableColorSymbolEffect
+    var dimInactiveLayers: VariableColorSymbolEffect
+    var hideInactiveLayers: VariableColorSymbolEffect
+    var reversing: VariableColorSymbolEffect
+    var nonReversing: VariableColorSymbolEffect
+}
+struct ScaleSymbolEffect: SymbolEffect {
+    static var scale: ScaleSymbolEffect
+    var up: ScaleSymbolEffect
+    var down: ScaleSymbolEffect
+    var byLayer: ScaleSymbolEffect
+    var wholeSymbol: ScaleSymbolEffect
+}
+struct AppearSymbolEffect: SymbolEffect {
+    static var appear: AppearSymbolEffect
+    var up: AppearSymbolEffect
+    var down: AppearSymbolEffect
+    var byLayer: AppearSymbolEffect
+    var wholeSymbol: AppearSymbolEffect
+}
+struct DisappearSymbolEffect: SymbolEffect {
+    static var disappear: DisappearSymbolEffect
+    var up: DisappearSymbolEffect
+    var down: DisappearSymbolEffect
+    var byLayer: DisappearSymbolEffect
+    var wholeSymbol: DisappearSymbolEffect
+}
+struct WiggleSymbolEffect: SymbolEffect {
+    static var wiggle: WiggleSymbolEffect
+    var up: WiggleSymbolEffect
+    var down: WiggleSymbolEffect
+    var left: WiggleSymbolEffect
+    var right: WiggleSymbolEffect
+    var forward: WiggleSymbolEffect
+    var backward: WiggleSymbolEffect
+    var clockwise: WiggleSymbolEffect
+    var counterClockwise: WiggleSymbolEffect
+    var byLayer: WiggleSymbolEffect
+    var wholeSymbol: WiggleSymbolEffect
+    func custom(angle: Angle) -> WiggleSymbolEffect {}
+}
+struct RotateSymbolEffect: SymbolEffect {
+    static var rotate: RotateSymbolEffect
+    var clockwise: RotateSymbolEffect
+    var counterClockwise: RotateSymbolEffect
+    var byLayer: RotateSymbolEffect
+    var wholeSymbol: RotateSymbolEffect
+}
+struct BreatheSymbolEffect: SymbolEffect {
+    static var breathe: BreatheSymbolEffect
+    var plain: BreatheSymbolEffect
+    var pulse: BreatheSymbolEffect
+    var byLayer: BreatheSymbolEffect
+    var wholeSymbol: BreatheSymbolEffect
+}
+struct ReplaceSymbolEffect: SymbolEffect {
+    static var replace: ReplaceSymbolEffect
+    var downUp: ReplaceSymbolEffect
+    var upUp: ReplaceSymbolEffect
+    var offUp: ReplaceSymbolEffect
+    var byLayer: ReplaceSymbolEffect
+    var wholeSymbol: ReplaceSymbolEffect
+    func magic(fallback: ReplaceSymbolEffect) -> ReplaceSymbolEffect {}
+}
+struct AutomaticSymbolEffect: SymbolEffect {
+    static var automatic: AutomaticSymbolEffect
+}
+struct DrawOnSymbolEffect: SymbolEffect {
+    static var drawOn: DrawOnSymbolEffect
+    var byLayer: DrawOnSymbolEffect
+    var wholeSymbol: DrawOnSymbolEffect
+    var individually: DrawOnSymbolEffect
+}
+struct DrawOffSymbolEffect: SymbolEffect {
+    static var drawOff: DrawOffSymbolEffect
+    var byLayer: DrawOffSymbolEffect
+    var wholeSymbol: DrawOffSymbolEffect
+    var individually: DrawOffSymbolEffect
+    var reversed: DrawOffSymbolEffect
+    var nonReversed: DrawOffSymbolEffect
+}
 extension SymbolEffect {
     static var bounce: BounceSymbolEffect
     static var pulse: PulseSymbolEffect
     static var variableColor: VariableColorSymbolEffect
     static var scale: ScaleSymbolEffect
+    static var appear: AppearSymbolEffect
+    static var disappear: DisappearSymbolEffect
+    static var wiggle: WiggleSymbolEffect
+    static var rotate: RotateSymbolEffect
+    static var breathe: BreatheSymbolEffect
     static var replace: ReplaceSymbolEffect
+    static var automatic: AutomaticSymbolEffect
+    static var drawOn: DrawOnSymbolEffect
+    static var drawOff: DrawOffSymbolEffect
 }
 
 // MARK: - Containers and views
@@ -1321,12 +1428,6 @@ struct AccessibilityChildBehavior: Hashable {
     static var contain: AccessibilityChildBehavior
     static var combine: AccessibilityChildBehavior
 }
-class UIImpactFeedbackGenerator {
-    init(style: UIImpactFeedbackGenerator.FeedbackStyle = .medium) {}
-    func impactOccurred() {}
-    func prepare() {}
-    enum FeedbackStyle: Hashable { case light, medium, heavy, soft, rigid }
-}
 struct SensoryFeedback: Hashable {
     static var success: SensoryFeedback
     static var warning: SensoryFeedback
@@ -1334,7 +1435,19 @@ struct SensoryFeedback: Hashable {
     static var selection: SensoryFeedback
     static var increase: SensoryFeedback
     static var decrease: SensoryFeedback
+    static var start: SensoryFeedback
+    static var stop: SensoryFeedback
+    static var alignment: SensoryFeedback
+    static var levelChange: SensoryFeedback
+    static var pathComplete: SensoryFeedback
+    static var impact: SensoryFeedback
     static func impact(weight: SensoryFeedback.Weight = .medium, intensity: Double = 1) -> SensoryFeedback {}
+    static func impact(flexibility: SensoryFeedback.Flexibility, intensity: Double = 1) -> SensoryFeedback {}
+    struct Flexibility: Hashable {
+        static var rigid: Flexibility
+        static var solid: Flexibility
+        static var soft: Flexibility
+    }
     struct Weight: Hashable {
         static var light: Weight
         static var medium: Weight
@@ -1558,7 +1671,10 @@ struct AxisMarkPosition: Hashable {
 struct AxisMarkValues: Hashable {
     static var automatic: AxisMarkValues
     static func automatic(desiredCount: Int) -> AxisMarkValues {}
-    static func stride(by component: Any) -> AxisMarkValues {}
+    static func automatic(desiredCount: Int? = nil, roundLowerBound: Bool? = nil, roundUpperBound: Bool? = nil) -> AxisMarkValues {}
+    static func automatic(minimumStride: Double, desiredCount: Int? = nil, roundLowerBound: Bool? = nil, roundUpperBound: Bool? = nil) -> AxisMarkValues {}
+    static func stride(by component: Calendar.Component, count: Int = 1, roundLowerBound: Bool? = nil, roundUpperBound: Bool? = nil, calendar: Any? = nil) -> AxisMarkValues {}
+    static func stride(by step: Any, roundLowerBound: Bool? = nil, roundUpperBound: Bool? = nil) -> AxisMarkValues {}
 }
 struct ChartScaleDomain: Hashable {
     static var automatic: ChartScaleDomain
@@ -1621,7 +1737,9 @@ extension ChartContent {
 }
 struct AxisMarks: View {
     init(preset: Any = .automatic, position: AxisMarkPosition = .automatic, values: AxisMarkValues = .automatic) {}
-    init(preset: Any = .automatic, position: AxisMarkPosition = .automatic, values: Any = .automatic, @ViewBuilder content: (Any) -> View) {}
+    init(preset: Any = .automatic, position: AxisMarkPosition = .automatic, values: AxisMarkValues = .automatic, @ViewBuilder content: (AxisValue) -> View) {}
+    init(preset: Any = .automatic, position: AxisMarkPosition = .automatic, values: [Any]) {}
+    init(preset: Any = .automatic, position: AxisMarkPosition = .automatic, values: [Any], @ViewBuilder content: (AxisValue) -> View) {}
 }
 struct AxisGridLine: View {
     init(centered: Bool? = nil, stroke: StrokeStyle? = nil) {}
@@ -1631,6 +1749,7 @@ struct AxisTick: View {
 }
 struct AxisValueLabel: View {
     init(centered: Bool? = nil, anchor: UnitPoint? = nil, multiLabelAlignment: Alignment? = nil, collisionResolution: Any = .automatic, offsetsMarks: Bool? = nil, orientation: Any = .automatic, horizontalSpacing: CGFloat? = nil, verticalSpacing: CGFloat? = nil) {}
+    init(centered: Bool? = nil, anchor: UnitPoint? = nil, multiLabelAlignment: Alignment? = nil, collisionResolution: Any = .automatic, offsetsMarks: Bool? = nil, orientation: Any = .automatic, horizontalSpacing: CGFloat? = nil, verticalSpacing: CGFloat? = nil, @ViewBuilder content: () -> View) {}
     init(format: Any, centered: Bool? = nil) {}
     init(_ label: String) {}
 }
@@ -1688,6 +1807,10 @@ extension View {
     func safeAreaInset<V: View>(edge: VerticalEdge, alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> V) -> some View {}
     func safeAreaPadding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> some View {}
     func containerRelativeFrame(_ axes: Axis.Set, alignment: Alignment = .center) -> some View {}
+    func containerRelativeFrame(_ axes: Axis.Set, count: Int, span: Int = 1, spacing: CGFloat, alignment: Alignment = .center) -> some View {}
+    func containerRelativeFrame(_ axes: Axis.Set, alignment: Alignment = .center, _ length: (CGFloat, Axis) -> CGFloat) -> some View {}
+    func safeAreaPadding(_ insets: EdgeInsets) -> some View {}
+    func safeAreaPadding(_ length: CGFloat) -> some View {}
     func alignmentGuide(_ g: HorizontalAlignment, computeValue: (Any) -> CGFloat) -> some View {}
     func zIndex(_ value: Double) -> some View {}
     func id(_ id: Any) -> some View {}
@@ -1825,10 +1948,15 @@ extension View {
     func scrollContentBackground(_ visibility: Visibility) -> some View {}
     func scrollIndicators(_ visibility: ScrollIndicatorVisibility, axes: Axis.Set = [.vertical, .horizontal]) -> some View {}
     func scrollDismissesKeyboard(_ mode: ScrollDismissesKeyboardMode) -> some View {}
-    func scrollTargetBehavior(_ behavior: Any) -> some View {}
+    func scrollTargetBehavior(_ behavior: ScrollTargetBehavior) -> some View {}
     func scrollTargetLayout(isEnabled: Bool = true) -> some View {}
+    func scrollTarget(isEnabled: Bool = true) -> some View {}
+    func scrollClipDisabled(_ disabled: Bool = true) -> some View {}
+    func scrollDisabled(_ disabled: Bool) -> some View {}
     func scrollPosition(id: Binding<Any>, anchor: UnitPoint? = nil) -> some View {}
+    func scrollPosition(_ position: Binding<Any>, anchor: UnitPoint? = nil) -> some View {}
     func defaultScrollAnchor(_ anchor: UnitPoint?) -> some View {}
+    func defaultScrollAnchor(_ anchor: UnitPoint?, for role: ScrollAnchorRole) -> some View {}
     func badge(_ count: Int) -> some View {}
     func badge(_ label: String?) -> some View {}
     func swipeActions(edge: HorizontalEdge = .trailing, allowsFullSwipe: Bool = true, @ViewBuilder content: () -> View) -> some View {}
@@ -1869,6 +1997,7 @@ extension View {
     func fullScreenCover(item: Binding<Any>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: (Any) -> View) -> some View {}
     func popover(isPresented: Binding<Bool>, attachmentAnchor: Any? = nil, arrowEdge: Edge? = nil, @ViewBuilder content: () -> View) -> some View {}
     func presentationDetents(_ detents: Set<PresentationDetent>) -> some View {}
+    func presentationDetents(_ detents: Set<PresentationDetent>, selection: Binding<PresentationDetent>) -> some View {}
     func presentationDragIndicator(_ visibility: Visibility) -> some View {}
     func presentationCornerRadius(_ cornerRadius: CGFloat?) -> some View {}
     func presentationBackground(_ style: ShapeStyle) -> some View {}
@@ -1917,6 +2046,21 @@ extension View {
     func transition(_ t: AnyTransition) -> some View {}
     func matchedGeometryEffect(id: Any, in namespace: Any, isSource: Bool = true) -> some View {}
     func sensoryFeedback(_ feedback: SensoryFeedback, trigger: Any) -> some View {}
+    func sensoryFeedback(_ feedback: SensoryFeedback, trigger: Any, condition: (Any, Any) -> Bool) -> some View {}
+    func sensoryFeedback(trigger: Any, _ feedback: (Any, Any) -> SensoryFeedback?) -> some View {}
+    func symbolEffectsRemoved(_ isEnabled: Bool = true) -> some View {}
+    func draggable(_ payload: Any) -> some View {}
+    func draggable(_ payload: Any, @ViewBuilder preview: () -> View) -> some View {}
+    func dropDestination(for payloadType: Any, action: ([Any], CGPoint) -> Bool, isTargeted: (Bool) -> Void = {}) -> some View {}
+    func onDrag(_ data: () -> Any) -> some View {}
+    func onDrag(_ data: () -> Any, @ViewBuilder preview: () -> View) -> some View {}
+    func onDrop(of supportedContentTypes: [UTType], isTargeted: Binding<Bool>?, perform action: ([Any], CGPoint) -> Bool) -> some View {}
+    func onDrop(of supportedContentTypes: [UTType], isTargeted: Binding<Bool>?, perform action: ([Any]) -> Bool) -> some View {}
+    func onDrop(of supportedContentTypes: [UTType], delegate: Any) -> some View {}
+    func photosPicker(isPresented: Binding<Bool>, selection: Binding<Any>, maxSelectionCount: Int? = nil, selectionBehavior: PhotosPickerSelectionBehavior = .default, matching filter: PHPickerFilter? = nil, preferredItemEncoding: PhotosPickerEncoding = .automatic, photoLibrary: PHPhotoLibrary? = nil) -> some View {}
+    func photosPickerStyle(_ style: PhotosPickerStyle) -> some View {}
+    func photosPickerAccessoryVisibility(_ visibility: Visibility, edges: Edge.Set = .all) -> some View {}
+    func photosPickerDisabledCapabilities(_ capabilities: Any) -> some View {}
     func allowsHitTesting(_ enabled: Bool) -> some View {}
     func contextMenu(@ViewBuilder menuItems: () -> View) -> some View {}
     func help(_ text: String) -> some View {}
@@ -1989,10 +2133,87 @@ struct ToolbarTitleDisplayMode: Hashable {
     static var large: ToolbarTitleDisplayMode
     static var inlineLarge: ToolbarTitleDisplayMode
 }
+struct ScrollAnchorRole: Hashable {
+    static var initialOffset: ScrollAnchorRole
+    static var sizeChanges: ScrollAnchorRole
+    static var alignment: ScrollAnchorRole
+}
+protocol ScrollTargetBehavior {}
+struct ViewAlignedScrollTargetBehavior: ScrollTargetBehavior {
+    init(limitBehavior: ViewAlignedScrollTargetBehavior.LimitBehavior = .automatic) {}
+    init(limitBehavior: ViewAlignedScrollTargetBehavior.LimitBehavior = .automatic, anchor: UnitPoint?) {}
+    static var viewAligned: ViewAlignedScrollTargetBehavior
+    static func viewAligned(limitBehavior: ViewAlignedScrollTargetBehavior.LimitBehavior) -> ViewAlignedScrollTargetBehavior {}
+    static func viewAligned(limitBehavior: ViewAlignedScrollTargetBehavior.LimitBehavior = .automatic, anchor: UnitPoint?) -> ViewAlignedScrollTargetBehavior {}
+    struct LimitBehavior: Hashable {
+        static var automatic: LimitBehavior
+        static var always: LimitBehavior
+        static var alwaysByFew: LimitBehavior
+        static var alwaysByOne: LimitBehavior
+        static var never: LimitBehavior
+    }
+}
+struct PagingScrollTargetBehavior: ScrollTargetBehavior {
+    init() {}
+    static var paging: PagingScrollTargetBehavior
+}
+struct PhotosPicker: View {
+    init(_ title: String, selection: Binding<Any>, matching filter: PHPickerFilter? = nil, preferredItemEncoding: PhotosPickerEncoding = .automatic) {}
+    init(_ title: String, selection: Binding<Any>, maxSelectionCount: Int? = nil, selectionBehavior: PhotosPickerSelectionBehavior = .default, matching filter: PHPickerFilter? = nil, preferredItemEncoding: PhotosPickerEncoding = .automatic) {}
+    init(_ title: String, selection: Binding<Any>, maxSelectionCount: Int? = nil, selectionBehavior: PhotosPickerSelectionBehavior = .default, matching filter: PHPickerFilter? = nil, preferredItemEncoding: PhotosPickerEncoding = .automatic, photoLibrary: PHPhotoLibrary) {}
+    init(selection: Binding<Any>, maxSelectionCount: Int? = nil, selectionBehavior: PhotosPickerSelectionBehavior = .default, matching filter: PHPickerFilter? = nil, preferredItemEncoding: PhotosPickerEncoding = .automatic, photoLibrary: PHPhotoLibrary? = nil, @ViewBuilder label: () -> View) {}
+}
+struct PhotosPickerEncoding: Hashable {
+    static var automatic: PhotosPickerEncoding
+    static var current: PhotosPickerEncoding
+    static var compatible: PhotosPickerEncoding
+}
+struct PhotosPickerSelectionBehavior: Hashable {
+    static var `default`: PhotosPickerSelectionBehavior
+    static var ordered: PhotosPickerSelectionBehavior
+    static var continuous: PhotosPickerSelectionBehavior
+    static var continuousAndOrdered: PhotosPickerSelectionBehavior
+}
+struct PhotosPickerStyle: Hashable {
+    static var presentation: PhotosPickerStyle
+    static var inline: PhotosPickerStyle
+    static var compact: PhotosPickerStyle
+}
+struct PHPhotoLibrary: Hashable {
+    static func shared() -> PHPhotoLibrary {}
+}
+struct PHPickerFilter: Hashable {
+    static var images: PHPickerFilter
+    static var videos: PHPickerFilter
+    static var livePhotos: PHPickerFilter
+    static var screenshots: PHPickerFilter
+    static var panoramas: PHPickerFilter
+    static var bursts: PHPickerFilter
+    static var slomoVideos: PHPickerFilter
+    static var timelapseVideos: PHPickerFilter
+    static var screenRecordings: PHPickerFilter
+    static var cinematicVideos: PHPickerFilter
+    static var depthEffectPhotos: PHPickerFilter
+    static var spatialMedia: PHPickerFilter
+    static func any(of filters: [PHPickerFilter]) -> PHPickerFilter {}
+    static func all(of filters: [PHPickerFilter]) -> PHPickerFilter {}
+    static func not(_ filter: PHPickerFilter) -> PHPickerFilter {}
+}
 struct SymbolEffectOptions: Hashable {
     static var `default`: SymbolEffectOptions
     static var repeating: SymbolEffectOptions
     static var nonRepeating: SymbolEffectOptions
+    var repeating: SymbolEffectOptions
+    var nonRepeating: SymbolEffectOptions
+    func `repeat`(_ count: Int) -> SymbolEffectOptions {}
+    func speed(_ speed: Double) -> SymbolEffectOptions {}
+    static func `repeat`(_ behavior: SymbolEffectOptions.RepeatBehavior) -> SymbolEffectOptions {}
+    func `repeat`(_ behavior: SymbolEffectOptions.RepeatBehavior) -> SymbolEffectOptions {}
+    struct RepeatBehavior: Hashable {
+        static var continuous: RepeatBehavior
+        static var periodic: RepeatBehavior
+        static func periodic(_ count: Int? = nil, delay: Double? = nil) -> RepeatBehavior {}
+    }
     static func `repeat`(_ count: Int) -> SymbolEffectOptions {}
     static func speed(_ speed: Double) -> SymbolEffectOptions {}
 }
