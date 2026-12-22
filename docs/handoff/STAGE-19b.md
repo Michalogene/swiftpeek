@@ -7,7 +7,7 @@ haptic options are accepted, `PhotosPicker` is drawn as its label. The twelve sc
 golden: **"Done when" of Stage 19 is met**. Then the first causes of the survey: UIKit services, Core Data in
 memory, regular expressions, `URLSessionTask`, and several faults of the language. On the surveyed recent
 projects, grey files go from 93 to 77 and clean files from 101 to 110. The target "no file greyer than after
-19a" is **missed by three files** (causes below).
+19a" is **missed by six files**, three of them by less than 2 points (causes below).
 
 ## Delivered
 - **Drag and drop** (`runtime/drag.rs`, `prelude/interaction.swift`): `draggable` (with preview),
@@ -60,13 +60,18 @@ ADR-0033 (new), twelve decisions. The two that were left open by 19a:
   defects that no diagnostic reported.
 
 ## Known issues / debt
-- **Three survey files are greyer than after 19a**:
-  - Pocket Casts `TroubleshootingView` (0.72 → 0.83): the background is an unknown color (`ThemeStyle` and
-    `L10n` are generated at build time and ignored by that repository's git) and backgrounds now extend under
-    the bars, as on iOS. The screen itself is laid out better than before.
-  - Pocket Casts `EditFolderView` (0.73 → 0.84) and DuckDuckGo `SimplifiedConnectingSheetView` (a few
-    percent): their `PreviewProvider` returns several views. Xcode shows one preview for each; SwiftPeek
-    still **stacks them on one screen**, which overflows differently now. To fix in general (20a).
+- **Six survey files are greyer than after 19a** (32 are less grey):
+  - Pocket Casts `TroubleshootingView` (0.72 → 0.83) and `SuggestedFoldersView` (0.93 → 0.98): the background
+    is an unknown color (`ThemeStyle` and `L10n` are generated at build time and ignored by that repository's
+    git) and backgrounds now extend under the bars, as on iOS.
+  - Pocket Casts `EditFolderView` (0.73 → 0.84) and DuckDuckGo `SimplifiedConnectingSheetView` (0.049 →
+    0.054): their `PreviewProvider` returns several views. Xcode shows one preview for each; SwiftPeek still
+    **stacks them on one screen**, which overflows differently now. To fix in general (20a).
+  - Pulse, tvOS demo `ContentView` (0 → 0.018): Core Data runs further; a `LoggerSessionEntity` then reaches
+    a row that only takes messages and tasks (Pulse's own `fatalError`), and `objectID` is missing. Why that
+    object is in the list was not investigated.
+  - Ice Cubes `StatusRowView` (0.030 → 0.035): `Image(uiImage:)` with an image made at run time is now a
+    placeholder of its own instead of nothing.
 - Unverified against iOS: blur radius and tints of materials, the height of `.medium` sheets, snapping
   distances, the drag preview. The Simulator harness compares frames of the first state only.
 - Text with an image in the middle of several lines does not wrap around it.
@@ -110,7 +115,7 @@ goldens changed for that reason (reviewed).
 - Twelve screens written by an agent that does not know SwiftPeek, and three recent projects that are not in
   the survey. Judge first, write the results down, then fix general causes only. Do not edit the samples.
 - First general fix to consider: a `PreviewProvider` with several views is several previews (see above).
-- `cargo xtask real-code` reference: `target/real-code/s19b.json` (local, ignored by git); `cmp.py` and
+- `cargo xtask real-code` reference: `target/real-code/s19c.json` (final code; local, ignored by git); `cmp.py` and
   `why.py` next to it; startup bench `target/t18/bench_b.py`; `target/t19b/tests.py` runs the whole test
   suite in parallel in about 90 s; `target/t19b/pulse.py <project> <survey.json>` makes a contact sheet of
   the grey files of a project.
