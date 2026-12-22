@@ -73,6 +73,38 @@ pub struct Generated {
     pub skipped: Vec<String>,
 }
 
+/// One screen as an app of its own (`cargo xtask conformance screens`): the source without its
+/// `#Preview` macros, followed by an `@main` app that shows the first preview full screen.
+/// `None` without a preview that can stand alone. Parses Swift: call it on a large stack.
+#[must_use]
+pub fn standalone(source: &str) -> Option<String> {
+    let facts = extract(&parse_file(source));
+    let first = facts
+        .previews
+        .first()
+        .filter(|p| p.previewables.is_empty())?;
+    let body = slice(source, first.body)?.trim();
+    let body = if body.starts_with('{') {
+        body.to_owned()
+    } else {
+        format!("{{\n{body}\n}}")
+    };
+    let cuts: Vec<Span> = facts
+        .previews
+        .iter()
+        .filter(|p| matches!(p.source, PreviewSource::Macro))
+        .map(|p| p.span)
+        .collect();
+    Some(format!(
+        "{copy}\n\nstruct SwiftPeekScreenRoot<Content: View>: View {{\n    \
+         @ViewBuilder var content: () -> Content\n    \
+         var body: some View {{ content() }}\n}}\n\n\
+         @main\nstruct SwiftPeekScreenApp: App {{\n    var body: some Scene {{\n        \
+         WindowGroup {{ SwiftPeekScreenRoot {body} }}\n    }}\n}}\n",
+        copy = without(source, &cuts),
+    ))
+}
+
 /// Generates the harness sources for `sources` (sorted by path first, so the output is the
 /// same whatever order they come in). Parses Swift: call it on a large stack
 /// ([`swiftpeek_interp::on_large_stack`]).

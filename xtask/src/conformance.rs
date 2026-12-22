@@ -8,6 +8,10 @@
 //!   simulator, runs it on a fresh simulator of each device and copies what it recorded to
 //!   `DIR/<device>.json` (default `target/conformance`), with the app log and the simulator's
 //!   device type profile next to it.
+//! - `screens <file.swift>… [--out DIR] [--ios MAJOR] [--device id]` — macOS with Xcode: builds
+//!   each file as an app of its own (its first preview, full screen) and writes simulator
+//!   screenshots in light and dark (default `target/screens`), with the compiler's messages
+//!   for the files it rejects. For maintainers: never commit the images.
 //! - `compare <reference.json>… [--fixtures DIR] [--markdown FILE] [--json FILE]
 //!   [--fail-on-drift]` — renders the same previews with SwiftPeek and writes the drift
 //!   report (Markdown on stdout without `--markdown`). Any OS.
@@ -18,7 +22,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use swiftpeek_conformance::compare::{Accepted, Tolerance};
-use swiftpeek_conformance::generate::{FixtureSource, generate};
+use swiftpeek_conformance::generate::{FixtureSource, generate, standalone};
 use swiftpeek_conformance::report::{DeviceReport, json, markdown};
 use swiftpeek_conformance::{DEVICES, FIXTURE_SETS, reference};
 
@@ -29,10 +33,12 @@ pub(crate) fn run(root: &Path, args: &[&str]) -> bool {
     let result = match args {
         ["prepare", rest @ ..] => prepare_cmd(root, rest),
         ["run", rest @ ..] => run_cmd(root, rest),
+        ["screens", rest @ ..] => screens_cmd(root, rest),
         ["compare", rest @ ..] => compare_cmd(root, rest),
         _ => Err(
             "usage: cargo xtask conformance prepare [--out DIR]\n       \
                   | run [--out DIR] [--ios MAJOR] [--devices id,id] [--timeout SECONDS]\n       \
+                  | screens <file.swift>... [--out DIR] [--ios MAJOR] [--device id]\n       \
                   | compare <reference.json>... [--fixtures DIR] [--markdown FILE] [--json FILE] \
                   [--fail-on-drift]"
                 .to_owned(),
@@ -284,6 +290,181 @@ fn run_cmd(root: &Path, args: &[&str]) -> Result<(), String> {
     } else {
         Err(failures.join("\n"))
     }
+}
+
+/// The iOS runtime and the device type of `id` (`(runtime, device type)` identifiers).
+fn simulator_of(id: &str, ios: &str) -> Result<(String, String), String> {
+    let list = |what: &str| json_of(&tool("xcrun", &["simctl", "list", what, "--json"], None)?);
+    let (runtime, name) = pick_runtime(&list("runtimes")?, ios)?;
+    println!("runtime {name} ({runtime})");
+    let &(_, type_name, _) = DEVICES
+        .iter()
+        .find(|d| d.0 == id)
+        .ok_or_else(|| format!("{id}: unknown device"))?;
+    let types = list("devicetypes")?;
+    let device = types
+        .get("devicetypes")
+        .and_then(Value::as_array)
+        .and_then(|a| {
+            a.iter()
+                .find(|t| t.get("name").and_then(Value::as_str) == Some(type_name))
+        })
+        .and_then(|t| t.get("identifier")?.as_str())
+        .ok_or_else(|| format!("{id}: no simulator device type named {type_name:?}"))?;
+    Ok((runtime, device.to_owned()))
+}
+
+/// Screenshots of whole screens as iOS draws them, to judge SwiftPeek's by eye (Stage 20a).
+fn screens_cmd(root: &Path, args: &[&str]) -> Result<(), String> {
+    let Args { pairs, rest } = split(args, &["--out", "--ios", "--device"])?;
+    if rest.is_empty() {
+        return Err("screens needs at least one Swift file".to_owned());
+    }
+    let out = value(&pairs, "--out").map_or_else(|| root.join("target/screens"), PathBuf::from);
+    let device = value(&pairs, "--device").unwrap_or("iphone-16-pro");
+    std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    // The sources first: any OS can check them.
+    let mut apps = Vec::new();
+    for file in &rest {
+        let source = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+        let name = Path::new(file)
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let Some(app) =
+            swiftpeek_interp::on_large_stack(move || standalone(&source)).ok_or("parser failed")?
+        else {
+            println!("{name}: no preview that can stand alone");
+            continue;
+        };
+        let swift = out.join(format!("{name}.swift"));
+        std::fs::write(&swift, app).map_err(|e| format!("{}: {e}", swift.display()))?;
+        apps.push((name, swift));
+    }
+    if !cfg!(target_os = "macos") {
+        return Err("the sources are written, but `screens` needs macOS to run them".to_owned());
+    }
+    let sdk = tool(
+        "xcrun",
+        &["--sdk", "iphonesimulator", "--show-sdk-path"],
+        None,
+    )?;
+    let arch = tool("uname", &["-m"], None)?;
+    let target = format!("{}-apple-ios18.0-simulator", arch.trim());
+    let (runtime, device_type) = simulator_of(device, value(&pairs, "--ios").unwrap_or("18"))?;
+    let udid = tool(
+        "xcrun",
+        &[
+            "simctl",
+            "create",
+            "SwiftPeek screens",
+            &device_type,
+            &runtime,
+        ],
+        None,
+    )?
+    .trim()
+    .to_owned();
+    let mut rejected = Vec::new();
+    let result = (|| {
+        tool("xcrun", &["simctl", "boot", &udid], None)?;
+        tool("xcrun", &["simctl", "bootstatus", &udid, "-b"], None)?;
+        let clock = ["simctl", "status_bar", &udid, "override", "--time", "9:41"];
+        tool("xcrun", &clock, None)?;
+        for (name, swift) in &apps {
+            if let Err(e) = shoot_screen(&udid, name, swift, sdk.trim(), &target, &out) {
+                let log = out.join(format!("{name}.log"));
+                std::fs::write(&log, &e).map_err(|e| format!("{}: {e}", log.display()))?;
+                println!("{name}: rejected, see {}", log.display());
+                rejected.push(name.clone());
+            } else {
+                println!("{name}: ok");
+            }
+        }
+        Ok(())
+    })();
+    let _ = tool("xcrun", &["simctl", "shutdown", &udid], None);
+    let _ = tool("xcrun", &["simctl", "delete", &udid], None);
+    println!("{} screens, {} rejected", apps.len(), rejected.len());
+    result
+}
+
+/// Compiles one screen, launches it in light then dark and takes a screenshot of each.
+fn shoot_screen(
+    udid: &str,
+    name: &str,
+    swift: &Path,
+    sdk: &str,
+    target: &str,
+    out: &Path,
+) -> Result<(), String> {
+    let id = format!("{BUNDLE_ID}.{name}");
+    let app = out.join("apps").join(format!("{name}.app"));
+    std::fs::create_dir_all(&app).map_err(|e| format!("{}: {e}", app.display()))?;
+    let plist = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict>\
+         <key>CFBundleIdentifier</key><string>{id}</string>\
+         <key>CFBundleExecutable</key><string>{name}</string>\
+         <key>CFBundleName</key><string>{name}</string>\
+         <key>CFBundlePackageType</key><string>APPL</string>\
+         <key>CFBundleVersion</key><string>1</string>\
+         <key>CFBundleShortVersionString</key><string>1.0</string>\
+         <key>MinimumOSVersion</key><string>18.0</string>\
+         <key>LSRequiresIPhoneOS</key><true/>\
+         <key>UILaunchScreen</key><dict/>\
+         <key>UIDeviceFamily</key><array><integer>1</integer></array>\
+         <key>CFBundleSupportedPlatforms</key><array><string>iPhoneSimulator</string></array>\
+         </dict></plist>\n"
+    );
+    let info = app.join("Info.plist");
+    std::fs::write(&info, plist).map_err(|e| format!("{}: {e}", info.display()))?;
+    let exe = app.join(name).to_string_lossy().into_owned();
+    let source = swift.to_string_lossy();
+    tool(
+        "xcrun",
+        &[
+            "swiftc",
+            "-swift-version",
+            "5",
+            "-parse-as-library",
+            "-D",
+            "DEBUG",
+            "-module-name",
+            name,
+            "-sdk",
+            sdk,
+            "-target",
+            target,
+            &source,
+            "-o",
+            &exe,
+        ],
+        None,
+    )?;
+    let app = app.to_string_lossy();
+    tool("codesign", &["--force", "--sign", "-", &app], None)?;
+    tool("xcrun", &["simctl", "install", udid, &app], None)?;
+    for appearance in ["light", "dark"] {
+        tool(
+            "xcrun",
+            &["simctl", "ui", udid, "appearance", appearance],
+            None,
+        )?;
+        tool(
+            "xcrun",
+            &["simctl", "launch", "--terminate-running-process", udid, &id],
+            None,
+        )?;
+        std::thread::sleep(Duration::from_secs(5));
+        let png = out.join(format!("{name}-{appearance}.png"));
+        tool(
+            "xcrun",
+            &["simctl", "io", udid, "screenshot", &png.to_string_lossy()],
+            None,
+        )?;
+    }
+    let _ = tool("xcrun", &["simctl", "terminate", udid, &id], None);
+    Ok(())
 }
 
 /// Creates a simulator, runs the harness on it and copies the reference; the simulator is

@@ -65,6 +65,14 @@ lacks it.
 `prepare` and `compare` run on any OS: a reference recorded on a Mac can be compared on
 Windows.
 
+## Screenshots of whole screens
+
+`cargo xtask conformance screens <file.swift>…` (macOS; workflow `screens.yml`) builds each file as
+an app of its own, shows its first preview on an iPhone 16 Pro and takes a screenshot in light and
+dark: what iOS really draws, to judge SwiftPeek by eye beyond frames (Stage 20a). `probes/` holds the
+screens written to ask the Simulator a question. The images contain Apple's fonts and symbols:
+**never commit them**.
+
 ## Recording references
 
 Commit a run's `iphone-16-pro.json` and `iphone-se-3.json` in `fixtures/conformance/`. The

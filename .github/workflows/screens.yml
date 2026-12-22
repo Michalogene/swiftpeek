@@ -1,0 +1,48 @@
+name: Screens (iOS Simulator)
+
+# Screenshots of whole screens drawn by iOS, for a maintainer to compare with SwiftPeek's by
+# eye (Stage 20a, conformance/README.md). The images contain Apple's fonts and symbols: they
+# stay an artifact, never commit them.
+
+on:
+  workflow_dispatch:
+    inputs:
+      files:
+        description: Swift files, as a shell pattern (the first preview of each is shown)
+        default: fixtures/held-out/*/*.swift
+      ios:
+        description: iOS runtime major version
+        default: "18"
+      runner:
+        default: macos-15
+        type: choice
+        options: [macos-15, macos-15-intel, macos-26]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  screens:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Take the screenshots
+        env:
+          FILES: ${{ inputs.files }}
+          IOS: ${{ inputs.ios }}
+        # FILES is unquoted on purpose: the shell expands the pattern.
+        run: cargo xtask conformance screens $FILES --ios "$IOS"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          retention-days: 7
+          path: |
+            target/screens/*.png
+            target/screens/*.log
