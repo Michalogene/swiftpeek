@@ -349,6 +349,13 @@ fn screens_cmd(root: &Path, args: &[&str]) -> Result<(), String> {
         &["--sdk", "iphonesimulator", "--show-sdk-path"],
         None,
     )?;
+    let sdk_version = tool(
+        "xcrun",
+        &["--sdk", "iphonesimulator", "--show-sdk-version"],
+        None,
+    )?;
+    println!("{}", tool("xcodebuild", &["-version"], None)?.trim());
+    println!("sdk {}", sdk_version.trim());
     let arch = tool("uname", &["-m"], None)?;
     let target = format!("{}-apple-ios18.0-simulator", arch.trim());
     let (runtime, device_type) = simulator_of(device, value(&pairs, "--ios").unwrap_or("18"))?;
@@ -372,7 +379,14 @@ fn screens_cmd(root: &Path, args: &[&str]) -> Result<(), String> {
         let clock = ["simctl", "status_bar", &udid, "override", "--time", "9:41"];
         tool("xcrun", &clock, None)?;
         for (name, swift) in &apps {
-            if let Err(e) = shoot_screen(&udid, name, swift, sdk.trim(), &target, &out) {
+            if let Err(e) = shoot_screen(
+                &udid,
+                name,
+                swift,
+                (sdk.trim(), sdk_version.trim()),
+                &target,
+                &out,
+            ) {
                 let log = out.join(format!("{name}.log"));
                 std::fs::write(&log, &e).map_err(|e| format!("{}: {e}", log.display()))?;
                 println!("{name}: rejected, see {}", log.display());
@@ -394,7 +408,7 @@ fn shoot_screen(
     udid: &str,
     name: &str,
     swift: &Path,
-    sdk: &str,
+    (sdk, sdk_version): (&str, &str),
     target: &str,
     out: &Path,
 ) -> Result<(), String> {
@@ -411,6 +425,9 @@ fn shoot_screen(
          <key>CFBundleShortVersionString</key><string>1.0</string>\
          <key>MinimumOSVersion</key><string>18.0</string>\
          <key>LSRequiresIPhoneOS</key><true/>\
+         <key>DTPlatformName</key><string>iphonesimulator</string>\
+         <key>DTPlatformVersion</key><string>{sdk_version}</string>\
+         <key>DTSDKName</key><string>iphonesimulator{sdk_version}</string>\
          <key>UILaunchScreen</key><dict/>\
          <key>UIDeviceFamily</key><array><integer>1</integer></array>\
          <key>CFBundleSupportedPlatforms</key><array><string>iPhoneSimulator</string></array>\
