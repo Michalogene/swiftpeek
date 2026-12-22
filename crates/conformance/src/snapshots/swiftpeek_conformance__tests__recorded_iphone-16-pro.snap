@@ -8,7 +8,7 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | device | system | previews | views | exact | text | drift | accepted | missing-swiftpeek | missing-simulator | offscreen |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `iphone-16-pro` | iOS 18.6 · SwiftPeek conformance iphone-16-pro · Xcode 16.4 | 65 | 417 | 268 | 136 | 0 | 13 | 0 | 0 | 0 |
+| `iphone-16-pro` | iOS 18.6 · SwiftPeek conformance iphone-16-pro · Xcode 16.4 | 79 | 795 | 631 | 138 | 0 | 14 | 0 | 0 | 12 |
 
 ## iPhone 16 Pro (`iphone-16-pro`)
 
@@ -471,4 +471,41 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 - Accepted (`named-space`): the GeometryReader's minY in the named space is 14.83 in iOS (pixel rounding of the text heights above) and 15 here; the fixture multiplies it by 4
 
-18 of 65 previews have every view within the strict tolerance.
+#### layout/L46_ScrollSizing.swift #5
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `scroll` | accepted | 0 0 402×840 | 0 100.33 402×739.67 | 0 | -100.33 | 0 | 100.33 |
+
+- Accepted (`scroll`): the same for a scroll view that ignores the safe area under the navigation bar: its content is where the simulator puts it, only the reported frame is the drawn one
+
+#### layout/L47_Interaction.swift #2
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `picker` | text | 141.33 471 119.67×20.33 | 140.83 471 120.33×20.33 | 0.5 | 0 | -0.67 | 0 |
+| `picker-label` | text | 130 507.33 142×34.33 | 128.67 507.33 144.67×34.33 | 1.33 | 0 | -2.67 | 0 |
+
+#### layout/L48_ScrollPositions.swift #0
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `lazy-4` | offscreen | 432 356 100×30 | — | | | | | |
+| `lazy-5` | offscreen | 540 356 100×30 | — | | | | | |
+| `lazy-6` | offscreen | 648 356 100×30 | — | | | | | |
+| `lazy-7` | offscreen | 756 356 100×30 | — | | | | | |
+| `lazy-8` | offscreen | 864 356 100×30 | — | | | | | |
+| `lazy-9` | offscreen | 972 356 100×30 | — | | | | | |
+
+#### layout/L48_ScrollPositions.swift #1
+
+| id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
+|---|---|---|---|---|---|---|---|
+| `lazily-4` | offscreen | 432 436 100×30 | — | | | | | |
+| `lazily-5` | offscreen | 540 436 100×30 | — | | | | | |
+| `lazily-6` | offscreen | 648 436 100×30 | — | | | | | |
+| `lazily-7` | offscreen | 756 436 100×30 | — | | | | | |
+| `lazily-8` | offscreen | 864 436 100×30 | — | | | | | |
+| `lazily-9` | offscreen | 972 436 100×30 | — | | | | | |
+
+28 of 79 previews have every view within the strict tolerance.

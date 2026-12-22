@@ -43,7 +43,8 @@ projects, grey files go from 93 to 77 and clean files from 101 to 110. The targe
   implicit one; inherited convenience inits make the subclass; `@Previewable` state runs the preview again.
 - **Tests**: `runtime/tests/drag_and_drop.rs`, `runtime/tests/screens.rs`, `interp/src/tests/matching.rs`,
   an engine test that moves a Kanban card through the MCP tool, fixtures `fixtures/layout/L46_ScrollSizing`
-  (7 previews) and `L47_Interaction` (3 previews) with goldens and Simulator cases.
+  (7 previews), `L47_Interaction` (3 previews) and `L48_ScrollPositions` (4 previews) with goldens and
+  Simulator cases.
 
 ## Decisions and ADRs
 ADR-0033 (new), twelve decisions. The two that were left open by 19a:
@@ -87,14 +88,23 @@ ADR-0033 (new), twelve decisions. The two that were left open by 19a:
 Older code (111 files): 23 grey, 25 clean. Against 19a: 29 files in a better class, 3 worse (above).
 Against 0.3.0: 216 better, 11 worse. No panic, no timeout.
 
-Tests: 1 146 in the workspace, all green; fmt and clippy clean.
+Tests: 1 148 in the workspace, all green; fmt and clippy clean.
 Fuzzing, 60 s: `parse` 9 148 inputs, `eval` 2 980, `project` 1 209, `render` 5 838, no failure.
 Startup (`swiftpeek render` of a small screen, median of 30, `survey` profile): 106 → 117 ms (budget 300).
 Executable (`survey` profile): 19.2 → 19.8 MB; the release one is
 17.62 MiB in CI (budget 20 MiB), first frame 140 ms, 41 MiB of RAM.
 
 ## Simulator references
-CONF_LINE
+Fixtures `L46_ScrollSizing` (7 previews), `L47_Interaction` (3) and `L48_ScrollPositions` (4) are recorded on
+the three iOS 18.6 devices: **0 drift** (iphone-16-pro 631 exact views, 16e 632, SE 671). They disproved
+three assumptions, now fixed (ADR-0033 §2): short content of a two-way scroll view, scrolling to a row of
+`ForEach(0..<n)` without `.id`, and the first value of `scrollPosition(id:)`. The drift `scroll` of L45 is
+fixed and gone from `accepted.txt`; one line is new there, L46 `scroll`: UIKit's frame agrees with ours (the
+harness logs it), SwiftUI's geometry reports the safe-area frame, as for L12 (ADR-0016 §8).
+The harness now logs the frame, offset and content size of every `UIScrollView` (`*-app.log`), which tells a
+scroll that did not happen from a probe that did not see it.
+`crates/symbols/data/metrics.txt` derives from these references: 45 symbols got their real size, two agent
+goldens changed for that reason (reviewed).
 
 ## Pointers for 20a
 - Twelve screens written by an agent that does not know SwiftPeek, and three recent projects that are not in
@@ -104,5 +114,7 @@ CONF_LINE
   `why.py` next to it; startup bench `target/t18/bench_b.py`; `target/t19b/tests.py` runs the whole test
   suite in parallel in about 90 s; `target/t19b/pulse.py <project> <survey.json>` makes a contact sheet of
   the grey files of a project.
+- After recording new references, run `cargo xtask symbols` (the metrics derive from them). GitHub sometimes
+  has no free macOS runner: the job fails after 15 minutes without starting; `gh run rerun <id>`.
 - Never run `swiftpeek mcp` without `--headless` in a script: it opens the window.
 - Next ADR number: 0034.

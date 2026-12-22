@@ -30,6 +30,17 @@ first); a drag without it scrolls, as before.
 direction of the fling, among the children of `scrollTargetLayout`. `containerRelativeFrame` is resolved by
 the layout from the nearest scroll view or screen, without its margins.
 
+The Simulator corrected three assumptions (L46, L48, iOS 18.6):
+- a view that scrolls both ways centres content shorter than itself; one that scrolls one way starts at
+  the edge;
+- the rows of `ForEach(0..<n)` are not targets of `scrollTo` or `scrollPosition(id:)` without an `.id(…)`;
+  those of `ForEach(items)` and `ForEach(…, id: \.self)` are;
+- the view that a position names when its scroll view is made does not move it. One named later does, from
+  `onAppear` on, and so does a first edge or point (`ScrollPosition(edge:)`, `(x:)`).
+
+These are surprises that a person would meet on the iPhone, so the preview shows them rather than what the
+code seems to say. A proxy moves the scroll views of its own `ScrollViewReader` only.
+
 ### 3. The safe area belongs to the screen between its bars
 The content of a navigation stack or of a tab is a *safe region* of the layout (`Node::safe_region`): the
 safe area of what is inside is the frame the bars leave, and `ignoresSafeArea` or a background grows from

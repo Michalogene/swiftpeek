@@ -330,6 +330,22 @@ impl Builder<'_> {
         if self.hidden_tab > 0 {
             return;
         }
+        if let Some((binding, _)) = &options.position
+            && let Some(id) = self.tree.get(node).map(|n| n.id.clone())
+            && !self.ui.scroll.positions.contains_key(&id)
+        {
+            // The view a position names when the scroll view is made does not move it; one it
+            // names later does, from `onAppear` on. An edge or a point does at once (iOS 18
+            // Simulator, L48).
+            let first = self.interp.read_binding(binding);
+            let elsewhere = ["_edge", "_x", "_y"].iter().any(|name| {
+                position_member(&first, name).is_some_and(|v| !matches!(v, Value::Nil))
+            });
+            if !elsewhere {
+                let key = self.interp.identity_key(&first);
+                self.ui.scroll.positions.insert(id, key);
+            }
+        }
         let info = ScrollInfo {
             options,
             margins,
@@ -846,13 +862,7 @@ impl Session {
         if old.as_deref() == Some(&key) || matches!(value, Value::Nil) {
             return now;
         }
-        let bound_id = !matches!(value, Value::Struct(_)) || info.find(&key).is_some();
-        if bound_id && old.is_none() {
-            // The first value of `scrollPosition(id:)` does not move the view, a later one
-            // does (iOS 18 Simulator, L48).
-            return now;
-        }
-        if bound_id {
+        if !matches!(value, Value::Struct(_)) || info.find(&key).is_some() {
             return info.find(&key).map_or(now, |f| info.show(f, anchor, now));
         }
         let (h, v) = info.spans();

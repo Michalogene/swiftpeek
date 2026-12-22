@@ -454,7 +454,8 @@ struct Row: View {
 }
 
 /// The rows of `ForEach(0..<n)` cannot be scrolled to without an `.id(…)`, and the first value
-/// of `scrollPosition(id:)` does not move the view (iOS 18 Simulator, L48).
+/// of `scrollPosition(id:)` does not move the view; one set in `onAppear` does (iOS 18
+/// Simulator, L48).
 #[test]
 fn what_a_program_cannot_scroll_to() {
     run(|| {
@@ -464,6 +465,7 @@ import SwiftUI
 struct Screen: View {
     @State private var shown: Int? = 5
     @State private var range: Int?
+    @State private var appeared: Int?
     var body: some View {
         VStack {
             ScrollView(.horizontal) {
@@ -482,6 +484,15 @@ struct Screen: View {
                 }
             }
             .scrollPosition(id: $range, anchor: .leading)
+            ScrollView(.horizontal) {
+                HStack(spacing: 0) {
+                    ForEach(0..<10, id: \.self) { i in
+                        Color.red.frame(width: 100, height: 30).accessibilityIdentifier("c\(i)")
+                    }
+                }
+            }
+            .scrollPosition(id: $appeared, anchor: .leading)
+            .onAppear { appeared = 5 }
             Button("Four") { shown = 4; range = 4 }
         }
     }
@@ -492,6 +503,7 @@ struct Screen: View {
         let r = settled(&mut s);
         clean(&r);
         assert_eq!((x(&r, "a0"), x(&r, "b0")), (0.0, 0.0));
+        assert_eq!(x(&r, "c5"), 0.0);
         assert!(s.tap("Four"));
         let r = settled(&mut s);
         assert_eq!((x(&r, "a4"), x(&r, "b0")), (0.0, 0.0));
