@@ -356,7 +356,8 @@ fn acceptance_02_over_mcp() {
         json!({ "path": format!("{root}/StoreView.swift"), "root": root }),
     );
     assert_eq!(open["diagnostics"]["error"], 0, "{open}");
-    assert!(open["diagnostics"]["warning"].as_u64().unwrap() >= 4);
+    // `Map` and a missing image; coordinates and regions are values since Stage 20a.
+    assert_eq!(open["diagnostics"]["warning"], 2, "{open}");
 
     // Renders in both appearances.
     let shot = c.tool("screenshot", json!({ "appearance": "both" }));
@@ -383,13 +384,10 @@ fn acceptance_02_over_mcp() {
             .find(|x| x["code"] == code && x["range"]["start"]["line"] == line)
             .unwrap_or_else(|| panic!("no {code} at line {line}: {d}"))
     };
-    // UIKit is partial since Stage 19b (ADR-0033): a note, not a warning.
+    // UIKit is partial since Stage 19b (ADR-0033), MapKit since 20a: notes, not warnings.
     assert_eq!(at("import.partial", 2)["severity"], "info");
-    for (code, line) in [
-        ("import.unsupported", 3),
-        ("runtime.stubbed", 35),
-        ("asset.missing", 24),
-    ] {
+    assert_eq!(at("import.partial", 3)["severity"], "info");
+    for (code, line) in [("runtime.stubbed", 35), ("asset.missing", 24)] {
         let x = at(code, line);
         assert_eq!(x["severity"], "warning", "{x}");
         assert_eq!(x["file"], "StoreView.swift");

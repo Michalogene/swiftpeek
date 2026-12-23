@@ -2,6 +2,9 @@
 //! an operator (`/^`, `/=`, `/"`) as operators, which breaks the statement around them. Their
 //! content is replaced by letters, byte for byte, before parsing; the AST keeps the original
 //! text.
+//!
+//! The same pass joins a labeled trailing closure to the closure before it: Swift lets its
+//! label start a line (`}` then `label: {`), the grammar does not.
 
 /// Deepest nesting of string interpolations that is looked at.
 const MAX_NESTING: usize = 32;
@@ -12,7 +15,8 @@ const KEYWORDS: &[&str] = &[
     "switch", "consume", "copy",
 ];
 
-/// `source` with the content of its regex literals replaced, or `None` when there is none. The
+/// `source` with the content of its regex literals replaced and its labeled trailing closures
+/// joined, or `None` when there is none. The
 /// result has the same length.
 pub(crate) fn resolve(source: &str) -> Option<String> {
     let b = source.as_bytes();
@@ -31,7 +35,7 @@ pub(crate) fn resolve(source: &str) -> Option<String> {
                     Some(b'/') if !matches!(b.get(i + hashes + 1), Some(b'/' | b'*')) => {
                         match extended_end(b, i + hashes + 1, hashes) {
                             Some(end) => {
-                                spans.push(i + hashes + 1..end);
+                                spans.push((i + hashes + 1..end, 'a'));
                                 end + 1 + hashes
                             }
                             None => i + hashes + 1,
@@ -42,8 +46,15 @@ pub(crate) fn resolve(source: &str) -> Option<String> {
             }
             (b'/', _) if is_prefix(source, i) => match bare_end(b, i + 1) {
                 Some(end) => {
-                    spans.push(i + 1..end);
+                    spans.push((i + 1..end, 'a'));
                     end + 1
+                }
+                None => i + 1,
+            },
+            (b'}', _) => match label_after(b, i + 1) {
+                Some(label) => {
+                    spans.push((i + 1..label, ' '));
+                    label
                 }
                 None => i + 1,
             },
@@ -55,13 +66,50 @@ pub(crate) fn resolve(source: &str) -> Option<String> {
     }
     let mut out = String::with_capacity(source.len());
     let mut at = 0;
-    for r in spans {
+    for (r, c) in spans {
         out.push_str(source.get(at..r.start)?);
-        out.extend(std::iter::repeat_n('a', r.len()));
+        out.extend(std::iter::repeat_n(c, r.len()));
         at = r.end;
     }
     out.push_str(source.get(at..)?);
     Some(out)
+}
+
+/// The start of a trailing closure label on a later line than `from`, the end of a closure:
+/// a word, `:` and `{`, with nothing but blanks and comments before it.
+fn label_after(b: &[u8], from: usize) -> Option<usize> {
+    let mut i = from;
+    let mut lines = false;
+    loop {
+        match (b.get(i)?, b.get(i + 1)) {
+            (b'\n', _) => {
+                lines = true;
+                i += 1;
+            }
+            (b' ' | b'\t' | b'\r', _) => i += 1,
+            (b'/', Some(b'/')) => i = line_end(b, i),
+            (b'/', Some(b'*')) => i = comment_end(b, i),
+            _ => break,
+        }
+    }
+    let label = i;
+    let word = (b.iter().skip(i))
+        .take_while(|c| c.is_ascii_alphanumeric() || **c == b'_')
+        .count();
+    let name = b.get(label..label + word)?;
+    if !lines || word == 0 || name.first()?.is_ascii_digit() || name == b"default" {
+        return None;
+    }
+    i += word;
+    let blanks = |from: usize| {
+        let blank = |c: &&u8| matches!(c, b' ' | b'\t');
+        from + b.iter().skip(from).take_while(blank).count()
+    };
+    i = blanks(i);
+    if b.get(i) != Some(&b':') {
+        return None;
+    }
+    (b.get(blanks(i + 1)) == Some(&b'{')).then_some(label)
 }
 
 fn count(b: &[u8], from: usize, c: u8) -> usize {
@@ -234,6 +282,21 @@ mod tests {
             let out = resolve(source).unwrap();
             assert_eq!(out, expected);
             assert_eq!(out.len(), source.len());
+        }
+    }
+
+    #[test]
+    fn labeled_closures_are_joined() {
+        let source = "Section { a } // rows\n  footer: { b }\n\nlabel: { c }.x()";
+        let joined = "Section { a }           footer: { b }  label: { c }.x()";
+        assert_eq!(resolve(source).as_deref(), Some(joined));
+        for other in [
+            "f { a }\nouter: for x in y { }",
+            "switch x { case 1: f { }\ndefault: { }() }",
+            "f { a } label: { b }",
+            "let s = \"}\nlabel: {\"",
+        ] {
+            assert_eq!(resolve(other), None, "{other}");
         }
     }
 

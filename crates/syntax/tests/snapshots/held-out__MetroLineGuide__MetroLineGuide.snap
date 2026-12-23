@@ -1,0 +1,16 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 12016  lines: 264
+nodes: 4279 (2797 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     5  struct TransitStop
+    13  struct TransitLine
+    64  struct MetroLineGuide
+   161  struct LineBadge
+   176  struct StopRow
+   230  struct StopDetailSheet
+   262  #Preview
+diagnostics: none

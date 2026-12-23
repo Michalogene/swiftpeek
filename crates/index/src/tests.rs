@@ -225,13 +225,13 @@ fn local_and_unknown_modules() {
             ("Core", ModuleSupport::Local),
             ("Kingfisher", ModuleSupport::Unknown),
             ("SwiftData", ModuleSupport::Partial),
-            ("MapKit", ModuleSupport::Unsupported)
+            ("MapKit", ModuleSupport::Partial)
         ]
     );
     let codes: Vec<_> = index.diagnostics().into_iter().map(|d| d.code).collect();
     assert_eq!(
         codes,
-        ["import.unknown", "import.partial", "import.unsupported"]
+        ["import.unknown", "import.partial", "import.partial"]
     );
     let stubs: Vec<_> = file
         .facts

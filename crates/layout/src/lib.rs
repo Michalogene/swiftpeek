@@ -94,8 +94,21 @@ pub enum Kind {
         /// Alignment of the children.
         alignment: Alignment,
     },
-    /// `padding`.
+    /// Space around the content of a control or a system view.
     Padding(Insets),
+    /// `.padding(…)` in the code: like [`Self::Padding`], but a list row measures its insets
+    /// from its outer edge, whatever is inside.
+    Margin(Insets),
+    /// A list row over its separator: child 0 is the row, child 1 a line along its bottom edge
+    /// that starts where the text `text` of the row does.
+    RowSeparator {
+        /// The node of the text (`None`: the line starts at `leading`).
+        text: Option<NodeId>,
+        /// Where the line of a row without a text starts.
+        leading: f32,
+        /// Between the end of the line and the edge.
+        trailing: f32,
+    },
     /// The padding of a list row, like SwiftUI's spacing preferences: `insets` on every edge,
     /// and at least `text` between the top / bottom edge and the nearest text inside (a body
     /// row is 11 pt from its text but 4 pt from a taller icon or a `Color`).
@@ -486,8 +499,26 @@ pub fn layout_detailed(
     engine.place(root, origin, proposal, 0);
     let engine_choices = std::mem::take(&mut engine.choices);
     let mut frames = engine.frames;
-    for f in &mut frames {
-        *f = sanitize_rect(*f).rounded(screen.scale);
+    let pixel = 1.0 / screen.scale.max(f32::MIN_POSITIVE);
+    // The start of the last pixel before the edge `end`.
+    let last = |end: f32| ((end * screen.scale).round() - 1.0) / screen.scale;
+    for (id, f) in frames.iter_mut().enumerate() {
+        let exact = sanitize_rect(*f);
+        *f = exact.rounded(screen.scale);
+        // A line half a pixel off the grid would be lost or twice as thick.
+        if tree
+            .get(id)
+            .is_some_and(|n| matches!(n.kind, Kind::Divider))
+        {
+            let thin = |side: f32| (side - pixel).abs() < pixel / 8.0;
+            if thin(exact.height) && !thin(f.height) {
+                let y = last(exact.max_y());
+                *f = Rect::new(f.x, y, f.width, pixel);
+            } else if thin(exact.width) && !thin(f.width) {
+                let x = last(exact.max_x());
+                *f = Rect::new(x, f.y, pixel, f.height);
+            }
+        }
     }
     Laid {
         frames,
@@ -740,6 +771,7 @@ impl<'a> Engine<'a> {
                 n.kind,
                 Kind::Passthrough
                     | Kind::Padding(_)
+                    | Kind::Margin(_)
                     | Kind::Frame { .. }
                     | Kind::FlexFrame(_)
                     | Kind::FixedSize { .. }
@@ -778,6 +810,7 @@ impl<'a> Engine<'a> {
                 } => return true,
                 Kind::Passthrough
                 | Kind::Padding(_)
+                | Kind::Margin(_)
                 | Kind::Background { .. }
                 | Kind::Overlay { .. }
                 | Kind::Offset { .. } => match n.children.first() {
@@ -829,6 +862,10 @@ impl<'a> Engine<'a> {
                 }
             }
             Kind::Flexible | Kind::Square | Kind::Spacer { .. } | Kind::Divider => None,
+            Kind::Margin(insets) if insets.vertical() > 0.0 => {
+                let s = self.size(id, p, depth);
+                Some((0.0, finite(s.height)))
+            }
             _ => {
                 let (_, places) = self.arrange(id, p, depth);
                 let mut span: Option<(f32, f32)> = None;
@@ -841,6 +878,21 @@ impl<'a> Engine<'a> {
                 span
             }
         }
+    }
+
+    /// How far from the leading edge of `id`, laid out for `p`, the node `target` inside it is.
+    fn leading_of(&mut self, id: NodeId, target: NodeId, p: Proposal, depth: usize) -> Option<f32> {
+        if id == target {
+            return Some(0.0);
+        }
+        if depth > MAX_DEPTH || self.node(id)?.children.is_empty() {
+            return None;
+        }
+        let (_, places) = self.arrange(id, p, depth);
+        places.into_iter().find_map(|(c, origin, cp)| {
+            let x = self.leading_of(c, target, cp, depth + 1)?;
+            Some(origin.x + x)
+        })
     }
 
     /// `true` if the top (`bottom == false`) or bottom edge of `id` is a text: through
@@ -1008,6 +1060,27 @@ impl<'a> Engine<'a> {
                 let places = self.aligned(children, &sizes, size, alignment, p, d);
                 (size, places)
             }
+            Kind::RowSeparator {
+                text,
+                leading,
+                trailing,
+            } => {
+                let Some(&row) = children.first() else {
+                    return (Size::ZERO, Vec::new());
+                };
+                let size = self.size(row, p, d);
+                let mut places = vec![(row, Point::new(0.0, 0.0), p)];
+                if let Some(&line) = children.get(1) {
+                    let from = text
+                        .and_then(|t| self.leading_of(row, t, p, d))
+                        .unwrap_or(leading);
+                    let width = finite(size.width - from - trailing);
+                    let lp = Proposal::new(Some(width), None);
+                    let h = self.size(line, lp, d).height;
+                    places.push((line, Point::new(from, size.height - h), lp));
+                }
+                (size, places)
+            }
             Kind::RowPadding { insets, text } => {
                 let shrink = |v: Option<f32>, by: f32| v.map(|v| (v - by).max(0.0));
                 let cp = Proposal::new(
@@ -1031,7 +1104,7 @@ impl<'a> Engine<'a> {
                 let size = Size::new(cs.width + insets.horizontal(), cs.height + top + bottom);
                 (size, vec![(child, Point::new(insets.leading, top), cp)])
             }
-            Kind::Padding(insets) => {
+            Kind::Padding(insets) | Kind::Margin(insets) => {
                 let shrink = |v: Option<f32>, by: f32| v.map(|v| (v - by).max(0.0));
                 let cp = Proposal::new(
                     shrink(p.width, insets.horizontal()),
@@ -1393,6 +1466,7 @@ impl<'a> Engine<'a> {
                 n.kind,
                 Kind::Passthrough
                     | Kind::Padding(_)
+                    | Kind::Margin(_)
                     | Kind::Frame { .. }
                     | Kind::FlexFrame(_)
                     | Kind::FixedSize { .. }
@@ -1995,6 +2069,25 @@ impl<'a> Engine<'a> {
             _ => sizes.iter().fold(0.0f32, |a, s| a.max(s.cross(axis))),
         };
         let size = Size::from_axis(axis, main, cross_size);
+        // A stack that is offered no length across offers its own to its children: a line
+        // beside a text is as high as the row, in a scroll view too (iOS 18.6 Simulator,
+        // `conformance/probes/ProbeShapes.swift`).
+        let on_baseline = axis == Axis::Horizontal
+            && matches!(alignment.v, VAlign::FirstBaseline | VAlign::LastBaseline);
+        if cross.is_none() && cross_size.is_finite() && !on_baseline {
+            for (i, &c) in children.iter().enumerate() {
+                let (Some(s), Some(pp)) = (sizes.get_mut(i), props.get_mut(i)) else {
+                    continue;
+                };
+                let offered = Proposal::from_axis(axis, pp.main(axis), Some(cross_size));
+                let filled = self.size(c, offered, d);
+                // Only what grows across the stack: its length along it is settled.
+                if (filled.main(axis) - s.main(axis)).abs() < 0.01 {
+                    *s = filled;
+                    *pp = offered;
+                }
+            }
+        }
         // Placement along the main axis, alignment across it.
         let mut places = Vec::with_capacity(n);
         let mut pos = 0.0f32;
@@ -2105,8 +2198,32 @@ impl<'a> Engine<'a> {
                 f.max_height,
             )),
         );
+        // Offered no length, the frame offers its own to what it holds: with `minHeight: 60`
+        // in a scroll view, a line in the row is 60 pt high (iOS 18.6 Simulator).
+        let settled = |given: Option<f32>, asked: Option<f32>, bounded: bool, len: f32| match given
+        {
+            None if bounded && len.is_finite() => Some(len),
+            _ => asked,
+        };
+        let cp = Proposal::new(
+            settled(
+                p.width,
+                cp.width,
+                f.min_width.or(f.max_width).is_some(),
+                size.width,
+            ),
+            settled(
+                p.height,
+                cp.height,
+                f.min_height.or(f.max_height).is_some(),
+                size.height,
+            ),
+        );
         let places = match children.first() {
-            Some(&c) => self.aligned(&[c], &[cs], size, f.alignment, cp, d),
+            Some(&c) => {
+                let cs = self.size(c, cp, d);
+                self.aligned(&[c], &[cs], size, f.alignment, cp, d)
+            }
             None => Vec::new(),
         };
         (size, places)

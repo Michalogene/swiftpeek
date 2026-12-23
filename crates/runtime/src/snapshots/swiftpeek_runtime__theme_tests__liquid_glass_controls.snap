@@ -55,7 +55,7 @@ ControlGallery @ 0 222.33 402×457.33
       Toggle(isOn: true) #g.toggle @ 16 411.33 370×28
         HStack @ 16 411.33 370×28
           Text("Toggle") @ 16 415.33 51.33×20.33
-          Spacer @ 75.33 425.33 239.67×0
+          Spacer @ 67.33 425.33 255.67×0
           Switch @ 323 411.33 63×28
       Slider(value: 0.4) #g.slider @ 16 451.33 370×31
         HStack @ 16 451.33 370×31
@@ -64,7 +64,7 @@ ControlGallery @ 0 222.33 402×457.33
       Stepper(value: 3) #g.stepper @ 16 494.33 370×32
         HStack @ 16 494.33 370×32
           Text("Stepper 3") @ 16 500.33 74×20.33
-          Spacer @ 98 510.33 186.67×0
+          Spacer @ 90 510.33 202.67×0
           .background @ 292.67 494.33 93.33×32
             HStack @ 292.67 494.33 93.33×32
               .frame @ 292.67 494.33 46.67×32

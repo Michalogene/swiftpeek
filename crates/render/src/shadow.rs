@@ -43,32 +43,56 @@ fn erf(x: f32) -> f32 {
     s - s / (t * t)
 }
 
-/// Coverage of the blurred horizontal span of the rounded box at height `y` (box-centred).
-fn span_x(x: f32, y: f32, sigma: f32, corner: f32, half_w: f32, half_h: f32) -> f32 {
-    let delta = (half_h - corner - y.abs()).min(0.0);
-    let curved = half_w - corner + (corner * corner - delta * delta).max(0.0).sqrt();
-    let k = std::f32::consts::FRAC_1_SQRT_2 / sigma;
-    let lo = 0.5 + 0.5 * erf((x - curved) * k);
-    let hi = 0.5 + 0.5 * erf((x + curved) * k);
-    hi - lo
+/// One of the four samples along y of a row of pixels: what does not depend on x.
+#[derive(Clone, Copy, Default)]
+struct Sample {
+    /// Half the width of the box at that height.
+    curved: f32,
+    /// The Gaussian weight.
+    weight: f32,
 }
 
-/// Shadow intensity (0…1) at `(x, y)` relative to the box centre.
-fn intensity(x: f32, y: f32, sigma: f32, corner: f32, half_w: f32, half_h: f32) -> f32 {
-    let low = y - half_h;
-    let high = y + half_h;
-    let start = (-3.0 * sigma).clamp(low, high);
-    let end = (3.0 * sigma).clamp(low, high);
-    let step = (end - start) / 4.0;
-    let norm = 1.0 / ((2.0 * std::f32::consts::PI).sqrt() * sigma);
-    let mut v = 0.0;
-    let mut s = start + step * 0.5;
-    for _ in 0..4 {
-        let g = exp_neg(-(s * s) / (2.0 * sigma * sigma)) * norm;
-        v += span_x(x, y - s, sigma, corner, half_w, half_h) * g * step;
-        s += step;
+/// A row of pixels `y` from the centre of the box.
+struct Row {
+    samples: [Sample; 4],
+    step: f32,
+    k: f32,
+}
+
+impl Row {
+    fn new(y: f32, sigma: f32, corner: f32, half_w: f32, half_h: f32) -> Self {
+        let low = y - half_h;
+        let high = y + half_h;
+        let start = (-3.0 * sigma).clamp(low, high);
+        let end = (3.0 * sigma).clamp(low, high);
+        let step = (end - start) / 4.0;
+        let norm = 1.0 / ((2.0 * std::f32::consts::PI).sqrt() * sigma);
+        let mut s = start + step * 0.5;
+        let samples = [(); 4].map(|()| {
+            let weight = exp_neg(-(s * s) / (2.0 * sigma * sigma)) * norm;
+            let delta = (half_h - corner - (y - s).abs()).min(0.0);
+            let curved = half_w - corner + (corner * corner - delta * delta).max(0.0).sqrt();
+            s += step;
+            Sample { curved, weight }
+        });
+        Self {
+            samples,
+            step,
+            k: std::f32::consts::FRAC_1_SQRT_2 / sigma,
+        }
     }
-    v.clamp(0.0, 1.0)
+
+    /// Shadow intensity (0…1) at `x` from the centre of the box.
+    fn intensity(&self, x: f32) -> f32 {
+        let mut v = 0.0;
+        for s in &self.samples {
+            // Coverage of the blurred horizontal span of the box at that height.
+            let lo = 0.5 + 0.5 * erf((x - s.curved) * self.k);
+            let hi = 0.5 + 0.5 * erf((x + s.curved) * self.k);
+            v += (hi - lo) * s.weight * self.step;
+        }
+        v.clamp(0.0, 1.0)
+    }
 }
 
 /// The shadow of the rounded rectangle `rect` (points) as an image aligned on the pixel grid
@@ -110,10 +134,16 @@ pub(crate) fn shadow_image(
     let mut rgba = Vec::with_capacity(w * h * 4);
     #[allow(clippy::cast_precision_loss)]
     for j in 0..h {
-        let py = (y0 + j as f32 + 0.5) / scale - cy;
+        let row = Row::new(
+            (y0 + j as f32 + 0.5) / scale - cy,
+            sigma,
+            corner,
+            half_w,
+            half_h,
+        );
         for i in 0..w {
             let px = (x0 + i as f32 + 0.5) / scale - cx;
-            let a = intensity(px, py, sigma, corner, half_w, half_h) * c.a;
+            let a = row.intensity(px) * c.a;
             rgba.extend_from_slice(&[r, g, b, to_u8(a)]);
         }
     }

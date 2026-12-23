@@ -352,11 +352,14 @@ fn declarations_of_every_kind() {
 
 #[test]
 fn unsupported_syntax_is_reported_not_dropped() {
-    let f = ast("let s = #selector(tap)\n");
+    let f = ast("let s = #keyPath(User.name)\n");
     let d = &f.diagnostics[0];
     assert_eq!(d.code, SyntaxDiagnosticCode::Unsupported);
     assert_eq!(d.code.severity(), Severity::Warning);
-    assert!(f.dump_ast().contains("(unsupported selector_expression)"));
+    assert!(
+        f.dump_ast()
+            .contains("(unsupported key_path_string_expression)")
+    );
 }
 
 #[test]

@@ -1,0 +1,521 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(enum BookFormat @5:1
+  (: String CaseIterable Identifiable)
+  (case @6:5 (all = "All") (print = "Print") (ebook = "eBook") (audio = "Audiobook"))
+  (var @7:5 id : Self (get self))
+  (var @9:5 symbol : String
+    (get
+      (switch @10:9 self
+        (case (.all) (do "books.vertical"))
+        (case (.print) (do "book.closed"))
+        (case (.ebook) (do "ipad"))
+        (case (.audio) (do "headphones"))))))
+(struct CatalogItem @19:1
+  (: Identifiable Hashable)
+  (let @20:5 id : String)
+  (let @21:5 title : String)
+  (let @22:5 author : String)
+  (let @23:5 year : Int)
+  (let @24:5 format : BookFormat)
+  (let @25:5 branch : String)
+  (let @26:5 copies : Int)
+  (var @27:5 available : Int)
+  (var @28:5 holdQueue : Int)
+  (let @29:5 hue : Double)
+  (let @30:5 summary : String)
+  (var @32:5 isAvailable : Bool (get (> available 0)))
+  (var @33:5 initials : String
+    (get
+      (call
+        (.
+          (call
+            (. (call (. (call (. title split) (separator: " ")) prefix) 2) compactMap)
+            (trailing (closure (call (. (. $0 first) map) (. String init)))))
+          joined)))))
+(class CatalogStore @38:1 @MainActor @Observable final
+  (var @41:5 items : [CatalogItem] =
+    (array
+      (call CatalogItem
+        (id: "b1")
+        (title: "The Glass Orchard")
+        (author: "Mirela Voss")
+        (year: 2023)
+        (format: .print)
+        (branch: "Central")
+        (copies: 4)
+        (available: 1)
+        (holdQueue: 0)
+        (hue: 0.33)
+        (summary: "A family of fruit growers confronts a drought that exposes decades of secrets."))
+      (call CatalogItem
+        (id: "b2")
+        (title: "Low Tide Atlas")
+        (author: "Kenji Arata")
+        (year: 2021)
+        (format: .ebook)
+        (branch: "Digital")
+        (copies: 10)
+        (available: 0)
+        (holdQueue: 7)
+        (hue: 0.55)
+        (summary: "Essays mapping the vanishing coastlines of the Pacific."))
+      (call CatalogItem
+        (id: "b3")
+        (title: "Quiet Engines")
+        (author: "Dana Whitlow")
+        (year: 2019)
+        (format: .audio)
+        (branch: "Digital")
+        (copies: 6)
+        (available: 2)
+        (holdQueue: 0)
+        (hue: 0.08)
+        (summary: "The untold history of the women who built early computers."))
+      (call CatalogItem
+        (id: "b4")
+        (title: "A Field Guide to Fog")
+        (author: "Ines Carrow")
+        (year: 2024)
+        (format: .print)
+        (branch: "Northside")
+        (copies: 2)
+        (available: 0)
+        (holdQueue: 3)
+        (hue: 0.62)
+        (summary: "Poems written over a single winter in a lighthouse keeper's cottage."))
+      (call CatalogItem
+        (id: "b5")
+        (title: "Saltwater Ledger")
+        (author: "Tomas Reyes")
+        (year: 2022)
+        (format: .print)
+        (branch: "Central")
+        (copies: 3)
+        (available: 3)
+        (holdQueue: 0)
+        (hue: 0.12)
+        (summary: "A merchant's account books unlock a mystery in 1840s Valparaíso."))
+      (call CatalogItem
+        (id: "b6")
+        (title: "Making Small Things")
+        (author: "Priya Nandakumar")
+        (year: 2020)
+        (format: .ebook)
+        (branch: "Digital")
+        (copies: 8)
+        (available: 5)
+        (holdQueue: 0)
+        (hue: 0.9)
+        (summary: "A practical guide to woodworking in apartments and tiny spaces."))
+      (call CatalogItem
+        (id: "b7")
+        (title: "Northern Static")
+        (author: "Ola Brekke")
+        (year: 2018)
+        (format: .audio)
+        (branch: "Digital")
+        (copies: 3)
+        (available: 0)
+        (holdQueue: 12)
+        (hue: 0.72)
+        (summary: "A radio operator in the Arctic picks up a signal that shouldn't exist."))
+      (call CatalogItem
+        (id: "b8")
+        (title: "Bread for Strangers")
+        (author: "Lucía Ferrante")
+        (year: 2024)
+        (format: .print)
+        (branch: "Eastgate")
+        (copies: 5)
+        (available: 2)
+        (holdQueue: 0)
+        (hue: 0.03)
+        (summary: "Short stories set in a neighborhood bakery that never closes."))))
+  (var @51:5 holds : Set<String> = (array))
+  (var @52:5 lastMessage : String?)
+  (func toggleHold @54:5
+    (params (for item : CatalogItem))
+    (body
+      (guard @55:9
+        (cond (let? index = (call (. items firstIndex) (where: (closure (== (. $0 id) (. item id)))))))
+        (else (return)))
+      (if @56:9
+        (cond (call (. holds contains) (. item id)))
+        (then
+          (call (. holds remove) (. item id))
+          (= (. (subscript items index) holdQueue) (call max 0 (- (. (subscript items index) holdQueue) 1)))
+          (= lastMessage (str "Hold cancelled for " (\ (. item title)))))
+        (else
+          (call (. holds insert) (. item id))
+          (+= (. (subscript items index) holdQueue) 1)
+          (= lastMessage
+            (?:
+              (. item isAvailable)
+              (str (\ (. item title)) " is ready for pickup at " (\ (. item branch)))
+              (str "You're #" (\ (. (subscript items index) holdQueue)) " in line for " (\ (. item title)))))))))
+  (func results @69:5
+    (params (query : String) (format : BookFormat) (availableOnly : Bool))
+    ->
+    [CatalogItem]
+    (body
+      (call
+        (. items filter)
+        (trailing
+          (closure
+            (params (item))
+            (&&
+              (&&
+                (|| (== format .all) (== (. item format) format))
+                (|| (prefix! availableOnly) (. item isAvailable)))
+              (||
+                (|| (. query isEmpty) (call (. (. item title) localizedStandardContains) query))
+                (call (. (. item author) localizedStandardContains) query)))))))))
+(struct LibraryCatalog @80:1
+  (: View)
+  (var @81:5 @State private store = (call CatalogStore))
+  (var @82:5 @State private query = "")
+  (var @83:5 @State private format : BookFormat = .all)
+  (var @84:5 @State private availableOnly = false)
+  (var @86:5 private results : [CatalogItem]
+    (get (call (. store results) (query: query) (format: format) (availableOnly: availableOnly))))
+  (var @88:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call List
+                                              (trailing
+                                                (closure
+                                                  (let @91:17 available = (call (. results filter) \.isAvailable))
+                                                  (let @92:17 waitlist = (call (. results filter) (trailing (closure (prefix! (. $0 isAvailable))))))
+                                                  (if @93:17
+                                                    (cond (prefix! (. available isEmpty)))
+                                                    (then
+                                                      (call Section "Available now"
+                                                        (trailing (closure (call ForEach available (trailing (closure (call row (for: $0))))))))))
+                                                  (if @98:17
+                                                    (cond (prefix! (. waitlist isEmpty)))
+                                                    (then
+                                                      (call Section "Waitlist"
+                                                        (trailing (closure (call ForEach waitlist (trailing (closure (call row (for: $0)))))))))))))
+                                            overlay)
+                                          (trailing
+                                            (closure
+                                              (if @105:17
+                                                (cond (. results isEmpty))
+                                                (then
+                                                  (if @106:21
+                                                    (cond (. query isEmpty))
+                                                    (then
+                                                      (call ContentUnavailableView "Nothing matches these filters"
+                                                        (systemImage: "line.3.horizontal.decrease.circle")))
+                                                    (else (call (. ContentUnavailableView search) (text: query)))))))))
+                                        navigationTitle)
+                                      "Catalog")
+                                    searchable)
+                                  (text: $query)
+                                  (prompt: "Title or author"))
+                                searchScopes)
+                              $format
+                              (activation: .onSearchPresentation)
+                              (trailing
+                                (closure
+                                  (call ForEach
+                                    (. BookFormat allCases)
+                                    (trailing (closure (call (. (call Text (. $0 rawValue)) tag) $0)))))))
+                            toolbar)
+                          (trailing
+                            (closure
+                              (call ToolbarItem
+                                (placement: .topBarTrailing)
+                                (trailing
+                                  (closure
+                                    (call
+                                      (.
+                                        (call Toggle
+                                          (isOn: $availableOnly)
+                                          (trailing (closure (call Label "Available only" (systemImage: "checkmark.circle")))))
+                                        toggleStyle)
+                                      .button)))))))
+                        navigationDestination)
+                      (for: (. (. CatalogItem ID) self))
+                      (trailing
+                        (closure
+                          (params (id))
+                          (if @127:17
+                            (cond (let? item = (call (. (. store items) first) (where: (closure (== (. $0 id) id))))))
+                            (then (call CatalogDetail (item: item) (store: store)))))))
+                    safeAreaInset)
+                  (edge: .bottom)
+                  (trailing
+                    (closure
+                      (if @132:17
+                        (cond (let? message = (. store lastMessage)))
+                        (then
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call
+                                                (. (call (. (call Text message) font) (call (. .subheadline weight) .medium)) padding)
+                                                .horizontal
+                                                16)
+                                              padding)
+                                            .vertical
+                                            10)
+                                          background)
+                                        .regularMaterial
+                                        (in: (call Capsule)))
+                                      padding)
+                                    .bottom
+                                    8)
+                                  transition)
+                                (call (. (call .move (edge: .bottom)) combined) (with: .opacity)))
+                              task)
+                            (id: message)
+                            (trailing
+                              (closure
+                                (try? (await (call (. Task sleep) (for: (call .seconds 2.5)))))
+                                (call withAnimation (trailing (closure (= (. store lastMessage) nil))))))))))))
+                animation)
+              .default
+              (value: (. store lastMessage))))))))
+  (func row @150:5 private
+    (params (for item : CatalogItem))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call
+            (.
+              (call NavigationLink
+                (value: (. item id))
+                (trailing
+                  (closure (call CatalogRow (item: item) (onHold: (call (. (. store holds) contains) (. item id)))))))
+              swipeActions)
+            (edge: .trailing)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call Button
+                      (trailing (closure (call (. store toggleHold) (for: item))))
+                      (trailing label:
+                        (closure
+                          (if @158:17
+                            (cond (call (. (. store holds) contains) (. item id)))
+                            (then (call Label "Cancel Hold" (systemImage: "xmark.circle")))
+                            (else (call Label "Place Hold" (systemImage: "bookmark")))))))
+                    tint)
+                  (?: (call (. (. store holds) contains) (. item id)) (. Color red) (. Color indigo))))))
+          contextMenu)
+        (trailing
+          (closure
+            (call Button
+              (?: (call (. (. store holds) contains) (. item id)) "Cancel Hold" "Place Hold")
+              (systemImage: "bookmark")
+              (trailing (closure (call (. store toggleHold) (for: item)))))
+            (call ShareLink (item: (str (\ (. item title)) " by " (\ (. item author)))))))))))
+(struct BookCover @177:1
+  (: View)
+  (let @178:5 item : CatalogItem)
+  (var @179:5 width : CGFloat = 48)
+  (var @181:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call
+                        (. (call RoundedRectangle (cornerRadius: (* width 0.1))) fill)
+                        (call LinearGradient
+                          (colors:
+                            (array
+                              (call Color (hue: (. item hue)) (saturation: 0.55) (brightness: 0.85))
+                              (call Color (hue: (. item hue)) (saturation: 0.75) (brightness: 0.45))))
+                          (startPoint: .top)
+                          (endPoint: .bottom)))
+                      frame)
+                    (width: width)
+                    (height: (* width 1.5)))
+                  overlay)
+                (trailing
+                  (closure
+                    (call
+                      (.
+                        (call
+                          (. (call Text (. item initials)) font)
+                          (call .system (size: (* width 0.35)) (weight: .bold) (design: .serif)))
+                        foregroundStyle)
+                      (call (. .white opacity) 0.9)))))
+              overlay)
+            (alignment: .leading)
+            (trailing
+              (closure
+                (call
+                  (. (call (. (call Rectangle) fill) (call (. .black opacity) 0.2)) frame)
+                  (width: (* width 0.08))))))
+          accessibilityHidden)
+        true))))
+(struct CatalogRow @199:1
+  (: View)
+  (let @200:5 item : CatalogItem)
+  (let @201:5 onHold : Bool)
+  (var @203:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call HStack
+                (spacing: 14)
+                (trailing
+                  (closure
+                    (call BookCover (item: item))
+                    (call VStack
+                      (alignment: .leading)
+                      (spacing: 3)
+                      (trailing
+                        (closure
+                          (call (. (call Text (. item title)) font) .headline)
+                          (call
+                            (.
+                              (call
+                                (. (call Text (str (\ (. item author)) " · " (\ (call String (. item year))))) font)
+                                .subheadline)
+                              foregroundStyle)
+                            .secondary)
+                          (call
+                            (.
+                              (call HStack
+                                (spacing: 8)
+                                (trailing
+                                  (closure
+                                    (call Label (. (. item format) rawValue) (systemImage: (. (. item format) symbol)))
+                                    (if @213:21
+                                      (cond (. item isAvailable))
+                                      (then
+                                        (call
+                                          (. (call Text (str (\ (. item available)) " of " (\ (. item copies)) " in")) foregroundStyle)
+                                          .green))
+                                      (else (call (. (call Text (str (\ (. item holdQueue)) " waiting")) foregroundStyle) .orange))))))
+                              font)
+                            .caption))))
+                    (call Spacer (minLength: 0))
+                    (if @224:13
+                      (cond onHold)
+                      (then
+                        (call
+                          (. (call (. (call Image (systemName: "bookmark.fill")) foregroundStyle) .indigo) accessibilityLabel)
+                          "On hold"))))))
+              padding)
+            .vertical
+            4)
+          accessibilityElement)
+        (children: .combine)))))
+(struct CatalogDetail @235:1
+  (: View)
+  (let @236:5 item : CatalogItem)
+  (let @237:5 store : CatalogStore)
+  (var @239:5 body : some View
+    (get
+      (call
+        (.
+          (call ScrollView
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call VStack
+                      (spacing: 20)
+                      (trailing
+                        (closure
+                          (call (. (call BookCover (item: item) (width: 140)) shadow) (radius: 12) (y: 6))
+                          (call VStack
+                            (spacing: 4)
+                            (trailing
+                              (closure
+                                (call
+                                  (. (call (. (call Text (. item title)) font) (call (. .title bold))) multilineTextAlignment)
+                                  .center)
+                                (call (. (call (. (call Text (. item author)) font) .title3) foregroundStyle) .secondary))))
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call Button
+                                        (trailing (closure (call (. store toggleHold) (for: item))))
+                                        (trailing label:
+                                          (closure
+                                            (call
+                                              (.
+                                                (call Text
+                                                  (?:
+                                                    (call (. (. store holds) contains) (. item id))
+                                                    "Cancel Hold"
+                                                    (?: (. item isAvailable) "Reserve for Pickup" "Join Waitlist")))
+                                                frame)
+                                              (maxWidth: .infinity)))))
+                                      buttonStyle)
+                                    .borderedProminent)
+                                  controlSize)
+                                .large)
+                              tint)
+                            (?: (call (. (. store holds) contains) (. item id)) (. Color red) (. Color indigo)))
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call VStack
+                                    (spacing: 0)
+                                    (trailing
+                                      (closure
+                                        (call LabeledContent "Format" (value: (. (. item format) rawValue)))
+                                        (call (. (call Divider) padding) .vertical 10)
+                                        (call LabeledContent "Branch" (value: (. item branch)))
+                                        (call (. (call Divider) padding) .vertical 10)
+                                        (call LabeledContent "Published" (value: (call String (. item year))))
+                                        (call (. (call Divider) padding) .vertical 10)
+                                        (call LabeledContent "Copies"
+                                          (value: (str (\ (. item available)) " available of " (\ (. item copies))))))))
+                                  padding))
+                              background)
+                            (call Color .secondarySystemBackground)
+                            (in: (call RoundedRectangle (cornerRadius: 14))))
+                          (call (. (call Text (. item summary)) frame) (maxWidth: .infinity) (alignment: .leading)))))
+                    padding)))))
+          navigationBarTitleDisplayMode)
+        .inline))))
+(#Preview (trailing (closure (call LibraryCatalog))))

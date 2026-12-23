@@ -1,0 +1,519 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct SubscriptionPlan @5:1
+  (: Identifiable Hashable)
+  (enum Period @6:5 (case @6:19 (month) (year) (lifetime)))
+  (let @7:5 id : String)
+  (let @8:5 name : String)
+  (let @9:5 price : Decimal)
+  (let @10:5 period : Period)
+  (let @11:5 trialDays : Int)
+  (let @12:5 badge : String?)
+  (var @14:5 priceText : String (get (call (. price formatted) (call .currency (code: "USD")))))
+  (var @16:5 cadence : String
+    (get
+      (switch @17:9 period
+        (case (.month) (do "per month"))
+        (case (.year) (do "per year"))
+        (case (.lifetime) (do "one-time purchase")))))
+  (var @24:5 monthlyEquivalent : String?
+    (get
+      (guard @25:9 (cond (== period .year)) (else (return nil)))
+      (return
+        (+
+          (call
+            (. (/ price 12) formatted)
+            (call (. (call .currency (code: "USD")) precision) (call .fractionLength 2)))
+          "/mo"))))
+  (let @29:5 static all : [SubscriptionPlan] =
+    (array
+      (call SubscriptionPlan
+        (id: "lumen.pro.yearly")
+        (name: "Annual")
+        (price: 39.99)
+        (period: .year)
+        (trialDays: 7)
+        (badge: "Save 58%"))
+      (call SubscriptionPlan
+        (id: "lumen.pro.monthly")
+        (name: "Monthly")
+        (price: 7.99)
+        (period: .month)
+        (trialDays: 0)
+        (badge: nil))
+      (call SubscriptionPlan
+        (id: "lumen.pro.lifetime")
+        (name: "Lifetime")
+        (price: 119.99)
+        (period: .lifetime)
+        (trialDays: 0)
+        (badge: nil)))))
+(struct ProFeature @36:1
+  (: Identifiable)
+  (var @37:5 id : String (get title))
+  (let @38:5 symbol : String)
+  (let @39:5 title : String)
+  (let @40:5 detail : String))
+(let @43:1 private features : [ProFeature] =
+  (array
+    (call ProFeature
+      (symbol: "camera.aperture")
+      (title: "RAW editing")
+      (detail: "Full-depth ProRAW and DNG adjustments"))
+    (call ProFeature
+      (symbol: "wand.and.stars")
+      (title: "Smart masks")
+      (detail: "Select sky, subject or background in one tap"))
+    (call ProFeature
+      (symbol: "square.stack.3d.up")
+      (title: "Batch presets")
+      (detail: "Apply a look to hundreds of photos at once"))
+    (call ProFeature
+      (symbol: "icloud")
+      (title: "Sync everywhere")
+      (detail: "Edits follow you to iPad and Mac"))))
+(enum PurchaseState @50:1
+  (: Equatable)
+  (case @51:5 (idle) (purchasing) (purchased) (failed (String))))
+(struct ProPaywall @56:1
+  (: View)
+  (var @57:5 @State private selectedPlan : SubscriptionPlan = (subscript (. SubscriptionPlan all) 0))
+  (var @58:5 @State private state : PurchaseState = .idle)
+  (var @59:5 @State private animate = false)
+  (var @60:5 (@Environment \.dismiss) private dismiss)
+  (var @61:5 (@Environment \.accessibilityReduceMotion) private reduceMotion)
+  (var @63:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call ZStack
+                            (alignment: .topTrailing)
+                            (trailing
+                              (closure meshBackground
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call ScrollView
+                                          (trailing
+                                            (closure
+                                              (call
+                                                (.
+                                                  (call
+                                                    (.
+                                                      (call
+                                                        (. (call VStack (spacing: 28) (trailing (closure header featureList planPicker))) padding)
+                                                        .horizontal
+                                                        20)
+                                                      padding)
+                                                    .top
+                                                    56)
+                                                  padding)
+                                                .bottom
+                                                24))))
+                                        scrollIndicators)
+                                      .hidden)
+                                    safeAreaInset)
+                                  (edge: .bottom)
+                                  (trailing (closure purchaseBar)))
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call Button
+                                              (trailing (closure (call dismiss)))
+                                              (trailing label:
+                                                (closure
+                                                  (call
+                                                    (.
+                                                      (call (. (call (. (call Image (systemName: "xmark")) font) (call (. .footnote bold))) padding) 10)
+                                                      background)
+                                                    .ultraThinMaterial
+                                                    (in: (call Circle))))))
+                                            foregroundStyle)
+                                          .white)
+                                        padding))
+                                    accessibilityLabel)
+                                  "Close"))))
+                          preferredColorScheme)
+                        .dark)
+                      sensoryFeedback)
+                    .success
+                    (trigger: (== state .purchased)))
+                  sensoryFeedback)
+                .selection
+                (trigger: selectedPlan))
+              alert)
+            "Purchase failed"
+            (isPresented:
+              (call Binding
+                (get: (closure isFailed))
+                (set: (closure (if @94:20 (cond (prefix! $0)) (then (= state .idle)))))))
+            (trailing (closure (call Button "OK" (role: .cancel) (trailing (closure)))))
+            (trailing message:
+              (closure (if @98:13 (cond (case (.failed (let reason)) = state)) (then (call Text reason))))))
+          onAppear)
+        (trailing
+          (closure
+            (guard @101:13 (cond (prefix! reduceMotion)) (else (return)))
+            (call withAnimation
+              (call (. (call .easeInOut (duration: 6)) repeatForever) (autoreverses: true))
+              (trailing (closure (= animate true)))))))))
+  (var @106:5 private isFailed : Bool
+    (get (if @107:9 (cond (case (.failed) = state)) (then (return true))) (return false)))
+  (var @111:5 private meshBackground : some View
+    (get
+      (let @112:9 cx : Float = (?: animate 0.7 0.3))
+      (let @113:9 cy : Float = (?: animate 0.35 0.6))
+      (let @114:9 points : [SIMD2<Float>] =
+        (array
+          (call SIMD2 0 0)
+          (call SIMD2 0.5 0)
+          (call SIMD2 1 0)
+          (call SIMD2 0 0.5)
+          (call SIMD2 cx cy)
+          (call SIMD2 1 0.5)
+          (call SIMD2 0 1)
+          (call SIMD2 0.5 1)
+          (call SIMD2 1 1)))
+      (let @119:9 colors : [Color] =
+        (array .black .indigo .purple .blue .pink .indigo .black .black .black))
+      (return
+        (call
+          (.
+            (call
+              (. (call MeshGradient (width: 3) (height: 3) (points: points) (colors: colors)) ignoresSafeArea))
+            overlay)
+          (call
+            (.
+              (call LinearGradient
+                (colors: (array .clear (call (. .black opacity) 0.85)))
+                (startPoint: .center)
+                (endPoint: .bottom))
+              ignoresSafeArea))))))
+  (var @129:5 private header : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (spacing: 12)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call (. (call Image (systemName: "camera.filters")) font) (call .system (size: 56)))
+                            foregroundStyle)
+                          .white)
+                        symbolEffect)
+                      .pulse
+                      (options: .repeating)
+                      (isActive: (prefix! reduceMotion)))
+                    accessibilityHidden)
+                  true)
+                (call (. (call Text "Lumen Pro") font) (call (. (call .system .largeTitle (design: .serif)) bold)))
+                (call
+                  (.
+                    (call
+                      (.
+                        (call (. (call Text "Every tool a photographer needs, without limits.") font) .subheadline)
+                        foregroundStyle)
+                      (call (. .white opacity) 0.75))
+                    multilineTextAlignment)
+                  .center))))
+          foregroundStyle)
+        .white)))
+  (var @146:5 private featureList : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call VStack
+                        (alignment: .leading)
+                        (spacing: 16)
+                        (trailing
+                          (closure
+                            (call ForEach features
+                              (trailing
+                                (closure
+                                  (params (feature))
+                                  (call
+                                    (.
+                                      (call HStack
+                                        (alignment: .top)
+                                        (spacing: 14)
+                                        (trailing
+                                          (closure
+                                            (call
+                                              (.
+                                                (call
+                                                  (. (call (. (call Image (systemName: (. feature symbol))) font) .title3) foregroundStyle)
+                                                  .pink)
+                                                frame)
+                                              (width: 30))
+                                            (call VStack
+                                              (alignment: .leading)
+                                              (spacing: 2)
+                                              (trailing
+                                                (closure
+                                                  (call (. (call Text (. feature title)) font) .headline)
+                                                  (call
+                                                    (. (call (. (call Text (. feature detail)) font) .subheadline) foregroundStyle)
+                                                    (call (. .white opacity) 0.7))))))))
+                                      accessibilityElement)
+                                    (children: .combine))))))))
+                      foregroundStyle)
+                    .white)
+                  frame)
+                (maxWidth: .infinity)
+                (alignment: .leading))
+              padding)
+            20)
+          background)
+        .ultraThinMaterial
+        (in: (call RoundedRectangle (cornerRadius: 22))))))
+  (var @168:5 private planPicker : some View
+    (get
+      (call VStack
+        (spacing: 12)
+        (trailing
+          (closure
+            (call ForEach
+              (. SubscriptionPlan all)
+              (trailing
+                (closure
+                  (params (plan))
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call
+                            (. (call PlanRow (plan: plan) (isSelected: (== plan selectedPlan))) onTapGesture)
+                            (trailing (closure (call withAnimation .snappy (trailing (closure (= selectedPlan plan)))))))
+                          accessibilityAddTraits)
+                        .isButton)
+                      accessibilityAddTraits)
+                    (?: (== plan selectedPlan) .isSelected (array)))))))))))
+  (var @179:5 private purchaseBar : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call VStack
+                    (spacing: 10)
+                    (trailing
+                      (closure
+                        (call
+                          (.
+                            (call Button
+                              (trailing (closure (call Task (trailing (closure (await (call purchase)))))))
+                              (trailing label:
+                                (closure
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call
+                                                    (.
+                                                      (call ZStack
+                                                        (trailing
+                                                          (closure
+                                                            (if @185:21
+                                                              (cond (== state .purchasing))
+                                                              (then (call (. (call ProgressView) tint) .black))
+                                                              (else
+                                                                (if @187:28
+                                                                  (cond (== state .purchased))
+                                                                  (then (call Label "You're Pro" (systemImage: "checkmark.seal.fill")))
+                                                                  (else
+                                                                    (call Text
+                                                                      (?:
+                                                                        (> (. selectedPlan trialDays) 0)
+                                                                        (str "Start " (\ (. selectedPlan trialDays)) "-day free trial")
+                                                                        "Continue")))))))))
+                                                      font)
+                                                    .headline)
+                                                  frame)
+                                                (maxWidth: .infinity))
+                                              frame)
+                                            (height: 52))
+                                          background)
+                                        .white
+                                        (in: (call Capsule)))
+                                      foregroundStyle)
+                                    .black))))
+                            disabled)
+                          (|| (== state .purchasing) (== state .purchased)))
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call Text
+                                      (?:
+                                        (> (. selectedPlan trialDays) 0)
+                                        (str "Free for "
+                                          (\ (. selectedPlan trialDays))
+                                          " days, then "
+                                          (\ (. selectedPlan priceText))
+                                          " "
+                                          (\ (. selectedPlan cadence))
+                                          ". Cancel anytime.")
+                                        (str (\ (. selectedPlan priceText)) " " (\ (. selectedPlan cadence)) ".")))
+                                    font)
+                                  .caption)
+                                foregroundStyle)
+                              (call (. .white opacity) 0.7))
+                            multilineTextAlignment)
+                          .center)
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call HStack
+                                  (spacing: 18)
+                                  (trailing
+                                    (closure
+                                      (call Button "Restore" (trailing (closure (call Task (trailing (closure (await (call restore))))))))
+                                      (call Link "Terms"
+                                        (destination:
+                                          (! (call URL (string: "https://www.apple.com/legal/internet-services/itunes/dev/stdeula/")))))
+                                      (call Link "Privacy" (destination: (! (call URL (string: "https://www.apple.com/legal/privacy/"))))))))
+                                font)
+                              (call (. .caption weight) .medium))
+                            foregroundStyle)
+                          (call (. .white opacity) 0.85)))))
+                  padding)
+                .horizontal
+                20)
+              padding)
+            .top
+            12)
+          background)
+        (call (. .black opacity) 0.6))))
+  (func purchase @221:5 private
+    (params)
+    async
+    (body
+      (= state .purchasing)
+      (try? (await (call (. Task sleep) (for: (call .seconds 1.5)))))
+      (= state .purchased)))
+  (func restore @227:5 private
+    (params)
+    async
+    (body
+      (= state .purchasing)
+      (try? (await (call (. Task sleep) (for: (call .seconds 1)))))
+      (= state (call .failed "No previous purchases were found for this Apple Account.")))))
+(struct PlanRow @234:1
+  (: View)
+  (let @235:5 plan : SubscriptionPlan)
+  (let @236:5 isSelected : Bool)
+  (var @238:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call HStack
+                                (spacing: 14)
+                                (trailing
+                                  (closure
+                                    (call
+                                      (.
+                                        (call (. (call Image (systemName: (?: isSelected "checkmark.circle.fill" "circle"))) font) .title2)
+                                        foregroundStyle)
+                                      (?: isSelected (. Color pink) (call (. (. Color white) opacity) 0.5)))
+                                    (call VStack
+                                      (alignment: .leading)
+                                      (spacing: 2)
+                                      (trailing
+                                        (closure
+                                          (call HStack
+                                            (spacing: 8)
+                                            (trailing
+                                              (closure
+                                                (call (. (call Text (. plan name)) font) .headline)
+                                                (if @246:21
+                                                  (cond (let? badge = (. plan badge)))
+                                                  (then
+                                                    (call
+                                                      (.
+                                                        (call
+                                                          (.
+                                                            (call (. (call (. (call Text badge) font) (call (. .caption2 bold))) padding) .horizontal 8)
+                                                            padding)
+                                                          .vertical
+                                                          3)
+                                                        background)
+                                                      .pink
+                                                      (in: (call Capsule))))))))
+                                          (if @254:17
+                                            (cond (let? monthly = (. plan monthlyEquivalent)))
+                                            (then
+                                              (call
+                                                (. (call (. (call Text monthly) font) .caption) foregroundStyle)
+                                                (call (. .white opacity) 0.7)))))))
+                                    (call Spacer)
+                                    (call VStack
+                                      (alignment: .trailing)
+                                      (spacing: 2)
+                                      (trailing
+                                        (closure
+                                          (call (. (call Text (. plan priceText)) font) (call (. .headline monospacedDigit)))
+                                          (call
+                                            (. (call (. (call Text (. plan cadence)) font) .caption2) foregroundStyle)
+                                            (call (. .white opacity) 0.7))))))))
+                              foregroundStyle)
+                            .white)
+                          padding)
+                        16)
+                      background)
+                    (call (. .white opacity) (?: isSelected 0.14 0.06))
+                    (in: (call RoundedRectangle (cornerRadius: 18))))
+                  overlay)
+                (call
+                  (. (call RoundedRectangle (cornerRadius: 18)) strokeBorder)
+                  (?: isSelected (. Color pink) (call (. (. Color white) opacity) 0.15))
+                  (lineWidth: (?: isSelected 2 1))))
+              contentShape)
+            (call RoundedRectangle (cornerRadius: 18)))
+          accessibilityElement)
+        (children: .combine)))))
+(#Preview (trailing (closure (call ProPaywall))))

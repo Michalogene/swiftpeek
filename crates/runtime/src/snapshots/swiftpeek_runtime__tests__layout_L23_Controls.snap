@@ -32,7 +32,7 @@ ControlsView @ 0 176 375×335
       Stepper(value: 3) #stepper @ 16 286 343×32
         HStack @ 16 286 343×32
           Text("Count: 3") @ 16 292 64.5×20.5
-          Spacer @ 88.5 302 168×0
+          Spacer @ 80.5 302 184×0
           .background @ 264.5 286 94.5×32
             HStack @ 264.5 286 94.5×32
               .frame @ 264.5 286 47×32
@@ -44,7 +44,7 @@ ControlsView @ 0 176 375×335
       Toggle(isOn: true) #toggle @ 16 334 343×31
         HStack @ 16 334 343×31
           Text("Wi-Fi") @ 16 339.5 40.5×20.5
-          Spacer @ 64.5 349.5 235.5×0
+          Spacer @ 56.5 349.5 251.5×0
           Switch @ 308 334 51×31
       ProgressView(value: 0.3) #linear-progress @ 16 381 343×4
         .frame @ 16 381 343×4

@@ -16,10 +16,10 @@ Symbols of unsupported modules listed as stubs render as labelled placeholders o
 | `Charts` | partial | charts are drawn statically (marks, axes, legend); vectorized plots, selection and scrolling are not simulated | `AreaPlot`, `BarPlot`, `LinePlot`, `PointPlot`, `RectanglePlot`, `RulePlot`, `SectorPlot`, `ChartProxy`, `chartAngleSelection`, `chartScrollPosition`, `chartGesture` |
 | `Combine` | partial | publishers run on the session's virtual time, without back-pressure | `AnySubscriber`, `AnySubject`, `Record` |
 | `CoreData` | partial | objects of the classes the project declares live in memory; model files are not read | `SectionedFetchRequest` |
-| `CoreLocation` | unsupported | location services are not simulated | `CLLocationCoordinate2D`, `CLLocation`, `CLLocationManager` |
+| `CoreLocation` | partial | coordinates and distances work; there is no position, and permission is never asked | `CLGeocoder`, `CLPlacemark`, `CLLocationUpdate`, `CLMonitor` |
 | `Dispatch` | supported | queued work runs on the virtual clock |  |
 | `Foundation` | supported | deterministic subset (dates, UUIDs, data, JSON, decimals, units, formatters, localization defaults); no network and an empty disk |  |
-| `MapKit` | unsupported | maps render as placeholders | `Map`, `Marker`, `Annotation`, `MapPolyline`, `MapCameraPosition`, `MKCoordinateRegion`, `MKCoordinateSpan`, `CLLocationCoordinate2D`, `mapStyle`, `mapControls` |
+| `MapKit` | partial | maps render as placeholders; regions and camera positions are values | `Map`, `Marker`, `Annotation`, `MapPolyline`, `MKMapItem`, `MKPlacemark`, `MKLocalSearch`, `MKDirections`, `MKRoute`, `mapStyle`, `mapControls` |
 | `OSLog` | supported | log calls are accepted and do nothing |  |
 | `Observation` | supported | @Observable and @Bindable are supported |  |
 | `PhotosUI` | partial | `PhotosPicker` is drawn; there is no photo library, so nothing is picked | `PHPickerViewController`, `LivePhotoView` |
@@ -30,12 +30,13 @@ Symbols of unsupported modules listed as stubs render as labelled placeholders o
 | `Synchronization` | partial | `Mutex` runs its closure; atomics are not modelled | `Atomic`, `AtomicLazyReference` |
 | `UIKit` | partial | the values SwiftUI code takes from it (colors, fonts, images, the device, the application, the pasteboard) work; UIKit views are not rendered | `UIView`, `UIViewController`, `UIHostingController`, `UIActivityViewController`, `UIViewRepresentable`, `UIViewControllerRepresentable` |
 | `WebKit` | unsupported | web content is not rendered | `WebView`, `WKWebView` |
+| `WidgetKit` | partial | a widget is drawn in the size of its family, from the first entry of its timeline; controls and Live Activities are not modelled | `ControlCenter`, `DynamicIsland` |
 | `os` | supported | log calls are accepted and do nothing; locks run their closure |  |
 
 ## Views
-80 views, shapes and view protocols:
+82 views, shapes and view protocols:
 
-- `AngularGradient`, `AnyShape`, `AnyView`, `AsyncImage`, `AxisGridLine`, `AxisMarks`, `AxisTick`, `AxisValueLabel`
+- `AccessoryWidgetBackground`, `AngularGradient`, `AnyShape`, `AnyView`, `AsyncImage`, `AxisGridLine`, `AxisMarks`, `AxisTick`, `AxisValueLabel`
 - `Button`
 - `Canvas`, `Capsule`, `Chart`, `Circle`, `Color`, `ColorPicker`, `ContainerRelativeShape`, `ContentUnavailableView`, `ControlGroup`
 - `DatePicker`, `DisclosureGroup`, `Divider`
@@ -46,7 +47,7 @@ Symbols of unsupported modules listed as stubs render as labelled placeholders o
 - `Image`, `InsettableShape`
 - `KeyframeAnimator`
 - `Label`, `LabeledContent`, `LazyHGrid`, `LazyHStack`, `LazyVGrid`, `LazyVStack`, `LinearGradient`, `Link`, `List`
-- `Material`, `Menu`
+- `Material`, `Menu`, `MeshGradient`
 - `NavigationLink`, `NavigationSplitView`, `NavigationStack`, `NavigationView`
 - `PhaseAnimator`, `PhotosPicker`, `Picker`, `ProgressView`
 - `RadialGradient`, `Rectangle`, `RoundedRectangle`
@@ -57,28 +58,29 @@ Symbols of unsupported modules listed as stubs render as labelled placeholders o
 - `ZStack`
 
 ## Modifiers
-235 modifiers:
+353 modifiers:
 
-- `accessibilityAction`, `accessibilityAddTraits`, `accessibilityElement`, `accessibilityHidden`, `accessibilityHint`, `accessibilityIdentifier`, `accessibilityLabel`, `accessibilityRemoveTraits`, `accessibilitySortPriority`, `accessibilityValue`, `alert`, `alignmentGuide`, `allowsHitTesting`, `allowsTightening`, `anchorPreference`, `animation`, `aspectRatio`, `autocorrectionDisabled`
-- `background`, `backgroundExtensionEffect`, `backgroundPreferenceValue`, `backgroundStyle`, `badge`, `blendMode`, `blur`, `bold`, `border`, `brightness`, `buttonBorderShape`, `buttonStyle`
-- `chartBackground`, `chartForegroundStyleScale`, `chartLegend`, `chartOverlay`, `chartPlotStyle`, `chartScrollableAxes`, `chartXAxis`, `chartXAxisLabel`, `chartXScale`, `chartXSelection`, `chartYAxis`, `chartYAxisLabel`, `chartYScale`, `clipShape`, `clipped`, `colorInvert`, `colorMultiply`, `compositingGroup`, `confirmationDialog`, `containerRelativeFrame`, `containerShape`, `contentMargins`, `contentShape`, `contentTransition`, `contextMenu`, `contrast`, `controlSize`, `coordinateSpace`, `cornerRadius`
-- `datePickerStyle`, `defaultScrollAnchor`, `deleteDisabled`, `disabled`, `draggable`, `drawingGroup`, `dropDestination`, `dynamicTypeSize`
-- `environment`, `environmentObject`
-- `fixedSize`, `flipsForRightToLeftLayoutDirection`, `focused`, `font`, `fontDesign`, `fontWeight`, `fontWidth`, `foregroundColor`, `foregroundStyle`, `formStyle`, `frame`, `fullScreenCover`
-- `gaugeStyle`, `gesture`, `glassEffect`, `glassEffectID`, `grayscale`, `gridCellAnchor`, `gridCellColumns`, `gridCellUnsizedAxes`, `gridColumnAlignment`
-- `help`, `hidden`, `highPriorityGesture`, `hueRotation`
-- `id`, `ignoresSafeArea`, `imageScale`, `indexViewStyle`, `interactiveDismissDisabled`, `italic`
-- `kerning`, `keyboardType`, `keyframeAnimator`
+- `accentColor`, `accessibility`, `accessibilityAction`, `accessibilityActions`, `accessibilityActivationPoint`, `accessibilityAddTraits`, `accessibilityAdjustableAction`, `accessibilityChildren`, `accessibilityCustomContent`, `accessibilityDirectTouch`, `accessibilityElement`, `accessibilityFocused`, `accessibilityHeading`, `accessibilityHidden`, `accessibilityHint`, `accessibilityIdentifier`, `accessibilityIgnoresInvertColors`, `accessibilityInputLabels`, `accessibilityLabel`, `accessibilityLabeledPair`, `accessibilityLinkedGroup`, `accessibilityRemoveTraits`, `accessibilityRepresentation`, `accessibilityRespondsToUserInteraction`, `accessibilityRotor`, `accessibilityScrollAction`, `accessibilityShowsLargeContentViewer`, `accessibilitySortPriority`, `accessibilityTextContentType`, `accessibilityValue`, `accessibilityZoomAction`, `actionSheet`, `activityBackgroundTint`, `activitySystemActionForegroundColor`, `alert`, `alignmentGuide`, `allowedDynamicRange`, `allowsHitTesting`, `allowsTightening`, `anchorPreference`, `animation`, `appStoreOverlay`, `aspectRatio`, `autocapitalization`, `autocorrectionDisabled`
+- `background`, `backgroundExtensionEffect`, `backgroundPreferenceValue`, `backgroundStyle`, `badge`, `blendMode`, `blur`, `bold`, `border`, `brightness`, `buttonBorderShape`, `buttonRepeatBehavior`, `buttonStyle`
+- `chartBackground`, `chartForegroundStyleScale`, `chartLegend`, `chartOverlay`, `chartPlotStyle`, `chartScrollableAxes`, `chartXAxis`, `chartXAxisLabel`, `chartXScale`, `chartXSelection`, `chartYAxis`, `chartYAxisLabel`, `chartYScale`, `clipShape`, `clipped`, `colorInvert`, `colorMultiply`, `colorScheme`, `compositingGroup`, `confirmationDialog`, `containerBackground`, `containerRelativeFrame`, `containerShape`, `contentMargins`, `contentShape`, `contentTransition`, `contextMenu`, `contrast`, `controlSize`, `coordinateSpace`, `cornerRadius`
+- `datePickerStyle`, `defaultAppStorage`, `defaultFocus`, `defaultHoverEffect`, `defaultScrollAnchor`, `defersSystemGestures`, `deleteDisabled`, `dialogIcon`, `disableAutocorrection`, `disabled`, `draggable`, `drawingGroup`, `dropDestination`, `dynamicTypeSize`
+- `edgesIgnoringSafeArea`, `environment`, `environmentObject`
+- `fileExporter`, `fileImporter`, `fileMover`, `findDisabled`, `findNavigator`, `fixedSize`, `flipsForRightToLeftLayoutDirection`, `focusEffectDisabled`, `focusScope`, `focusSection`, `focusable`, `focused`, `focusedSceneValue`, `focusedValue`, `font`, `fontDesign`, `fontWeight`, `fontWidth`, `foregroundColor`, `foregroundStyle`, `formStyle`, `frame`, `fullScreenCover`
+- `gaugeStyle`, `geometryGroup`, `gesture`, `glassEffect`, `glassEffectID`, `grayscale`, `gridCellAnchor`, `gridCellColumns`, `gridCellUnsizedAxes`, `gridColumnAlignment`
+- `handlesExternalEvents`, `headerProminence`, `help`, `hidden`, `highPriorityGesture`, `hoverEffect`, `hoverEffectDisabled`, `hueRotation`
+- `id`, `ignoresSafeArea`, `imagePlaygroundSheet`, `imageScale`, `indexViewStyle`, `interactiveDismissDisabled`, `invalidatableContent`, `italic`
+- `kerning`, `keyboardShortcut`, `keyboardType`, `keyframeAnimator`
 - `labelStyle`, `labelsHidden`, `layoutPriority`, `layoutValue`, `lineLimit`, `lineSpacing`, `listRowBackground`, `listRowInsets`, `listRowSeparator`, `listRowSeparatorTint`, `listRowSpacing`, `listSectionSeparator`, `listSectionSpacing`, `listStyle`, `luminanceToAlpha`
-- `mask`, `matchedGeometryEffect`, `menuStyle`, `minimumScaleFactor`, `modelContainer`, `modelContext`, `modifier`, `monospaced`, `monospacedDigit`, `moveDisabled`, `multilineTextAlignment`
-- `navigationBarBackButtonHidden`, `navigationBarHidden`, `navigationBarTitle`, `navigationBarTitleDisplayMode`, `navigationDestination`, `navigationSubtitle`, `navigationTitle`, `navigationViewStyle`
-- `offset`, `onAppear`, `onChange`, `onDelete`, `onDisappear`, `onDrag`, `onDrop`, `onLongPressGesture`, `onMove`, `onOpenURL`, `onPreferenceChange`, `onReceive`, `onSubmit`, `onTapGesture`, `opacity`, `overlay`, `overlayPreferenceValue`
-- `padding`, `phaseAnimator`, `photosPicker`, `photosPickerAccessoryVisibility`, `photosPickerDisabledCapabilities`, `photosPickerStyle`, `pickerStyle`, `popover`, `position`, `preference`, `preferredColorScheme`, `presentationBackground`, `presentationCornerRadius`, `presentationDetents`, `presentationDragIndicator`, `previewDevice`, `previewDisplayName`, `previewLayout`, `progressViewStyle`, `projectionEffect`
-- `redacted`, `refreshable`, `rotation3DEffect`, `rotationEffect`
-- `safeAreaInset`, `safeAreaPadding`, `saturation`, `scaleEffect`, `scaledToFill`, `scaledToFit`, `scrollClipDisabled`, `scrollContentBackground`, `scrollDisabled`, `scrollDismissesKeyboard`, `scrollEdgeEffectStyle`, `scrollIndicators`, `scrollPosition`, `scrollTarget`, `scrollTargetBehavior`, `scrollTargetLayout`, `searchSuggestions`, `searchable`, `sensoryFeedback`, `shadow`, `sheet`, `simultaneousGesture`, `strikethrough`, `submitLabel`, `swipeActions`, `symbolEffect`, `symbolEffectsRemoved`, `symbolRenderingMode`, `symbolVariant`
-- `tabBarMinimizeBehavior`, `tabItem`, `tabViewStyle`, `tag`, `task`, `textCase`, `textContentType`, `textFieldStyle`, `textInputAutocapitalization`, `textSelection`, `tint`, `toggleStyle`, `toolbar`, `toolbarBackground`, `toolbarColorScheme`, `toolbarRole`, `toolbarTitleDisplayMode`, `tracking`, `transformAnchorPreference`, `transformEffect`, `transformEnvironment`, `transformPreference`, `transition`, `truncationMode`
-- `underline`, `unredacted`
+- `manageSubscriptionsSheet`, `mask`, `matchedGeometryEffect`, `matchedTransitionSource`, `menuActionDismissBehavior`, `menuIndicator`, `menuOrder`, `menuStyle`, `minimumScaleFactor`, `modelContainer`, `modelContext`, `modifier`, `monospaced`, `monospacedDigit`, `moveDisabled`, `multilineTextAlignment`
+- `navigationBarBackButtonHidden`, `navigationBarHidden`, `navigationBarItems`, `navigationBarTitle`, `navigationBarTitleDisplayMode`, `navigationDestination`, `navigationSplitViewColumnWidth`, `navigationSplitViewStyle`, `navigationSubtitle`, `navigationTitle`, `navigationTransition`, `navigationViewStyle`
+- `offerCodeRedemption`, `offset`, `onAppear`, `onChange`, `onContinueUserActivity`, `onContinuousHover`, `onDelete`, `onDisappear`, `onDrag`, `onDrop`, `onExitCommand`, `onGeometryChange`, `onHover`, `onInAppPurchaseCompletion`, `onInAppPurchaseStart`, `onKeyPress`, `onLongPressGesture`, `onMove`, `onMoveCommand`, `onOpenURL`, `onPlayPauseCommand`, `onPreferenceChange`, `onReceive`, `onScrollGeometryChange`, `onScrollPhaseChange`, `onScrollVisibilityChange`, `onSubmit`, `onTapGesture`, `opacity`, `overlay`, `overlayPreferenceValue`
+- `padding`, `persistentSystemOverlays`, `phaseAnimator`, `photosPicker`, `photosPickerAccessoryVisibility`, `photosPickerDisabledCapabilities`, `photosPickerStyle`, `pickerStyle`, `popover`, `position`, `preference`, `preferredColorScheme`, `prefersDefaultFocus`, `presentationBackground`, `presentationBackgroundInteraction`, `presentationCompactAdaptation`, `presentationContentInteraction`, `presentationCornerRadius`, `presentationDetents`, `presentationDragIndicator`, `presentationSizing`, `previewContext`, `previewDevice`, `previewDisplayName`, `previewInterfaceOrientation`, `previewLayout`, `privacySensitive`, `progressViewStyle`, `projectionEffect`
+- `redacted`, `refreshable`, `refundRequestSheet`, `replaceDisabled`, `rotation3DEffect`, `rotationEffect`
+- `safeAreaInset`, `safeAreaPadding`, `saturation`, `scaleEffect`, `scaledToFill`, `scaledToFit`, `scrollBounceBehavior`, `scrollClipDisabled`, `scrollContentBackground`, `scrollDisabled`, `scrollDismissesKeyboard`, `scrollEdgeEffectStyle`, `scrollIndicators`, `scrollIndicatorsFlash`, `scrollPosition`, `scrollTarget`, `scrollTargetBehavior`, `scrollTargetLayout`, `scrollTransition`, `searchCompletion`, `searchFocused`, `searchPresentationToolbarBehavior`, `searchScopes`, `searchSuggestions`, `searchable`, `selectionDisabled`, `sensoryFeedback`, `shadow`, `sheet`, `simultaneousGesture`, `speechAdjustedPitch`, `speechAlwaysIncludesPunctuation`, `speechAnnouncementsQueued`, `speechSpellsOutCharacters`, `springLoadingBehavior`, `statusBar`, `statusBarHidden`, `strikethrough`, `submitLabel`, `swipeActions`, `symbolEffect`, `symbolEffectsRemoved`, `symbolRenderingMode`, `symbolVariant`
+- `tabBarMinimizeBehavior`, `tabItem`, `tabViewStyle`, `tag`, `task`, `textCase`, `textContentType`, `textEditorStyle`, `textFieldStyle`, `textInputAutocapitalization`, `textSelection`, `tint`, `toggleStyle`, `toolbar`, `toolbarBackground`, `toolbarBackgroundVisibility`, `toolbarColorScheme`, `toolbarRole`, `toolbarTitleDisplayMode`, `toolbarVisibility`, `tracking`, `transaction`, `transformAnchorPreference`, `transformEffect`, `transformEnvironment`, `transformPreference`, `transition`, `translationPresentation`, `truncationMode`, `typesettingLanguage`
+- `underline`, `unredacted`, `userActivity`
 - `visualEffect`
+- `widgetAccentable`, `widgetAccentedRenderingMode`, `widgetCurvesContent`, `widgetLabel`, `widgetURL`, `writingToolsBehavior`
 - `zIndex`
 
 ## Devices
@@ -94,4 +96,4 @@ Measurements and sources: [device profiles](devices.md).
 | `iphone-air` | iPhone Air | 420 × 912 | @3x | dynamic-island | `ios26` |
 
 ## SF Symbols
-1359 names are drawn with open-source glyphs: [SF Symbols coverage](symbols.md).
+1428 names are drawn with open-source glyphs: [SF Symbols coverage](symbols.md).

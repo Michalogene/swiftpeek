@@ -12,6 +12,7 @@ publish.workspace = true
 swiftpeek-syntax.workspace = true
 swiftpeek-index.workspace = true
 swiftpeek-api.workspace = true
+qrcodegen.workspace = true
 
 [dev-dependencies]
 insta.workspace = true

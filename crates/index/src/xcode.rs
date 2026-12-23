@@ -23,7 +23,7 @@ pub(crate) struct XcodeTarget {
     pub(crate) sources: Vec<PathBuf>,
     /// Synchronized folders (absolute) and the files excluded from this target in them.
     pub(crate) synced: Vec<(PathBuf, Vec<PathBuf>)>,
-    /// Files and folders of the Resources build phase (absolute).
+    /// Files and folders of the Resources build phase, and the `Info.plist` (absolute).
     pub(crate) resources: Vec<PathBuf>,
     /// Names of the targets of this project it depends on.
     pub(crate) deps: Vec<String>,
@@ -162,6 +162,24 @@ pub(crate) fn parse(text: &str, project_dir: &Path) -> Option<XcodeProject> {
                         target.resources.push(path);
                     }
                 }
+            }
+        }
+        // `INFOPLIST_FILE` of the first configuration (Debug): the product's `Info.plist`.
+        if let Some(rel) = t
+            .str("buildConfigurationList")
+            .and_then(obj)
+            .and_then(|l| l.strs("buildConfigurations").first().copied())
+            .and_then(obj)
+            .and_then(|c| c.get("buildSettings"))
+            .and_then(|s| s.str("INFOPLIST_FILE"))
+        {
+            let rel = rel
+                .trim_start_matches("$(SRCROOT)/")
+                .trim_start_matches("$(PROJECT_DIR)/");
+            if !rel.contains("$(") {
+                target
+                    .resources
+                    .push(crate::scope::normalize(&base.join(rel)));
             }
         }
         for g in t.strs("fileSystemSynchronizedGroups") {

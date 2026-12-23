@@ -1,0 +1,17 @@
+---
+source: crates/runtime/tests/agent_code.rs
+expression: "report(\"held-out\")"
+---
+BirdingOnboarding: clean
+BoardingPass: clean
+CardControls: clean
+ClinicIntake: clean
+InvoiceEditor: clean
+LibraryCatalog: clean
+MetroLineGuide: clean
+ParkingFinder: 
+  runtime.stubbed: `Map` (MapKit) is not supported; it renders as a placeholder.
+ProPaywall: clean
+RunSplits: clean
+SeatPicker: clean
+SolarDashboard: clean

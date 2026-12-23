@@ -8,7 +8,7 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | device | system | previews | views | exact | text | drift | accepted | missing-swiftpeek | missing-simulator | offscreen |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `iphone-17-pro-max` | iOS 26.2 · SwiftPeek conformance iphone-17-pro-max · Xcode 26.3 | 59 | 383 | 234 | 127 | 0 | 22 | 0 | 0 | 0 |
+| `iphone-17-pro-max` | iOS 26.2 · SwiftPeek conformance iphone-17-pro-max · Xcode 26.3 | 59 | 383 | 239 | 129 | 0 | 15 | 0 | 0 | 0 |
 
 ## iPhone 17 Pro Max (`iphone-17-pro-max`)
 
@@ -232,12 +232,10 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `second-equal` | accepted · text | 231 419.67 182.33×42.33 | 250.5 419.5 151×42.33 | -19.5 | 0.17 | 31.33 | 0 |
+| `second-equal` | text | 249.67 419.67 149.67×42.33 | 250.5 419.5 151×42.33 | -0.83 | 0.17 | -1.33 | 0 |
 | `second-priority` | text | 195 493 217.67×20.33 | 197.83 492.83 219.33×20.33 | -2.83 | 0.17 | -1.67 | 0 |
 | `truncated-row` | text | 77.33 544.33 285.33×20.33 | 75.5 544.17 289×20.33 | 1.83 | 0.17 | -3.67 | 0 |
 | `kept` | text | 328 544.33 34.67×20.33 | 329.17 544.17 35.33×20.33 | -1.17 | 0.17 | -0.67 | 0 |
-
-- Accepted (`second-equal`): the two 17 pt texts' ideal widths differ in Inter and SF Pro, so the HStack offers its 400 pt (Pro Max) or 380 pt (Air) to them in another order and they wrap at other widths
 
 #### layout/L18_Effects.swift #0
 
@@ -403,16 +401,8 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `large-title` | accepted · text | 20.67 402 139.33×37 | 32.5 401.83 139.67×37 | -11.83 | 0.17 | -0.33 | 0 |
-| `headline` | accepted · text | 20.67 447 60×17 | 32.5 446.83 59.67×17 | -11.83 | 0.17 | 0.33 | 0 |
-| `body` | text | 20.67 472 398.67×36 | 32.5 471.83 375×36 | -11.83 | 0.17 | 23.67 | 0 |
-| `symbol` | accepted · text | 20.67 516 18×16.67 | 32.5 515.83 18.33×16.67 | -11.83 | 0.17 | -0.33 | 0 |
-| `footnote` | accepted · text | 46.67 517 50.33×14.33 | 58.83 517 50.67×14.33 | -12.17 | 0 | -0.33 | 0 |
-| `caption2` | accepted · text | 20.67 540.67 51×13.33 | 32.5 540.5 50.67×13.33 | -11.83 | 0.17 | 0.33 | 0 |
-| `fixed` | accepted · text | 20.67 562 79.67×20.33 | 32.5 561.83 81.67×20.33 | -11.83 | 0.17 | -2 | 0 |
-
-- Accepted (`large-title`): the stack is centred and as wide as its widest text; the calibrated Inter widths of its texts still differ from SF Pro's by 1-2 %, so the stack's width and position differ
-- Accepted (`headline`, `symbol`, `footnote`, `caption2`, `fixed`): placed in a stack centred on its Inter text widths (see large-title)
+| `body` | text | 32.33 472 375.67×36 | 32.5 471.83 375×36 | -0.17 | 0.17 | 0.67 | 0 |
+| `fixed` | text | 32.33 562 79.67×20.33 | 32.5 561.83 81.67×20.33 | -0.17 | 0.17 | -2 | 0 |
 
 #### layout/L36_DynamicType.swift #2
 

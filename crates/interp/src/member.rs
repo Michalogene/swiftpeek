@@ -36,6 +36,11 @@ impl Interp {
                 {
                     return Ok(self.type_value(&ty, ctx));
                 }
+                if t.name() == "SFSymbol"
+                    && let Some(v) = self.safe_symbol(name, span, ctx)?
+                {
+                    return Ok(v);
+                }
                 // `AppInfo.version` in `extension Store.AppInfo`: the enclosing scopes of an
                 // extension do not include the type it extends, so a top-level `AppInfo` is
                 // meant.
@@ -144,8 +149,11 @@ impl Interp {
         recv: &Value,
         name: &str,
     ) -> Option<(Rc<TypeDef>, Vec<Member>)> {
-        for ty in self.type_names_of(recv) {
-            if let Some(def) = self.prog.types.get(ty.as_str())
+        // `extension Optional where Wrapped == String { var orEmpty: String }`: optionals are
+        // flattened, any value may be one.
+        let names = self.type_names_of(recv);
+        for ty in names.iter().map(String::as_str).chain(["Optional"]) {
+            if let Some(def) = self.prog.types.get(ty)
                 && !def.declared
                 && let Some(ms) = def.members.get(name)
             {
@@ -317,6 +325,15 @@ impl Interp {
                 def.name
             ),
         ))
+    }
+
+    /// The title of an alert for `error`.
+    pub fn error_description(&mut self, error: &Value) -> String {
+        let ctx = self.file_ctx(crate::program::FileId::default());
+        match self.localized_description(error, Span::default(), &ctx) {
+            Ok(Value::Str(s)) => s.to_string(),
+            _ => String::new(),
+        }
     }
 
     /// `error.localizedDescription`: the `errorDescription` of a `LocalizedError`, else
@@ -688,7 +705,10 @@ impl Interp {
                     if let Some(v) = self.std_static(&def.name, name, span, ctx)? {
                         return Ok(Some(v));
                     }
-                    return Ok(self.native_static(&def.name, name));
+                    if let Some(v) = self.native_static(&def.name, name) {
+                        return Ok(Some(v));
+                    }
+                    return self.protocol_static(&def.name, name, span, ctx);
                 }
                 Ok(None)
             }
@@ -709,10 +729,33 @@ impl Interp {
                 if let Some(v) = self.std_static(n, name, span, ctx)? {
                     return Ok(Some(v));
                 }
-                Ok(self.native_static(n, name))
+                if let Some(v) = self.native_static(n, name) {
+                    return Ok(Some(v));
+                }
+                self.protocol_static(n, name, span, ctx)
             }
             TypeRef::Applied(_) => Ok(None),
         }
+    }
+
+    /// `Color.brand` declared by `extension ShapeStyle where Self == Color`: a static of a
+    /// protocol the system type `ty` conforms to.
+    fn protocol_static(&mut self, ty: &str, name: &str, span: Span, ctx: &Ctx) -> R<Option<Value>> {
+        let defs: Vec<Rc<TypeDef>> = self
+            .api
+            .ancestors(ty)
+            .into_iter()
+            .skip(1)
+            .filter_map(|a| self.prog.types.get(a))
+            .filter(|d| !d.declared && d.statics.contains_key(name))
+            .cloned()
+            .collect();
+        for def in defs {
+            if let Some(v) = self.user_static(&def, name, span, ctx)? {
+                return Ok(Some(v));
+            }
+        }
+        Ok(None)
     }
 
     /// A static member declared in the project for `def` (or an extension of it).

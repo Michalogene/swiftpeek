@@ -1,0 +1,15 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 9943  lines: 253
+nodes: 3132 (2113 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     5  struct LineItem
+    14  enum InvoiceStatus
+    28  struct Invoice
+    72  struct InvoiceEditor
+   223  struct LineItemEditor
+   251  #Preview
+diagnostics: none

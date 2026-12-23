@@ -1,0 +1,509 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(enum SeatTier @5:1
+  (: String CaseIterable Identifiable)
+  (case @6:5 (premium = "Premium") (standard = "Standard") (balcony = "Restricted view"))
+  (var @7:5 id : Self (get self))
+  (var @9:5 price : Decimal
+    (get
+      (switch @10:9 self (case (.premium) (do 89)) (case (.standard) (do 59)) (case (.balcony) (do 32)))))
+  (var @17:5 color : Color
+    (get
+      (switch @18:9 self
+        (case (.premium) (do .purple))
+        (case (.standard) (do .teal))
+        (case (.balcony) (do .orange))))))
+(struct Seat @26:1
+  (: Identifiable Hashable)
+  (let @27:5 row : String)
+  (let @28:5 number : Int)
+  (let @29:5 tier : SeatTier)
+  (let @30:5 isTaken : Bool)
+  (let @31:5 isWheelchair : Bool)
+  (var @32:5 id : String (get (str (\ row) (\ number)))))
+(struct SeatMap @35:1
+  (let @36:5 static rows = (array "A" "B" "C" "D" "E" "F" "G" "H" "J" "K"))
+  (let @37:5 static seatsPerRow = 14)
+  (let @38:5 static aisleAfter : Set<Int> = (array 3 11))
+  (func build @40:5 static
+    (params)
+    ->
+    [[Seat]]
+    (body
+      (var @41:9 generator = (call SeededGenerator (seed: 42)))
+      (return
+        (call
+          (. (call (. rows enumerated)) map)
+          (trailing
+            (closure
+              (params (rowIndex) (row))
+              (call
+                (. (... 1 seatsPerRow) map)
+                (trailing
+                  (closure
+                    (params (number))
+                    (let @44:17 tier : SeatTier = (?: (< rowIndex 3) .premium (?: (< rowIndex 8) .standard .balcony)))
+                    (let @45:17 middle = (call (. (... 4 11) contains) number))
+                    (let @46:17 takenChance = (?: middle 0.55 0.3))
+                    (return
+                      (call Seat
+                        (row: row)
+                        (number: number)
+                        (tier: tier)
+                        (isTaken: (< (call (. Double random) (in: (..< 0 1)) (using: (& generator))) takenChance))
+                        (isWheelchair: (&& (== row "H") (|| (== number 1) (== number seatsPerRow))))))))))))))))
+(struct SeededGenerator @56:1
+  (: RandomNumberGenerator)
+  (var @57:5 private state : UInt64)
+  (init @58:5 (params (seed : UInt64)) (body (= state seed)))
+  (func next @59:5 mutating
+    (params)
+    ->
+    UInt64
+    (body
+      (= state (&+ state 0x9E3779B97F4A7C15))
+      (var @61:9 z = state)
+      (= z (&* (^ z (>> z 30)) 0xBF58476D1CE4E5B9))
+      (= z (&* (^ z (>> z 27)) 0x94D049BB133111EB))
+      (return (^ z (>> z 31))))))
+(struct SeatPicker @70:1
+  (: View)
+  (let @71:5 private seatRows = (call (. SeatMap build)))
+  (let @72:5 private maxSeats = 6)
+  (var @73:5 @State private selected : [Seat] = (array))
+  (var @74:5 @State private limitWarning = false)
+  (var @75:5 @State private zoom : CGFloat = 1)
+  (var @76:5 @State private confirmed = false)
+  (var @78:5 private total : Decimal
+    (get (call (. selected reduce) (. Decimal zero) (trailing (closure (+ $0 (. (. $1 tier) price)))))))
+  (var @80:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call VStack
+                                      (spacing: 0)
+                                      (trailing
+                                        (closure showHeader
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call ScrollView
+                                                    (array .horizontal .vertical)
+                                                    (trailing
+                                                      (closure
+                                                        (call
+                                                          (.
+                                                            (call
+                                                              (.
+                                                                (call
+                                                                  (.
+                                                                    (call VStack
+                                                                      (spacing: 18)
+                                                                      (trailing
+                                                                        (closure stage
+                                                                          (call VStack
+                                                                            (spacing: 6)
+                                                                            (trailing
+                                                                              (closure
+                                                                                (call ForEach seatRows (id: \.first?.row) (trailing (closure (params (row)) (call seatRow row))))))))))
+                                                                    padding)
+                                                                  24)
+                                                                scaleEffect)
+                                                              zoom)
+                                                            frame)
+                                                          (width: (* 600 zoom))
+                                                          (height: (* 480 zoom))))))
+                                                  scrollIndicators)
+                                                .hidden)
+                                              overlay)
+                                            (alignment: .bottomTrailing)
+                                            (trailing (closure zoomControls)))
+                                          legend
+                                          summaryBar)))
+                                    navigationTitle)
+                                  "Choose Seats")
+                                navigationBarTitleDisplayMode)
+                              .inline)
+                            sensoryFeedback)
+                          .selection
+                          (trigger: (. selected count)))
+                        sensoryFeedback)
+                      .warning
+                      (trigger: limitWarning)
+                      (trailing (closure (params (_) (new)) new)))
+                    alert)
+                  (str "Up to " (\ maxSeats) " seats per order")
+                  (isPresented: $limitWarning)
+                  (trailing (closure (call Button "OK" (role: .cancel) (trailing (closure))))))
+                alert)
+              "Seats held for 10 minutes"
+              (isPresented: $confirmed)
+              (trailing (closure (call Button "Continue to payment" (trailing (closure)))))
+              (trailing message:
+                (closure
+                  (call Text
+                    (+
+                      (+ (call (. (call (. selected map) \.id) formatted) (call .list (type: .and))) " · ")
+                      (call (. total formatted) (call .currency (code: "USD")))))))))))))
+  (var @117:5 private showHeader : some View
+    (get
+      (call
+        (.
+          (call HStack
+            (spacing: 12)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (. (call RoundedRectangle (cornerRadius: 8)) fill)
+                              (call LinearGradient (colors: (array .purple .indigo)) (startPoint: .top) (endPoint: .bottom)))
+                            frame)
+                          (width: 44)
+                          (height: 56))
+                        overlay)
+                      (call (. (call Image (systemName: "theatermasks.fill")) foregroundStyle) .white))
+                    accessibilityHidden)
+                  true)
+                (call VStack
+                  (alignment: .leading)
+                  (spacing: 2)
+                  (trailing
+                    (closure
+                      (call (. (call Text "The Lantern Keeper") font) .headline)
+                      (call
+                        (.
+                          (call (. (call Text "Orpheum Theatre · Fri, Jan 16 · 7:30 PM") font) .subheadline)
+                          foregroundStyle)
+                        .secondary))))
+                (call Spacer))))
+          padding))))
+  (var @135:5 private stage : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call (. (call (. (call Text "STAGE") font) (call (. .caption weight) .heavy)) tracking) 6)
+                      foregroundStyle)
+                    .secondary)
+                  frame)
+                (width: 380)
+                (height: 30))
+              background)
+            (call
+              (.
+                (call UnevenRoundedRectangle
+                  (cornerRadii: (call RectangleCornerRadii (bottomLeading: 60) (bottomTrailing: 60))))
+                fill)
+              (call Color .tertiarySystemFill)))
+          accessibilityAddTraits)
+        .isHeader)))
+  (func seatRow @148:5 private
+    (params (_ row : [Seat]))
+    ->
+    some View
+    (body
+      (call HStack
+        (spacing: 4)
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call (. (call Text (?? (. (? (. row first)) row) "")) font) (call (. .caption2 bold)))
+                    foregroundStyle)
+                  .secondary)
+                frame)
+              (width: 16))
+            (call ForEach row
+              (trailing
+                (closure
+                  (params (seat))
+                  (call
+                    (. (call SeatView (seat: seat) (isSelected: (call (. selected contains) seat))) onTapGesture)
+                    (trailing (closure (call toggle seat))))
+                  (if @157:17
+                    (cond (call (. (. SeatMap aisleAfter) contains) (. seat number)))
+                    (then (call (. (. Color clear) frame) (width: 18) (height: 1)))))))
+            (call
+              (.
+                (call
+                  (.
+                    (call (. (call Text (?? (. (? (. row first)) row) "")) font) (call (. .caption2 bold)))
+                    foregroundStyle)
+                  .secondary)
+                frame)
+              (width: 16)))))))
+  (var @168:5 private zoomControls : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call VStack
+                (spacing: 0)
+                (trailing
+                  (closure
+                    (call
+                      (.
+                        (call Button
+                          (trailing
+                            (closure (call withAnimation .snappy (trailing (closure (= zoom (call min (+ zoom 0.25) 1.75)))))))
+                          (trailing label:
+                            (closure (call (. (call Image (systemName: "plus")) frame) (width: 40) (height: 40)))))
+                        accessibilityLabel)
+                      "Zoom in")
+                    (call (. (call Divider) frame) (width: 40))
+                    (call
+                      (.
+                        (call Button
+                          (trailing
+                            (closure (call withAnimation .snappy (trailing (closure (= zoom (call max (- zoom 0.25) 0.75)))))))
+                          (trailing label:
+                            (closure (call (. (call Image (systemName: "minus")) frame) (width: 40) (height: 40)))))
+                        accessibilityLabel)
+                      "Zoom out"))))
+              background)
+            .regularMaterial
+            (in: (call RoundedRectangle (cornerRadius: 10))))
+          padding))))
+  (var @184:5 private legend : some View
+    (get
+      (call
+        (.
+          (call ScrollView .horizontal
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call HStack
+                              (spacing: 16)
+                              (trailing
+                                (closure
+                                  (call ForEach
+                                    (. SeatTier allCases)
+                                    (trailing
+                                      (closure
+                                        (params (tier))
+                                        (call HStack
+                                          (spacing: 6)
+                                          (trailing
+                                            (closure
+                                              (call
+                                                (. (call (. (call RoundedRectangle (cornerRadius: 3)) fill) (. tier color)) frame)
+                                                (width: 14)
+                                                (height: 14))
+                                              (call Text
+                                                (str
+                                                  (\ (. tier rawValue))
+                                                  " "
+                                                  (\
+                                                    (call
+                                                      (. (. tier price) formatted)
+                                                      (call (. (call .currency (code: "USD")) precision) (call .fractionLength 0))))))))))))
+                                  (call HStack
+                                    (spacing: 6)
+                                    (trailing
+                                      (closure
+                                        (call
+                                          (. (call (. (call RoundedRectangle (cornerRadius: 3)) fill) (call Color .systemGray4)) frame)
+                                          (width: 14)
+                                          (height: 14))
+                                        (call Text "Taken")))))))
+                            font)
+                          .caption)
+                        padding)
+                      .horizontal)
+                    padding)
+                  .vertical
+                  10))))
+          scrollIndicators)
+        .hidden)))
+  (var @205:5 private summaryBar : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call HStack
+                    (trailing
+                      (closure
+                        (call VStack
+                          (alignment: .leading)
+                          (spacing: 2)
+                          (trailing
+                            (closure
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call Text
+                                        (?:
+                                          (. selected isEmpty)
+                                          "No seats selected"
+                                          (call (. (call (. selected map) \.id) joined) (separator: ", "))))
+                                      font)
+                                    (call (. .subheadline weight) .semibold))
+                                  lineLimit)
+                                1)
+                              (call
+                                (.
+                                  (call
+                                    (. (call Text total (format: (call .currency (code: "USD")))) font)
+                                    (call (. (call (. .title3 bold)) monospacedDigit)))
+                                  contentTransition)
+                                (call .numericText)))))
+                        (call Spacer)
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (. (call Button "Continue" (trailing (closure (= confirmed true)))) buttonStyle)
+                                  .borderedProminent)
+                                controlSize)
+                              .large)
+                            disabled)
+                          (. selected isEmpty)))))
+                  padding))
+              background)
+            .bar)
+          animation)
+        .snappy
+        (value: selected))))
+  (func toggle @226:5 private
+    (params (_ seat : Seat))
+    (body
+      (guard @227:9 (cond (prefix! (. seat isTaken))) (else (return)))
+      (if @228:9
+        (cond (let? index = (call (. selected firstIndex) (of: seat))))
+        (then (call (. selected remove) (at: index)))
+        (else
+          (if @230:16
+            (cond (>= (. selected count) maxSeats))
+            (then (= limitWarning true))
+            (else (call (. selected append) seat))))))))
+(struct SeatView @238:1
+  (: View)
+  (let @239:5 seat : Seat)
+  (let @240:5 isSelected : Bool)
+  (var @242:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call
+                                                    (.
+                                                      (call UnevenRoundedRectangle
+                                                        (cornerRadii:
+                                                          (call RectangleCornerRadii (topLeading: 8) (bottomLeading: 3) (bottomTrailing: 3) (topTrailing: 8))))
+                                                      fill)
+                                                    fill)
+                                                  frame)
+                                                (width: 28)
+                                                (height: 28))
+                                              overlay)
+                                            (trailing
+                                              (closure
+                                                (if @247:17
+                                                  (cond isSelected)
+                                                  (then
+                                                    (call
+                                                      (. (call (. (call Image (systemName: "checkmark")) font) (call (. .caption bold))) foregroundStyle)
+                                                      .white))
+                                                  (else
+                                                    (if @249:24
+                                                      (cond (. seat isWheelchair))
+                                                      (then
+                                                        (call (. (call (. (call Image (systemName: "figure.roll")) font) .caption2) foregroundStyle) .white))))))))
+                                          overlay)
+                                        (call
+                                          (.
+                                            (call UnevenRoundedRectangle
+                                              (cornerRadii:
+                                                (call RectangleCornerRadii (topLeading: 8) (bottomLeading: 3) (bottomTrailing: 3) (topTrailing: 8))))
+                                            strokeBorder)
+                                          (?: isSelected (. Color primary) .clear)
+                                          (lineWidth: 2)))
+                                      scaleEffect)
+                                    (?: isSelected 1.1 1))
+                                  animation)
+                                (call .spring (duration: 0.25))
+                                (value: isSelected))
+                              contentShape)
+                            (call Rectangle))
+                          accessibilityElement))
+                      accessibilityLabel)
+                    (str "Row "
+                      (\ (. seat row))
+                      ", seat "
+                      (\ (. seat number))
+                      ", "
+                      (\ (. (. seat tier) rawValue))
+                      (\ (?: (. seat isWheelchair) ", wheelchair space" ""))))
+                  accessibilityValue)
+                (?:
+                  (. seat isTaken)
+                  "Unavailable"
+                  (?: isSelected "Selected"
+                    (call (. (. (. seat tier) price) formatted) (call .currency (code: "USD"))))))
+              accessibilityAddTraits)
+            (?: (. seat isTaken) (array) .isButton))
+          accessibilityAddTraits)
+        (?: isSelected .isSelected (array)))))
+  (var @267:5 private fill : Color
+    (get
+      (if @268:9 (cond (. seat isTaken)) (then (return (call Color .systemGray4))))
+      (return (?: isSelected (. (. seat tier) color) (call (. (. (. seat tier) color) opacity) 0.55))))))
+(#Preview (trailing (closure (call SeatPicker))))

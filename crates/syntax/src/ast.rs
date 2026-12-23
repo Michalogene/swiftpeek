@@ -860,7 +860,7 @@ pub enum ExprKind {
     Str(StringLit),
     /// Regex literal as written.
     Regex(String),
-    /// `#file`, `#line`, `#function`, … as written.
+    /// `#file`, `#line`, `#selector(Self.tap)`, … as written.
     MagicLiteral(String),
     /// `[a, b]`.
     Array(Vec<Expr>),
@@ -1038,6 +1038,9 @@ pub struct Closure {
     pub captures: Vec<Capture>,
     /// Explicit parameters; `None` when the closure uses `$0`-style or no parameters.
     pub params: Option<Vec<Param>>,
+    /// Without explicit parameters: how many the body names (`$0`: 1, `$1`: 2), closures
+    /// inside it left out.
+    pub shorthand: u8,
     /// Effects.
     pub effects: Effects,
     /// Explicit result type.

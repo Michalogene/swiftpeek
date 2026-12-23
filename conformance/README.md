@@ -73,6 +73,23 @@ dark: what iOS really draws, to judge SwiftPeek by eye beyond frames (Stage 20a)
 screens written to ask the Simulator a question. The images contain Apple's fonts and symbols:
 **never commit them**.
 
+| Probe | Question |
+|---|---|
+| `ProbeBars` | Widths and corners of chart bars on numbers, dates and categories; places of the axis labels |
+| `ProbeButtons` | The color of a button's label and fill when a style is set outside it; button toggles |
+| `ProbeCharts` | Axis values and labels, annotations, curves |
+| `ProbeOrphans` | When the word before a lone last word goes down with it |
+| `ProbeParagraphs` | The same in paragraphs of three lines or more |
+| `ProbeRows` | Labels, pickers, separators, disabled controls and headers in a list |
+| `ProbeSections` | What modifiers on a whole `Section` do |
+| `ProbeShapes` | Shapes in rows, chains of shape modifiers, boolean operations, meshes |
+| `ProbeTexts` | Dates, durations, slanted text and font designs |
+| `ProbeTicks` | The values an automatic axis chooses, by range and by height |
+| `ProbeWraps` | Short last lines, and the proposal the children of stacks get |
+
+The first application of a simulator that has just started is slow to show: the tool waits longer for it,
+and rejects a screen whose application is not running.
+
 ## Recording references
 
 Commit a run's `iphone-16-pro.json` and `iphone-se-3.json` in `fixtures/conformance/`. The

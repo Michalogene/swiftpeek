@@ -1,0 +1,499 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(enum MerchantCategory @5:1
+  (: String CaseIterable Identifiable)
+  (case @6:5 (gambling = "Gambling"))
+  (case @7:5 (alcohol = "Bars & liquor"))
+  (case @8:5 (gaming = "In-game purchases"))
+  (case @9:5 (travel = "Travel & airlines"))
+  (case @10:5 (subscriptions = "Subscriptions"))
+  (var @11:5 id : String (get rawValue))
+  (var @13:5 symbol : String
+    (get
+      (switch @14:9 self
+        (case (.gambling) (do "suit.club.fill"))
+        (case (.alcohol) (do "wineglass.fill"))
+        (case (.gaming) (do "gamecontroller.fill"))
+        (case (.travel) (do "airplane"))
+        (case (.subscriptions) (do "repeat"))))))
+(struct CardSettings @24:1
+  (: Equatable)
+  (var @25:5 isFrozen = false)
+  (var @26:5 onlinePayments = true)
+  (var @27:5 contactless = true)
+  (var @28:5 atmWithdrawals = true)
+  (var @29:5 international = false)
+  (var @30:5 monthlyLimit : Double = 2500)
+  (var @31:5 blocked : Set<MerchantCategory> = (array .gambling))
+  (var @32:5 notifyAbove : Double = 100))
+(struct PaymentCard @35:1
+  (let @36:5 holder : String)
+  (let @37:5 last4 : String)
+  (let @38:5 fullNumber : String)
+  (let @39:5 expiry : String)
+  (let @40:5 cvv : String)
+  (let @41:5 network : String)
+  (var @42:5 spentThisMonth : Double)
+  (let @44:5 static sample =
+    (call PaymentCard
+      (holder: "JORDAN ELLIS")
+      (last4: "4821")
+      (fullNumber: "5412 7534 9910 4821")
+      (expiry: "09/29")
+      (cvv: "317")
+      (network: "Debit")
+      (spentThisMonth: 1384.20))))
+(class CardControlsModel @48:1 @MainActor @Observable final
+  (var @51:5 card = (. PaymentCard sample))
+  (var @52:5 settings = (call CardSettings))
+  (var @53:5 isRevealed = false)
+  (var @54:5 isSaving = false)
+  (var @55:5 toast : String?)
+  (var @57:5 private hideTask : Task<Void, Never>?)
+  (var @59:5 limitUsage : Double
+    (get (call min 1 (/ (. card spentThisMonth) (call max (. settings monthlyLimit) 1)))))
+  (func toggleFreeze @61:5
+    (params)
+    (body
+      (call (. (. settings isFrozen) toggle))
+      (if @63:9 (cond (. settings isFrozen)) (then (= isRevealed false)))
+      (= toast (?: (. settings isFrozen) "Card frozen. New payments will be declined." "Card unfrozen."))))
+  (func reveal @67:5
+    (params)
+    (body
+      (= isRevealed true)
+      (call (. (? hideTask) cancel))
+      (= hideTask
+        (call Task
+          (trailing
+            (closure
+              (try? (await (call (. Task sleep) (for: (call .seconds 15)))))
+              (guard @72:13 (cond (prefix! (. Task isCancelled))) (else (return)))
+              (= isRevealed false)))))))
+  (func persist @77:5
+    (params)
+    async
+    (body
+      (= isSaving true)
+      (try? (await (call (. Task sleep) (for: (call .milliseconds 600)))))
+      (= isSaving false))))
+(struct CardControls @86:1
+  (: View)
+  (var @87:5 @State private model = (call CardControlsModel))
+  (var @88:5 @State private confirmReveal = false)
+  (var @89:5 @State private confirmReplace = false)
+  (var @91:5 body : some View
+    (get
+      (var @92:9 @Bindable model = model)
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call List
+                                              (trailing
+                                                (closure
+                                                  (call Section
+                                                    (trailing
+                                                      (closure
+                                                        (call
+                                                          (.
+                                                            (call
+                                                              (.
+                                                                (call CardFace
+                                                                  (card: (. model card))
+                                                                  (isFrozen: (. (. model settings) isFrozen))
+                                                                  (isRevealed: (. model isRevealed)))
+                                                                listRowInsets)
+                                                              (call EdgeInsets))
+                                                            listRowBackground)
+                                                          (. Color clear))
+                                                        (call
+                                                          (.
+                                                            (call
+                                                              (.
+                                                                (call HStack
+                                                                  (spacing: 12)
+                                                                  (trailing
+                                                                    (closure
+                                                                      (call actionButton
+                                                                        (?: (. (. model settings) isFrozen) "Unfreeze" "Freeze")
+                                                                        (symbol: (?: (. (. model settings) isFrozen) "flame.fill" "snowflake"))
+                                                                        (tint: .cyan)
+                                                                        (trailing (closure (call withAnimation .smooth (trailing (closure (call (. model toggleFreeze))))))))
+                                                                      (call
+                                                                        (.
+                                                                          (call actionButton
+                                                                            (?: (. model isRevealed) "Hide" "Details")
+                                                                            (symbol: (?: (. model isRevealed) "eye.slash" "eye"))
+                                                                            (tint: .indigo)
+                                                                            (trailing
+                                                                              (closure
+                                                                                (if @106:29
+                                                                                  (cond (. model isRevealed))
+                                                                                  (then (= (. model isRevealed) false))
+                                                                                  (else (= confirmReveal true))))))
+                                                                          disabled)
+                                                                        (. (. model settings) isFrozen))
+                                                                      (call actionButton "Replace"
+                                                                        (symbol: "arrow.triangle.2.circlepath")
+                                                                        (tint: .orange)
+                                                                        (trailing (closure (= confirmReplace true)))))))
+                                                                listRowBackground)
+                                                              (. Color clear))
+                                                            listRowInsets)
+                                                          (call EdgeInsets (top: 8) (leading: 0) (bottom: 8) (trailing: 0))))))
+                                                  (call Section
+                                                    (trailing
+                                                      (closure
+                                                        (call VStack
+                                                          (alignment: .leading)
+                                                          (spacing: 8)
+                                                          (trailing
+                                                            (closure
+                                                              (call HStack
+                                                                (trailing
+                                                                  (closure
+                                                                    (call Text "Spent this month")
+                                                                    (call Spacer)
+                                                                    (call
+                                                                      (.
+                                                                        (call Text (. (. model card) spentThisMonth) (format: (call .currency (code: "USD"))))
+                                                                        monospacedDigit)))))
+                                                              (call
+                                                                (. (call ProgressView (value: (. model limitUsage))) tint)
+                                                                (?: (> (. model limitUsage) 0.9) (. Color red) (. Color accentColor)))
+                                                              (call
+                                                                (.
+                                                                  (call
+                                                                    (.
+                                                                      (call Text
+                                                                        (str "Limit "
+                                                                          (\
+                                                                            (call
+                                                                              (. (. (. model settings) monthlyLimit) formatted)
+                                                                              (call (. (call .currency (code: "USD")) precision) (call .fractionLength 0))))))
+                                                                      font)
+                                                                    .caption)
+                                                                  foregroundStyle)
+                                                                .secondary))))
+                                                        (call
+                                                          (.
+                                                            (call Slider
+                                                              (value: (. (. $model settings) monthlyLimit))
+                                                              (in: (... 500 10_000))
+                                                              (step: 250)
+                                                              (trailing (closure (call Text "Monthly limit"))))
+                                                            accessibilityValue)
+                                                          (call (. (. (. model settings) monthlyLimit) formatted) (call .currency (code: "USD"))))))
+                                                    (trailing header: (closure (call Text "Spending limit"))))
+                                                  (call
+                                                    (.
+                                                      (call Section
+                                                        (trailing
+                                                          (closure
+                                                            (call Toggle
+                                                              (isOn: (. (. $model settings) onlinePayments))
+                                                              (trailing (closure (call Label "Online payments" (systemImage: "globe")))))
+                                                            (call Toggle
+                                                              (isOn: (. (. $model settings) contactless))
+                                                              (trailing (closure (call Label "Contactless" (systemImage: "wave.3.right")))))
+                                                            (call Toggle
+                                                              (isOn: (. (. $model settings) atmWithdrawals))
+                                                              (trailing (closure (call Label "ATM withdrawals" (systemImage: "banknote")))))
+                                                            (call Toggle
+                                                              (isOn: (. (. $model settings) international))
+                                                              (trailing (closure (call Label "Use abroad" (systemImage: "airplane.departure")))))))
+                                                        (trailing header: (closure (call Text "Where it works")))
+                                                        (trailing footer:
+                                                          (closure
+                                                            (if @145:21
+                                                              (cond (. (. model settings) international))
+                                                              (then (call Text "No foreign transaction fees. We'll still flag unusual activity."))))))
+                                                      disabled)
+                                                    (. (. model settings) isFrozen))
+                                                  (call
+                                                    (.
+                                                      (call Section "Block merchant categories"
+                                                        (trailing
+                                                          (closure
+                                                            (call ForEach
+                                                              (. MerchantCategory allCases)
+                                                              (trailing
+                                                                (closure
+                                                                  (params (category))
+                                                                  (call
+                                                                    (.
+                                                                      (call Toggle
+                                                                        (isOn:
+                                                                          (call Binding
+                                                                            (get: (closure (call (. (. (. model settings) blocked) contains) category)))
+                                                                            (set:
+                                                                              (closure
+                                                                                (params (isOn))
+                                                                                (if @156:33
+                                                                                  (cond isOn)
+                                                                                  (then (call (. (. (. model settings) blocked) insert) category))
+                                                                                  (else (call (. (. (. model settings) blocked) remove) category)))))))
+                                                                        (trailing (closure (call Label (. category rawValue) (systemImage: (. category symbol))))))
+                                                                      tint)
+                                                                    .red)))))))
+                                                      disabled)
+                                                    (. (. model settings) isFrozen))
+                                                  (call Section "Notifications"
+                                                    (trailing
+                                                      (closure
+                                                        (call Stepper
+                                                          (value: (. (. $model settings) notifyAbove))
+                                                          (in: (... 0 1000))
+                                                          (step: 25)
+                                                          (trailing
+                                                            (closure
+                                                              (call LabeledContent "Alert me above"
+                                                                (value:
+                                                                  (call
+                                                                    (. (. (. model settings) notifyAbove) formatted)
+                                                                    (call (. (call .currency (code: "USD")) precision) (call .fractionLength 0))))))))))))))
+                                            navigationTitle)
+                                          "Card")
+                                        toolbar)
+                                      (trailing (closure (if @174:17 (cond (. model isSaving)) (then (call ProgressView))))))
+                                    task)
+                                  (id: (. model settings))
+                                  (trailing (closure (await (call (. model persist))))))
+                                confirmationDialog)
+                              "Show card details?"
+                              (isPresented: $confirmReveal)
+                              (titleVisibility: .visible)
+                              (trailing
+                                (closure
+                                  (call Button "Show for 15 seconds"
+                                    (trailing (closure (call withAnimation (trailing (closure (call (. model reveal))))))))))
+                              (trailing message: (closure (call Text "Make sure no one is looking at your screen."))))
+                            confirmationDialog)
+                          "Replace this card?"
+                          (isPresented: $confirmReplace)
+                          (titleVisibility: .visible)
+                          (trailing
+                            (closure
+                              (call Button "Report lost or stolen"
+                                (role: .destructive)
+                                (trailing (closure (= (. model toast) "A new card is on its way. This one has been cancelled."))))
+                              (call Button "Damaged card"
+                                (trailing
+                                  (closure (= (. model toast) "Replacement ordered. Keep using this card until it arrives.")))))))
+                        overlay)
+                      (alignment: .bottom)
+                      (trailing
+                        (closure
+                          (if @189:17
+                            (cond (let? toast = (. model toast)))
+                            (then
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call
+                                                    (. (call (. (call (. (call Text toast) font) .subheadline) padding)) frame)
+                                                    (maxWidth: .infinity))
+                                                  background)
+                                                .thinMaterial
+                                                (in: (call RoundedRectangle (cornerRadius: 14))))
+                                              padding))
+                                          transition)
+                                        (call (. (call .move (edge: .bottom)) combined) (with: .opacity)))
+                                      task)
+                                    (id: toast)
+                                    (trailing
+                                      (closure
+                                        (try? (await (call (. Task sleep) (for: (call .seconds 3)))))
+                                        (call withAnimation (trailing (closure (= (. model toast) nil)))))))
+                                  accessibilityAddTraits)
+                                .updatesFrequently))))))
+                    animation)
+                  .snappy
+                  (value: (. model toast)))
+                sensoryFeedback)
+              (call .impact (weight: .medium))
+              (trigger: (. (. model settings) isFrozen))))))))
+  (func actionButton @209:5 private
+    (params (_ title : String) (symbol : String) (tint : Color) (action @escaping : () -> Void))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call Button
+            (action: action)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call VStack
+                                  (spacing: 6)
+                                  (trailing
+                                    (closure
+                                      (call (. (call Image (systemName: symbol)) font) .title3)
+                                      (call (. (call Text title) font) (call (. .caption weight) .medium)))))
+                                frame)
+                              (maxWidth: .infinity))
+                            padding)
+                          .vertical
+                          12)
+                        background)
+                      (call (. tint opacity) 0.15)
+                      (in: (call RoundedRectangle (cornerRadius: 14))))
+                    foregroundStyle)
+                  tint))))
+          buttonStyle)
+        .plain))))
+(struct CardFace @226:1
+  (: View)
+  (let @227:5 card : PaymentCard)
+  (let @228:5 isFrozen : Bool)
+  (let @229:5 isRevealed : Bool)
+  (var @231:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call ZStack
+                                        (alignment: .topLeading)
+                                        (trailing
+                                          (closure
+                                            (call
+                                              (. (call RoundedRectangle (cornerRadius: 20)) fill)
+                                              (call LinearGradient
+                                                (colors:
+                                                  (array
+                                                    (call Color (red: 0.1) (green: 0.12) (blue: 0.2))
+                                                    (call Color (red: 0.25) (green: 0.2) (blue: 0.45))))
+                                                (startPoint: .topLeading)
+                                                (endPoint: .bottomTrailing)))
+                                            (call
+                                              (.
+                                                (call (. (call (. (call Circle) fill) (call (. .white opacity) 0.06)) frame) (width: 260))
+                                                offset)
+                                              (x: 160)
+                                              (y: (prefix- 90)))
+                                            (call
+                                              (.
+                                                (call
+                                                  (.
+                                                    (call VStack
+                                                      (alignment: .leading)
+                                                      (trailing
+                                                        (closure
+                                                          (call HStack
+                                                            (trailing
+                                                              (closure
+                                                                (call (. (call Text "Meridian") font) (call (. .headline italic)))
+                                                                (call Spacer)
+                                                                (call (. (call Text (. card network)) font) (call (. .subheadline weight) .semibold)))))
+                                                          (call Spacer)
+                                                          (call (. (call (. (call Image (systemName: "wave.3.right")) font) .title3) opacity) 0.8)
+                                                          (call
+                                                            (.
+                                                              (call
+                                                                (.
+                                                                  (call Text
+                                                                    (?: isRevealed
+                                                                      (. card fullNumber)
+                                                                      (str "•••• •••• •••• " (\ (. card last4)))))
+                                                                  font)
+                                                                (call (. (call (. .title3 monospaced)) weight) .semibold))
+                                                              contentTransition)
+                                                            (call .numericText))
+                                                          (call HStack
+                                                            (trailing
+                                                              (closure
+                                                                (call (. (call Text (. card holder)) font) (call (. .caption weight) .semibold))
+                                                                (call Spacer)
+                                                                (call (. (call Text (str "EXP " (\ (. card expiry)))) font) (call (. .caption monospaced)))
+                                                                (if @255:21
+                                                                  (cond isRevealed)
+                                                                  (then (call (. (call Text (str "CVV " (\ (. card cvv)))) font) (call (. .caption monospaced)))))))))))
+                                                    foregroundStyle)
+                                                  .white)
+                                                padding)
+                                              20))))
+                                      aspectRatio)
+                                    1.586
+                                    (contentMode: .fit))
+                                  clipShape)
+                                (call RoundedRectangle (cornerRadius: 20)))
+                              overlay)
+                            (trailing
+                              (closure
+                                (if @266:13
+                                  (cond isFrozen)
+                                  (then
+                                    (call
+                                      (.
+                                        (call
+                                          (. (call (. (call RoundedRectangle (cornerRadius: 20)) fill) .ultraThinMaterial) overlay)
+                                          (trailing
+                                            (closure
+                                              (call
+                                                (.
+                                                  (call (. (call Label "Frozen" (systemImage: "snowflake")) font) (call (. .title2 bold)))
+                                                  foregroundStyle)
+                                                .cyan))))
+                                        transition)
+                                      .opacity))))))
+                          shadow)
+                        (color: (call (. .black opacity) 0.25))
+                        (radius: 12)
+                        (y: 8))
+                      padding)
+                    .vertical
+                    8)
+                  accessibilityElement)
+                (children: .ignore))
+              accessibilityLabel)
+            (?: isFrozen
+              (str "Card ending " (\ (. card last4)) ", frozen")
+              (str "Card ending " (\ (. card last4)))))
+          privacySensitive)))))
+(#Preview (trailing (closure (call CardControls))))

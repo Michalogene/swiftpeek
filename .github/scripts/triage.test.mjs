@@ -58,7 +58,8 @@ test("the generated docs give the known names", () => {
   assert.ok(known.size > 1500, `${known.size} names`);
   assert.match(known.get("NavigationStack"), /supported view/);
   assert.match(known.get("sheet"), /supported modifier/);
-  assert.match(known.get("MapKit"), /module is unsupported/);
+  assert.match(known.get("WebKit"), /module is unsupported/);
+  assert.match(known.get("MapKit"), /module is partial/);
   assert.match(known.get("PhotosPicker"), /supported view/);
   assert.match(known.get("Marker"), /stub of `MapKit`/);
   assert.match(known.get("heart.fill"), /Phosphor's `heart`/);

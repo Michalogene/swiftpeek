@@ -259,3 +259,24 @@ func _reducePreference(_ key: Any, _ values: [Any]) -> Any {
     return value
 }
 
+extension Alignment {
+    var horizontal: HorizontalAlignment {
+        switch self {
+        case .leading, .topLeading, .bottomLeading, .leadingFirstTextBaseline: return .leading
+        case .trailing, .topTrailing, .bottomTrailing: return .trailing
+        default: return .center
+        }
+    }
+    var vertical: VerticalAlignment {
+        switch self {
+        case .top, .topLeading, .topTrailing: return .top
+        case .bottom, .bottomLeading, .bottomTrailing: return .bottom
+        case .leadingFirstTextBaseline, .centerFirstTextBaseline: return .firstTextBaseline
+        default: return .center
+        }
+    }
+}
+
+extension EditMode {
+    var isEditing: Bool { self != .inactive }
+}

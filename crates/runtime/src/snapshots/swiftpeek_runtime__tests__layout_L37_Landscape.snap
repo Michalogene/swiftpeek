@@ -30,8 +30,7 @@ LandscapeListView @ 0 0 667×375
                             Row @ 16 83 635×44
                               .padding @ 16 84 97×42.5
                                 Text("First row") #first @ 32 95 65×20.5
-                            .padding @ 16 126.5 635×0.5
-                              Divider @ 32 126.5 619×0.5
+                            Divider @ 32 126.5 619×0.5
                           Row @ 16 127 635×44
                             .padding @ 16 128 122.5×42.5
                               Text("Second row") #second @ 32 139 90.5×20.5

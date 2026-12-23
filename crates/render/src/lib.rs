@@ -28,7 +28,7 @@ pub use crate::affine::Affine;
 pub use crate::effects::ColorMatrix;
 pub use crate::jpeg_io::decode_jpeg;
 pub use crate::png_io::{PngError, decode_png, encode_png, encode_png_compact};
-pub use crate::raster::{rasterize, shape_outline};
+pub use crate::raster::{rasterize, shape_outline, uneven_outline};
 pub use crate::stroke::{Cap, Join, StrokeStyle, stroke_outline, trim_path};
 pub use crate::trig::sin_cos_turns;
 
@@ -229,6 +229,25 @@ pub enum Effect {
     Colors(ColorMatrix),
     /// Keeps the group where these commands are opaque.
     Mask(Vec<Item>),
+    /// Only the shadow of the group: its opacity, blurred, in one color.
+    Shadow {
+        /// Color.
+        color: Color,
+        /// Blur radius in points (SwiftUI's `shadow(radius:)`, like [`Item::Shadow`]).
+        blur: f32,
+        /// Offset x.
+        x: f32,
+        /// Offset y.
+        y: f32,
+    },
+    /// The solid colors of the group become `light` (they keep their opacity) when what is
+    /// already drawn in `area` is dark (the status bar and the home indicator).
+    Contrast {
+        /// What the group stands out from.
+        area: Rect,
+        /// The color over something dark.
+        light: Color,
+    },
 }
 
 /// A path element (absolute coordinates in points).

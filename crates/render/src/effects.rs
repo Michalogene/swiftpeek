@@ -159,6 +159,15 @@ pub(crate) fn color_matrix(data: &mut [u8], m: &ColorMatrix) {
     }
 }
 
+/// Replaces premultiplied pixels by one color with their opacity.
+pub(crate) fn silhouette(data: &mut [u8], color: Color) {
+    let c = color.clamped();
+    for px in data.as_chunks_mut::<4>().0 {
+        let a = f32::from(px[3]) / 255.0 * c.a;
+        *px = [byte(c.r * a), byte(c.g * a), byte(c.b * a), byte(a)];
+    }
+}
+
 /// Multiplies premultiplied pixels by the opacity of `mask` (same size).
 pub(crate) fn mask(data: &mut [u8], mask: &[u8]) {
     for (px, m) in data
@@ -170,6 +179,18 @@ pub(crate) fn mask(data: &mut [u8], mask: &[u8]) {
         let a = u32::from(m[3]);
         *px = px.map(|v| u8::try_from((u32::from(v) * a + 127) / 255).unwrap_or(u8::MAX));
     }
+}
+
+/// The mean luma of opaque pixels, 0 to 1.
+pub(crate) fn luma(data: &[u8]) -> f32 {
+    let (px, _) = data.as_chunks::<4>();
+    let sum: u64 = px
+        .iter()
+        .map(|&[r, g, b, _]| u64::from(r) * 299 + u64::from(g) * 587 + u64::from(b) * 114)
+        .sum();
+    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+    let mean = (sum as f64 / (px.len().max(1) as f64 * 255_000.0)) as f32;
+    mean
 }
 
 /// What a material shows: premultiplied pixels blurred (the picture goes on past its edges

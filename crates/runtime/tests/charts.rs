@@ -79,7 +79,7 @@ let sales = [Sale(day: "Mon", amount: 3), Sale(day: "Tue", amount: 7.5)]
     assert_eq!(m[1].y, Some(ChartValue::Num(7.5)));
     assert_eq!(m[0].fill, color("blue"));
     assert_eq!(m[1].fill, color("green"));
-    assert_eq!(m[0].corner, 4.0);
+    assert_eq!(m[0].corner, Some(4.0));
     assert_eq!(m[0].width, MarkSize::Ratio(0.5));
     assert!(m[0].stacked);
     assert!(c[0].legend.is_empty());

@@ -136,6 +136,25 @@ pub(crate) enum PickerStyle {
     Navigation,
 }
 
+/// The end of a bar a button is at: its label is aligned with that edge of the bar's margins.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum BarSide {
+    Leading,
+    Middle,
+    Trailing,
+}
+
+impl BarSide {
+    /// The leading and trailing insets of a button's label in its frame.
+    pub(crate) fn insets(self) -> (f32, f32) {
+        match self {
+            Self::Leading => (0.0, 8.0),
+            Self::Middle => (4.0, 4.0),
+            Self::Trailing => (8.0, 0.0),
+        }
+    }
+}
+
 /// `toggleStyle`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum ToggleStyle {
@@ -164,6 +183,8 @@ pub(crate) enum LabelStyle {
     /// Icon and title.
     #[default]
     Automatic,
+    /// `.titleAndIcon`: both, also in a bar.
+    TitleAndIcon,
     /// `.titleOnly`.
     TitleOnly,
     /// `.iconOnly`.
@@ -195,6 +216,9 @@ pub(crate) struct Env {
     pub(crate) dynamic_type: DynamicTypeSize,
     pub(crate) font: FontDesc,
     pub(crate) foreground: Option<Fill>,
+    /// The foreground comes from the container (the header of a section is grey), not from
+    /// `foregroundStyle`: buttons keep their tint.
+    pub(crate) quiet_foreground: bool,
     pub(crate) tint: Option<Color>,
     pub(crate) disabled: bool,
     pub(crate) line_limit: Option<usize>,
@@ -203,12 +227,25 @@ pub(crate) struct Env {
     pub(crate) text_align: TextAlign,
     pub(crate) uppercase: Option<bool>,
     pub(crate) tracking: f32,
+    /// `.lineSpacing(_:)`.
+    pub(crate) line_spacing: f32,
     pub(crate) underline: bool,
     pub(crate) strikethrough: bool,
+    /// `headerProminence(.increased)`.
+    pub(crate) prominent_headers: bool,
+    /// Which end of a bar the buttons are at.
+    pub(crate) bar_side: BarSide,
+    /// Inside the content of a `.background(.bar)` or another material: disabled controls are
+    /// fainter there.
+    pub(crate) on_material: bool,
+    /// The colors of the two lines above, when not the text's.
+    pub(crate) line_fills: [Option<Fill>; 2],
     pub(crate) button_style: ButtonStyle,
     pub(crate) capsule_buttons: bool,
     pub(crate) image_scale: f32,
     pub(crate) in_list: bool,
+    /// The place of the section a list is building through other views.
+    pub(crate) section: Option<crate::list::SectionPlace>,
     pub(crate) list_style: ListStyle,
     pub(crate) picker_style: PickerStyle,
     pub(crate) toggle_style: ToggleStyle,
@@ -264,12 +301,22 @@ pub(crate) struct Env {
 }
 
 impl Env {
+    /// Labels show their icon alone: `.iconOnly`, or a bar without a chosen style.
+    pub(crate) fn icon_only(&self) -> bool {
+        match self.label_style {
+            LabelStyle::IconOnly => true,
+            LabelStyle::Automatic => self.in_bar,
+            LabelStyle::TitleAndIcon | LabelStyle::TitleOnly => false,
+        }
+    }
+
     pub(crate) fn new(scheme: Scheme) -> Self {
         Self {
             scheme,
             dynamic_type: DynamicTypeSize::Large,
             font: FontDesc::default(),
             foreground: None,
+            quiet_foreground: false,
             tint: None,
             disabled: false,
             line_limit: None,
@@ -277,12 +324,18 @@ impl Env {
             text_align: TextAlign::Leading,
             uppercase: None,
             tracking: 0.0,
+            line_spacing: 0.0,
             underline: false,
             strikethrough: false,
+            line_fills: [None, None],
+            prominent_headers: false,
+            bar_side: BarSide::Middle,
+            on_material: false,
             button_style: ButtonStyle::Automatic,
             capsule_buttons: false,
             image_scale: 1.0,
             in_list: false,
+            section: None,
             list_style: ListStyle::InsetGrouped,
             picker_style: PickerStyle::Menu,
             toggle_style: ToggleStyle::Switch,
@@ -363,6 +416,7 @@ impl Env {
     pub(crate) fn font_spec(&self) -> swiftpeek_text::FontSpec {
         let mut spec = self.font.spec(self.dynamic_type);
         spec.tracking += self.tracking;
+        spec.line_spacing = self.line_spacing;
         spec
     }
 }
@@ -381,6 +435,35 @@ pub(crate) struct PresentedDestination {
     pub(crate) binding: Value,
     /// The item, for `item:`.
     pub(crate) item: Option<Value>,
+}
+
+/// What a screen asks of the bars around it (`toolbar(_:for:)`, `toolbarBackground`…). The
+/// outermost modifier wins.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct BarOpts {
+    pub(crate) nav: BarLook,
+    pub(crate) tab: BarLook,
+    pub(crate) bottom: BarLook,
+}
+
+/// The look of one bar.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct BarLook {
+    /// `true`: hidden.
+    pub(crate) hidden: Option<bool>,
+    pub(crate) fill: Option<Fill>,
+    /// `toolbarBackground(.visible, …)`.
+    pub(crate) fill_visible: Option<bool>,
+    pub(crate) scheme: Option<Scheme>,
+}
+
+impl BarLook {
+    /// The background to draw behind the bar: a fill made visible.
+    pub(crate) fn background(&self) -> Option<Fill> {
+        self.fill
+            .clone()
+            .filter(|_| self.fill_visible == Some(true))
+    }
 }
 
 /// The navigation stack being built: destinations registered by `navigationDestination`.
@@ -462,7 +545,11 @@ pub(crate) struct Builder<'a> {
     /// `presentationDragIndicator(.visible)` of the sheet being built.
     pub(crate) drag_indicator: bool,
     /// The dates of the chart being built, by the category that shows them.
+    /// The space above the first section of each list, in case a large title is over it.
+    pub(crate) list_tops: Vec<NodeId>,
     pub(crate) chart_dates: Vec<(String, Value)>,
+    /// The unit of the dates of the chart being built (`.value(_, date, unit: .day)`).
+    pub(crate) chart_unit: Option<String>,
     /// `Canvas`es, drawn once laid out.
     pub(crate) canvases: Vec<crate::canvas::PendingCanvas>,
     pub(crate) preferences: crate::preferences::Preferences,
@@ -478,6 +565,16 @@ pub(crate) struct Builder<'a> {
     pub(crate) search: Option<Search>,
     /// `navigationBarBackButtonHidden` on the screen being built.
     pub(crate) back_hidden: bool,
+    /// The charts with annotations, placed after the layout.
+    pub(crate) charts: Vec<crate::chart_plan::Annotated>,
+    /// Inside a widget: the background its view asked for (`containerBackground`).
+    pub(crate) widget_background: Option<Option<NodeId>>,
+    /// What the screen being built asks of its bars.
+    pub(crate) bars: BarOpts,
+    /// `preferredColorScheme` of the window.
+    pub(crate) preferred: Option<Scheme>,
+    /// `statusBarHidden`, `persistentSystemOverlays(.hidden)`.
+    pub(crate) chrome: crate::chrome::Hidden,
     pub(crate) row: RowOpts,
     pub(crate) theme: &'static Theme,
     /// View state kept by the session (navigation, tabs, focus, scroll offsets…).
@@ -577,7 +674,9 @@ impl<'a> Builder<'a> {
             deferred: Vec::new(),
             detent: None,
             drag_indicator: false,
+            list_tops: Vec::new(),
             chart_dates: Vec::new(),
+            chart_unit: None,
             canvases: Vec::new(),
             preferences: crate::preferences::Preferences::default(),
             layouts: BTreeMap::new(),
@@ -588,6 +687,11 @@ impl<'a> Builder<'a> {
             toolbar: Vec::new(),
             search: None,
             back_hidden: false,
+            charts: Vec::new(),
+            widget_background: None,
+            bars: BarOpts::default(),
+            preferred: None,
+            chrome: crate::chrome::Hidden::default(),
             row: RowOpts::default(),
             theme: &IOS18,
             ui,
@@ -854,6 +958,20 @@ impl<'a> Builder<'a> {
                 let shape = self.register_shape(v.clone(), env);
                 vec![self.shape_node(shape, Some(env.foreground_fill()), path, &name)]
             }
+            Value::Struct(_)
+                if self.interp.conforms_to(v, "UIViewRepresentable")
+                    || self.interp.conforms_to(v, "UIViewControllerRepresentable") =>
+            {
+                let name = (self.interp.type_name_of(v))
+                    .map_or_else(|| "UIKit view".to_owned(), |n| n.to_string());
+                self.diag(
+                    "view.unsupported",
+                    Severity::Warning,
+                    Category::Layout,
+                    format!("`{name}` wraps a UIKit view, which is not rendered; it shows a placeholder."),
+                );
+                vec![self.placeholder(&name, env, path)]
+            }
             Value::Struct(_) | Value::Object(_) | Value::Enum(_)
                 if self.interp.is_view_value(v) =>
             {
@@ -904,6 +1022,16 @@ impl<'a> Builder<'a> {
             self.interp.call_closure(v, Vec::new())
         } else {
             v.clone()
+        }
+    }
+
+    /// `SwitchToggleStyle(tint: .red)`, `LinearProgressViewStyle(tint: .orange)`.
+    fn style_tint(&mut self, style: Option<&Value>, e: &mut Env) {
+        if let Some(Value::Native(n)) = style
+            && let Some(tint) = n.arg("tint").cloned()
+            && let Some(c) = self.color_of(&tint, e)
+        {
+            e.tint = Some(c);
         }
     }
 
@@ -1189,6 +1317,10 @@ impl<'a> Builder<'a> {
             },
         );
         n.props.push(("label".to_owned(), quote(label)));
+        // A map goes on under the bars and to the screen edges by itself.
+        if label == "Map" {
+            n.ignores_safe_area = Edges::ALL;
+        }
         self.push(n)
     }
 
@@ -1248,6 +1380,7 @@ impl<'a> Builder<'a> {
                 line_limit: env.line_limit,
                 underline: env.underline,
                 strikethrough: env.strikethrough,
+                line_fills: env.line_fills.clone(),
             }),
         );
         n.props.push((String::new(), quote(&text)));
@@ -1464,15 +1597,28 @@ impl<'a> Builder<'a> {
                 e.tracking += first.as_ref().and_then(number).unwrap_or(0.0);
                 true
             }
+            "lineSpacing" => {
+                e.line_spacing = first.as_ref().and_then(number).unwrap_or(0.0).max(0.0);
+                true
+            }
+            "headerProminence" => {
+                e.prominent_headers = first
+                    .as_ref()
+                    .is_some_and(|v| member_name(Some(v)).as_deref() == Some("increased"));
+                true
+            }
             "underline" => {
                 e.underline = !matches!(first, Some(Value::Bool(false)));
+                e.line_fills[0] = n.arg("color").and_then(|c| self.fill_of(c, env));
                 true
             }
             "strikethrough" => {
                 e.strikethrough = !matches!(first, Some(Value::Bool(false)));
+                e.line_fills[1] = n.arg("color").and_then(|c| self.fill_of(c, env));
                 true
             }
             "foregroundStyle" | "foregroundColor" => {
+                e.quiet_foreground = false;
                 match first.as_ref() {
                     Some(Value::Nil) | None => e.foreground = None,
                     Some(s) => {
@@ -1617,6 +1763,7 @@ impl<'a> Builder<'a> {
                     Some("button") => ToggleStyle::Button,
                     _ => ToggleStyle::Switch,
                 };
+                self.style_tint(first.as_ref(), &mut e);
                 true
             }
             "textFieldStyle" => {
@@ -1629,6 +1776,7 @@ impl<'a> Builder<'a> {
                     Some("circular") => ProgressStyle::Circular,
                     _ => ProgressStyle::Automatic,
                 };
+                self.style_tint(first.as_ref(), &mut e);
                 true
             }
             "gaugeStyle" => {
@@ -1638,6 +1786,7 @@ impl<'a> Builder<'a> {
             }
             "labelStyle" => {
                 e.label_style = match member_name(first.as_ref()).as_deref() {
+                    Some("titleAndIcon") => LabelStyle::TitleAndIcon,
                     Some("titleOnly") => LabelStyle::TitleOnly,
                     Some("iconOnly") => LabelStyle::IconOnly,
                     _ => LabelStyle::Automatic,
@@ -1730,6 +1879,25 @@ impl<'a> Builder<'a> {
                 }
                 true
             }
+            "toolbar"
+            | "toolbarVisibility"
+            | "navigationBarHidden"
+            | "toolbarBackground"
+            | "toolbarBackgroundVisibility"
+            | "toolbarColorScheme"
+                if n.arg("content").is_none() =>
+            {
+                self.bar_options(n, member, env);
+                true
+            }
+            "statusBarHidden" | "statusBar" => {
+                self.chrome.status |= !matches!(first, Some(Value::Bool(false)));
+                true
+            }
+            "persistentSystemOverlays" => {
+                self.chrome.home |= member_name(first.as_ref()).as_deref() == Some("hidden");
+                true
+            }
             "toolbar" => {
                 if let Some(content) = first.as_ref().filter(|f| self.interp.is_lazy_builder(f)) {
                     let content = content.clone();
@@ -1774,13 +1942,31 @@ impl<'a> Builder<'a> {
                 };
                 true
             }
-            "preferredColorScheme" => {
+            "navigationBarItems" => {
+                for (side, placement) in [
+                    ("leading", "navigationBarLeading"),
+                    ("trailing", "navigationBarTrailing"),
+                ] {
+                    if let Some(content) = n.arg(side) {
+                        self.toolbar.push(ToolbarEntry {
+                            placement: placement.to_owned(),
+                            content: content.clone(),
+                            path: format!("{path}|{side}"),
+                        });
+                    }
+                }
+                true
+            }
+            "preferredColorScheme" | "colorScheme" => {
                 if let Some(s) = first.as_ref().and_then(native) {
                     e.scheme = if &*s.member == "dark" {
                         Scheme::Dark
                     } else {
                         Scheme::Light
                     };
+                    if member == "preferredColorScheme" && self.hidden_tab == 0 {
+                        self.preferred.get_or_insert(e.scheme);
+                    }
                 }
                 true
             }
@@ -1924,7 +2110,13 @@ impl<'a> Builder<'a> {
             return kids;
         }
         // Modifiers that change the node they apply to.
-        let kids = self.build(base, env, path);
+        let kids = if member == "background" {
+            let style = first.as_ref().and_then(|s| self.fill_of(s, env));
+            e.on_material = matches!(style, Some(Fill::Material { .. }));
+            self.build(base, &e, path)
+        } else {
+            self.build(base, env, path)
+        };
         match member {
             "resizable" => {
                 for &k in &kids {
@@ -1933,6 +2125,18 @@ impl<'a> Builder<'a> {
                     {
                         node.layout = Kind::Flexible;
                         node.props.push(("resizable".to_owned(), "true".to_owned()));
+                    }
+                }
+                return kids;
+            }
+            // `.interpolation(.none)`: sharp pixels, however large the frame.
+            "interpolation" if member_name(first.as_ref()).as_deref() == Some("none") => {
+                for &k in &kids {
+                    if let Some(Draw::Image { image }) = self.tree.nodes.get(k).map(|n| &n.draw)
+                        && let Some(crate::tree::ImageDraw::Raster { image, .. }) =
+                            self.tree.images.get_mut(*image)
+                    {
+                        *image = crate::views::enlarged(image);
                     }
                 }
                 return kids;
@@ -1990,7 +2194,15 @@ impl<'a> Builder<'a> {
                 }
                 return kids;
             }
-            "rotation" | "inset" | "scale" | "size" | "transform"
+            "rotation"
+            | "inset"
+            | "scale"
+            | "size"
+            | "transform"
+            | "union"
+            | "intersection"
+            | "subtracting"
+            | "symmetricDifference"
                 if kids.iter().any(|&k| self.is_shape(k)) =>
             {
                 let shape = self.register_shape(Value::Native(Rc::new(n.clone())), env);
@@ -2156,6 +2368,19 @@ impl<'a> Builder<'a> {
         let first = n.args.first().map(|(_, a)| a.clone());
         let closure = |key: &str| n.arg(key).filter(|a| matches!(a, Value::Func(_))).cloned();
         let out = match member {
+            // `.accessibility(label:)`, the earlier spelling of `.accessibilityLabel(_:)`.
+            "accessibility" => {
+                let (label, value) = n.args.first()?;
+                let mut chars = label.chars();
+                let head = chars.next()?.to_ascii_uppercase();
+                let member = format!("accessibility{head}{}", chars.as_str());
+                let mut alias = n.clone();
+                alias.args = vec![(Rc::from("value"), value.clone())];
+                return Some(
+                    self.interactive_modifier(&alias, &member, base, env, path)
+                        .unwrap_or_else(|| self.build(base, env, path)),
+                );
+            }
             "accessibilityIdentifier" => {
                 let kids = self.build(base, env, path);
                 if let Some(Value::Str(ident)) = first.as_ref()
@@ -2334,12 +2559,24 @@ impl<'a> Builder<'a> {
                 }
                 kids
             }
-            "sheet" | "fullScreenCover" | "popover" | "alert" | "confirmationDialog" => {
+            "sheet" | "fullScreenCover" | "popover" | "alert" | "confirmationDialog"
+            | "actionSheet" => {
                 let kids = self.build(base, env, path);
                 if self.hidden_tab == 0 {
                     self.collect_presentation(n, member, env, path);
                 }
                 kids
+            }
+            "containerBackground" => self.container_background(n, base, env, path),
+            "previewContext" => {
+                let family = first
+                    .as_ref()
+                    .and_then(native)
+                    .and_then(|c| c.arg("family").cloned())?;
+                let mut container = n.clone();
+                container.args = vec![(Rc::from("family"), family)];
+                let content = base.clone();
+                vec![self.widget_container(&container, &content, env, path)]
             }
             "navigationDestination" => {
                 let content = closure("destination");
@@ -2409,7 +2646,7 @@ impl<'a> Builder<'a> {
     }
 
     /// Sets an `EnvironmentValues` key of `e`.
-    fn set_value(&mut self, e: &mut Env, key: &str, value: Value) {
+    pub(crate) fn set_value(&mut self, e: &mut Env, key: &str, value: Value) {
         e.values = Some(self.interp.environment_set(e.values.as_ref(), key, value));
     }
 
@@ -2456,7 +2693,7 @@ impl<'a> Builder<'a> {
         match member {
             "padding" => {
                 let insets = padding_insets(n);
-                let w = self.wrap(k, &name, Kind::Padding(insets), Draw::None);
+                let w = self.wrap(k, &name, Kind::Margin(insets), Draw::None);
                 self.prop(w, "", insets_text(insets));
                 w
             }
@@ -2661,7 +2898,7 @@ impl<'a> Builder<'a> {
                     k,
                     &name,
                     Kind::Passthrough,
-                    Draw::Shadow {
+                    Draw::Shadows {
                         color,
                         radius,
                         x,
@@ -2749,6 +2986,13 @@ impl<'a> Builder<'a> {
                     }),
                     Draw::None,
                 );
+                // What ignores the safe area goes on under the inset, which is drawn over it.
+                if let Some(node) = self.tree.nodes.get_mut(filled) {
+                    node.safe_region = true;
+                }
+                if let Some(node) = self.tree.nodes.get_mut(inset) {
+                    node.in_front = true;
+                }
                 let (axis, kids) = match edge.as_str() {
                     "top" => (Axis::Vertical, vec![inset, filled]),
                     "leading" => (Axis::Horizontal, vec![inset, filled]),
@@ -2918,6 +3162,66 @@ impl<'a> Builder<'a> {
     pub(crate) fn prop(&mut self, node: NodeId, key: &str, value: String) {
         if let Some(n) = self.tree.nodes.get_mut(node) {
             n.props.push((key.to_owned(), value));
+        }
+    }
+
+    /// `toolbar(_:for:)`, `toolbarBackground(_:for:)`, `toolbarColorScheme(_:for:)` and their
+    /// other spellings, for each bar they name (every bar by default).
+    fn bar_options(&mut self, n: &NativeValue, member: &str, env: &Env) {
+        let Some((_, value)) = n.args.first() else {
+            return;
+        };
+        let named = member_name(Some(value));
+        let named = named.as_deref();
+        let hidden = match value {
+            Value::Bool(b) => Some(*b),
+            _ => match named {
+                Some("hidden") => Some(true),
+                Some("visible") => Some(false),
+                _ => None,
+            },
+        };
+        let is_visibility = matches!(native(value), Some(v) if &*v.ty == "Visibility");
+        let fill = (member == "toolbarBackground" && !is_visibility)
+            .then(|| self.fill_of(value, env))
+            .flatten();
+        let scheme = match (member, named) {
+            ("toolbarColorScheme", Some("dark")) => Some(Scheme::Dark),
+            ("toolbarColorScheme", Some("light")) => Some(Scheme::Light),
+            _ => None,
+        };
+        let mut bars = Vec::new();
+        for (key, v) in &n.args {
+            if &**key == "bars" {
+                match v {
+                    Value::Array(list) => bars.extend(list.iter().cloned()),
+                    v => bars.push(v.clone()),
+                }
+            }
+        }
+        let mut names: Vec<String> = bars.iter().filter_map(|b| member_name(Some(b))).collect();
+        if names.is_empty() {
+            names.push("automatic".to_owned());
+        }
+        for name in names {
+            let look = match name.as_str() {
+                "navigationBar" | "automatic" => &mut self.bars.nav,
+                "tabBar" => &mut self.bars.tab,
+                "bottomBar" => &mut self.bars.bottom,
+                _ => continue,
+            };
+            match member {
+                "toolbarBackground" if !is_visibility => {
+                    if look.fill.is_none() {
+                        look.fill.clone_from(&fill);
+                    }
+                }
+                "toolbarBackground" | "toolbarBackgroundVisibility" => {
+                    look.fill_visible = look.fill_visible.or(hidden.map(|h| !h));
+                }
+                "toolbarColorScheme" => look.scheme = look.scheme.or(scheme),
+                _ => look.hidden = look.hidden.or(hidden),
+            }
         }
     }
 
@@ -3112,7 +3416,7 @@ fn is_semantic_modifier(m: &str) -> bool {
                 | "interactiveDismissDisabled"
                 | "statusBarHidden"
                 | "persistentSystemOverlays"
-                | "headerProminence"
+                | "previewDisplayName"
                 | "deleteDisabled"
                 | "moveDisabled"
                 | "fileImporter"
@@ -3120,6 +3424,52 @@ fn is_semantic_modifier(m: &str) -> bool {
                 | "textContentType"
         )
         || m.starts_with("photosPicker")
+        || m.starts_with("focus")
+        || m.starts_with("search")
+        || m.starts_with("speech")
+        || m.starts_with("file")
+        || m.starts_with("hoverEffect")
+        || matches!(
+            m,
+            "disableAutocorrection"
+                | "autocapitalization"
+                | "defersSystemGestures"
+                | "defaultHoverEffect"
+                | "userActivity"
+                | "handlesExternalEvents"
+                | "prefersDefaultFocus"
+                | "defaultFocus"
+                | "selectionDisabled"
+                | "findNavigator"
+                | "findDisabled"
+                | "replaceDisabled"
+                | "writingToolsBehavior"
+                | "springLoadingBehavior"
+                | "buttonRepeatBehavior"
+                | "menuOrder"
+                | "menuActionDismissBehavior"
+                | "typesettingLanguage"
+                | "invalidatableContent"
+                | "widgetURL"
+                | "widgetAccentable"
+                | "widgetAccentedRenderingMode"
+                | "widgetLabel"
+                | "widgetCurvesContent"
+                | "activityBackgroundTint"
+                | "activitySystemActionForegroundColor"
+                | "geometryGroup"
+                | "transaction"
+                | "defaultAppStorage"
+                | "allowedDynamicRange"
+                | "matchedTransitionSource"
+                | "dialogIcon"
+                | "manageSubscriptionsSheet"
+                | "refundRequestSheet"
+                | "offerCodeRedemption"
+                | "appStoreOverlay"
+                | "imagePlaygroundSheet"
+                | "translationPresentation"
+        )
 }
 
 /// The children of a `TupleView` / `_ConditionalContent` / `ForEach` array native.
@@ -3230,6 +3580,12 @@ pub(crate) fn text_content(interp: &mut Interp, n: &NativeValue) -> String {
         };
         return formatted.unwrap_or_else(|| interp.format_value(date, style));
     }
+    if let Some(interval) = n.arg("timerInterval") {
+        let down = !matches!(n.arg("countsDown"), Some(Value::Bool(false)));
+        if let Some(text) = interp.timer_text(interval, down) {
+            return text;
+        }
+    }
     if let Some(v) = n.args.first().map(|a| &a.1) {
         return match interp.inline_image(v) {
             Some(c) => c.to_string(),
@@ -3267,6 +3623,7 @@ fn key_as_modifier(key: &str, value: &Value) -> Option<(&'static str, Value)> {
         "dynamicTypeSize" => "dynamicTypeSize",
         "imageScale" => "imageScale",
         "controlSize" => "controlSize",
+        "lineSpacing" => "lineSpacing",
         "textCase" => "textCase",
         "isEnabled" => {
             return match value {

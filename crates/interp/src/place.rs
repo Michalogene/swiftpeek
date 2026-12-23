@@ -621,7 +621,7 @@ impl Interp {
                         None => self.modify_at(slot, rest, span, ctx, f)?,
                     };
                     if let (Some(prop), Some(old)) = (prop, old) {
-                        self.run_observers(v, &prop, old)?;
+                        self.run_observers(v, &prop, old, ctx)?;
                     }
                     return Ok(r);
                 }
@@ -697,7 +697,7 @@ impl Interp {
                     sent?;
                     if let (Some(prop), Some(old)) = (prop, old) {
                         let mut selfv = Value::Object(Rc::clone(&obj));
-                        self.run_observers(&mut selfv, &prop, old)?;
+                        self.run_observers(&mut selfv, &prop, old, ctx)?;
                     }
                     return Ok(r);
                 }
@@ -739,6 +739,37 @@ impl Interp {
                         *other = changed;
                         return Ok(r);
                     }
+                }
+                // `calendar.timeZone = zone`: the settings of a calendar are its arguments.
+                if let Value::Native(n) = &*other
+                    && &*n.ty == "Calendar"
+                    && crate::foundation::is_calendar_setting(name)
+                {
+                    let base = other.clone();
+                    let mut part = self.get_member(&base, name, span, ctx, None)?;
+                    let r = self.modify_at(&mut part, rest, span, ctx, f)?;
+                    if let Value::Native(n) = other {
+                        let n = Rc::make_mut(n);
+                        n.args.retain(|(k, _)| k != name);
+                        n.args.push((Rc::clone(name), part));
+                    }
+                    return Ok(r);
+                }
+                // `style.timeZone = zone` is `style = style.timeZone(zone)`.
+                if let Value::Native(n) = &*other
+                    && rest.is_empty()
+                    && &*n.ty == "DateFormatStyle"
+                    && matches!(
+                        &**name,
+                        "calendar" | "timeZone" | "locale" | "capitalizationContext"
+                    )
+                {
+                    let ty = n.ty.to_string();
+                    let mut part = Value::Nil;
+                    let r = self.modify_at(&mut part, rest, span, ctx, f)?;
+                    let args = vec![(Rc::from(""), part)];
+                    *other = Value::native(&ty, name, Some(other.clone()), args);
+                    return Ok(r);
                 }
                 // `items.first!.name = …`: an object behind a property that is only read is
                 // changed itself, nothing is written back.
@@ -806,6 +837,20 @@ impl Interp {
             })
         });
         let Some(computed) = computed else {
+            if self.prog.is_prelude(def.file) {
+                // A property of the system that the prelude does not have yet.
+                self.opaque(
+                    ctx.file,
+                    span,
+                    "runtime.unknown-member",
+                    format!(
+                        "`{}` has no member `{name}` yet; setting it has no effect.",
+                        def.name
+                    ),
+                );
+                let mut ignored = Value::Void;
+                return self.modify_at(&mut ignored, rest, span, ctx, f);
+            }
             return Err(self.fault(
                 ctx.file,
                 span,
@@ -1144,10 +1189,17 @@ impl Interp {
         selfv: &mut Value,
         prop: &crate::program::StoredProp,
         old: Value,
+        ctx: &Ctx,
     ) -> R<()> {
         let Some(binding) = prop.observers.clone() else {
             return Ok(());
         };
+        // An initializer sets the properties of its own type without telling the observers.
+        if ctx.ty.as_ref().is_some_and(|t| t.name == prop.owner)
+            && ctx.scope.holder(crate::call::INITIALIZER).is_some()
+        {
+            return Ok(());
+        }
         // A property assigned by its own observer does not run the observer again.
         let id = match selfv {
             Value::Object(o) => o.id,

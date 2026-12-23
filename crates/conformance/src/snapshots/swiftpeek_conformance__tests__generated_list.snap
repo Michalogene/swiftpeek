@@ -85,6 +85,9 @@ extension ConformanceFixtures {
         fixture_layout_L48_ScrollPositions_1,
         fixture_layout_L48_ScrollPositions_2,
         fixture_layout_L48_ScrollPositions_3,
+        fixture_layout_L49_RowFill_0,
+        fixture_layout_L49_RowFill_1,
+        fixture_layout_L49_RowFill_2,
     ]
 }
 

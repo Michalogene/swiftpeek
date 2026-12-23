@@ -405,3 +405,76 @@ fn many_backdrops_stay_bounded() {
     let f = rasterize(&list(vec![one; 400]), 1.0);
     assert!(px(&f, 20, 10)[2] > 200);
 }
+
+#[test]
+fn a_shadow_is_the_blurred_opacity_of_its_group() {
+    let shadow = Effect::Shadow {
+        color: Color::rgba(0.0, 0.0, 1.0, 1.0),
+        blur: 2.0,
+        x: 10.0,
+        y: 0.0,
+    };
+    let f = rasterize(
+        &list(vec![
+            Item::PushEffect(shadow),
+            black_square(5.0, 5.0, 10.0),
+            Item::Pop,
+        ]),
+        2.0,
+    );
+    // Moved by 10 points, in its own color; the group itself is not drawn.
+    assert_eq!(px(&f, 40, 20), [0, 0, 255, 255]);
+    assert_eq!(px(&f, 16, 20), [255; 4]);
+    let edge = px(&f, 50, 20)[0];
+    assert!((90..=165).contains(&edge), "{edge}");
+}
+
+#[test]
+fn contrast_follows_what_is_under_the_group() {
+    let over = |under: Color| {
+        let area = Rect::new(10.0, 5.0, 10.0, 10.0);
+        let f = rasterize(
+            &list(vec![
+                Item::Fill {
+                    shape: Shape::Rect(Rect::new(0.0, 0.0, 30.0, 20.0)),
+                    paint: Paint::Solid(under),
+                },
+                Item::PushEffect(Effect::Contrast {
+                    area,
+                    light: Color::WHITE,
+                }),
+                black_square(10.0, 5.0, 10.0),
+                Item::Pop,
+            ]),
+            2.0,
+        );
+        px(&f, 30, 20)[0]
+    };
+    // The teal and the light blue iOS 18.6 puts white and black text on.
+    assert_eq!(over(Color::rgba(0.23, 0.70, 0.78, 1.0)), 255);
+    assert_eq!(over(Color::rgba(0.45, 0.80, 0.98, 1.0)), 0);
+    assert_eq!(over(Color::BLACK), 255);
+    assert_eq!(over(Color::WHITE), 0);
+}
+
+#[test]
+fn continuous_corners_ease_only_where_there_is_room() {
+    // Where the outline leaves the top edge, from the top left corner.
+    let leaves = |radii: [f32; 4], height: f32| {
+        let outline = uneven_outline(Rect::new(0.0, 0.0, 200.0, height), radii, true);
+        let points = outline.iter().filter_map(|e| match *e {
+            PathEl::MoveTo(p) | PathEl::LineTo(p) | PathEl::CurveTo(_, _, p) => Some(p),
+            _ => None,
+        });
+        points
+            .filter(|p| p.y.abs() < 0.01 && p.x < 100.0)
+            .map(|p| p.x)
+            .fold(f32::MAX, f32::min)
+    };
+    // 1.528 times the radius with room, and that side keeps it when the other has none.
+    assert!((leaves([20.0; 4], 200.0) - 30.57).abs() < 0.1);
+    assert!((leaves([20.0; 4], 40.0) - 30.57).abs() < 0.1);
+    // Each corner has its own radius; a corner without one is sharp.
+    assert!((leaves([10.0, 40.0, 0.0, 0.0], 200.0) - 15.29).abs() < 0.1);
+    assert!(leaves([0.0, 40.0, 0.0, 0.0], 200.0) < 0.01);
+}

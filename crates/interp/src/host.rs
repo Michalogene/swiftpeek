@@ -9,8 +9,10 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use swiftpeek_syntax::Span;
+use swiftpeek_syntax::ast::{AccessorKind, Block, ElseBranch, ExprKind, Stmt, StmtKind};
 
 use crate::Interp;
+use crate::program::{Member, TypeDef};
 use crate::value::{BindingValue, Func, NativeValue, PathComp, StructValue, Value};
 
 /// `@State`-like storage of a user view: one shared cell per wrapped property, by name.
@@ -357,6 +359,75 @@ impl Interp {
         self.settle(r, file, span)
     }
 
+    /// `true` if `v` is a view `ty`, under modifiers or as the body of a view of the project
+    /// (read from its source: nothing is evaluated).
+    #[must_use]
+    pub fn leads_to(&self, v: &Value, ty: &str) -> bool {
+        let mut cur = v;
+        for _ in 0..64 {
+            match cur {
+                Value::Native(n) if &*n.member != "init" => match &n.recv {
+                    Some(r) => cur = r,
+                    None => return false,
+                },
+                Value::Native(n) => return &*n.ty == ty,
+                Value::Struct(s) => return self.body_leads_to(&s.ty, ty, 0),
+                _ => return false,
+            }
+        }
+        false
+    }
+
+    fn body_leads_to(&self, def: &TypeDef, ty: &str, depth: usize) -> bool {
+        let Some(Member::Computed(body)) = def.members.get("body").and_then(|m| m.first()) else {
+            return false;
+        };
+        let accessors = &body.binding.accessors;
+        let Some(get) =
+            (accessors.iter().find(|a| a.kind == AccessorKind::Get)).and_then(|a| a.body.as_ref())
+        else {
+            return false;
+        };
+        depth < 8 && get.stmts.iter().any(|s| self.stmt_leads_to(s, ty, depth))
+    }
+
+    fn stmt_leads_to(&self, s: &Stmt, ty: &str, depth: usize) -> bool {
+        let block = |b: &Block| (b.stmts.iter()).any(|s| self.stmt_leads_to(s, ty, depth));
+        match &s.kind {
+            StmtKind::Expr(e) | StmtKind::Return(Some(e)) => {
+                let mut cur = e;
+                loop {
+                    cur = match &cur.kind {
+                        ExprKind::Member { base, .. } => base,
+                        ExprKind::Call(call) => &call.callee,
+                        _ => break,
+                    };
+                }
+                match cur.as_ident() {
+                    Some(name) if name == ty => true,
+                    Some("Group") => false,
+                    Some(name) => (self.prog.types.get(name))
+                        .is_some_and(|d| d.is_view && self.body_leads_to(d, ty, depth + 1)),
+                    None => false,
+                }
+            }
+            StmtKind::If(i) => {
+                let mut i = i;
+                loop {
+                    if block(&i.then) {
+                        return true;
+                    }
+                    match &i.else_branch {
+                        Some(ElseBranch::If(next)) => i = next,
+                        Some(ElseBranch::Block(b)) => return block(b),
+                        None => return false,
+                    }
+                }
+            }
+            _ => false,
+        }
+    }
+
     /// Calls a function value with positional arguments (a placeholder when it faults).
     pub fn call_closure(&mut self, f: &Value, args: Vec<Value>) -> Value {
         let file = closure_file(f);
@@ -402,19 +473,23 @@ impl Interp {
     pub fn is_lazy_builder(&self, f: &Value) -> bool {
         match f {
             Value::Func(func) => match &**func {
-                Func::Closure(c) => c.code.params.as_ref().is_none_or(Vec::is_empty),
+                Func::Closure(_) => self.closure_arity(f) == Some(0),
                 _ => false,
             },
             _ => false,
         }
     }
 
-    /// The number of declared parameters of a closure (`None` for other values).
+    /// The number of parameters of a closure, declared or named `$0`… (`None` for other
+    /// values).
     #[must_use]
     pub fn closure_arity(&self, f: &Value) -> Option<usize> {
         match f {
             Value::Func(func) => match &**func {
-                Func::Closure(c) => Some(c.code.params.as_ref().map_or(0, Vec::len)),
+                Func::Closure(c) => Some(match &c.code.params {
+                    Some(p) => p.len(),
+                    None => usize::from(c.code.shorthand),
+                }),
                 _ => None,
             },
             _ => None,
@@ -425,6 +500,35 @@ impl Interp {
     pub fn read_binding(&mut self, b: &Value) -> Value {
         let r = self.binding_get(b, 0, Span::default());
         self.settle(r, 0, Span::default())
+    }
+
+    /// The value `text` stands for in a field that edits a value like `old`
+    /// (`TextField("Rate", value: $rate, format: .currency(code: "USD"))`): `nil` for an empty
+    /// optional, `None` when the text does not say one.
+    #[must_use]
+    pub fn parse_field(&self, text: &str, old: &Value, style: Option<&Value>) -> Option<Value> {
+        let text = text.trim();
+        if matches!(old, Value::Str(_)) {
+            return Some(Value::str(text));
+        }
+        if text.is_empty() {
+            return matches!(old, Value::Nil).then_some(Value::Nil);
+        }
+        let digits: String = (text.chars())
+            .filter(|c| c.is_ascii_digit() || matches!(c, '.' | '-'))
+            .collect();
+        let n: f64 = digits.parse().ok().filter(|n: &f64| n.is_finite())?;
+        let percent = matches!(style, Some(Value::Native(s)) if &*s.member == "percent");
+        let whole = n.fract() == 0.0 && n.abs() < 9e15;
+        #[allow(clippy::cast_possible_truncation)]
+        Some(match old {
+            Value::Int(_) => Value::Int(n as i64),
+            Value::Nil if whole && !text.contains('.') => Value::Int(n as i64),
+            Value::Double(_) if percent => Value::Double(n / 100.0),
+            Value::Double(_) | Value::Nil => Value::Double(n),
+            Value::Decimal(_) => Value::decimal(digits.parse().ok()?),
+            _ => return None,
+        })
     }
 
     /// Writes through a binding; `false` if `b` is not a binding or the write faulted.
@@ -696,6 +800,24 @@ impl Interp {
             )),
             _ => None,
         }
+    }
+
+    /// `Text(timerInterval:countsDown:)`: the time left in the interval, or gone since its
+    /// start; `None` when `interval` is not a range of dates.
+    #[must_use]
+    pub fn timer_text(&self, interval: &Value, down: bool) -> Option<String> {
+        let Value::Range(r) = interval else {
+            return None;
+        };
+        let (Some(Value::Date(from)), Some(Value::Date(to))) = (&r.lower, &r.upper) else {
+            return None;
+        };
+        let now = self.now().min(*to).max(*from);
+        Some(crate::formatters::clock(if down {
+            to - now
+        } else {
+            now - from
+        }))
     }
 
     /// Reads property `name` of a value (a placeholder when it has none).

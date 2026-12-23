@@ -1,0 +1,538 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(import MapKit @2:1)
+(struct ParkingLot @6:1
+  (: Identifiable Hashable)
+  (let @7:5 id : String)
+  (let @8:5 name : String)
+  (let @9:5 address : String)
+  (let @10:5 latitude : Double)
+  (let @11:5 longitude : Double)
+  (let @12:5 hourlyRate : Decimal)
+  (let @13:5 totalSpaces : Int)
+  (var @14:5 freeSpaces : Int)
+  (let @15:5 hasEVCharging : Bool)
+  (let @16:5 isCovered : Bool)
+  (let @17:5 maxHeightMeters : Double)
+  (let @18:5 walkMinutes : Int)
+  (var @20:5 coordinate : CLLocationCoordinate2D
+    (get (call CLLocationCoordinate2D (latitude: latitude) (longitude: longitude))))
+  (var @21:5 occupancy : Double
+    (get (- 1 (/ (call Double freeSpaces) (call Double (call max totalSpaces 1))))))
+  (var @22:5 availabilityColor : Color
+    (get (?: (== freeSpaces 0) .red (?: (> occupancy 0.85) .orange .green))))
+  (let @24:5 static samples : [ParkingLot] =
+    (array
+      (call ParkingLot
+        (id: "p1")
+        (name: "Ferry Plaza Garage")
+        (address: "1 Embarcadero")
+        (latitude: 37.7952)
+        (longitude: (prefix- 122.3937))
+        (hourlyRate: 6.5)
+        (totalSpaces: 420)
+        (freeSpaces: 38)
+        (hasEVCharging: true)
+        (isCovered: true)
+        (maxHeightMeters: 2.1)
+        (walkMinutes: 4))
+      (call ParkingLot
+        (id: "p2")
+        (name: "Mission St Lot")
+        (address: "560 Mission St")
+        (latitude: 37.7887)
+        (longitude: (prefix- 122.3992))
+        (hourlyRate: 4.0)
+        (totalSpaces: 80)
+        (freeSpaces: 3)
+        (hasEVCharging: false)
+        (isCovered: false)
+        (maxHeightMeters: 4.0)
+        (walkMinutes: 9))
+      (call ParkingLot
+        (id: "p3")
+        (name: "Union Square Garage")
+        (address: "333 Post St")
+        (latitude: 37.7880)
+        (longitude: (prefix- 122.4075))
+        (hourlyRate: 8.0)
+        (totalSpaces: 985)
+        (freeSpaces: 211)
+        (hasEVCharging: true)
+        (isCovered: true)
+        (maxHeightMeters: 2.0)
+        (walkMinutes: 14))
+      (call ParkingLot
+        (id: "p4")
+        (name: "Battery St Parking")
+        (address: "250 Battery St")
+        (latitude: 37.7940)
+        (longitude: (prefix- 122.4003))
+        (hourlyRate: 5.25)
+        (totalSpaces: 150)
+        (freeSpaces: 0)
+        (hasEVCharging: false)
+        (isCovered: true)
+        (maxHeightMeters: 2.2)
+        (walkMinutes: 6))
+      (call ParkingLot
+        (id: "p5")
+        (name: "Howard & Spear")
+        (address: "201 Spear St")
+        (latitude: 37.7912)
+        (longitude: (prefix- 122.3925))
+        (hourlyRate: 3.75)
+        (totalSpaces: 60)
+        (freeSpaces: 22)
+        (hasEVCharging: true)
+        (isCovered: false)
+        (maxHeightMeters: 4.0)
+        (walkMinutes: 7)))))
+(struct ParkingFilters @33:1
+  (: Equatable)
+  (var @34:5 evOnly = false)
+  (var @35:5 coveredOnly = false)
+  (var @36:5 hideFull = true)
+  (var @37:5 maxRate : Double = 10))
+(struct ParkingFinder @42:1
+  (: View)
+  (var @43:5 @State private lots = (. ParkingLot samples))
+  (var @44:5 @State private filters = (call ParkingFilters))
+  (var @45:5 @State private selectedID : ParkingLot.ID?)
+  (var @46:5 @State private showFilters = false)
+  (var @47:5 @State private reservedID : ParkingLot.ID?)
+  (var @48:5 @State private position : MapCameraPosition =
+    (call .region
+      (call MKCoordinateRegion
+        (center: (call CLLocationCoordinate2D (latitude: 37.7915) (longitude: (prefix- 122.3990))))
+        (span: (call MKCoordinateSpan (latitudeDelta: 0.022) (longitudeDelta: 0.022))))))
+  (var @53:5 private visibleLots : [ParkingLot]
+    (get
+      (call
+        (. lots filter)
+        (trailing
+          (closure
+            (params (lot))
+            (&&
+              (&&
+                (&&
+                  (|| (prefix! (. filters evOnly)) (. lot hasEVCharging))
+                  (|| (prefix! (. filters coveredOnly)) (. lot isCovered)))
+                (|| (prefix! (. filters hideFull)) (> (. lot freeSpaces) 0)))
+              (<= (. (call NSDecimalNumber (decimal: (. lot hourlyRate))) doubleValue) (. filters maxRate))))))))
+  (var @62:5 private selectedLot : ParkingLot?
+    (get (call (. lots first) (trailing (closure (== (. $0 id) selectedID))))))
+  (var @64:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call Map
+                                        (position: $position)
+                                        (trailing
+                                          (closure
+                                            (call UserAnnotation)
+                                            (call ForEach visibleLots
+                                              (trailing
+                                                (closure
+                                                  (params (lot))
+                                                  (call
+                                                    (.
+                                                      (call Annotation
+                                                        (. lot name)
+                                                        (coordinate: (. lot coordinate))
+                                                        (anchor: .bottom)
+                                                        (trailing
+                                                          (closure
+                                                            (call
+                                                              (. (call LotPin (lot: lot) (isSelected: (== (. lot id) selectedID))) onTapGesture)
+                                                              (trailing (closure (call withAnimation .snappy (trailing (closure (= selectedID (. lot id)))))))))))
+                                                      annotationTitles)
+                                                    .hidden)))))))
+                                      mapStyle)
+                                    (call .standard (pointsOfInterest: .excludingAll)))
+                                  mapControls)
+                                (trailing (closure (call MapUserLocationButton) (call MapCompass) (call MapScaleView))))
+                              safeAreaInset)
+                            (edge: .top)
+                            (trailing
+                              (closure
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call
+                                              (.
+                                                (call HStack
+                                                  (trailing
+                                                    (closure
+                                                      (call
+                                                        (.
+                                                          (call Label
+                                                            (str (\ (. visibleLots count)) " garages nearby")
+                                                            (systemImage: "parkingsign.circle.fill"))
+                                                          font)
+                                                        (call (. .subheadline weight) .semibold))
+                                                      (call Spacer)
+                                                      (call
+                                                        (.
+                                                          (call Button
+                                                            (trailing (closure (= showFilters true)))
+                                                            (trailing label:
+                                                              (closure
+                                                                (call
+                                                                  (.
+                                                                    (call Image
+                                                                      (systemName:
+                                                                        (?:
+                                                                          (== filters (call ParkingFilters))
+                                                                          "line.3.horizontal.decrease.circle"
+                                                                          "line.3.horizontal.decrease.circle.fill")))
+                                                                    font)
+                                                                  .title2))))
+                                                          accessibilityLabel)
+                                                        "Filters"))))
+                                                padding)
+                                              .horizontal)
+                                            padding)
+                                          .vertical
+                                          10)
+                                        background)
+                                      .regularMaterial
+                                      (in: (call RoundedRectangle (cornerRadius: 16))))
+                                    padding)
+                                  .horizontal))))
+                          safeAreaInset)
+                        (edge: .bottom)
+                        (trailing
+                          (closure
+                            (if @102:13
+                              (cond (let? lot = selectedLot))
+                              (then
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call LotCard
+                                          (lot: lot)
+                                          (isReserved: (== reservedID (. lot id)))
+                                          (trailing
+                                            (closure
+                                              (= reservedID (. lot id))
+                                              (if @105:21
+                                                (cond (let? index = (call (. lots firstIndex) (where: (closure (== (. $0 id) (. lot id)))))))
+                                                (then
+                                                  (= (. (subscript lots index) freeSpaces) (call max 0 (- (. (subscript lots index) freeSpaces) 1)))))))
+                                          (trailing onClose: (closure (call withAnimation .snappy (trailing (closure (= selectedID nil)))))))
+                                        padding))
+                                    transition)
+                                  (call (. (call .move (edge: .bottom)) combined) (with: .opacity))))))))
+                      sheet)
+                    (isPresented: $showFilters)
+                    (trailing
+                      (closure
+                        (call (. (call FilterSheet (filters: $filters)) presentationDetents) (array (call .height 340))))))
+                  onChange)
+                (of: (call (. visibleLots map) \.id))
+                (trailing
+                  (closure
+                    (params (_) (ids))
+                    (if @120:13
+                      (cond (let? selectedID) (prefix! (call (. ids contains) selectedID)))
+                      (then (= (. self selectedID) nil))))))
+              sensoryFeedback)
+            .selection
+            (trigger: selectedID))
+          sensoryFeedback)
+        .success
+        (trigger: reservedID)))))
+(struct LotPin @129:1
+  (: View)
+  (let @130:5 lot : ParkingLot)
+  (let @131:5 isSelected : Bool)
+  (var @133:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call VStack
+                            (spacing: 0)
+                            (trailing
+                              (closure
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call
+                                              (.
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call HStack
+                                                          (spacing: 3)
+                                                          (trailing
+                                                            (closure
+                                                              (call Image (systemName: (?: (. lot hasEVCharging) "bolt.car.fill" "car.fill")))
+                                                              (call
+                                                                (. (call Text (?: (== (. lot freeSpaces) 0) "Full" (str (\ (. lot freeSpaces))))) monospacedDigit)))))
+                                                        font)
+                                                      (call (. .caption bold)))
+                                                    foregroundStyle)
+                                                  .white)
+                                                padding)
+                                              .horizontal
+                                              8)
+                                            padding)
+                                          .vertical
+                                          5)
+                                        background)
+                                      (. lot availabilityColor)
+                                      (in: (call Capsule)))
+                                    overlay)
+                                  (call (. (call Capsule) strokeBorder) .white (lineWidth: (?: isSelected 2.5 1))))
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call (. (call Image (systemName: "triangle.fill")) font) (call .system (size: 8)))
+                                            rotationEffect)
+                                          (call .degrees 180))
+                                        foregroundStyle)
+                                      (. lot availabilityColor))
+                                    offset)
+                                  (y: (prefix- 2))))))
+                          scaleEffect)
+                        (?: isSelected 1.25 1)
+                        (anchor: .bottom))
+                      shadow)
+                    (radius: (?: isSelected 6 2)))
+                  accessibilityElement)
+                (children: .ignore))
+              accessibilityLabel)
+            (str (\ (. lot name)) ", " (\ (. lot freeSpaces)) " spaces free"))
+          accessibilityAddTraits)
+        .isButton))))
+(struct LotCard @160:1
+  (: View)
+  (let @161:5 lot : ParkingLot)
+  (let @162:5 isReserved : Bool)
+  (let @163:5 onReserve : () -> Void)
+  (let @164:5 onClose : () -> Void)
+  (var @166:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call VStack
+                (alignment: .leading)
+                (spacing: 12)
+                (trailing
+                  (closure
+                    (call HStack
+                      (alignment: .top)
+                      (trailing
+                        (closure
+                          (call VStack
+                            (alignment: .leading)
+                            (spacing: 2)
+                            (trailing
+                              (closure
+                                (call (. (call Text (. lot name)) font) .headline)
+                                (call
+                                  (.
+                                    (call
+                                      (. (call Text (str (\ (. lot address)) " · " (\ (. lot walkMinutes)) " min walk")) font)
+                                      .subheadline)
+                                    foregroundStyle)
+                                  .secondary))))
+                          (call Spacer)
+                          (call
+                            (.
+                              (call Button
+                                (action: onClose)
+                                (trailing
+                                  (closure
+                                    (call
+                                      (.
+                                        (call
+                                          (. (call (. (call Image (systemName: "xmark.circle.fill")) font) .title2) symbolRenderingMode)
+                                          .hierarchical)
+                                        foregroundStyle)
+                                      .secondary))))
+                              accessibilityLabel)
+                            "Close"))))
+                    (call HStack
+                      (spacing: 16)
+                      (trailing
+                        (closure
+                          (call fact (call (. (. lot hourlyRate) formatted) (call .currency (code: "USD"))) "per hour")
+                          (call fact (str (\ (. lot freeSpaces)) "/" (\ (. lot totalSpaces))) "free")
+                          (call fact
+                            (+
+                              (call (. (. lot maxHeightMeters) formatted) (call (. .number precision) (call .fractionLength 1)))
+                              " m")
+                            "max height"))))
+                    (call
+                      (.
+                        (call ProgressView
+                          (value: (. lot occupancy))
+                          (trailing
+                            (closure
+                              (call (. (call Text (str (\ (call Int (* (. lot occupancy) 100))) "% full")) font) .caption))))
+                        tint)
+                      (. lot availabilityColor))
+                    (call HStack
+                      (spacing: 8)
+                      (trailing
+                        (closure
+                          (if @196:17 (cond (. lot hasEVCharging)) (then (call tag "EV charging" "bolt.fill")))
+                          (if @197:17 (cond (. lot isCovered)) (then (call tag "Covered" "house.fill"))))))
+                    (call
+                      (.
+                        (call HStack
+                          (trailing
+                            (closure
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call Button
+                                        (action: onReserve)
+                                        (trailing
+                                          (closure
+                                            (call
+                                              (.
+                                                (call Label
+                                                  (?: isReserved "Reserved" "Reserve a spot")
+                                                  (systemImage: (?: isReserved "checkmark" "calendar.badge.plus")))
+                                                frame)
+                                              (maxWidth: .infinity)))))
+                                      buttonStyle)
+                                    .borderedProminent)
+                                  disabled)
+                                (|| isReserved (== (. lot freeSpaces) 0)))
+                              (call
+                                (.
+                                  (call Link
+                                    (destination:
+                                      (!
+                                        (call URL
+                                          (string: (str "http://maps.apple.com/?daddr=" (\ (. lot latitude)) "," (\ (. lot longitude)))))))
+                                    (trailing
+                                      (closure (call Label "Directions" (systemImage: "arrow.triangle.turn.up.right.diamond.fill")))))
+                                  buttonStyle)
+                                .bordered))))
+                        controlSize)
+                      .large))))
+              padding))
+          background)
+        .regularMaterial
+        (in: (call RoundedRectangle (cornerRadius: 22))))))
+  (func fact @219:5 private
+    (params (_ value : String) (_ caption : String))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call VStack
+            (alignment: .leading)
+            (trailing
+              (closure
+                (call (. (call Text value) font) (call (. (call (. .title3 bold)) monospacedDigit)))
+                (call (. (call (. (call Text caption) font) .caption) foregroundStyle) .secondary))))
+          accessibilityElement)
+        (children: .combine))))
+  (func tag @227:5 private
+    (params (_ title : String) (_ symbol : String))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call (. (call Label title (systemImage: symbol)) font) (call (. .caption weight) .medium))
+                  padding)
+                .horizontal
+                8)
+              padding)
+            .vertical
+            4)
+          background)
+        (call Color .tertiarySystemFill)
+        (in: (call Capsule))))))
+(struct FilterSheet @236:1
+  (: View)
+  (var @237:5 @Binding filters : ParkingFilters)
+  (var @238:5 (@Environment \.dismiss) private dismiss)
+  (var @240:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call Form
+                          (trailing
+                            (closure
+                              (call Toggle "EV charging" (isOn: (. $filters evOnly)))
+                              (call Toggle "Covered only" (isOn: (. $filters coveredOnly)))
+                              (call Toggle "Hide full garages" (isOn: (. $filters hideFull)))
+                              (call VStack
+                                (alignment: .leading)
+                                (trailing
+                                  (closure
+                                    (call Text
+                                      (str "Max " (\ (call (. (. filters maxRate) formatted) (call .currency (code: "USD")))) " per hour"))
+                                    (call Slider (value: (. $filters maxRate)) (in: (... 2 10)) (step: 0.5))))))))
+                        navigationTitle)
+                      "Filters")
+                    navigationBarTitleDisplayMode)
+                  .inline)
+                toolbar)
+              (trailing
+                (closure
+                  (call ToolbarItem
+                    (placement: .cancellationAction)
+                    (trailing (closure (call Button "Reset" (trailing (closure (= filters (call ParkingFilters))))))))
+                  (call ToolbarItem
+                    (placement: .confirmationAction)
+                    (trailing (closure (call Button "Done" (trailing (closure (call dismiss))))))))))))))))
+(#Preview (trailing (closure (call ParkingFinder))))

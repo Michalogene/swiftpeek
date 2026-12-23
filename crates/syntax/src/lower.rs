@@ -221,6 +221,8 @@ pub(crate) struct Lowerer<'s> {
     lines: &'s LineIndex,
     depth: usize,
     too_deep: bool,
+    /// [`Closure::shorthand`] of the closure being lowered.
+    shorthand: u8,
     pub(crate) diagnostics: Vec<SyntaxDiagnostic>,
 }
 
@@ -232,6 +234,7 @@ impl<'s> Lowerer<'s> {
             lines,
             depth: 0,
             too_deep: false,
+            shorthand: 0,
             diagnostics: Vec::new(),
         }
     }
@@ -1258,7 +1261,7 @@ impl<'s> Lowerer<'s> {
     fn expr_inner(&mut self, node: Node<'_>, span: Span) -> Expr {
         let kind = match node.kind() {
             "ERROR" | "bang" => ExprKind::Error,
-            "simple_identifier" => ExprKind::Ident(strip_backticks(self.text(node)).to_owned()),
+            "simple_identifier" => self.identifier(node),
             "identifier" => return self.dotted_identifier(node),
             "self_expression" => ExprKind::SelfRef,
             "super_expression" => ExprKind::Super,
@@ -1272,7 +1275,9 @@ impl<'s> Lowerer<'s> {
                 ExprKind::Str(self.string_lit(node))
             }
             "regex_literal" => ExprKind::Regex(self.written(node).to_owned()),
-            "special_literal" => ExprKind::MagicLiteral(self.text(node).trim().to_owned()),
+            "special_literal" | "selector_expression" => {
+                ExprKind::MagicLiteral(self.text(node).trim().to_owned())
+            }
             "array_literal" => self.array_literal(node),
             "dictionary_literal" => ExprKind::Dict(self.dictionary(node)),
             "tuple_expression" => return self.tuple(node, span),
@@ -1587,6 +1592,37 @@ impl<'s> Lowerer<'s> {
         if nested && matches!(cond.kind, ExprKind::Ternary { .. }) {
             return reassociate_ternary(cond, then, otherwise, span).kind;
         }
+        // `flags |= on ? 1 : 0` is read as `(flags |= on) ? 1 : 0`: the ternary is the operand.
+        if let ExprKind::Assign { op, target, value } = cond.kind {
+            let ExprKind::Binary {
+                op: binary,
+                lhs,
+                rhs,
+            } = value.kind
+            else {
+                return ExprKind::Assign { op, target, value };
+            };
+            let choice = Expr {
+                span: rhs.span.to(otherwise.span),
+                kind: ExprKind::Ternary {
+                    cond: rhs,
+                    then: Box::new(then),
+                    otherwise: Box::new(otherwise),
+                },
+            };
+            return ExprKind::Assign {
+                op,
+                target,
+                value: Box::new(Expr {
+                    kind: ExprKind::Binary {
+                        op: binary,
+                        lhs,
+                        rhs: Box::new(choice),
+                    },
+                    span,
+                }),
+            };
+        }
         ExprKind::Ternary {
             cond: Box::new(cond),
             then: Box::new(then),
@@ -1648,7 +1684,6 @@ impl<'s> Lowerer<'s> {
     fn unsupported_expr(&mut self, node: Node<'_>) -> ExprKind {
         let kind = node.kind();
         let what = match kind {
-            "selector_expression" => "`#selector`",
             "key_path_string_expression" => "`#keyPath`",
             "playground_literal" => "Playground literals",
             _ => "This expression",
@@ -1711,7 +1746,11 @@ impl<'s> Lowerer<'s> {
             && elems.first().is_some_and(|e| e.label.is_none())
             && let Some(elem) = elems.pop()
         {
-            return elem.value;
+            // `(user?.name).orEmpty`: an optional chain ends at its parentheses.
+            if !has_optional_link(&elem.value) {
+                return elem.value;
+            }
+            elems.push(elem);
         }
         Expr {
             kind: ExprKind::Tuple(elems),
@@ -2208,12 +2247,21 @@ impl<'s> Lowerer<'s> {
         }
     }
 
+    fn identifier(&mut self, node: Node<'_>) -> ExprKind {
+        let name = strip_backticks(self.text(node));
+        if let Some(n) = name.strip_prefix('$').and_then(|n| n.parse::<u8>().ok()) {
+            self.shorthand = self.shorthand.max(n.saturating_add(1));
+        }
+        ExprKind::Ident(name.to_owned())
+    }
+
     fn closure(&mut self, node: Node<'_>) -> Closure {
         let span = span_of(node);
         let mut closure = Closure {
             attrs: Vec::new(),
             captures: Vec::new(),
             params: None,
+            shorthand: 0,
             effects: Effects::default(),
             result: None,
             body: Vec::new(),
@@ -2222,6 +2270,7 @@ impl<'s> Lowerer<'s> {
         if !self.enter(node) {
             return closure;
         }
+        let outer = std::mem::take(&mut self.shorthand);
         for (field, c) in kids(node) {
             match (field, c.kind()) {
                 (_, "attribute") => closure.attrs.push(self.attribute(c)),
@@ -2232,6 +2281,7 @@ impl<'s> Lowerer<'s> {
             }
         }
         self.leave();
+        closure.shorthand = std::mem::replace(&mut self.shorthand, outer);
         closure
     }
 
@@ -3996,6 +4046,7 @@ fn compound_reference(callee: Expr, labels: &[Ident], span: Span) -> Expr {
             attrs: Vec::new(),
             captures: Vec::new(),
             params: Some(params),
+            shorthand: 0,
             effects: Effects::default(),
             result: None,
             body: vec![Stmt {
@@ -4028,5 +4079,20 @@ fn restore_base(e: &mut Expr, base: &Expr) -> bool {
         ExprKind::Assign { target, .. } => restore_base(target, base),
         ExprKind::Binary { lhs, .. } => restore_base(lhs, base),
         _ => false,
+    }
+}
+
+/// `true` if `e` is a postfix chain with a `?` link.
+fn has_optional_link(e: &Expr) -> bool {
+    let mut cur = e;
+    loop {
+        cur = match &cur.kind {
+            ExprKind::OptionalChain(_) => return true,
+            ExprKind::Member { base, .. }
+            | ExprKind::Subscript { base, .. }
+            | ExprKind::ForceUnwrap(base) => base,
+            ExprKind::Call(call) => &call.callee,
+            _ => return false,
+        };
     }
 }

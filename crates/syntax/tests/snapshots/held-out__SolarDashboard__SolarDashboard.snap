@@ -1,0 +1,19 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 10723  lines: 284
+nodes: 3791 (2542 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     2  import Charts
+     6  struct EnergySample
+    13  struct UsageSlice
+    21  enum EnergyPeriod
+    27  enum EnergyData
+    60  struct SolarDashboard
+   230  struct Card
+   248  struct MetricTile
+   273  struct LegendLabelStyle
+   282  #Preview
+diagnostics: none

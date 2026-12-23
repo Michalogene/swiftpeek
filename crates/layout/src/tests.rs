@@ -1012,6 +1012,24 @@ fn frames_are_rounded_to_pixels() {
 }
 
 #[test]
+fn a_separator_is_one_pixel_thick_wherever_its_row_ends() {
+    for step in 0..40u8 {
+        let mut b = B::new();
+        let row = b.fixed(100.0, 20.0 + f32::from(step) * 0.05);
+        let line = b.node(Kind::Divider, &[]);
+        let kind = Kind::RowSeparator {
+            text: None,
+            leading: 10.0,
+            trailing: 0.0,
+        };
+        let lined = b.node(kind, &[row, line]);
+        let f = b.run(lined);
+        assert_eq!(f[line].height, 0.5, "{step}");
+        assert!((f[line].max_y() - f[lined].max_y()).abs() < 0.001, "{step}");
+    }
+}
+
+#[test]
 fn hostile_values_never_produce_nan_or_negative_frames() {
     let mut b = B::new();
     let t = b.text(3);

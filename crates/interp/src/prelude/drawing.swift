@@ -381,3 +381,28 @@ func _arcPoints(_ c: CGPoint, _ r: CGFloat, _ from: Double, _ to: Double) -> [CG
 extension Shape {
     func path(in rect: CGRect) -> Path { Path(_shape: self, in: rect) }
 }
+
+// MARK: - Vectors
+
+struct SIMD2: Equatable, Hashable {
+    var x: Double
+    var y: Double
+    static let zero = SIMD2(0, 0)
+    static let one = SIMD2(1, 1)
+    init(_ x: Double, _ y: Double) {
+        self.x = x
+        self.y = y
+    }
+    init(x: Double, y: Double) {
+        self.x = x
+        self.y = y
+    }
+    init(repeating value: Double) {
+        x = value
+        y = value
+    }
+    static func + (lhs: SIMD2, rhs: SIMD2) -> SIMD2 { SIMD2(lhs.x + rhs.x, lhs.y + rhs.y) }
+    static func - (lhs: SIMD2, rhs: SIMD2) -> SIMD2 { SIMD2(lhs.x - rhs.x, lhs.y - rhs.y) }
+    static func * (lhs: SIMD2, rhs: Double) -> SIMD2 { SIMD2(lhs.x * rhs, lhs.y * rhs) }
+    static func / (lhs: SIMD2, rhs: Double) -> SIMD2 { SIMD2(lhs.x / rhs, lhs.y / rhs) }
+}

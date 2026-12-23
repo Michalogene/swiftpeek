@@ -120,8 +120,10 @@ pub(crate) struct Registered {
 /// An editable text field of the last render.
 #[derive(Debug, Clone)]
 pub(crate) struct Field {
-    /// The text binding.
+    /// The binding of the text, or of the value when there is a `format`.
     pub(crate) binding: Value,
+    /// `TextField(_:value:format:)`: how the value is written.
+    pub(crate) format: Option<Value>,
     /// `onSubmit` action.
     pub(crate) on_submit: Option<Value>,
     /// `@FocusState` binding and the value meaning "this field" (`focused($f, equals: .x)`).
@@ -130,6 +132,28 @@ pub(crate) struct Field {
     pub(crate) multiline: bool,
     /// Scope of the field's actions.
     pub(crate) scope: Scope,
+}
+
+/// The text shown in field `id`: what is being typed, the text of its binding, or its value
+/// written with `format`.
+pub(crate) fn field_text(
+    interp: &mut swiftpeek_interp::Interp,
+    ui: &UiState,
+    id: &str,
+    binding: &Value,
+    format: Option<&Value>,
+) -> String {
+    let value = interp.read_binding(binding);
+    match (value, format) {
+        (Value::Str(s), None) => s.to_string(),
+        (_, Some(_)) if ui.focus.as_deref() == Some(id) && ui.draft.is_some() => {
+            let draft = ui.draft.as_ref().filter(|(field, _)| field == id);
+            draft.map(|(_, text)| text.clone()).unwrap_or_default()
+        }
+        (Value::Nil, _) => String::new(),
+        (v, Some(f)) => interp.format_value(&v, f),
+        _ => String::new(),
+    }
 }
 
 /// A navigation stack: the screens pushed above its root.
@@ -210,6 +234,9 @@ pub(crate) struct UiState {
     pub(crate) focus: Option<String>,
     /// Caret position (in characters) of fields edited since they were focused.
     pub(crate) carets: BTreeMap<String, usize>,
+    /// What is typed in the focused field when it edits a value: the value is written when
+    /// editing ends, as in iOS.
+    pub(crate) draft: Option<(String, String)>,
     /// Open menus.
     pub(crate) menus: BTreeSet<String>,
     /// Views whose `onAppear` / `task` already ran.

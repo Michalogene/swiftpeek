@@ -1,0 +1,46 @@
+---
+source: crates/runtime/tests/unseen_screens.rs
+expression: r.layout_dump()
+---
+.background @ 0 62 402×778
+  .navigationBar @ 0 56.33 402×783.67
+    NavigationStack(title: "Title") @ 0 56.33 402×783.67
+      .background @ 0 56.33 402×96
+        VStack @ 0 56.33 402×96
+          NavigationBar @ 0 56.33 402×44
+            .padding @ 0 64.33 402×28.33
+              HStack @ 16 64.33 370×28.33
+                HStack @ 16 64.33 36.33×28.33
+                  Button @ 16 64.33 36.33×28.33
+                    .padding @ 16 64.33 36.33×28.33
+                      Text("Edit") @ 16 68.33 28.33×20.33
+                Spacer @ 52.33 78.33 287.67×0
+                HStack @ 340 64.33 46×28.33
+                  HStack @ 340 64.33 46×28.33
+                    Button @ 340 64.33 19.33×28.33
+                      .padding @ 340 64.33 19.33×28.33
+                        Text("A") @ 348 68.33 11.33×20.33
+                    Button @ 367.33 64.33 18.67×28.33
+                      .padding @ 367.33 64.33 18.67×28.33
+                        Text("B") @ 375.33 68.33 10.67×20.33
+          LargeTitle @ 0 100.33 402×52
+            .padding @ 0 100.33 103×52
+              Text("Title") @ 16 104 71×40.67
+        ToolbarBackground @ 0 0 402×152.33
+      Content @ 0 152.33 402×638.67
+        Text("Body") @ 181.33 461.67 39.33×20.33
+      .overlay @ 0 791 402×49
+        .background @ 0 791 402×49
+          BottomBar @ 0 791 402×49
+            .padding @ 0 794.67 402×42
+              HStack @ 16 799.33 370×37.33
+                HStack @ 16 799.33 370×37.33
+                  Button @ 16 799.33 32.67×37.33
+                    .padding @ 16 799.33 32.67×37.33
+                      Label("Share") @ 20 803.33 24.67×29.33
+                        Image(systemName: "square.and.arrow.up", title: "Share") @ 20 803.33 24.67×29.33
+                  Spacer @ 64.67 818 250.33×0
+                  Text("3 items") @ 331 807.67 55×20.33
+          BarBackground @ 0 791 402×83
+        Divider @ 0 791 402×0.33
+  NavigationBackground @ 0 0 402×874

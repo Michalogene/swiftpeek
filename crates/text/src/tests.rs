@@ -33,6 +33,65 @@ fn the_bundled_font_is_found_and_shapes_text() {
     );
 }
 
+/// The width of `text` on one line.
+fn lines_width(text: &str) -> f32 {
+    TextSystem::new()
+        .layout(text, &body(), TextOptions::default())
+        .width
+}
+
+#[test]
+fn a_paragraph_does_not_end_with_a_lone_word() {
+    let mut ts = TextSystem::new();
+    let mut lines = |text: &str, width: f32| {
+        let options = TextOptions {
+            max_width: Some(width),
+            ..TextOptions::default()
+        };
+        let l = ts.layout(text, &body(), options);
+        // The glyphs of each line.
+        let mut lines: Vec<(f32, usize)> = Vec::new();
+        for g in l.runs.iter().flat_map(|r| &r.glyphs) {
+            match lines.iter_mut().find(|(y, _)| *y == g.y) {
+                Some((_, n)) => *n += 1,
+                None => lines.push((g.y, 1)),
+            }
+        }
+        lines.iter().map(|(_, n)| *n).collect::<Vec<_>>()
+    };
+    // "Select sky, subject or background in one | tap" gives its "one" away.
+    let text = "Select sky, subject or background in one tap";
+    let pushed = lines(text, 320.0);
+    assert_eq!(pushed.len(), 2);
+    assert!((7..=8).contains(&pushed[1]), "{pushed:?}");
+    // Every paragraph on its own, and nothing to give away in a line of one word.
+    let two = lines(&format!("{text}\n{text}"), 320.0);
+    assert_eq!(two.len(), 4);
+    assert!((7..=8).contains(&two[1]) && two[1] == two[3], "{two:?}");
+    assert_eq!(lines("Extraordinary circumstances", 130.0).len(), 2);
+    // A long last word stays alone, and so does one whose line would dwarf the one above it.
+    let mut breaks = |above: &str, last: &str| {
+        let width = lines_width(above) + 1.0;
+        lines(&format!("{above} {last}"), width)
+    };
+    let glyphs = |t: &str| t.chars().filter(|c| *c != ' ').count();
+    for (above, last, pushed) in [
+        ("Some words go beautiful", "Fieldmark", true),
+        ("Some words go beautiful", "adjustments", false),
+        ("Some words go to", "adjustments", false),
+        ("Go to", "x", true),
+        ("Go DNG", "x", false),
+        ("Welcome narrow", "column.", true),
+        ("Welcome beautiful", "column.", false),
+        ("Welcome beautiful", "tap", true),
+    ] {
+        let got = breaks(above, last);
+        assert_eq!(got.len(), 2, "{above} {last}");
+        let alone = got[1] <= glyphs(last) + 1;
+        assert_eq!(alone, !pushed, "{above} {last}: {got:?}");
+    }
+}
+
 #[test]
 fn wrapping_and_line_limit() {
     let mut ts = TextSystem::new();
@@ -274,6 +333,7 @@ fn system_size_fonts_have_no_leading() {
         let spec = FontSpec {
             size,
             line_height: None,
+            line_spacing: 0.0,
             ..body()
         };
         let l = ts.layout("Hello", &spec, TextOptions::default());
@@ -392,6 +452,7 @@ fn project_fonts_shape_with_their_own_metrics_and_no_calibration() {
         weight: 400.0,
         tracking: 0.0,
         line_height: None,
+        line_spacing: 0.0,
         face: Some(FaceId(1)),
         ..FontSpec::default()
     };
@@ -453,4 +514,28 @@ fn arabic_script_is_detected_by_its_blocks() {
     for s in ["", "Title 3", "כותרת", "日本語", "é…", "\u{FEFF}"] {
         assert!(!has_arabic_script(s), "{s}");
     }
+}
+
+/// A word wider than its text goes on on the next line, or is cut short on a single one, like
+/// in the iOS 18.6 Simulator ("$3,040.0|0" and "$1,80…" in a narrow row).
+#[test]
+fn a_word_wider_than_its_text_breaks() {
+    let mut ts = TextSystem::new();
+    let at = |ts: &mut TextSystem, line_limit| {
+        ts.layout(
+            "$1,800.00",
+            &body(),
+            TextOptions {
+                max_width: Some(60.0),
+                line_limit,
+                ..TextOptions::default()
+            },
+        )
+    };
+    let two = at(&mut ts, None);
+    assert_eq!(two.lines, 2);
+    assert!(two.width <= 60.0 && !two.truncated);
+    let one = at(&mut ts, Some(1));
+    assert_eq!(one.lines, 1);
+    assert!(one.width <= 60.0 && one.truncated);
 }

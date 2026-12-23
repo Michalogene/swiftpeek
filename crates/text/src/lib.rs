@@ -26,9 +26,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use parley::fontique::{Blob, Collection, CollectionOptions, SourceCache};
+use parley::layout::BreakReason;
 use parley::{
     FontContext, FontFamily, FontFeatures, FontStyle, FontVariations, FontWeight, Layout,
-    LayoutContext, LineHeight, PositionedLayoutItem, StyleProperty,
+    LayoutContext, LineHeight, OverflowWrap, PositionedLayoutItem, StyleProperty,
 };
 
 pub use crate::dynamic_type::{
@@ -119,6 +120,8 @@ pub struct FontSpec {
     /// the SF line height, as for `Font.system(size:)`). The last line is never followed by
     /// this leading.
     pub line_height: Option<f32>,
+    /// Extra space between lines (`.lineSpacing(_:)`), in points.
+    pub line_spacing: f32,
     /// Tabular figures (`.monospacedDigit()`).
     pub monospaced_digits: bool,
     /// A face of the project's fonts ([`TextSystem::set_project_fonts`], `Font.custom`):
@@ -134,12 +137,13 @@ impl Default for FontSpec {
 }
 
 impl FontSpec {
-    fn key(&self) -> [u32; 7] {
+    fn key(&self) -> [u32; 8] {
         [
             self.size.to_bits(),
             self.weight.to_bits(),
             self.tracking.to_bits(),
             self.line_height.map_or(u32::MAX, f32::to_bits),
+            self.line_spacing.to_bits(),
             self.design as u32,
             u32::from(self.italic) | (u32::from(self.monospaced_digits) << 1),
             self.face.map_or(u32::MAX, |f| u32::from(f.0)),
@@ -213,13 +217,15 @@ pub struct TextLayout {
     pub last_baseline: f32,
     /// Number of lines.
     pub lines: usize,
+    /// Start and width of every line.
+    pub extents: Vec<(f32, f32)>,
     /// `true` when the text was cut to respect the line limit.
     pub truncated: bool,
     /// Glyph runs.
     pub runs: Vec<GlyphRun>,
 }
 
-type CacheKey = (String, [u32; 7], u32, u32, u8);
+type CacheKey = (String, [u32; 8], u32, u32, u8);
 
 /// Fonts and caches for laying out text.
 pub struct TextSystem {
@@ -346,7 +352,30 @@ impl TextSystem {
             .max_width
             .filter(|w| w.is_finite())
             .map(|w| w.max(0.0));
-        let full = self.build(text, spec, max_width);
+        let mut full = self.build(text, spec, max_width);
+        // A short last word alone on its line takes the word before it with it
+        // (`NSParagraphStyle.LineBreakStrategy.pushOut`, which SwiftUI texts use: iOS 18.6
+        // Simulator, `conformance/probes/ProbeOrphans.swift`). Its width then counts the
+        // space at the end of the line.
+        let mut width = finite(full.width());
+        if let Some(room) = max_width {
+            let mut ties = lone_words(text, &full);
+            ties.retain(|t| {
+                let mut width = |range: &std::ops::Range<usize>| {
+                    let words = text.get(range.clone()).unwrap_or("").trim_end();
+                    self.build(words, spec, None).width()
+                };
+                let pair = width(&t.pair);
+                pair <= room && pair <= width(&t.rest) * PUSHED_RATIO
+            });
+            if let Some(tied) = tied(text, &ties) {
+                let pushed = self.build(&tied, spec, max_width);
+                if pushed.len() == full.len() {
+                    full = pushed;
+                    width = finite(full.full_width()).min(room);
+                }
+            }
+        }
         let limit = options.line_limit.filter(|l| *l > 0);
         match limit {
             Some(limit) if full.len() > limit => {
@@ -394,11 +423,11 @@ impl TextSystem {
                     Some(l) => l,
                     None => self.build("…", spec, max_width),
                 };
-                let mut out = self.extract(&l, spec, options.align);
+                let mut out = self.extract(&l, spec, options.align, finite(l.width()));
                 out.truncated = true;
                 out
             }
-            _ => self.extract(&full, spec, options.align),
+            _ => self.extract(&full, spec, options.align, width.max(finite(full.width()))),
         }
     }
 
@@ -450,13 +479,21 @@ impl TextSystem {
         }
         // Lines are re-positioned with SF metrics in `extract`; only the breaking matters here.
         b.push_default(StyleProperty::LineHeight(LineHeight::MetricsRelative(1.0)));
+        // A word wider than the text goes on on the next line (iOS 18.6 Simulator: "$3,040.0|0").
+        b.push_default(StyleProperty::OverflowWrap(OverflowWrap::BreakWord));
         let mut layout: Layout<()> = b.build(text);
         layout.break_all_lines(max_width);
         layout
     }
 
-    fn extract(&self, layout: &Layout<()>, spec: &FontSpec, align: TextAlign) -> TextLayout {
-        let width = finite(layout.width());
+    /// The lines of `layout`, aligned in `width`.
+    fn extract(
+        &self,
+        layout: &Layout<()>,
+        spec: &FontSpec,
+        align: TextAlign,
+        width: f32,
+    ) -> TextLayout {
         let size = sane(spec.size, 17.0).clamp(1.0, 1000.0);
         // SF Pro's metrics, or a project font's own (`UIFont.lineHeight`, ascender).
         let (line_per_em, ascent_per_em) = self
@@ -468,7 +505,8 @@ impl TextSystem {
         let line_pitch = spec
             .line_height
             .filter(|h| h.is_finite() && *h > 0.0)
-            .unwrap_or(line_height);
+            .unwrap_or(line_height)
+            + sane(spec.line_spacing, 0.0).clamp(0.0, 1000.0);
         let ascent = size * ascent_per_em;
         let mut out = TextLayout {
             width,
@@ -494,6 +532,7 @@ impl TextSystem {
                 TextAlign::Center => ((width - line_width) / 2.0).max(0.0),
                 TextAlign::Trailing => (width - line_width).max(0.0),
             };
+            out.extents.push((shift, line_width));
             for item in line.items() {
                 let PositionedLayoutItem::GlyphRun(run) = item else {
                     continue;
@@ -526,6 +565,72 @@ impl TextSystem {
         }
         out
     }
+}
+
+/// A last word longer than this stays alone (iOS: 9 characters take a word along, 11 do not).
+const LONE_WORD: usize = 9;
+
+/// How much wider than what stays above it the pushed line can be (iOS: 1.7 is, 1.9 is not).
+const PUSHED_RATIO: f32 = 1.8;
+
+/// The end of a paragraph whose last word is alone on its line.
+struct LoneWord {
+    /// What stays on the line above once the word before the last one has left it.
+    rest: std::ops::Range<usize>,
+    /// The last two words.
+    pair: std::ops::Range<usize>,
+    /// The space between them.
+    space: usize,
+}
+
+/// The paragraphs of two lines that end on a short word alone, under two words at least. Longer
+/// paragraphs keep it (`conformance/probes/ProbeParagraphs.swift`, `L07_FixedSize`).
+fn lone_words(text: &str, layout: &Layout<()>) -> Vec<LoneWord> {
+    let mut out = Vec::new();
+    let mut above: Option<std::ops::Range<usize>> = None;
+    let mut first = true;
+    for line in layout.lines() {
+        let range = line.text_range();
+        let ends = matches!(
+            line.break_reason(),
+            BreakReason::None | BreakReason::Explicit
+        );
+        if let Some(above) = above.take()
+            && ends
+            && let Some(head) = text.get(above.clone()).and_then(|t| t.strip_suffix(' '))
+            && let Some(at) = head.trim_end().rfind(char::is_whitespace)
+        {
+            let last = text.get(range.clone()).unwrap_or("").trim_end();
+            let one = !last.is_empty() && !last.contains(char::is_whitespace);
+            if one && last.chars().count() <= LONE_WORD && !head[..at].trim().is_empty() {
+                let word = head[at..].chars().next().map_or(1, char::len_utf8);
+                out.push(LoneWord {
+                    rest: above.start..above.start + at,
+                    pair: above.start + at + word..range.end,
+                    space: range.start - 1,
+                });
+            }
+        }
+        above = (first && !ends).then_some(range);
+        first = ends;
+    }
+    out
+}
+
+/// `text` with the words of each pair held together; `None` without any.
+fn tied(text: &str, ties: &[LoneWord]) -> Option<String> {
+    if ties.is_empty() {
+        return None;
+    }
+    let mut out = String::with_capacity(text.len() + ties.len());
+    let mut from = 0;
+    for t in ties {
+        out.push_str(text.get(from..t.space)?);
+        out.push('\u{A0}');
+        from = t.space + 1;
+    }
+    out.push_str(text.get(from..)?);
+    Some(out)
 }
 
 /// `v` if finite, else `default`.

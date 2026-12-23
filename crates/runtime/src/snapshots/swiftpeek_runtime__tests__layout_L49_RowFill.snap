@@ -1,0 +1,38 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+RowFillView @ 0 20 375×647
+  ScrollView @ 0 20 375×647
+    VStack @ 0 20 375×445
+      VStack(spacing: 8) @ 0 20 375×445
+        HStack #row @ 0 20 114×30
+          .frame(width: 6) #line @ 0 20 6×30
+            Rectangle(fill: #ff3b30ff) @ 0 20 6×30
+          .frame(width: 100, height: 30) @ 14 20 100×30
+            Color(#8e8e93ff) @ 14 20 100×30
+        VStack @ 0 58 375×30
+          HStack #lazy-row @ 0 58 114×30
+            .frame(width: 6) #lazy-line @ 0 58 6×30
+              Rectangle(fill: #34c759ff) @ 0 58 6×30
+            .frame(width: 100, height: 30) @ 14 58 100×30
+              Color(#8e8e93ff) @ 14 58 100×30
+        HStack #baseline-row @ 0 96 114×30
+          .frame(width: 6) #baseline-line @ 0 116 6×10
+            Rectangle(fill: #007affff) @ 0 116 6×10
+          .frame(width: 100, height: 30) @ 14 96 100×30
+            Color(#8e8e93ff) @ 14 96 100×30
+        HStack #nested-row @ 0 134 375×70
+          VStack(spacing: 4) #nested @ 0 134 267×70
+            Color(#007affff) #nested-fill @ 0 134 267×46
+            .frame(width: 10, height: 20) @ 128.5 184 10×20
+              Color(#8e8e93ff) @ 128.5 184 10×20
+          .frame(width: 100, height: 70) @ 275 134 100×70
+            Color(#8e8e93ff) @ 275 134 100×70
+        HStack #circle-row @ 0 212 375×253
+          .frame(width: 6) #aspect-line @ 0 212 6×253
+            Rectangle(fill: #ff2d55ff) @ 0 212 6×253
+          .aspectRatio #circle @ 14 212 253×253
+            Circle @ 14 212 253×253
+          .frame(width: 100, height: 40) @ 275 318.5 100×40
+            Color(#8e8e93ff) @ 275 318.5 100×40

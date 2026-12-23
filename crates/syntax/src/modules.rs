@@ -130,12 +130,13 @@ pub const MODULES: &[ModuleInfo] = &[
     },
     ModuleInfo {
         name: "CoreLocation",
-        support: ModuleSupport::Unsupported,
-        note: "location services are not simulated",
+        support: ModuleSupport::Partial,
+        note: "coordinates and distances work; there is no position, and permission is never asked",
         stubs: &[
-            ty("CLLocationCoordinate2D"),
-            ty("CLLocation"),
-            ty("CLLocationManager"),
+            ty("CLGeocoder"),
+            ty("CLPlacemark"),
+            ty("CLLocationUpdate"),
+            ty("CLMonitor"),
         ],
     },
     ModuleInfo {
@@ -153,18 +154,18 @@ pub const MODULES: &[ModuleInfo] = &[
     },
     ModuleInfo {
         name: "MapKit",
-        support: ModuleSupport::Unsupported,
-        note: "maps render as placeholders",
+        support: ModuleSupport::Partial,
+        note: "maps render as placeholders; regions and camera positions are values",
         stubs: &[
             view("Map"),
             ty("Marker"),
             ty("Annotation"),
             ty("MapPolyline"),
-            ty("MapCameraPosition"),
-            ty("MKCoordinateRegion"),
-            ty("MKCoordinateSpan"),
-            // Re-exported from CoreLocation.
-            ty("CLLocationCoordinate2D"),
+            ty("MKMapItem"),
+            ty("MKPlacemark"),
+            ty("MKLocalSearch"),
+            ty("MKDirections"),
+            ty("MKRoute"),
             modifier("mapStyle"),
             modifier("mapControls"),
         ],
@@ -248,6 +249,13 @@ pub const MODULES: &[ModuleInfo] = &[
         stubs: &[view("WebView"), ty("WKWebView")],
     },
     ModuleInfo {
+        name: "WidgetKit",
+        support: ModuleSupport::Partial,
+        note: "a widget is drawn in the size of its family, from the first entry of its \
+               timeline; controls and Live Activities are not modelled",
+        stubs: &[ty("ControlCenter"), ty("DynamicIsland")],
+    },
+    ModuleInfo {
         name: "os",
         support: ModuleSupport::Supported,
         note: "log calls are accepted and do nothing; locks run their closure",
@@ -300,7 +308,7 @@ mod tests {
     #[test]
     fn lookups() {
         assert_eq!(module_info("SwiftUI").support, ModuleSupport::Supported);
-        assert_eq!(module_info("MapKit").support, ModuleSupport::Unsupported);
+        assert_eq!(module_info("MapKit").support, ModuleSupport::Partial);
         assert_eq!(module_info("Combine").support, ModuleSupport::Partial);
         assert_eq!(module_info("Kingfisher").support, ModuleSupport::Unknown);
         assert_eq!(

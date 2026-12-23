@@ -28,8 +28,7 @@ crash, and report structured warnings.
 | code | severity | where |
 |---|---|---|
 | `import.partial` | info | line 2 (`UIKit`; `import.unsupported`, a warning, until Stage 19b: ADR-0033) |
-| `import.unsupported` | warning | line 3 (`MapKit`) |
-| `runtime.stubbed` (`CLLocationCoordinate2D`) | warning | line 18 |
+| `import.partial` | info | line 3 (`MapKit`; `import.unsupported`, a warning, until Stage 20a: coordinates and regions are values) |
 | `asset.missing` (`storefront`) | warning | `Image("storefront")`, line 24; `element` = the placeholder |
 | `runtime.stubbed` (`Map`) | warning | `Map(...)`, line 35; `element` = the placeholder |
 

@@ -18,6 +18,7 @@ use crate::value::Value;
 /// The internal functions of this module the prelude calls.
 pub(crate) const BUILTINS: &[&str] = &[
     "_formatDate",
+    "_qrCode",
     "_formatDateStyles",
     "_parseDate",
     "_dateTemplate",
@@ -82,6 +83,10 @@ pub(crate) fn call(
         "_formatDate" => {
             date(a(0)).map(|t| Value::str(&crate::dates::format_pattern(locale(2), t, text(a(1)))))
         }
+        "_qrCode" => match a(0) {
+            Some(Value::Data(d)) => Some(Value::str(&foundation::qr_code(d, text(a(1))))),
+            _ => None,
+        },
         "_formatDateStyles" => {
             date(a(0)).map(|t| Value::str(&date_styles(locale(3), t, text(a(1)), text(a(2)))))
         }
@@ -475,6 +480,61 @@ pub(crate) fn bytes(n: f64, style: &str) -> String {
     )
 }
 
+/// `1 hr, 35 min`, `2 days, 7 hr`, `42 sec`: the two largest units.
+fn two_units(t: f64, now: f64) -> String {
+    let (from, to) = if t < now { (t, now) } else { (now, t) };
+    let mut parts = Vec::new();
+    let mut at = from;
+    let mut left = (to - from).round();
+    for (unit, short) in [("year", "yr"), ("month", "mo")] {
+        let n = foundation::difference(from, to, unit).unsigned_abs();
+        if n > 0 && parts.is_empty() {
+            parts.push(format!("{n} {short}"));
+            #[allow(clippy::cast_precision_loss)]
+            let days = n as f64 * if unit == "year" { 365.2425 } else { 30.436_875 };
+            at += days * 86_400.0;
+            left = (to - at).max(0.0);
+        }
+    }
+    let units = [
+        (604_800.0, "wk"),
+        (86_400.0, "day"),
+        (3600.0, "hr"),
+        (60.0, "min"),
+        (1.0, "sec"),
+    ];
+    for (size, name) in units {
+        let n = (left / size).floor();
+        // Only the unit right below the first one is written.
+        if parts.len() == 1 || n > 0.0 {
+            if n > 0.0 {
+                let s = if name == "day" && n > 1.0 { "s" } else { "" };
+                parts.push(format!("{n} {name}{s}"));
+            }
+            left -= n * size;
+            if parts.len() > 1 || n <= 0.0 {
+                break;
+            }
+        }
+    }
+    if parts.is_empty() {
+        return "0 sec".to_owned();
+    }
+    parts.join(", ")
+}
+
+/// `1:35:00`, `0:42`.
+pub(crate) fn clock(secs: f64) -> String {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let s = secs.max(0.0).floor() as u64;
+    let (h, m, s) = (s / 3600, s / 60 % 60, s % 60);
+    if h > 0 {
+        format!("{h}:{m:02}:{s:02}")
+    } else {
+        format!("{m}:{s:02}")
+    }
+}
+
 /// `RelativeDateTimeFormatter`: `t` seen from `now`, in English.
 pub(crate) fn relative(t: f64, now: f64, named: bool, style: &str) -> String {
     let delta = t - now;
@@ -559,6 +619,7 @@ impl Interp {
         v: &Value,
         base: &str,
         args: &[(String, Value)],
+        of_text: bool,
     ) -> Option<String> {
         let option = |label: &str| {
             args.iter()
@@ -569,6 +630,16 @@ impl Interp {
                 })
         };
         match (base, v) {
+            // `Text(_:style:)`: the time left or gone, whichever way.
+            ("relative", Value::Date(t)) if of_text => Some(two_units(*t, self.now())),
+            ("timer", Value::Date(t)) if of_text => Some(clock((t - self.now()).abs())),
+            ("offset", Value::Date(t)) if of_text => {
+                let words = relative(*t, self.now(), false, "full");
+                let words = words.trim_start_matches("in ").trim_end_matches(" ago");
+                // The offset of now from the date: a date to come is `−1 hour`.
+                let sign = if *t < self.now() { '+' } else { '\u{2212}' };
+                Some(format!("{sign}{words}"))
+            }
             ("relative", Value::Date(t)) => {
                 let named = option("presentation").as_deref() == Some("named");
                 let style = option("unitsStyle").unwrap_or_default();
@@ -634,18 +705,9 @@ impl Interp {
             _ => None,
         };
         let text = match native.as_ref().map(|n| &*n.member) {
-            Some("units") => {
-                let mut parts = Vec::new();
-                for (n, unit) in [(h, "hr"), (m, "min"), (s, "sec")] {
-                    if n > 0 {
-                        parts.push(format!("{n} {unit}"));
-                    }
-                }
-                if parts.is_empty() {
-                    parts.push("0 sec".to_owned());
-                }
-                parts.join(", ")
-            }
+            Some("units") => native
+                .as_ref()
+                .map_or_else(String::new, |n| duration_units(secs.abs(), n)),
             Some("time") => {
                 let pattern = native.as_ref().and_then(|n| n.args.first()).map_or_else(
                     String::new,
@@ -668,6 +730,87 @@ impl Interp {
         };
         self.config.locale.digits(&format!("{sign}{text}"))
     }
+}
+
+/// `.units(allowed:width:maximumUnitCount:zeroValueUnits:fractionalPart:)` in English.
+fn duration_units(secs: f64, style: &crate::value::NativeValue) -> String {
+    const UNITS: [(&str, f64, &str, &str, &str); 8] = [
+        ("weeks", 604_800.0, "week", "wk", "w"),
+        ("days", 86400.0, "day", "day", "d"),
+        ("hours", 3600.0, "hour", "hr", "h"),
+        ("minutes", 60.0, "minute", "min", "m"),
+        ("seconds", 1.0, "second", "sec", "s"),
+        ("milliseconds", 1e-3, "millisecond", "ms", "ms"),
+        ("microseconds", 1e-6, "microsecond", "μs", "μs"),
+        ("nanoseconds", 1e-9, "nanosecond", "ns", "ns"),
+    ];
+    let member = |v: &Value| match v {
+        Value::Native(n) => n.member.to_string(),
+        _ => String::new(),
+    };
+    let named = |label: &str| style.arg(label).map(member).unwrap_or_default();
+    let count = |v: Option<&Value>| match v {
+        Some(Value::Int(n)) => usize::try_from(*n).ok(),
+        _ => None,
+    };
+    let allowed: Vec<String> = match style.arg("allowed") {
+        Some(Value::Set(l) | Value::Array(l)) if !l.is_empty() => l.iter().map(member).collect(),
+        _ => ["hours", "minutes", "seconds"].map(str::to_owned).to_vec(),
+    };
+    let mut units: Vec<_> = UNITS
+        .iter()
+        .filter(|u| allowed.iter().any(|a| a == u.0))
+        .collect();
+    if units.is_empty() {
+        units = UNITS.iter().skip(2).take(3).collect();
+    }
+    // The first non-zero unit starts the count of `maximumUnitCount`.
+    let first = units
+        .iter()
+        .position(|u| secs >= u.1)
+        .unwrap_or(units.len() - 1);
+    if let Some(max) = count(style.arg("maximumUnitCount")).filter(|m| *m > 0) {
+        units.truncate((first + max).min(units.len()));
+    }
+    let digits = match style.arg("fractionalPart") {
+        Some(Value::Native(n)) if &*n.member == "show" => count(n.arg("length")).unwrap_or(0),
+        _ => 0,
+    }
+    .min(9);
+    let show_zeros = named("zeroValueUnits") == "show";
+    let width = named("width");
+    // The whole duration in the smallest unit, rounded as it is written.
+    let last = units.last().map_or(1.0, |u| u.1);
+    let scale = 10f64.powi(i32::try_from(digits).unwrap_or(0));
+    let mut rest = (secs / last * scale).round_ties_even();
+    let mut parts = Vec::new();
+    for (i, u) in units.iter().enumerate() {
+        let step = (u.1 / last * scale).round().max(1.0);
+        let is_last = i + 1 == units.len();
+        let n = if is_last {
+            rest / scale
+        } else {
+            (rest / step).floor()
+        };
+        if !is_last {
+            rest -= n * step;
+        }
+        if n == 0.0 && !show_zeros && !(is_last && parts.is_empty()) {
+            continue;
+        }
+        let number = format!("{n:.*}", if is_last { digits } else { 0 });
+        let one = number == "1";
+        parts.push(match width.as_str() {
+            "wide" => format!("{number} {}{}", u.2, if one { "" } else { "s" }),
+            "narrow" => format!("{number}{}", u.4),
+            _ if matches!(u.3, "wk" | "day") && !one => format!("{number} {}s", u.3),
+            _ => format!("{number} {}", u.3),
+        });
+    }
+    parts.join(match width.as_str() {
+        "narrow" | "condensedAbbreviated" => " ",
+        _ => ", ",
+    })
 }
 
 /// A value the number parser may return for a `Double` (tests).

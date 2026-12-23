@@ -545,3 +545,88 @@ mod tests {
         assert_eq!(from_template(fr, "EEEEMMMMdjm"), "EEEE d MMMM, HH:mm");
     }
 }
+
+/// The starts of every `count` calendar `unit`s between the dates `lo` and `hi` (seconds since
+/// 1970, UTC), at most `max`: the marks of an axis of dates. Hours, months and years fall on
+/// multiples (`0, 6, 12, 18` h; January, April…), days and weeks go from the first one.
+#[must_use]
+#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+pub fn calendar_steps(lo: f64, hi: f64, unit: &str, count: i64, max: usize) -> Vec<f64> {
+    let mut out = Vec::new();
+    // Dates of the years 0 to 4000: the calendar arithmetic below cannot overflow.
+    if !(lo >= -62_200_000_000.0 && hi <= 64_100_000_000.0 && lo <= hi) {
+        return out;
+    }
+    let count = count.clamp(1, 10_000);
+    let months = match unit {
+        "month" => Some(count),
+        "quarter" => Some(3 * count),
+        "year" => Some(12 * count),
+        _ => None,
+    };
+    if let Some(step) = months {
+        let p = parts(lo);
+        let mut m = (p.year * 12 + p.month - 1).div_euclid(step) * step;
+        while out.len() < max {
+            let day = days_from_civil(m.div_euclid(12), m.rem_euclid(12) + 1, 1);
+            let t = day as f64 * 86_400.0;
+            if t > hi {
+                break;
+            }
+            if t >= lo {
+                out.push(t);
+            }
+            m += step;
+        }
+        return out;
+    }
+    let (one, multiples) = match unit {
+        "second" => (1.0, true),
+        "minute" => (60.0, true),
+        "hour" => (3600.0, true),
+        "weekOfYear" | "weekOfMonth" | "yearForWeekOfYear" => (7.0 * 86_400.0, false),
+        _ => (86_400.0, false),
+    };
+    let step = one * count as f64;
+    // 1970-01-01 is a Thursday: weeks start on the Sunday before.
+    let origin = if one > 86_400.0 { -4.0 * 86_400.0 } else { 0.0 };
+    let grain = if multiples { step } else { one };
+    let first = ((lo - origin) / grain).ceil() * grain + origin;
+    let mut i = 0.0;
+    while out.len() < max && first + i * step <= hi {
+        out.push(first + i * step);
+        i += 1.0;
+    }
+    out
+}
+
+#[cfg(test)]
+mod step_tests {
+    use super::calendar_steps;
+
+    const DAY: f64 = 86_400.0;
+    /// 2025-06-15 00:00 UTC, a Sunday.
+    const JUNE_15: f64 = 1_749_945_600.0;
+
+    #[test]
+    fn marks_fall_on_the_calendar() {
+        let days = |v: Vec<f64>| -> Vec<f64> { v.iter().map(|t| (t - JUNE_15) / DAY).collect() };
+        let six = JUNE_15 + 6.0 * DAY;
+        assert_eq!(
+            days(calendar_steps(JUNE_15, six, "day", 2, 50)),
+            [0.0, 2.0, 4.0, 6.0]
+        );
+        let later = calendar_steps(JUNE_15 + 3600.0, six, "day", 2, 50);
+        assert_eq!(days(later), [1.0, 3.0, 5.0]);
+        let hours = calendar_steps(JUNE_15 + 7.0 * 3600.0, JUNE_15 + DAY, "hour", 6, 50);
+        assert_eq!(days(hours), [0.5, 0.75, 1.0]);
+        let weeks = calendar_steps(JUNE_15 + DAY, JUNE_15 + 20.0 * DAY, "weekOfYear", 1, 50);
+        assert_eq!(days(weeks), [7.0, 14.0]);
+        // July and October 1st.
+        let quarters = calendar_steps(JUNE_15, JUNE_15 + 120.0 * DAY, "month", 3, 50);
+        assert_eq!(days(quarters), [16.0, 108.0]);
+        assert_eq!(calendar_steps(0.0, 1e9, "second", 1, 50).len(), 50);
+        assert!(calendar_steps(f64::NAN, 1.0, "day", 1, 50).is_empty());
+        assert!(calendar_steps(0.0, 1e300, "year", 1, 50).is_empty());
+    }
+}

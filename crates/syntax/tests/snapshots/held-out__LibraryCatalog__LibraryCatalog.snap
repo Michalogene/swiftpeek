@@ -1,0 +1,17 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 11926  lines: 281
+nodes: 4171 (2763 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     5  enum BookFormat
+    19  struct CatalogItem
+    38  class CatalogStore
+    80  struct LibraryCatalog
+   177  struct BookCover
+   199  struct CatalogRow
+   235  struct CatalogDetail
+   279  #Preview
+diagnostics: none

@@ -355,6 +355,32 @@ fn walk_swift(dir: &Path, out: &mut Vec<(PathBuf, Option<Stamp>)>) {
     }
 }
 
+/// Bytes read of a source file to find its imports.
+const IMPORTS_LENGTH: u64 = 4096;
+
+/// The modules imported at the top of a Swift file.
+fn imports_at_top(file: &Path) -> Vec<String> {
+    use std::io::Read as _;
+    let mut head = Vec::new();
+    if !file.extension().is_some_and(|e| e == "swift") {
+        return Vec::new();
+    }
+    let read =
+        std::fs::File::open(file).and_then(|f| f.take(IMPORTS_LENGTH).read_to_end(&mut head));
+    if read.is_err() {
+        return Vec::new();
+    }
+    let text = String::from_utf8_lossy(&head);
+    (text.lines())
+        .filter_map(|l| {
+            let mut words = l.split_whitespace();
+            // `@testable import Core`, `public import Core`
+            words.by_ref().take(3).find(|w| *w == "import")?;
+            words.next().map(str::to_owned)
+        })
+        .collect()
+}
+
 /// `path` without the verbatim prefix of canonical Windows paths (`\\?\C:\…` → `C:\…`),
 /// `.` and `..` resolved.
 fn plain(path: &Path) -> PathBuf {
@@ -834,20 +860,10 @@ impl Workspace {
         out
     }
 
-    fn scope_for(&self, container: usize, file: &Path) -> Option<Scope> {
-        let target = self
-            .units
-            .iter()
-            .enumerate()
-            .filter(|(_, u)| u.container == container && u.sources.contains(file))
-            .min_by_key(|(i, u)| (kind_rank(u.kind), *i))
-            .map(|(i, _)| i)?;
-        // The target, then its dependencies breadth first.
-        let mut order = vec![target];
-        let mut seen: BTreeSet<usize> = order.iter().copied().collect();
-        let mut at = 0;
-        while let Some(&u) = order.get(at) {
-            at += 1;
+    /// Adds the dependencies of the units of `order` from `at` on, breadth first.
+    fn follow(&self, order: &mut Vec<usize>, seen: &mut BTreeSet<usize>, at: &mut usize) {
+        while let Some(&u) = order.get(*at) {
+            *at += 1;
             for d in self.resolve(u) {
                 // Apps, extensions and tests are built before the target (Xcode target
                 // dependencies) but are not modules it imports.
@@ -862,6 +878,71 @@ impl Workspace {
                 }
             }
         }
+    }
+
+    /// The libraries of the project's local packages that sources of the Xcode target `unit`
+    /// import although the project does not list them.
+    fn unlisted_imports(&self, unit: usize, seen: &BTreeSet<usize>) -> Vec<usize> {
+        let kind = |u: &Unit| self.containers.get(u.container).map(|c| c.kind);
+        let Some(target) = self.units.get(unit) else {
+            return Vec::new();
+        };
+        if kind(target) != Some(ContainerKind::Xcode) {
+            return Vec::new();
+        }
+        let mut wanted: BTreeMap<String, usize> = (self.units.iter().enumerate())
+            .filter(|(i, u)| {
+                u.kind == TargetKind::Library
+                    && kind(u) == Some(ContainerKind::Package)
+                    && !seen.contains(i)
+            })
+            .map(|(i, u)| (module_name(&u.name), i))
+            .collect();
+        let mut found = Vec::new();
+        if wanted.is_empty() {
+            return found;
+        }
+        let mut files: Vec<PathBuf> = target.sources.files.clone();
+        let mut walked = Vec::new();
+        for d in &target.sources.dirs {
+            walk_swift(d, &mut walked);
+        }
+        let walked = walked.into_iter().map(|(p, _)| p);
+        files.extend(walked.filter(|p| target.sources.walks(p)));
+        files.sort();
+        for f in files.iter().take(MAX_FILES) {
+            if wanted.is_empty() {
+                break;
+            }
+            for name in imports_at_top(f) {
+                found.extend(wanted.remove(&name));
+            }
+        }
+        found.sort_unstable();
+        found
+    }
+
+    fn scope_for(&self, container: usize, file: &Path) -> Option<Scope> {
+        let target = self
+            .units
+            .iter()
+            .enumerate()
+            .filter(|(_, u)| u.container == container && u.sources.contains(file))
+            .min_by_key(|(i, u)| (kind_rank(u.kind), *i))
+            .map(|(i, _)| i)?;
+        // The target, then its dependencies breadth first.
+        let mut order = vec![target];
+        let mut seen: BTreeSet<usize> = order.iter().copied().collect();
+        let mut at = 0;
+        self.follow(&mut order, &mut seen, &mut at);
+        // Xcode builds every module into one folder: a target may import a local package it
+        // does not list.
+        for u in self.unlisted_imports(target, &seen) {
+            if seen.insert(u) {
+                order.push(u);
+            }
+        }
+        self.follow(&mut order, &mut seen, &mut at);
         let mut sources: Vec<Sources> = Vec::new();
         let mut resources: Vec<PathBuf> = Vec::new();
         // Projects list thousands of resource files.

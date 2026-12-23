@@ -43,6 +43,7 @@ mod place;
 mod plist;
 mod port;
 pub mod program;
+mod random;
 mod regex;
 mod stdlib;
 mod stmt;
@@ -66,6 +67,7 @@ use swiftpeek_syntax::ast::{
 use swiftpeek_syntax::visit::{self, Visitor};
 use swiftpeek_syntax::{ParsedFile, Span};
 
+pub use crate::dates::calendar_steps;
 pub use crate::host::{EnvReads, HostRequest, Job, StateCells};
 pub use crate::interp::{
     AssetSymbols, Config, Interp, Limits, ReadColor, ReadImage, ResourceReader, StyleReader,
@@ -74,7 +76,7 @@ pub use crate::port::same_shape;
 pub use crate::program::{FileId, Program, warm_up};
 pub use crate::value::Value;
 
-use crate::interp::{Ctx, Flow};
+use crate::interp::{Ctx, Flow, R};
 
 /// Name of this crate, used by `swiftpeek --version --verbose` and diagnostics.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");
@@ -285,6 +287,11 @@ impl Interp {
         };
         visit::walk_file(&mut finder, &parsed.ast);
         match finder.found {
+            Some(Found::Widget(w)) => {
+                let ctx = self.file_ctx(file).child();
+                let r = self.widget_preview(&w, &ctx, span);
+                self.settle(r, file, span)
+            }
             Some(Found::Closure(c)) => {
                 let ctx = self.file_ctx(file).child();
                 let previewable =
@@ -444,6 +451,62 @@ fn reduce_group(e: &mut Expr, target: Span) {
 enum Found {
     Closure(Box<Closure>),
     Expr(Box<Expr>),
+    Widget(Box<WidgetPreview>),
+}
+
+/// `#Preview(as: .systemSmall) { MyWidget() } timeline: { entries }`.
+struct WidgetPreview {
+    widget: Closure,
+    family: Expr,
+    /// `using:`: the attributes of a Live Activity.
+    attributes: Option<Expr>,
+    /// `timeline:` or `contentStates:`.
+    entries: Option<Closure>,
+    /// `timelineProvider:`.
+    provider: Option<Closure>,
+}
+
+impl Interp {
+    /// The view of a widget for its first timeline entry.
+    fn widget_preview(&mut self, w: &WidgetPreview, ctx: &Ctx, span: Span) -> R<Value> {
+        let widget = self.eval_builder(&w.widget.body, ctx)?;
+        let expected = swiftpeek_api::Ty::named("WidgetFamily");
+        let family = self.eval(&w.family, ctx, Some(&expected))?;
+        let attributes = match &w.attributes {
+            Some(a) => self.eval(a, ctx, None)?,
+            None => Value::Nil,
+        };
+        let entry = match (&w.entries, &w.provider) {
+            (Some(entries), _) => {
+                let scope = ctx.child();
+                let mut first = Value::Nil;
+                for s in &entries.body {
+                    match &s.kind {
+                        StmtKind::Expr(e) => {
+                            first = self.eval(e, &scope, None)?;
+                            break;
+                        }
+                        _ => {
+                            self.exec_stmts(std::slice::from_ref(s), &scope)?;
+                        }
+                    }
+                }
+                first
+            }
+            (None, Some(provider)) => {
+                let provider = self.eval_builder(&provider.body, ctx)?;
+                let f = self.get_member(&provider, "placeholder", span, ctx, None)?;
+                self.call_func(&f, vec![Value::Nil], span, ctx)?
+            }
+            _ => Value::Nil,
+        };
+        self.prelude_call(
+            "_previewWidget",
+            vec![widget, family, entry, attributes],
+            span,
+            ctx,
+        )
+    }
 }
 
 /// Finds the closure or expression whose span is `target`.
@@ -454,6 +517,30 @@ struct Finder {
 
 impl Finder {
     fn check_macro(&mut self, m: &MacroExpansion) {
+        let arg = |name: &str| {
+            m.args
+                .iter()
+                .find(|a| a.label.as_ref().is_some_and(|l| l.name == name))
+                .map(|a| a.value.clone())
+        };
+        let trailing = |name: &str| {
+            m.trailing
+                .iter()
+                .find(|t| t.label.as_ref().is_some_and(|l| l.name == name))
+                .map(|t| t.closure.clone())
+        };
+        if let (Some(family), Some(first)) = (arg("as"), m.trailing.first())
+            && first.closure.span == self.target
+        {
+            self.found = Some(Found::Widget(Box::new(WidgetPreview {
+                widget: first.closure.clone(),
+                family,
+                attributes: arg("using"),
+                entries: trailing("timeline").or_else(|| trailing("contentStates")),
+                provider: trailing("timelineProvider"),
+            })));
+            return;
+        }
         for t in &m.trailing {
             if t.closure.span == self.target {
                 self.found = Some(Found::Closure(Box::new(t.closure.clone())));

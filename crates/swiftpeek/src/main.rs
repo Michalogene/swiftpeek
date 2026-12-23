@@ -663,7 +663,9 @@ fn render_command(args: &[&str]) -> ExitCode {
         return ExitCode::from(2);
     }
     let (index, key) = index_for(path);
-    let count = key.as_deref().map_or(0, |k| index.previews_in(k).count());
+    let assets = swiftpeek_runtime::Assets::for_scope(index.scope(), None);
+    let count =
+        (key.as_deref()).map_or(0, |k| swiftpeek_runtime::screens(&index, k, &assets).len());
     let Some(key) = key.filter(|_| r.preview < count) else {
         eprintln!(
             "error: {} has {count} preview(s); there is no preview {}",
@@ -672,7 +674,6 @@ fn render_command(args: &[&str]) -> ExitCode {
         );
         return ExitCode::from(2);
     };
-    let assets = swiftpeek_runtime::Assets::for_scope(index.scope(), None);
     let start = std::time::Instant::now();
     let Some(rendered) =
         swiftpeek_runtime::render_preview(&index, &key, r.preview, r.options, assets)

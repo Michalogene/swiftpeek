@@ -12,12 +12,12 @@ TodoListView @ 0 62 402×778
               HStack @ 16 64.33 36.33×28.33
                 EditButton @ 16 64.33 36.33×28.33
                   .padding @ 16 64.33 36.33×28.33
-                    Text("Edit") @ 20 68.33 28.33×20.33
+                    Text("Edit") @ 16 68.33 28.33×20.33
               Spacer @ 52.33 78.33 302.33×0
               HStack @ 354.67 64 31.33×29
                 Button @ 354.67 64 31.33×29
                   .padding @ 354.67 64 31.33×29
-                    Image(systemName: "plus", title: "Add") @ 358.67 67.67 23.33×21.33
+                    Image(systemName: "plus", title: "Add") @ 362.67 67.67 23.33×21.33
         LargeTitle @ 0 100.33 402×52
           .padding @ 0 100.33 127.67×52
             Text("Todos") @ 16 104 95.67×40.67
@@ -37,8 +37,7 @@ TodoListView @ 0 62 402×778
                                   HStack @ 20 161.33 178.33×26
                                     Image(systemName: "circle") @ 20 161.33 25.67×26
                                     Text("Write release notes") @ 53.67 164 144.67×20.33
-                          .padding @ 0 196 402×0.33
-                            Divider @ 20 196 382×0.33
+                          Divider @ 53.67 196 348.33×0.33
                         .overlay @ 0 196.33 402×44
                           Row @ 0 196.33 402×44
                             .padding @ 0 197.33 220×42.33
@@ -47,8 +46,7 @@ TodoListView @ 0 62 402×778
                                   HStack @ 20 205.33 180×26
                                     Image(systemName: "checkmark.circle.fill") @ 20 205.33 25.67×26
                                     Text("Review pull request") @ 53.67 208.33 146.33×20
-                          .padding @ 0 240 402×0.33
-                            Divider @ 20 240 382×0.33
+                          Divider @ 53.67 240 348.33×0.33
                         Row @ 0 240.33 402×44
                           .padding @ 0 241.33 153×42.33
                             TodoRow @ 20 249.33 113×26
@@ -60,11 +58,11 @@ TodoListView @ 0 62 402×778
         .overlay @ 0 791 402×49
           .background @ 0 791 402×49
             BottomBar @ 0 791 402×49
-              .padding @ 0 807.67 402×15.67
-                HStack @ 16 807.67 370×15.67
-                  Spacer @ 16 815.67 149.33×0
-                  Text("2 remaining") @ 165.33 807.67 71.33×15.67
-                  Spacer @ 236.67 815.67 149.33×0
+              .padding @ 0 805.33 402×20.33
+                HStack @ 16 810 370×15.67
+                  Spacer @ 16 818 149.33×0
+                  Text("2 remaining") @ 165.33 810 71.33×15.67
+                  Spacer @ 236.67 818 149.33×0
             BarBackground @ 0 791 402×83
           Divider @ 0 791 402×0.33
     NavigationBackground @ 0 0 402×874

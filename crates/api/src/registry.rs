@@ -31,6 +31,15 @@ pub struct CaseSpec {
     pub params: Option<Vec<ParamSpec>>,
 }
 
+impl TypeSpec {
+    /// `true` if its static member `name` is called (`.fixed(20)`), rather than read.
+    #[must_use]
+    pub fn has_static_call(&self, name: &str) -> bool {
+        self.static_methods.contains_key(name)
+            || (self.cases.iter()).any(|c| c.name == name && c.params.is_some())
+    }
+}
+
 /// A type of the registry with its members.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypeSpec {
@@ -302,6 +311,19 @@ impl Api {
         self.ancestors(ty)
             .into_iter()
             .find_map(|a| self.types.get(a).and_then(|t| t.properties.get(name)))
+    }
+
+    /// The short name of a style type: `insetGrouped` for `InsetGroupedListStyle`.
+    #[must_use]
+    pub fn style_name(&self, ty: &str) -> Option<String> {
+        if !ty.ends_with("Style") {
+            return None;
+        }
+        self.ancestors(ty).into_iter().find_map(|a| {
+            let named = &self.types.get(a)?.static_properties;
+            let found = named.iter().find(|(_, t)| t.name() == Some(ty));
+            found.map(|(name, _)| name.clone())
+        })
     }
 
     /// Initializers of `ty`.

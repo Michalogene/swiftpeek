@@ -12,6 +12,7 @@ use swiftpeek_interp::{Interp, Value};
 use swiftpeek_layout::{Point, Rect};
 use swiftpeek_render::{
     Affine, Cap, Join, PathEl, Shape, StrokeStyle, shape_outline, stroke_outline, trim_path,
+    uneven_outline,
 };
 
 use crate::build::{Builder, Env};
@@ -50,7 +51,7 @@ fn reshapes(member: &str) -> bool {
     matches!(
         member,
         "trim" | "rotation" | "inset" | "scale" | "size" | "transform" | "offset" | "strokedPath"
-    )
+    ) || crate::boolean::Boolean::named(member).is_some()
 }
 
 impl Builder<'_> {
@@ -205,6 +206,8 @@ impl Outliner<'_> {
             let p = self.interp.call_method(v, "path", vec![("in", rect)]);
             return match path_elements(&p) {
                 Some(elements) => self.path(&elements, depth),
+                // `Rectangle().path(in: rect).subtracting(notches)`
+                None if native(&p).is_some() => self.shape(&p, r, depth + 1),
                 None => Vec::new(),
             };
         }
@@ -224,7 +227,7 @@ impl Outliner<'_> {
             "ContainerRelativeShape" => self.container_relative(r, depth),
             _ => {
                 if let Some(radii) = uneven_radii(n) {
-                    return rounded(r, radii);
+                    return uneven_outline(r, radii, is_continuous(n));
                 }
                 style::shape(v).map_or_else(Vec::new, |s| shape_outline(&shape_in(s, r)))
             }
@@ -234,6 +237,11 @@ impl Outliner<'_> {
     /// A member of a shape that makes another shape of it.
     fn reshaped(&mut self, n: &NativeValue, recv: &Value, r: Rect, depth: usize) -> Vec<PathEl> {
         let first = n.args.first().map(|(_, a)| a);
+        if let (Some(op), Some(other)) = (crate::boolean::Boolean::named(&n.member), first) {
+            let a = self.shape(recv, r, depth + 1);
+            let b = self.shape(other, r, depth + 1);
+            return crate::boolean::combine(&a, &b, op);
+        }
         let anchor = n
             .arg("anchor")
             .and_then(unit_point_of)
@@ -319,7 +327,8 @@ impl Outliner<'_> {
             && (n.recv.is_none() || n.member.as_ref() == "init")
         {
             if let Some(radii) = uneven_radii(n) {
-                return rounded(inner, radii.map(|x| (x - by).max(0.0)));
+                let radii = radii.map(|x| (x - by).max(0.0));
+                return uneven_outline(inner, radii, is_continuous(n));
             }
             if let Some(ShapeKind::RoundedRect { radius, continuous }) = style::shape(v) {
                 let kind = ShapeKind::RoundedRect {
@@ -664,24 +673,11 @@ fn uneven_radii(n: &NativeValue) -> Option<[f32; 4]> {
     ])
 }
 
-/// A rectangle with a radius per corner (clockwise from the top left).
-fn rounded(r: Rect, radii: [f32; 4]) -> Vec<PathEl> {
-    let max = r.width.min(r.height) / 2.0;
-    let mut pen = Pen::default();
-    let [tl, tr, br, bl] = radii.map(|x| x.min(max).max(0.0));
-    let (x0, y0, x1, y1) = (r.x, r.y, r.max_x(), r.max_y());
-    let p = Point::new;
-    pen.move_to(p(x0 + tl, y0));
-    pen.line_to(p(x1 - tr, y0));
-    pen.tangent_arc(p(x1, y0), p(x1, y1), tr);
-    pen.line_to(p(x1, y1 - br));
-    pen.tangent_arc(p(x1, y1), p(x0, y1), br);
-    pen.line_to(p(x0 + bl, y1));
-    pen.tangent_arc(p(x0, y1), p(x0, y0), bl);
-    pen.line_to(p(x0, y0 + tl));
-    pen.tangent_arc(p(x0, y0), p(x1, y0), tl);
-    pen.close();
-    pen.els
+/// Whether a rounded shape has iOS's continuous corners (its default).
+fn is_continuous(n: &NativeValue) -> bool {
+    n.arg("style")
+        .and_then(native)
+        .is_none_or(|s| s.member.as_ref() != "circular")
 }
 
 #[cfg(test)]

@@ -5,7 +5,9 @@ use std::rc::Rc;
 use swiftpeek_api::{StaticMember, Ty};
 use swiftpeek_index::modules::stub_in;
 use swiftpeek_syntax::Span;
-use swiftpeek_syntax::ast::{self, Expr, ExprKind, KeyPathComponent, StringSegment, TryKind};
+use swiftpeek_syntax::ast::{
+    self, Expr, ExprKind, KeyPathComponent, StringSegment, TryKind, TupleElem,
+};
 
 use crate::interp::{Ctx, Flow, Interp, R};
 use crate::program::TypeDef;
@@ -217,9 +219,17 @@ impl Interp {
             ExprKind::Nil => Ok(Value::Nil),
             ExprKind::Str(lit) => self.eval_string(lit, span, ctx),
             ExprKind::Regex(source) => self.regex_literal(source, span, ctx),
+            // Objective-C selectors name a method; nothing calls it here.
+            ExprKind::MagicLiteral(name) if name.starts_with("#selector") => {
+                Ok(Value::native("Selector", "init", None, Vec::new()))
+            }
             ExprKind::MagicLiteral(name) => Ok(self.magic_literal(name, span, ctx)),
             ExprKind::Array(items) => self.eval_array(items, span, ctx, exp),
             ExprKind::Dict(pairs) => self.eval_dict(pairs, span, ctx, exp),
+            // An optional chain in parentheses.
+            ExprKind::Tuple(elems) if let [TupleElem { label: None, value }] = &elems[..] => {
+                self.eval(value, ctx, exp)
+            }
             ExprKind::Tuple(elems) => {
                 let tys: Option<&Vec<(Option<String>, Ty)>> = match exp.map(Ty::unwrap_optional) {
                     Some(Ty::Tuple(t)) if t.len() == elems.len() => Some(t),
@@ -326,10 +336,6 @@ impl Interp {
             ExprKind::PackExpansion(inner) | ExprKind::PackElement(inner) => {
                 self.eval(inner, ctx, exp)
             }
-            // Objective-C selectors name a method; nothing calls it here.
-            ExprKind::Unsupported(kind) if kind.as_str() == "selector_expression" => {
-                Ok(Value::native("Selector", "init", None, Vec::new()))
-            }
             ExprKind::Unsupported(kind) => Ok(self.opaque(
                 ctx.file,
                 span,
@@ -405,6 +411,9 @@ impl Interp {
             // Too large for Int: a floating-point context may still take it.
             if exp.is_some_and(Ty::is_float) {
                 return Ok(Value::Double(parse_float(text).unwrap_or(f64::INFINITY)));
+            }
+            if let Some(u) = parse_uint(text) {
+                return Ok(Value::UInt(u));
             }
             return Err(self.fault(
                 ctx.file,
@@ -1207,6 +1216,12 @@ impl Interp {
             return Ok(v);
         }
         self.calling = false;
+        if let Some(Ty::Named { name: n, .. }) = exp.map(Ty::unwrap_optional)
+            && n == "SFSymbol"
+            && let Some(v) = self.safe_symbol(name, span, ctx)?
+        {
+            return Ok(v);
+        }
         // `converted(to: .miles)`: a unit of one of the subclasses of `Unit`.
         if let Some(Ty::Named { name: n, .. }) = exp.map(Ty::unwrap_optional)
             && matches!(n.as_str(), "Unit" | "Dimension")
@@ -1268,10 +1283,12 @@ impl Interp {
                 recv: None,
             })));
         }
+        // `.seconds(3)` is not the case `seconds` of another type.
         let owner = self
             .api
             .types_with_static(name)
-            .next()
+            .find(|t| t.has_static_call(name) == calling)
+            .or_else(|| self.api.types_with_static(name).next())
             .map(|t| t.name.clone());
         if let Some(owner) = owner
             && let Some(v) = self.native_static(&owner, name)
@@ -1564,6 +1581,20 @@ pub(crate) fn parse_int(text: &str) -> Option<i64> {
         t.parse::<i64>().ok()?
     };
     Some(if neg { -v } else { v })
+}
+
+/// Parses an integer literal above `Int64.max` (`0x9E37_79B9_7F4A_7C15`).
+fn parse_uint(text: &str) -> Option<u64> {
+    let t: String = text.chars().filter(|c| *c != '_').collect();
+    let radix = |prefix: &str, radix| {
+        t.strip_prefix(prefix)
+            .and_then(|d| u64::from_str_radix(d, radix).ok())
+    };
+    radix("0x", 16)
+        .or_else(|| radix("0X", 16))
+        .or_else(|| radix("0b", 2))
+        .or_else(|| radix("0o", 8))
+        .or_else(|| t.parse().ok())
 }
 
 /// Parses a floating-point literal as written (`3.14`, `1e-3`, `1_000.5`, `0x1p4`).

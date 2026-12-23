@@ -123,6 +123,8 @@ pub(crate) fn run(root: &Path, args: &[&str]) -> bool {
 
 /// Where a variant of an icon lives under a Phosphor or Lucide root.
 fn icon_file(root: &Path, set: Set, icon: &str, variant: Variant) -> PathBuf {
+    // `airplane@90` is `airplane`, turned.
+    let icon = icon.split('@').next().unwrap_or(icon);
     match (set, variant) {
         (Set::Phosphor, Variant::Regular) => root.join("regular").join(format!("{icon}.svg")),
         (Set::Phosphor, Variant::Bold) => root.join("bold").join(format!("{icon}-bold.svg")),
@@ -279,8 +281,15 @@ fn generate(paths: &Paths, check: bool) -> Result<String, String> {
                     e.name
                 )
             })?;
-            let path =
+            let mut path =
                 compile_svg(&svg, e.set, v).map_err(|err| format!("{}: {err}", file.display()))?;
+            if let Some((_, turn)) = e.icon.split_once('@') {
+                let turn: f64 = turn
+                    .parse()
+                    .map_err(|_| format!("`{}`: not an angle in degrees", e.icon))?;
+                let center = Point::new(0.5, 0.5);
+                path.apply_affine(kurbo::Affine::rotate_about(turn.to_radians(), center));
+            }
             let id = u16::try_from(glyphs.len()).map_err(|_| "too many glyphs".to_owned())?;
             glyphs.push(encode(&path));
             glyph_ids.insert(key, id);

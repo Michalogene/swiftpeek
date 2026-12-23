@@ -8,7 +8,7 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | device | system | previews | views | exact | text | drift | accepted | missing-swiftpeek | missing-simulator | offscreen |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `iphone-se-3` | iOS 18.6 · SwiftPeek conformance iphone-se-3 · Xcode 16.4 | 79 | 795 | 671 | 99 | 0 | 13 | 0 | 0 | 12 |
+| `iphone-se-3` | iOS 18.6 · SwiftPeek conformance iphone-se-3 · Xcode 16.4 | 79 | 795 | 671 | 100 | 0 | 12 | 0 | 0 | 12 |
 
 ## iPhone SE (3rd generation) (`iphone-se-3`)
 
@@ -231,9 +231,7 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | id | verdict | SwiftPeek | simulator | Δx | Δy | Δw | Δh |
 |---|---|---|---|---|---|---|---|
-| `subtitle` | accepted · text | 32 321 243×42.5 | 32 321 208.5×42.5 | 0 | 0 | 34.5 | 0 |
-
-- Accepted (`subtitle`): Inter breaks the line after another word than SF Pro, so the paragraph is wider
+| `subtitle` | text | 32 321 205.5×42.5 | 32 321 208.5×42.5 | 0 | 0 | -3 | 0 |
 
 #### layout/L20_Placeholder.swift #0
 

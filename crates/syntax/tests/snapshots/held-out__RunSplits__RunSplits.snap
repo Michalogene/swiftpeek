@@ -1,0 +1,16 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 10451  lines: 258
+nodes: 4125 (2765 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     2  import Charts
+     6  struct Split
+    15  struct HeartZone
+    23  struct RunWorkout
+    61  enum SplitMetric
+    68  struct RunSplits
+   255  #Preview
+diagnostics: none

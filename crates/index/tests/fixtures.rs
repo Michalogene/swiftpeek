@@ -99,7 +99,8 @@ fn unsupported_imports_are_warned_and_stubs_are_named() {
         [
             // UIKit is partial since Stage 19b (ADR-0033): its values and services work.
             ("import.partial", Severity::Info, 2),
-            ("import.unsupported", Severity::Warning, 3)
+            // Maps are placeholders, their regions are values (Stage 20a).
+            ("import.partial", Severity::Info, 3)
         ]
     );
     assert!(diags[0].message.contains("'UIKit'"));
@@ -115,7 +116,6 @@ fn unsupported_imports_are_warned_and_stubs_are_named() {
     for expected in [
         ("MapKit", "Map", StubKind::View),
         ("MapKit", "Marker", StubKind::Type),
-        ("MapKit", "CLLocationCoordinate2D", StubKind::Type),
     ] {
         assert!(stubs.contains(&expected), "{expected:?} not in {stubs:?}");
     }

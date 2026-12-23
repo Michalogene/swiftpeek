@@ -14,93 +14,92 @@ ExpenseListView @ 0 62 402×778
               HStack @ 354.67 64 31.33×29
                 Button @ 354.67 64 31.33×29
                   .padding @ 354.67 64 31.33×29
-                    Image(systemName: "plus", title: "Add") @ 358.67 67.67 23.33×21.33
+                    Image(systemName: "plus", title: "Add") @ 362.67 67.67 23.33×21.33
         LargeTitle @ 0 100.33 402×52
           .padding @ 0 100.33 185.67×52
             Text("Expenses") @ 16 104 153.67×40.67
         Content @ 0 152.33 402×687.67
           .background @ 0 152.33 402×687.67
             List(style: insetGrouped) @ 0 152.33 402×687.67
-              .padding @ 0 152.33 402×433.33
-                VStack @ 0 152.33 402×413.33
-                  .padding @ 0 152.33 402×86
-                    Section @ 20 172.33 362×48.33
-                      .clipShape @ 20 172.33 362×48.33
-                        .background @ 20 172.33 362×48.33
-                          VStack @ 20 172.33 362×48.33
-                            Row @ 20 172.33 362×48.33
-                              .padding @ 20 172.33 362×48.33
-                                HStack @ 40 183.33 322×26.33
-                                  Text("This month") @ 40 186.33 84.33×20.33
-                                  Spacer @ 132.33 196.67 140.33×0
-                                  Text("$145.99") @ 280.67 183.33 81.33×26.33
-                          SectionBackground(cornerRadius: 10) @ 20 172.33 362×48.33
-                  .padding @ 0 238.33 402×144.33
-                    Section @ 20 238.33 362×126.67
-                      .padding @ 20 238.33 76.67×38.67
-                        Text("FOOD") @ 40 255.33 36.67×15.67
-                      .clipShape @ 20 277 362×88
-                        .background @ 20 277 362×88
-                          VStack @ 20 277 362×88
-                            .overlay @ 20 277 362×44
-                              Row @ 20 277 362×44
-                                .padding @ 20 278 362×42.33
-                                  HStack(spacing: 12) @ 40 284 322×30
-                                    .background @ 40 284 30×30
-                                      .frame(width: 30, height: 30) @ 40 284 30×30
-                                        Image(systemName: "fork.knife") @ 47.33 288.33 15.67×21.33
-                                      Fill(cornerRadius: 7) @ 40 284 30×30
-                                    Text("Groceries") @ 82 289 73.33×20.33
-                                    Spacer @ 167.33 299 128.33×0
-                                    Text("$54.20") @ 307.67 289 54.33×20.33
-                              .padding @ 20 320.67 362×0.33
-                                Divider @ 40 320.67 342×0.33
-                            Row @ 20 321 362×44
-                              .padding @ 20 322 362×42.33
-                                HStack(spacing: 12) @ 40 328 322×30
-                                  .background @ 40 328 30×30
-                                    .frame(width: 30, height: 30) @ 40 328 30×30
-                                      Image(systemName: "fork.knife") @ 47.33 332.33 15.67×21.67
-                                    Fill(cornerRadius: 7) @ 40 328 30×30
-                                  Text("Coffee") @ 82 333 50.67×20.33
-                                  Spacer @ 144.67 343 161×0
-                                  Text("$3.80") @ 317.67 333 44.33×20.33
-                          SectionBackground(cornerRadius: 10) @ 20 277 362×88
-                  .padding @ 0 382.67 402×100.33
-                    Section @ 20 382.67 362×82.67
-                      .padding @ 20 382.67 118.33×38.67
-                        Text("TRANSPORT") @ 40 399.67 78.33×15.67
-                      .clipShape @ 20 421.33 362×44
-                        .background @ 20 421.33 362×44
-                          VStack @ 20 421.33 362×44
-                            Row @ 20 421.33 362×44
-                              .padding @ 20 422.33 362×42.33
-                                HStack(spacing: 12) @ 40 428.33 322×30
-                                  .background @ 40 428.33 30×30
-                                    .frame(width: 30, height: 30) @ 40 428.33 30×30
-                                      Image(systemName: "tram.fill") @ 46 432 18.33×23
-                                    Fill(cornerRadius: 7) @ 40 428.33 30×30
-                                  Text("Metro pass") @ 82 433.33 84.67×20.33
-                                  Spacer @ 178.67 443.33 118.33×0
-                                  Text("$75.00") @ 309 433.33 53×20.33
-                          SectionBackground(cornerRadius: 10) @ 20 421.33 362×44
-                  .padding @ 0 483 402×82.67
-                    Section @ 20 483 362×82.67
-                      .padding @ 20 483 79×38.67
-                        Text("HOME") @ 40 500 39×15.67
-                      .clipShape @ 20 521.67 362×44
-                        .background @ 20 521.67 362×44
-                          VStack @ 20 521.67 362×44
-                            Row @ 20 521.67 362×44
-                              .padding @ 20 522.67 362×42.33
-                                HStack(spacing: 12) @ 40 528.67 322×30
-                                  .background @ 40 528.67 30×30
-                                    .frame(width: 30, height: 30) @ 40 528.67 30×30
-                                      Image(systemName: "house.fill") @ 43 533.67 24.33×20
-                                    Fill(cornerRadius: 7) @ 40 528.67 30×30
-                                  Text("Light bulbs") @ 82 533.67 82.67×20.33
-                                  Spacer @ 176.67 543.67 122.33×0
-                                  Text("$12.99") @ 311 533.67 51×20.33
-                          SectionBackground(cornerRadius: 10) @ 20 521.67 362×44
+              .padding @ 0 152.33 402×413.33
+                VStack @ 0 152.33 402×393.33
+                  .padding @ 0 152.33 402×66
+                    Section @ 20 152.33 362×48.33
+                      .clipShape @ 20 152.33 362×48.33
+                        .background @ 20 152.33 362×48.33
+                          VStack @ 20 152.33 362×48.33
+                            Row @ 20 152.33 362×48.33
+                              .padding @ 20 152.33 362×48.33
+                                HStack @ 40 163.33 322×26.33
+                                  Text("This month") @ 40 166.33 84.33×20.33
+                                  Spacer @ 132.33 176.67 140.33×0
+                                  Text("$145.99") @ 280.67 163.33 81.33×26.33
+                          SectionBackground(cornerRadius: 10) @ 20 152.33 362×48.33
+                  .padding @ 0 218.33 402×144.33
+                    Section @ 20 218.33 362×126.67
+                      .padding @ 20 218.33 76.67×38.67
+                        Text("FOOD") @ 40 235.33 36.67×15.67
+                      .clipShape @ 20 257 362×88
+                        .background @ 20 257 362×88
+                          VStack @ 20 257 362×88
+                            .overlay @ 20 257 362×44
+                              Row @ 20 257 362×44
+                                .padding @ 20 258 362×42.33
+                                  HStack(spacing: 12) @ 40 264 322×30
+                                    .background @ 40 264 30×30
+                                      .frame(width: 30, height: 30) @ 40 264 30×30
+                                        Image(systemName: "fork.knife") @ 47 268.33 15.67×21.33
+                                      Fill(cornerRadius: 7) @ 40 264 30×30
+                                    Text("Groceries") @ 82 269 73.33×20.33
+                                    Spacer @ 167.33 279 128.33×0
+                                    Text("$54.20") @ 307.67 269 54.33×20.33
+                              Divider @ 82 300.67 300×0.33
+                            Row @ 20 301 362×44
+                              .padding @ 20 302 362×42.33
+                                HStack(spacing: 12) @ 40 308 322×30
+                                  .background @ 40 308 30×30
+                                    .frame(width: 30, height: 30) @ 40 308 30×30
+                                      Image(systemName: "fork.knife") @ 47 312.33 15.67×21.33
+                                    Fill(cornerRadius: 7) @ 40 308 30×30
+                                  Text("Coffee") @ 82 313 50.67×20.33
+                                  Spacer @ 144.67 323 161×0
+                                  Text("$3.80") @ 317.67 313 44.33×20.33
+                          SectionBackground(cornerRadius: 10) @ 20 257 362×88
+                  .padding @ 0 362.67 402×100.33
+                    Section @ 20 362.67 362×82.67
+                      .padding @ 20 362.67 118.33×38.67
+                        Text("TRANSPORT") @ 40 379.67 78.33×15.67
+                      .clipShape @ 20 401.33 362×44
+                        .background @ 20 401.33 362×44
+                          VStack @ 20 401.33 362×44
+                            Row @ 20 401.33 362×44
+                              .padding @ 20 402.33 362×42.33
+                                HStack(spacing: 12) @ 40 408.33 322×30
+                                  .background @ 40 408.33 30×30
+                                    .frame(width: 30, height: 30) @ 40 408.33 30×30
+                                      Image(systemName: "tram.fill") @ 45.67 412 18.33×23
+                                    Fill(cornerRadius: 7) @ 40 408.33 30×30
+                                  Text("Metro pass") @ 82 413.33 84.67×20.33
+                                  Spacer @ 178.67 423.33 118.33×0
+                                  Text("$75.00") @ 309 413.33 53×20.33
+                          SectionBackground(cornerRadius: 10) @ 20 401.33 362×44
+                  .padding @ 0 463 402×82.67
+                    Section @ 20 463 362×82.67
+                      .padding @ 20 463 79×38.67
+                        Text("HOME") @ 40 480 39×15.67
+                      .clipShape @ 20 501.67 362×44
+                        .background @ 20 501.67 362×44
+                          VStack @ 20 501.67 362×44
+                            Row @ 20 501.67 362×44
+                              .padding @ 20 502.67 362×42.33
+                                HStack(spacing: 12) @ 40 508.67 322×30
+                                  .background @ 40 508.67 30×30
+                                    .frame(width: 30, height: 30) @ 40 508.67 30×30
+                                      Image(systemName: "house.fill") @ 42.67 513.67 24.33×20
+                                    Fill(cornerRadius: 7) @ 40 508.67 30×30
+                                  Text("Light bulbs") @ 82 513.67 82.67×20.33
+                                  Spacer @ 176.67 523.67 122.33×0
+                                  Text("$12.99") @ 311 513.67 51×20.33
+                          SectionBackground(cornerRadius: 10) @ 20 501.67 362×44
             ListBackground @ 0 0 402×874
     NavigationBackground @ 0 0 402×874

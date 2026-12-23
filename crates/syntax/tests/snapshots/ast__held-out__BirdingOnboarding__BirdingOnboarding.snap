@@ -1,0 +1,468 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct OnboardingPage @5:1
+  (: Identifiable)
+  (let @6:5 id : Int)
+  (let @7:5 symbol : String)
+  (let @8:5 title : String)
+  (let @9:5 message : String)
+  (let @10:5 colors : [Color]))
+(enum BirdingInterest @13:1
+  (: String CaseIterable Identifiable)
+  (case @14:5 (backyard = "Backyard feeders"))
+  (case @15:5 (shorebirds = "Shorebirds"))
+  (case @16:5 (raptors = "Raptors"))
+  (case @17:5 (songbirds = "Songbirds"))
+  (case @18:5 (waterfowl = "Waterfowl"))
+  (case @19:5 (migration = "Migration tracking"))
+  (case @20:5 (photography = "Bird photography"))
+  (case @21:5 (sound = "Birdsong ID"))
+  (var @22:5 id : String (get rawValue)))
+(enum SkillLevel @25:1
+  (: String CaseIterable Identifiable)
+  (case @26:5 (beginner = "Just starting"))
+  (case @27:5 (casual = "Casual spotter"))
+  (case @28:5 (expert = "Seasoned lister"))
+  (var @29:5 id : String (get rawValue)))
+(let @32:1 private pages : [OnboardingPage] =
+  (array
+    (call OnboardingPage
+      (id: 0)
+      (symbol: "binoculars.fill")
+      (title: "Welcome to Fieldmark")
+      (message: "Log every sighting, from the robin on your fence to a rare vagrant on the coast.")
+      (colors: (array .teal .green)))
+    (call OnboardingPage
+      (id: 1)
+      (symbol: "waveform.and.mic")
+      (title: "Identify by song")
+      (message: "Hold up your phone and Fieldmark suggests likely species from what it hears — even offline.")
+      (colors: (array .indigo .purple)))
+    (call OnboardingPage
+      (id: 2)
+      (symbol: "map.fill")
+      (title: "Find local hotspots")
+      (message: "See what others have reported nearby this week and plan your next morning walk.")
+      (colors: (array .orange .pink)))))
+(struct BirdingOnboarding @46:1
+  (: View)
+  (var @47:5 @State private selection = 0)
+  (var @48:5 @State private interests : Set<BirdingInterest> = (array .backyard))
+  (var @49:5 @State private skill : SkillLevel = .casual)
+  (var @50:5 (@AppStorage "fieldmark.onboardingComplete") private completed = false)
+  (var @51:5 (@Environment \.accessibilityReduceMotion) private reduceMotion)
+  (var @53:5 private pageCount : Int (get (+ (. pages count) 1)))
+  (var @54:5 private isLast : Bool (get (== selection (- pageCount 1))))
+  (var @56:5 body : some View
+    (get
+      (if @57:9
+        (cond completed)
+        (then finishedView)
+        (else
+          (call
+            (.
+              (call ZStack
+                (trailing
+                  (closure background
+                    (call VStack
+                      (spacing: 0)
+                      (trailing
+                        (closure
+                          (call
+                            (.
+                              (call HStack
+                                (trailing
+                                  (closure
+                                    (call Spacer)
+                                    (if @65:25
+                                      (cond (prefix! isLast))
+                                      (then
+                                        (call
+                                          (.
+                                            (call
+                                              (.
+                                                (call Button "Skip"
+                                                  (trailing (closure (call withAnimation (trailing (closure (= selection (- pageCount 1))))))))
+                                                foregroundStyle)
+                                              .white)
+                                            padding)))))))
+                              frame)
+                            (height: 50))
+                          (call
+                            (.
+                              (call TabView
+                                (selection: $selection)
+                                (trailing
+                                  (closure
+                                    (call ForEach pages
+                                      (trailing
+                                        (closure
+                                          (params (page))
+                                          (call (. (call IntroPageView (page: page) (isActive: (== selection (. page id)))) tag) (. page id)))))
+                                    (call (. (call PreferencesPage (interests: $interests) (skill: $skill)) tag) (. pages count)))))
+                              tabViewStyle)
+                            (call .page (indexDisplayMode: .never)))
+                          (call (. (call PageDots (count: pageCount) (current: selection)) padding) .bottom 16)
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call
+                                                    (.
+                                                      (call Button
+                                                        (trailing
+                                                          (closure
+                                                            (if @87:25
+                                                              (cond isLast)
+                                                              (then (call withAnimation (trailing (closure (= completed true)))))
+                                                              (else (call withAnimation (trailing (closure (+= selection 1))))))))
+                                                        (trailing label:
+                                                          (closure
+                                                            (call
+                                                              (.
+                                                                (call
+                                                                  (. (call (. (call Text (?: isLast "Start birding" "Continue")) font) .headline) frame)
+                                                                  (maxWidth: .infinity))
+                                                                padding)
+                                                              .vertical
+                                                              6))))
+                                                      buttonStyle)
+                                                    .borderedProminent)
+                                                  tint)
+                                                .white)
+                                              foregroundStyle)
+                                            .black)
+                                          controlSize)
+                                        .large)
+                                      disabled)
+                                    (&& isLast (. interests isEmpty)))
+                                  padding)
+                                .horizontal
+                                24)
+                              padding)
+                            .bottom
+                            24)))))))
+              animation)
+            (?: reduceMotion nil (call .easeInOut (duration: 0.5)))
+            (value: selection))))))
+  (var @111:5 private background : some View
+    (get
+      (let @112:9 colors =
+        (?:
+          (< selection (. pages count))
+          (. (subscript pages selection) colors)
+          (array (. Color blue) (. Color teal))))
+      (return
+        (call
+          (.
+            (call LinearGradient
+              (colors:
+                (+
+                  (call (. colors map) (trailing (closure (call (. $0 opacity) 0.95))))
+                  (array (call (. .black opacity) 0.85))))
+              (startPoint: .topLeading)
+              (endPoint: .bottom))
+            ignoresSafeArea)))))
+  (var @118:5 private finishedView : some View
+    (get
+      (call ContentUnavailableView
+        (trailing (closure (call Label "You're all set" (systemImage: "bird.fill"))))
+        (trailing description:
+          (closure
+            (call Text
+              (str "We'll tailor your feed to "
+                (\ (. interests count))
+                " interest"
+                (\ (?: (== (. interests count) 1) "" "s"))
+                "."))))
+        (trailing actions:
+          (closure (call Button "Replay onboarding" (trailing (closure (= selection 0) (= completed false))))))))))
+(struct IntroPageView @134:1
+  (: View)
+  (let @135:5 page : OnboardingPage)
+  (let @136:5 isActive : Bool)
+  (var @138:5 body : some View
+    (get
+      (call VStack
+        (spacing: 28)
+        (trailing
+          (closure
+            (call Spacer)
+            (call
+              (.
+                (call ZStack
+                  (trailing
+                    (closure
+                      (call
+                        (. (call (. (call Circle) fill) (call (. .white opacity) 0.15)) frame)
+                        (width: 220)
+                        (height: 220))
+                      (call
+                        (. (call (. (call Circle) strokeBorder) (call (. .white opacity) 0.35) (lineWidth: 1)) frame)
+                        (width: 270)
+                        (height: 270))
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (. (call Image (systemName: (. page symbol))) font)
+                                (call .system (size: 84) (weight: .semibold)))
+                              foregroundStyle)
+                            .white)
+                          symbolEffect)
+                        .bounce
+                        (value: isActive)))))
+                accessibilityHidden)
+              true)
+            (call
+              (.
+                (call
+                  (.
+                    (call VStack
+                      (spacing: 12)
+                      (trailing
+                        (closure
+                          (call
+                            (. (call (. (call Text (. page title)) font) (call (. .largeTitle bold))) multilineTextAlignment)
+                            .center)
+                          (call
+                            (.
+                              (call (. (call (. (call Text (. page message)) font) .body) multilineTextAlignment) .center)
+                              opacity)
+                            0.9))))
+                    foregroundStyle)
+                  .white)
+                padding)
+              .horizontal
+              32)
+            (call Spacer)))))))
+(struct PreferencesPage @170:1
+  (: View)
+  (var @171:5 @Binding interests : Set<BirdingInterest>)
+  (var @172:5 @Binding skill : SkillLevel)
+  (var @174:5 body : some View
+    (get
+      (call
+        (.
+          (call ScrollView
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call VStack
+                          (alignment: .leading)
+                          (spacing: 24)
+                          (trailing
+                            (closure
+                              (call VStack
+                                (alignment: .leading)
+                                (spacing: 6)
+                                (trailing
+                                  (closure
+                                    (call (. (call Text "Make it yours") font) (call (. .largeTitle bold)))
+                                    (call
+                                      (.
+                                        (call Text "Pick what you'd like to see more of. You can change this anytime in Settings.")
+                                        opacity)
+                                      0.9))))
+                              (call VStack
+                                (alignment: .leading)
+                                (spacing: 10)
+                                (trailing
+                                  (closure
+                                    (call (. (call Text "Interests") font) .headline)
+                                    (call FlowLayout
+                                      (spacing: 8)
+                                      (trailing
+                                        (closure
+                                          (call ForEach
+                                            (. BirdingInterest allCases)
+                                            (trailing
+                                              (closure
+                                                (params (interest))
+                                                (let @188:29 on = (call (. interests contains) interest))
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call Button
+                                                          (trailing
+                                                            (closure
+                                                              (if @190:33
+                                                                (cond on)
+                                                                (then (call (. interests remove) interest))
+                                                                (else (call (. interests insert) interest)))))
+                                                          (trailing label:
+                                                            (closure
+                                                              (call
+                                                                (.
+                                                                  (call
+                                                                    (.
+                                                                      (call
+                                                                        (.
+                                                                          (call
+                                                                            (.
+                                                                              (call
+                                                                                (. (call Label (. interest rawValue) (systemImage: (?: on "checkmark" "plus"))) font)
+                                                                                (call (. .subheadline weight) .medium))
+                                                                              padding)
+                                                                            .horizontal
+                                                                            12)
+                                                                          padding)
+                                                                        .vertical
+                                                                        8)
+                                                                      background)
+                                                                    (?: on (call AnyShapeStyle .white) (call AnyShapeStyle (call (. .white opacity) 0.15)))
+                                                                    (in: (call Capsule)))
+                                                                  foregroundStyle)
+                                                                (?: on (. Color black) (. Color white))))))
+                                                        buttonStyle)
+                                                      .plain)
+                                                    accessibilityAddTraits)
+                                                  (?: on .isSelected (array))))))))))))
+                              (call VStack
+                                (alignment: .leading)
+                                (spacing: 10)
+                                (trailing
+                                  (closure
+                                    (call (. (call Text "Experience") font) .headline)
+                                    (call ForEach
+                                      (. SkillLevel allCases)
+                                      (trailing
+                                        (closure
+                                          (params (level))
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call Button
+                                                    (trailing (closure (= skill level)))
+                                                    (trailing label:
+                                                      (closure
+                                                        (call
+                                                          (.
+                                                            (call
+                                                              (.
+                                                                (call HStack
+                                                                  (trailing
+                                                                    (closure
+                                                                      (call Text (. level rawValue))
+                                                                      (call Spacer)
+                                                                      (call Image (systemName: (?: (== skill level) "largecircle.fill.circle" "circle"))))))
+                                                                padding))
+                                                            background)
+                                                          (call (. .white opacity) (?: (== skill level) 0.25 0.1))
+                                                          (in: (call RoundedRectangle (cornerRadius: 12)))))))
+                                                  buttonStyle)
+                                                .plain)
+                                              accessibilityAddTraits)
+                                            (?: (== skill level) .isSelected (array))))))))))))
+                        foregroundStyle)
+                      .white)
+                    padding)
+                  24))))
+          scrollIndicators)
+        .hidden))))
+(struct PageDots @229:1
+  (: View)
+  (let @230:5 count : Int)
+  (let @231:5 current : Int)
+  (var @233:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call HStack
+                (spacing: 8)
+                (trailing
+                  (closure
+                    (call ForEach
+                      (..< 0 count)
+                      (id: \.self)
+                      (trailing
+                        (closure
+                          (params (i))
+                          (call
+                            (. (call (. (call Capsule) fill) (call (. .white opacity) (?: (== i current) 1 0.4))) frame)
+                            (width: (?: (== i current) 22 8))
+                            (height: 8))))))))
+              accessibilityElement)
+            (children: .ignore))
+          accessibilityLabel)
+        (str "Page " (\ (+ current 1)) " of " (\ count))))))
+(struct FlowLayout @247:1
+  (: Layout)
+  (var @248:5 spacing : CGFloat = 8)
+  (func sizeThatFits @250:5
+    (params (proposal : ProposedViewSize) (subviews : Subviews) (cache inout : ()))
+    ->
+    CGSize
+    (body
+      (let @251:9 rows = (call arrange (width: (?? (. proposal width) .infinity)) (subviews: subviews)))
+      (let @252:9 height =
+        (?? (call (. (. rows last) map) (trailing (closure (+ (. $0 y) (. $0 height))))) 0))
+      (let @253:9 width = (?? (call (. (call (. rows map) \.width) max)) 0))
+      (return (call CGSize (width: (?? (. proposal width) width)) (height: height)))))
+  (func placeSubviews @257:5
+    (params (in bounds : CGRect) (proposal : ProposedViewSize) (subviews : Subviews) (cache inout : ()))
+    (body
+      (let @258:9 rows = (call arrange (width: (. bounds width)) (subviews: subviews)))
+      (for @259:9 row
+        (in rows)
+        (do
+          (var @260:13 x = (. bounds minX))
+          (for @261:13 index
+            (in (. row indices))
+            (do
+              (let @262:17 size = (call (. (subscript subviews index) sizeThatFits) .unspecified))
+              (call
+                (. (subscript subviews index) place)
+                (at: (call CGPoint (x: x) (y: (+ (. bounds minY) (. row y)))))
+                (proposal: (call ProposedViewSize size)))
+              (+= x (+ (. size width) spacing))))))))
+  (struct Row @269:5 private
+    (var @269:26 indices : [Int] = (array))
+    (var @269:51 y : CGFloat = 0)
+    (var @269:71 width : CGFloat = 0)
+    (var @269:95 height : CGFloat = 0))
+  (func arrange @271:5 private
+    (params (width : CGFloat) (subviews : Subviews))
+    ->
+    [Row]
+    (body
+      (var @272:9 rows : [Row] = (array (call Row)))
+      (for @273:9 index
+        (in (. subviews indices))
+        (do
+          (let @274:13 size = (call (. (subscript subviews index) sizeThatFits) .unspecified))
+          (if @275:13
+            (cond
+              (&&
+                (prefix! (. (. (subscript rows (- (. rows count) 1)) indices) isEmpty))
+                (> (+ (+ (. (subscript rows (- (. rows count) 1)) width) spacing) (. size width)) width)))
+            (then
+              (let @276:17 last = (subscript rows (- (. rows count) 1)))
+              (call (. rows append) (call Row (y: (+ (+ (. last y) (. last height)) spacing))))))
+          (let @279:13 gap : CGFloat =
+            (?: (. (. (subscript rows (- (. rows count) 1)) indices) isEmpty) 0 spacing))
+          (call (. (. (subscript rows (- (. rows count) 1)) indices) append) index)
+          (+= (. (subscript rows (- (. rows count) 1)) width) (+ gap (. size width)))
+          (=
+            (. (subscript rows (- (. rows count) 1)) height)
+            (call max (. (subscript rows (- (. rows count) 1)) height) (. size height)))))
+      (return rows))))
+(#Preview (trailing (closure (call BirdingOnboarding))))

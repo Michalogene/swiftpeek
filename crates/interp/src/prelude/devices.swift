@@ -12,6 +12,8 @@ class UIResponder: NSObject {
     static func resignFirstResponder() {}
 }
 
+enum UIBackgroundRefreshStatus: Int { case restricted, denied, available }
+
 class UIApplication: UIResponder {
     enum State: Int { case active, inactive, background }
     struct OpenExternalURLOptionsKey: Hashable { static let universalLinksOnly = OpenExternalURLOptionsKey() }
@@ -28,9 +30,11 @@ class UIApplication: UIResponder {
     static let willTerminateNotification = Notification.Name("UIApplicationWillTerminateNotification")
     static let didReceiveMemoryWarningNotification = Notification.Name("UIApplicationDidReceiveMemoryWarningNotification")
     static let significantTimeChangeNotification = Notification.Name("UIApplicationSignificantTimeChangeNotification")
+    static let backgroundRefreshStatusDidChangeNotification = Notification.Name("UIApplicationBackgroundRefreshStatusDidChangeNotification")
     static let userDidTakeScreenshotNotification = Notification.Name("UIApplicationUserDidTakeScreenshotNotification")
 
     var applicationState: State = .active
+    var backgroundRefreshStatus: UIBackgroundRefreshStatus = .available
     var applicationIconBadgeNumber = 0
     var isIdleTimerDisabled = false
     var isProtectedDataAvailable = true
@@ -202,4 +206,84 @@ class UINotificationFeedbackGenerator: UIFeedbackGenerator {
 
 class UISelectionFeedbackGenerator: UIFeedbackGenerator {
     func selectionChanged() {}
+}
+
+// Local authentication and motion: a device without a passcode and without sensors.
+
+enum LABiometryType: Int { case none, touchID, faceID, opticID }
+enum LAPolicy: Int { case deviceOwnerAuthenticationWithBiometrics, deviceOwnerAuthentication }
+
+class LAContext {
+    var biometryType: LABiometryType = .faceID
+    var localizedReason = ""
+    var localizedFallbackTitle: String?
+    var localizedCancelTitle: String?
+    var interactionNotAllowed = false
+    var touchIDAuthenticationAllowableReuseDuration: TimeInterval = 0
+    func canEvaluatePolicy(_ policy: LAPolicy, error: Any?) -> Bool { false }
+    func evaluatePolicy(_ policy: LAPolicy, localizedReason: String, reply: (Bool, Error?) -> Void) {}
+    func invalidate() {}
+}
+
+class CMMotionManager {
+    var isDeviceMotionAvailable = false
+    var isAccelerometerAvailable = false
+    var isGyroAvailable = false
+    var isMagnetometerAvailable = false
+    var isDeviceMotionActive = false
+    var deviceMotionUpdateInterval: TimeInterval = 0
+    var accelerometerUpdateInterval: TimeInterval = 0
+    var gyroUpdateInterval: TimeInterval = 0
+    var deviceMotion: Any?
+    var accelerometerData: Any?
+    func startDeviceMotionUpdates() {}
+    func startDeviceMotionUpdates(to queue: Any, withHandler handler: Any) {}
+    func startDeviceMotionUpdates(using frame: Any, to queue: Any, withHandler handler: Any) {}
+    func stopDeviceMotionUpdates() {}
+    func startAccelerometerUpdates() {}
+    func startAccelerometerUpdates(to queue: Any, withHandler handler: Any) {}
+    func stopAccelerometerUpdates() {}
+}
+
+// Players: nothing plays, the commands of the lock screen are never sent.
+
+extension Notification.Name {
+    static let AVPlayerItemDidPlayToEndTime = Notification.Name("AVPlayerItemDidPlayToEndTimeNotification")
+    static let AVPlayerItemFailedToPlayToEndTime = Notification.Name("AVPlayerItemFailedToPlayToEndTimeNotification")
+    static let AVPlayerItemTimeJumped = Notification.Name("AVPlayerItemTimeJumpedNotification")
+}
+
+enum MPRemoteCommandHandlerStatus: Int { case success, noSuchContent, noActionableNowPlayingItem, deviceNotFound, commandFailed }
+
+class MPRemoteCommand {
+    var isEnabled = true
+    var preferredIntervals: [Double] = []
+    var supportedPlaybackRates: [Double] = []
+    var isActive = false
+    var localizedTitle = ""
+    var localizedShortTitle = ""
+    func addTarget(handler: Any) -> Any { 0 }
+    func addTarget(_ target: Any, action: Any) {}
+    func removeTarget(_ target: Any?) {}
+}
+
+class MPRemoteCommandCenter {
+    static let _shared = MPRemoteCommandCenter()
+    static func shared() -> MPRemoteCommandCenter { _shared }
+    let playCommand = MPRemoteCommand()
+    let pauseCommand = MPRemoteCommand()
+    let stopCommand = MPRemoteCommand()
+    let togglePlayPauseCommand = MPRemoteCommand()
+    let nextTrackCommand = MPRemoteCommand()
+    let previousTrackCommand = MPRemoteCommand()
+    let skipForwardCommand = MPRemoteCommand()
+    let skipBackwardCommand = MPRemoteCommand()
+    let seekForwardCommand = MPRemoteCommand()
+    let seekBackwardCommand = MPRemoteCommand()
+    let changePlaybackPositionCommand = MPRemoteCommand()
+    let changePlaybackRateCommand = MPRemoteCommand()
+    let likeCommand = MPRemoteCommand()
+    let dislikeCommand = MPRemoteCommand()
+    let ratingCommand = MPRemoteCommand()
+    let bookmarkCommand = MPRemoteCommand()
 }

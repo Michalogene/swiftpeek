@@ -1,0 +1,567 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct TransitStop @5:1
+  (: Identifiable Hashable)
+  (let @6:5 id : String)
+  (let @7:5 name : String)
+  (let @8:5 transfers : [String])
+  (let @9:5 accessible : Bool)
+  (let @10:5 minutesFromStart : Int))
+(struct TransitLine @13:1
+  (: Identifiable Hashable)
+  (let @14:5 id : String)
+  (let @15:5 name : String)
+  (let @16:5 color : Color)
+  (let @17:5 headwayMinutes : Int)
+  (let @18:5 stops : [TransitStop])
+  (var @19:5 alert : String?)
+  (let @21:5 static network : [TransitLine] =
+    (array
+      (call TransitLine
+        (id: "R")
+        (name: "Harbor Line")
+        (color: .red)
+        (headwayMinutes: 6)
+        (stops:
+          (array
+            (call TransitStop
+              (id: "R1")
+              (name: "Pier 9")
+              (transfers: (array))
+              (accessible: true)
+              (minutesFromStart: 0))
+            (call TransitStop
+              (id: "R2")
+              (name: "Customs House")
+              (transfers: (array "B"))
+              (accessible: true)
+              (minutesFromStart: 3))
+            (call TransitStop
+              (id: "R3")
+              (name: "Market Square")
+              (transfers: (array "G" "B"))
+              (accessible: true)
+              (minutesFromStart: 5))
+            (call TransitStop
+              (id: "R4")
+              (name: "Foundry Row")
+              (transfers: (array))
+              (accessible: false)
+              (minutesFromStart: 8))
+            (call TransitStop
+              (id: "R5")
+              (name: "University")
+              (transfers: (array "G"))
+              (accessible: true)
+              (minutesFromStart: 11))
+            (call TransitStop
+              (id: "R6")
+              (name: "Elm Park")
+              (transfers: (array))
+              (accessible: true)
+              (minutesFromStart: 14))
+            (call TransitStop
+              (id: "R7")
+              (name: "Northgate")
+              (transfers: (array))
+              (accessible: true)
+              (minutesFromStart: 18))))
+        (alert: nil))
+      (call TransitLine
+        (id: "G")
+        (name: "Garden Line")
+        (color: .green)
+        (headwayMinutes: 8)
+        (stops:
+          (array
+            (call TransitStop
+              (id: "G1")
+              (name: "Botanic Gardens")
+              (transfers: (array))
+              (accessible: true)
+              (minutesFromStart: 0))
+            (call TransitStop
+              (id: "G2")
+              (name: "Market Square")
+              (transfers: (array "R" "B"))
+              (accessible: true)
+              (minutesFromStart: 4))
+            (call TransitStop
+              (id: "G3")
+              (name: "Civic Center")
+              (transfers: (array))
+              (accessible: false)
+              (minutesFromStart: 6))
+            (call TransitStop
+              (id: "G4")
+              (name: "University")
+              (transfers: (array "R"))
+              (accessible: true)
+              (minutesFromStart: 9))
+            (call TransitStop
+              (id: "G5")
+              (name: "Lakeside")
+              (transfers: (array))
+              (accessible: true)
+              (minutesFromStart: 13))))
+        (alert: "Civic Center elevator out of service until Friday."))
+      (call TransitLine
+        (id: "B")
+        (name: "Bay Line")
+        (color: .blue)
+        (headwayMinutes: 10)
+        (stops:
+          (array
+            (call TransitStop
+              (id: "B1")
+              (name: "Airport")
+              (transfers: (array))
+              (accessible: true)
+              (minutesFromStart: 0))
+            (call TransitStop
+              (id: "B2")
+              (name: "Cargo Depot")
+              (transfers: (array))
+              (accessible: true)
+              (minutesFromStart: 6))
+            (call TransitStop
+              (id: "B3")
+              (name: "Customs House")
+              (transfers: (array "R"))
+              (accessible: true)
+              (minutesFromStart: 12))
+            (call TransitStop
+              (id: "B4")
+              (name: "Market Square")
+              (transfers: (array "R" "G"))
+              (accessible: true)
+              (minutesFromStart: 14))
+            (call TransitStop
+              (id: "B5")
+              (name: "Stadium")
+              (transfers: (array))
+              (accessible: true)
+              (minutesFromStart: 19))
+            (call TransitStop
+              (id: "B6")
+              (name: "Westfield")
+              (transfers: (array))
+              (accessible: false)
+              (minutesFromStart: 23))))
+        (alert: nil))))
+  (func color @48:5 static
+    (params (for id : String))
+    ->
+    Color
+    (body (?? (. (? (call (. network first) (trailing (closure (== (. $0 id) id))))) color) .gray)))
+  (func nextArrivals @53:5
+    (params (at stop : TransitStop) (now : Date) (reversed : Bool))
+    ->
+    [Int]
+    (body
+      (let @54:9 total = (?? (. (? (. stops last)) minutesFromStart) 0))
+      (let @55:9 offset = (?: reversed (- total (. stop minutesFromStart)) (. stop minutesFromStart)))
+      (let @56:9 minuteOfDay =
+        (+
+          (* (call (. (. Calendar current) component) .hour (from: now)) 60)
+          (call (. (. Calendar current) component) .minute (from: now))))
+      (let @57:9 first =
+        (%
+          (- headwayMinutes (% (+ (% (- minuteOfDay offset) headwayMinutes) headwayMinutes) headwayMinutes))
+          headwayMinutes))
+      (return (array first (+ first headwayMinutes) (+ first (* headwayMinutes 2)))))))
+(struct MetroLineGuide @64:1
+  (: View)
+  (var @65:5 @State private lineID = (. (subscript (. TransitLine network) 0) id))
+  (var @66:5 @State private reversed = false)
+  (var @67:5 @State private selectedStop : TransitStop?)
+  (var @68:5 @State private favorites : Set<String> = (array "R3"))
+  (var @70:5 private line : TransitLine
+    (get
+      (??
+        (call (. (. TransitLine network) first) (trailing (closure (== (. $0 id) lineID))))
+        (subscript (. TransitLine network) 0))))
+  (var @71:5 private orderedStops : [TransitStop]
+    (get (?: reversed (call (. (. line stops) reversed)) (. line stops))))
+  (var @73:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call ScrollView
+                          (trailing
+                            (closure
+                              (call
+                                (.
+                                  (call VStack
+                                    (alignment: .leading)
+                                    (spacing: 16)
+                                    (trailing
+                                      (closure linePicker directionHeader
+                                        (if @79:21
+                                          (cond (let? alert = (. line alert)))
+                                          (then
+                                            (call
+                                              (.
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call (. (call Label alert (systemImage: "exclamationmark.triangle.fill")) font) .subheadline)
+                                                        padding)
+                                                      12)
+                                                    frame)
+                                                  (maxWidth: .infinity)
+                                                  (alignment: .leading))
+                                                background)
+                                              (call (. .yellow opacity) 0.2)
+                                              (in: (call RoundedRectangle (cornerRadius: 12))))))
+                                        (call TimelineView .everyMinute
+                                          (trailing
+                                            (closure
+                                              (params (context))
+                                              (call VStack
+                                                (spacing: 0)
+                                                (trailing
+                                                  (closure
+                                                    (call ForEach
+                                                      (call Array (call (. orderedStops enumerated)))
+                                                      (id: \.element.id)
+                                                      (trailing
+                                                        (closure
+                                                          (params (index) (stop))
+                                                          (call
+                                                            (.
+                                                              (call
+                                                                (.
+                                                                  (call
+                                                                    (.
+                                                                      (call StopRow
+                                                                        (stop: stop)
+                                                                        (lineColor: (. line color))
+                                                                        (isFirst: (== index 0))
+                                                                        (isLast: (== index (- (. orderedStops count) 1)))
+                                                                        (isFavorite: (call (. favorites contains) (. stop id)))
+                                                                        (nextArrival:
+                                                                          (??
+                                                                            (. (call (. line nextArrivals) (at: stop) (now: (. context date)) (reversed: reversed)) first)
+                                                                            0)))
+                                                                      contentShape)
+                                                                    (call Rectangle))
+                                                                  onTapGesture)
+                                                                (trailing (closure (= selectedStop stop))))
+                                                              accessibilityAddTraits)
+                                                            .isButton)))))))))))))
+                                  padding)))))
+                        navigationTitle)
+                      "Lines")
+                    sheet)
+                  (item: $selectedStop)
+                  (trailing
+                    (closure
+                      (params (stop))
+                      (call
+                        (.
+                          (call StopDetailSheet
+                            (line: line)
+                            (stop: stop)
+                            (reversed: reversed)
+                            (isFavorite:
+                              (call Binding
+                                (get: (closure (call (. favorites contains) (. stop id))))
+                                (set:
+                                  (closure
+                                    (if @110:28
+                                      (cond $0)
+                                      (then (call (. favorites insert) (. stop id)))
+                                      (else (call (. favorites remove) (. stop id)))))))))
+                          presentationDetents)
+                        (array .medium)))))
+                sensoryFeedback)
+              .selection
+              (trigger: lineID)))))))
+  (var @118:5 private linePicker : some View
+    (get
+      (call HStack
+        (spacing: 10)
+        (trailing
+          (closure
+            (call ForEach
+              (. TransitLine network)
+              (trailing
+                (closure
+                  (params (item))
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call Button
+                            (trailing (closure (call withAnimation .snappy (trailing (closure (= lineID (. item id)))))))
+                            (trailing label:
+                              (closure
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call HStack
+                                              (spacing: 6)
+                                              (trailing
+                                                (closure
+                                                  (call LineBadge (id: (. item id)) (color: (. item color)))
+                                                  (call
+                                                    (. (call (. (call Text (. item name)) font) (call (. .subheadline weight) .semibold)) lineLimit)
+                                                    1))))
+                                            padding)
+                                          .horizontal
+                                          10)
+                                        padding)
+                                      .vertical
+                                      8)
+                                    background)
+                                  (?:
+                                    (== (. item id) lineID)
+                                    (call (. (. item color) opacity) 0.18)
+                                    (call Color .secondarySystemBackground))
+                                  (in: (call Capsule))))))
+                          buttonStyle)
+                        .plain)
+                      accessibilityAddTraits)
+                    (?: (== (. item id) lineID) .isSelected (array)))))))))))
+  (var @138:5 private directionHeader : some View
+    (get
+      (call HStack
+        (trailing
+          (closure
+            (call VStack
+              (alignment: .leading)
+              (spacing: 2)
+              (trailing
+                (closure
+                  (call (. (call (. (call Text "Towards") font) .caption) foregroundStyle) .secondary)
+                  (call (. (call Text (?? (. (? (. orderedStops last)) name) "")) font) (call (. .title2 bold)))
+                  (call
+                    (.
+                      (call (. (call Text (str "Every " (\ (. line headwayMinutes)) " min")) font) .caption)
+                      foregroundStyle)
+                    .secondary))))
+            (call Spacer)
+            (call
+              (.
+                (call Button
+                  (trailing (closure (call withAnimation .spring (trailing (closure (call (. reversed toggle)))))))
+                  (trailing label:
+                    (closure
+                      (call
+                        (.
+                          (call (. (call (. (call Image (systemName: "arrow.up.arrow.down")) font) .headline) padding) 12)
+                          background)
+                        (call Color .secondarySystemBackground)
+                        (in: (call Circle))))))
+                accessibilityLabel)
+              "Reverse direction")))))))
+(struct LineBadge @161:1
+  (: View)
+  (let @162:5 id : String)
+  (let @163:5 color : Color)
+  (var @164:5 size : CGFloat = 24)
+  (var @166:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call
+                        (. (call Text id) font)
+                        (call .system (size: (* size 0.55)) (weight: .heavy) (design: .rounded)))
+                      foregroundStyle)
+                    .white)
+                  frame)
+                (width: size)
+                (height: size))
+              background)
+            color
+            (in: (call Circle)))
+          accessibilityLabel)
+        (str (\ id) " line")))))
+(struct StopRow @176:1
+  (: View)
+  (let @177:5 stop : TransitStop)
+  (let @178:5 lineColor : Color)
+  (let @179:5 isFirst : Bool)
+  (let @180:5 isLast : Bool)
+  (let @181:5 isFavorite : Bool)
+  (let @182:5 nextArrival : Int)
+  (var @184:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call HStack
+                (alignment: .center)
+                (spacing: 14)
+                (trailing
+                  (closure
+                    (call
+                      (.
+                        (call ZStack
+                          (trailing
+                            (closure
+                              (call
+                                (.
+                                  (call VStack
+                                    (spacing: 0)
+                                    (trailing
+                                      (closure
+                                        (call (. (call Rectangle) fill) (?: isFirst .clear lineColor))
+                                        (call (. (call Rectangle) fill) (?: isLast .clear lineColor)))))
+                                  frame)
+                                (width: 6))
+                              (call
+                                (.
+                                  (call
+                                    (. (call (. (call Circle) fill) (call Color .systemBackground)) stroke)
+                                    lineColor
+                                    (lineWidth: (?: (. (. stop transfers) isEmpty) 3 5)))
+                                  frame)
+                                (width: (?: (. (. stop transfers) isEmpty) 16 22))
+                                (height: (?: (. (. stop transfers) isEmpty) 16 22))))))
+                        frame)
+                      (width: 24))
+                    (call VStack
+                      (alignment: .leading)
+                      (spacing: 4)
+                      (trailing
+                        (closure
+                          (call HStack
+                            (spacing: 6)
+                            (trailing
+                              (closure
+                                (call
+                                  (. (call Text (. stop name)) font)
+                                  (call (. .body weight) (?: (. (. stop transfers) isEmpty) .regular .semibold)))
+                                (if @202:21
+                                  (cond isFavorite)
+                                  (then
+                                    (call
+                                      (.
+                                        (call (. (call (. (call Image (systemName: "star.fill")) font) .caption) foregroundStyle) .yellow)
+                                        accessibilityLabel)
+                                      "Favorite")))
+                                (if @206:21
+                                  (cond (prefix! (. stop accessible)))
+                                  (then
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call
+                                              (. (call (. (call Image (systemName: "figure.roll")) font) .caption) foregroundStyle)
+                                              .secondary)
+                                            overlay)
+                                          (call
+                                            (.
+                                              (call
+                                                (. (call (. (call Rectangle) frame) (height: 1.5)) rotationEffect)
+                                                (call .degrees (prefix- 45)))
+                                              foregroundStyle)
+                                            .secondary))
+                                        accessibilityLabel)
+                                      "Not step-free"))))))
+                          (if @212:17
+                            (cond (prefix! (. (. stop transfers) isEmpty)))
+                            (then
+                              (call HStack
+                                (spacing: 4)
+                                (trailing
+                                  (closure
+                                    (call ForEach
+                                      (. stop transfers)
+                                      (id: \.self)
+                                      (trailing
+                                        (closure
+                                          (params (id))
+                                          (call LineBadge (id: id) (color: (call (. TransitLine color) (for: id))) (size: 18)))))))))))))
+                    (call Spacer)
+                    (call
+                      (.
+                        (call
+                          (. (call Text (?: (== nextArrival 0) "Now" (str (\ nextArrival) " min"))) font)
+                          (call (. (call (. .subheadline monospacedDigit)) weight) .medium))
+                        foregroundStyle)
+                      (?: (<= nextArrival 2) lineColor .secondary)))))
+              frame)
+            (minHeight: 60))
+          accessibilityElement)
+        (children: .combine)))))
+(struct StopDetailSheet @230:1
+  (: View)
+  (let @231:5 line : TransitLine)
+  (let @232:5 stop : TransitStop)
+  (let @233:5 reversed : Bool)
+  (var @234:5 @Binding isFavorite : Bool)
+  (var @236:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call TimelineView .everyMinute
+                      (trailing
+                        (closure
+                          (params (context))
+                          (call List
+                            (trailing
+                              (closure
+                                (call Section
+                                  (str "Next trains towards "
+                                    (\ (?? (. (? (?: reversed (. (. line stops) first) (. (. line stops) last))) name) "")))
+                                  (trailing
+                                    (closure
+                                      (call ForEach
+                                        (call (. line nextArrivals) (at: stop) (now: (. context date)) (reversed: reversed))
+                                        (id: \.self)
+                                        (trailing
+                                          (closure
+                                            (params (minutes))
+                                            (call LabeledContent
+                                              (trailing
+                                                (closure
+                                                  (call Text
+                                                    (call (. (. context date) addingTimeInterval) (* (call Double minutes) 60))
+                                                    (format: (call (. (call (. .dateTime hour)) minute))))))
+                                              (trailing label:
+                                                (closure
+                                                  (call Label
+                                                    (?: (== minutes 0) "Arriving" (str "In " (\ minutes) " min"))
+                                                    (systemImage: "tram.fill")))))))))))
+                                (call Section "Station"
+                                  (trailing
+                                    (closure
+                                      (call LabeledContent "Step-free access" (value: (?: (. stop accessible) "Yes" "No")))
+                                      (call LabeledContent "Transfers"
+                                        (value:
+                                          (?: (. (. stop transfers) isEmpty) "None" (call (. (. stop transfers) joined) (separator: ", ")))))
+                                      (call Toggle "Favorite station" (isOn: $isFavorite)))))))))))
+                    navigationTitle)
+                  (. stop name))
+                navigationBarTitleDisplayMode)
+              .inline)))))))
+(#Preview (trailing (closure (call MetroLineGuide))))

@@ -126,6 +126,10 @@ const MAX_BACKDROP_ITEMS: usize = 400_000;
 /// drawn smaller, since the blur removes its details anyway.
 const BACKDROP_SIGMA: f64 = 4.0;
 
+/// Luma under which what is behind the status bar counts as dark. Between the two colors
+/// measured on iOS 18.6: white over a teal of 0.57, black over a light blue of 0.72.
+const DARK_LUMA: f32 = 0.65;
+
 /// What a canvas is drawn over: the commands before it.
 #[derive(Clone, Copy)]
 struct Under<'a> {
@@ -237,6 +241,11 @@ fn affine(t: crate::Affine) -> Affine {
     }
 }
 
+/// `v`, or 0 when it is not finite.
+fn signed(v: f32) -> f32 {
+    if v.is_finite() { v } else { 0.0 }
+}
+
 /// Mean factor a transform multiplies lengths by.
 fn mean_scale(t: Affine) -> f32 {
     #[allow(clippy::cast_possible_truncation)]
@@ -297,7 +306,14 @@ impl Canvas<'_> {
                     let rest = items.get(at..).unwrap_or_default();
                     let end = group_end(rest);
                     let group = rest.get(..end).unwrap_or_default();
-                    if deep {
+                    if let Effect::Shadow { color, blur, x, y } = effect {
+                        if !deep {
+                            self.shadow(group, stack.len(), *color, *blur, (*x, *y));
+                        }
+                    } else if let Effect::Contrast { area, light } = effect {
+                        let before = items.get(..at - 1).unwrap_or_default();
+                        self.contrast((*area, *light), group, (before, base));
+                    } else if deep {
                         self.items(group);
                     } else {
                         let before = items.get(..at - 1).unwrap_or_default();
@@ -340,7 +356,10 @@ impl Canvas<'_> {
         let base = self.to_device();
         let sigma = match effect {
             Effect::Blur(radius) => finite(*radius).min(500.0) * mean_scale(base),
-            Effect::Colors(_) | Effect::Mask(_) => 0.0,
+            Effect::Colors(_)
+            | Effect::Mask(_)
+            | Effect::Contrast { .. }
+            | Effect::Shadow { .. } => 0.0,
         };
         #[allow(clippy::cast_possible_truncation)]
         let margin = (sigma * 3.0).ceil() as i64;
@@ -380,6 +399,8 @@ impl Canvas<'_> {
                 sigma,
             ),
             Effect::Colors(m) => crate::effects::color_matrix(pixmap.data_as_u8_slice_mut(), m),
+            // Drawn by `shadow` and `contrast`.
+            Effect::Shadow { .. } | Effect::Contrast { .. } => return,
             Effect::Mask(mask) => match draw(mask, base, region, Color::CLEAR, depth, None) {
                 Some(mask) => {
                     crate::effects::mask(pixmap.data_as_u8_slice_mut(), mask.data_as_u8_slice());
@@ -399,6 +420,100 @@ impl Canvas<'_> {
             KRect::new(0.0, 0.0, f64::from(w), f64::from(h)),
             ImageQuality::Low,
         );
+        self.ctx.set_transform(self.transform);
+    }
+
+    /// Draws `group` as it is, or with `light` for its solid colors when what is already drawn
+    /// in `area` is dark.
+    fn contrast(
+        &mut self,
+        (area, light): (Rect, Color),
+        group: &[Item],
+        before: (&[Item], Affine),
+    ) {
+        let dark = kurbo_rect(area)
+            .and_then(|r| self.backdrop(r, before, 0.0, 1.0, Color::CLEAR, 1.0))
+            .is_some_and(|(p, _)| crate::effects::luma(p.data_as_u8_slice()) < DARK_LUMA);
+        if !dark {
+            self.items(group);
+            return;
+        }
+        let mut group = group.to_vec();
+        for item in &mut group {
+            if let Item::Fill { paint, .. }
+            | Item::Stroke { paint, .. }
+            | Item::Glyphs { paint, .. } = item
+                && let Paint::Solid(c) = paint
+            {
+                *c = Color::rgba(light.r, light.g, light.b, light.a * c.a);
+            }
+        }
+        self.items(&group);
+    }
+
+    /// Draws the shadow of `group`, without `group`.
+    fn shadow(
+        &mut self,
+        group: &[Item],
+        layers: usize,
+        color: Color,
+        blur: f32,
+        (x, y): (f32, f32),
+    ) {
+        let base = self.to_device();
+        // Like `Item::Shadow`: the radius is twice the standard deviation.
+        let sigma = f64::from(finite(blur).min(400.0) / 2.0 * mean_scale(base));
+        // Drawn smaller, since the blur removes the details anyway.
+        let k = (BACKDROP_SIGMA / sigma.max(0.01)).min(1.0);
+        let offset = Affine::translate((f64::from(signed(x)), f64::from(signed(y))));
+        let base = Affine::scale(k) * base * offset;
+        #[allow(clippy::cast_possible_truncation)]
+        let margin = (sigma * k * 3.0).ceil() as i64 + 1;
+        let Some(drawn) = crate::bounds::bounds(group, base) else {
+            return;
+        };
+        let drawn = Region {
+            x0: drawn[0],
+            y0: drawn[1],
+            x1: drawn[2],
+            y1: drawn[3],
+        };
+        #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+        let visible = Region {
+            x0: (self.region.x0 as f64 * k).floor() as i64,
+            y0: (self.region.y0 as f64 * k).floor() as i64,
+            x1: (self.region.x1 as f64 * k).ceil() as i64,
+            y1: (self.region.y1 as f64 * k).ceil() as i64,
+        };
+        let Some(region) = drawn
+            .intersection(visible.outset(margin))
+            .map(|r| r.outset(margin))
+        else {
+            return;
+        };
+        let depth = self.depth + layers + 1;
+        let Some(mut pixmap) = draw(group, base, region, Color::CLEAR, depth, None) else {
+            return;
+        };
+        let (w, h) = (pixmap.width(), pixmap.height());
+        let data = pixmap.data_as_u8_slice_mut();
+        #[allow(clippy::cast_possible_truncation)]
+        crate::effects::blur(data, usize::from(w), usize::from(h), (sigma * k) as f32);
+        crate::effects::silhouette(data, color);
+        pixmap.set_may_have_transparency(true);
+        #[allow(clippy::cast_precision_loss)]
+        let place = Affine::translate((-self.region.x0 as f64, -self.region.y0 as f64))
+            * Affine::scale(1.0 / k)
+            * Affine::translate((region.x0 as f64, region.y0 as f64));
+        self.ctx.set_transform(place);
+        // Without a change of size the pixels are copied.
+        let quality = if k < 1.0 {
+            ImageQuality::Medium
+        } else {
+            ImageQuality::Low
+        };
+        let area = KRect::new(0.0, 0.0, f64::from(w), f64::from(h));
+        self.pixmap(pixmap, area, quality);
         self.ctx.set_transform(self.transform);
     }
 
@@ -541,7 +656,8 @@ impl Canvas<'_> {
                 blur,
                 color: c,
             } => {
-                if blur.is_finite() {
+                // Not computed for nothing, such as for the picture under the status bar.
+                if blur.is_finite() && self.touches(item) {
                     let radius = finite(*radius).min(rect.width.min(rect.height) / 2.0);
                     // SwiftUI's shadow radius is roughly twice the Gaussian standard deviation.
                     let std_dev = (finite(*blur) / 2.0).clamp(0.01, 200.0);
@@ -569,6 +685,16 @@ impl Canvas<'_> {
             | Item::PushEffect(_)
             | Item::Pop => {}
         }
+    }
+
+    /// Whether `item` can leave a pixel in the region drawn.
+    fn touches(&self, item: &Item) -> bool {
+        crate::bounds::bounds(std::slice::from_ref(item), self.to_device()).is_some_and(
+            |[x0, y0, x1, y1]| {
+                let drawn = Region { x0, y0, x1, y1 };
+                drawn.intersection(self.region).is_some()
+            },
+        )
     }
 
     fn image(&mut self, rect: Rect, image: &Arc<Image>, quality: ImageQuality) {
@@ -775,55 +901,126 @@ pub(crate) fn shape_path(shape: &Shape) -> Option<BezPath> {
     }
 }
 
-/// iOS "continuous" corners: the corner curve starts 1.528 × radius from the corner and eases
-/// into the edge (the widely used approximation of UIKit's rounded-rect path).
+/// iOS "continuous" corners of one radius: see [`continuous_corners`].
 fn continuous_rect(r: KRect, radius: f64) -> BezPath {
-    const LIMIT: f64 = 1.528_664_83;
-    // Corner curve in corner-local units (u along the incoming edge, v along the outgoing one).
-    const CURVE: [[(f64, f64); 3]; 3] = [
-        [
-            (1.088_493_23, 0.0),
-            (0.868_406_89, 0.0),
-            (0.669_934_27, 0.065_496),
-        ],
-        [
-            (0.372_823_92, 0.169_058_99),
-            (0.169_060_13, 0.372_824_01),
-            (0.074_911_76, 0.631_493_99),
-        ],
-        [(0.0, 0.868_407_01), (0.0, 1.088_492_99), (0.0, LIMIT)],
-    ];
-    const LINE: (f64, f64) = (0.631_493_99, 0.074_911);
-    let w = r.width();
-    let h = r.height();
-    // The smoothed corner needs LIMIT × radius on each side; shrink the radius if it does not fit.
-    let rad = radius.min(w.min(h) / 2.0 / LIMIT);
-    let (x0, y0, x1, y1) = (r.x0, r.y0, r.x1, r.y1);
-    // Maps corner-local (u, v) to absolute points, clockwise from the top-right corner.
-    let map = |corner: u8, u: f64, v: f64| match corner {
-        0 => (x1 - u * rad, y0 + v * rad),
-        1 => (x1 - v * rad, y1 - u * rad),
-        2 => (x0 + u * rad, y1 - v * rad),
-        _ => (x0 + v * rad, y0 + u * rad),
-    };
-    let mut p = BezPath::new();
-    p.move_to((x0 + LIMIT * rad, y0));
-    let [first, second, third] = CURVE;
-    for corner in 0..4u8 {
-        p.line_to(map(corner, LIMIT, 0.0));
-        for (i, [a, b, c]) in [first, second, third].into_iter().enumerate() {
-            if i == 1 {
-                p.line_to(map(corner, LINE.0, LINE.1));
+    continuous_corners(r, [radius; 4])
+}
+
+/// The radii of a rectangle that fit it: two corners never overlap on the side they share.
+/// `radii` are clockwise from the top left.
+fn fitting_radii(r: KRect, radii: [f64; 4]) -> [f64; 4] {
+    let [tl, tr, br, bl] = radii.map(|x| if x.is_finite() { x.max(0.0) } else { 0.0 });
+    let fit = |x: f64, along: f64, across: f64| {
+        let share = |side: f64, other: f64| {
+            if x + other > side {
+                side * x / (x + other)
+            } else {
+                x
             }
-            p.curve_to(
-                map(corner, a.0, a.1),
-                map(corner, b.0, b.1),
-                map(corner, c.0, c.1),
-            );
+        };
+        share(r.width(), along).min(share(r.height(), across))
+    };
+    [
+        fit(tl, tr, bl),
+        fit(tr, tl, br),
+        fit(br, bl, tr),
+        fit(bl, br, tl),
+    ]
+}
+
+/// iOS "continuous" corners: where there is room, the corner curve starts 1.528 × radius from
+/// the corner and eases into the edge (the widely used approximation of UIKit's rounded-rect
+/// path). A side too short for that keeps the radius and eases less, down to a circular arc
+/// when the radii fill it, whatever the other side does (iOS 18.6 Simulator: a 30 pt high
+/// `UnevenRoundedRectangle` with radii of 60). `radii` are clockwise from the top left.
+fn continuous_corners(r: KRect, radii: [f64; 4]) -> BezPath {
+    /// How much further than the radius the full easing starts.
+    const EASE: f64 = 0.528_664_83;
+    // The curve from the edge to the point `MID` along its radius, in corner-local units:
+    // start, two controls, end, and the point the middle curve starts from. First for a
+    // circular arc, then with the full easing.
+    const ARC: [(f64, f64); 5] = [
+        (1.0, 0.0),
+        (0.873_83, 0.0),
+        (0.748_79, 0.023_91),
+        (0.631_494, 0.070_4),
+        (0.631_494, 0.070_4),
+    ];
+    const EASED: [(f64, f64); 5] = [
+        (1.0 + EASE, 0.0),
+        (1.088_493_23, 0.0),
+        (0.868_406_89, 0.0),
+        (0.669_934_27, 0.065_496),
+        (0.631_493_99, 0.074_911),
+    ];
+    const MIDDLE: [(f64, f64); 2] = [(0.372_823_92, 0.169_058_99), (0.169_060_13, 0.372_824_01)];
+    let radii = fitting_radii(r, radii);
+    let (x0, y0, x1, y1) = (r.x0, r.y0, r.x1, r.y1);
+    let mut p = BezPath::new();
+    for corner in 0..4usize {
+        let at = |i: usize| radii.get(i % 4).copied().unwrap_or(0.0);
+        let rad = at(corner);
+        // Maps corner-local lengths (u along the incoming edge, v along the outgoing one) to
+        // absolute points, clockwise from the top-left corner.
+        let map = |u: f64, v: f64| match corner {
+            0 => (x0 + v * rad, y0 + u * rad),
+            1 => (x1 - u * rad, y0 + v * rad),
+            2 => (x1 - v * rad, y1 - u * rad),
+            _ => (x0 + u * rad, y1 - v * rad),
+        };
+        let (incoming, outgoing) = if corner % 2 == 0 {
+            (r.height(), r.width())
+        } else {
+            (r.width(), r.height())
+        };
+        // The part of the full easing that a side leaves room for, next to its other corner.
+        let ease = |side: f64, other: f64| {
+            if rad <= 0.0 {
+                return 0.0;
+            }
+            ((side / (rad + other) - 1.0) / EASE).clamp(0.0, 1.0)
+        };
+        let half = |t: f64| {
+            let mut points = ARC;
+            for (point, eased) in points.iter_mut().zip(EASED) {
+                point.0 += (eased.0 - point.0) * t;
+                point.1 += (eased.1 - point.1) * t;
+            }
+            points
+        };
+        let [start, c1, c2, end, mid] = half(ease(incoming, at(corner + 3)));
+        if corner == 0 {
+            p.move_to(map(start.0, start.1));
+        } else {
+            p.line_to(map(start.0, start.1));
         }
+        if rad <= 0.0 {
+            continue;
+        }
+        p.curve_to(map(c1.0, c1.1), map(c2.0, c2.1), map(end.0, end.1));
+        p.line_to(map(mid.0, mid.1));
+        let [start, c1, c2, _, mid] = half(ease(outgoing, at(corner + 1)));
+        let [a, b] = MIDDLE;
+        p.curve_to(map(a.0, a.1), map(b.0, b.1), map(mid.1, mid.0));
+        p.curve_to(map(c2.1, c2.0), map(c1.1, c1.0), map(start.1, start.0));
     }
     p.close_path();
     p
+}
+
+/// The outline of a rectangle with a radius per corner, clockwise from the top left.
+#[must_use]
+pub fn uneven_outline(rect: Rect, radii: [f32; 4], continuous: bool) -> Vec<PathEl> {
+    let Some(r) = kurbo_rect(rect) else {
+        return Vec::new();
+    };
+    let radii = radii.map(f64::from);
+    let path = if continuous {
+        continuous_corners(r, radii)
+    } else {
+        circular_corners(r, fitting_radii(r, radii))
+    };
+    path_elements(&path)
 }
 
 /// The stroke of a closed shape as an even-odd ring: the outline grown by half the width,
@@ -905,34 +1102,24 @@ fn ellipse(r: KRect) -> BezPath {
 
 /// A rectangle with circular corners of `radius` (already clamped to half the short side).
 fn circular_rect(r: KRect, radius: f64) -> BezPath {
+    circular_corners(r, [radius; 4])
+}
+
+/// A rectangle with circular corners that fit it, clockwise from the top left.
+fn circular_corners(r: KRect, radii: [f64; 4]) -> BezPath {
     let (x0, y0, x1, y1) = (r.x0, r.y0, r.x1, r.y1);
-    let k = radius * KAPPA;
+    let [tl, tr, br, bl] = radii;
+    let k = 1.0 - KAPPA;
     let mut p = BezPath::new();
-    p.move_to((x0 + radius, y0));
-    p.line_to((x1 - radius, y0));
-    p.curve_to(
-        (x1 - radius + k, y0),
-        (x1, y0 + radius - k),
-        (x1, y0 + radius),
-    );
-    p.line_to((x1, y1 - radius));
-    p.curve_to(
-        (x1, y1 - radius + k),
-        (x1 - radius + k, y1),
-        (x1 - radius, y1),
-    );
-    p.line_to((x0 + radius, y1));
-    p.curve_to(
-        (x0 + radius - k, y1),
-        (x0, y1 - radius + k),
-        (x0, y1 - radius),
-    );
-    p.line_to((x0, y0 + radius));
-    p.curve_to(
-        (x0, y0 + radius - k),
-        (x0 + radius - k, y0),
-        (x0 + radius, y0),
-    );
+    p.move_to((x0 + tl, y0));
+    p.line_to((x1 - tr, y0));
+    p.curve_to((x1 - tr * k, y0), (x1, y0 + tr * k), (x1, y0 + tr));
+    p.line_to((x1, y1 - br));
+    p.curve_to((x1, y1 - br * k), (x1 - br * k, y1), (x1 - br, y1));
+    p.line_to((x0 + bl, y1));
+    p.curve_to((x0 + bl * k, y1), (x0, y1 - bl * k), (x0, y1 - bl));
+    p.line_to((x0, y0 + tl));
+    p.curve_to((x0, y0 + tl * k), (x0 + tl * k, y0), (x0 + tl, y0));
     p.close_path();
     p
 }
@@ -970,7 +1157,9 @@ fn draw_glyphs(ctx: &mut RenderContext, resources: &mut Resources, run: &GlyphRu
         .hint(false)
         .normalized_coords(&run.coords);
     if let Some(skew) = run.skew {
-        b = b.glyph_transform(Affine::skew(skew_factor(skew), 0.0));
+        // The transform applies in the y-down space of the image: a negative shear leans the
+        // tops of the glyphs to the right.
+        b = b.glyph_transform(Affine::skew(-skew_factor(skew), 0.0));
     }
     // A font the glyph cache cannot read draws nothing: the text is simply missing.
     let _ = b.fill_glyphs(glyphs.into_iter());
@@ -979,19 +1168,22 @@ fn draw_glyphs(ctx: &mut RenderContext, resources: &mut Resources, run: &GlyphRu
 /// The outline of a shape as path elements (what [`crate::Item::Fill`] fills).
 #[must_use]
 pub fn shape_outline(shape: &Shape) -> Vec<PathEl> {
+    shape_path(shape).map_or_else(Vec::new, |path| path_elements(&path))
+}
+
+/// `path` as display-list elements.
+fn path_elements(path: &BezPath) -> Vec<PathEl> {
     use vello_cpu::kurbo::PathEl as K;
     #[allow(clippy::cast_possible_truncation)]
     let p = |p: vello_cpu::kurbo::Point| Point::new(p.x as f32, p.y as f32);
-    shape_path(shape).map_or_else(Vec::new, |path| {
-        path.elements()
-            .iter()
-            .map(|e| match *e {
-                K::MoveTo(a) => PathEl::MoveTo(p(a)),
-                K::LineTo(a) => PathEl::LineTo(p(a)),
-                K::QuadTo(c, a) => PathEl::QuadTo(p(c), p(a)),
-                K::CurveTo(c, d, a) => PathEl::CurveTo(p(c), p(d), p(a)),
-                K::ClosePath => PathEl::Close,
-            })
-            .collect()
-    })
+    path.elements()
+        .iter()
+        .map(|e| match *e {
+            K::MoveTo(a) => PathEl::MoveTo(p(a)),
+            K::LineTo(a) => PathEl::LineTo(p(a)),
+            K::QuadTo(c, a) => PathEl::QuadTo(p(c), p(a)),
+            K::CurveTo(c, d, a) => PathEl::CurveTo(p(c), p(d), p(a)),
+            K::ClosePath => PathEl::Close,
+        })
+        .collect()
 }

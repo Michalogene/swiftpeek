@@ -87,6 +87,8 @@ pub(crate) struct Presentation {
     pub(crate) env: Env,
     /// Items of a menu.
     pub(crate) menu: Vec<MenuItem>,
+    /// The `Alert.Button`s of an `Alert` or `ActionSheet`.
+    pub(crate) earlier: Vec<Value>,
 }
 
 /// A button of an alert or a dialog.
@@ -129,6 +131,18 @@ pub(crate) fn detent(v: &Value) -> Option<Detent> {
     }
 }
 
+/// The buttons of an `Alert` or `ActionSheet` value.
+fn earlier_buttons(a: &NativeValue) -> Vec<Value> {
+    let mut out = Vec::new();
+    for key in ["dismissButton", "primaryButton", "secondaryButton"] {
+        out.extend(a.arg(key).filter(|b| native(b).is_some()).cloned());
+    }
+    if let Some(Value::Array(list)) = a.arg("buttons") {
+        out.extend(list.iter().cloned());
+    }
+    out
+}
+
 impl Builder<'_> {
     /// Records the presentation of a `sheet` / `fullScreenCover` / `popover` / `alert` /
     /// `confirmationDialog` modifier when it is showing.
@@ -145,7 +159,7 @@ impl Builder<'_> {
         let kind = match member {
             "fullScreenCover" => PresentKind::Cover,
             "alert" => PresentKind::Alert,
-            "confirmationDialog" => PresentKind::Dialog,
+            "confirmationDialog" | "actionSheet" => PresentKind::Dialog,
             _ => PresentKind::Sheet,
         };
         let (binding, item) = if let Some(b) = n.arg("isPresented").cloned() {
@@ -167,15 +181,28 @@ impl Builder<'_> {
             let t = self.interp.read_binding(&t);
             text_of_value(self.interp, &t)
         });
+        // `alert(isPresented:error:actions:message:)`: no error, no alert.
+        let error = n.arg("error").cloned();
+        if matches!(error, Some(Value::Nil)) {
+            return;
+        }
+        let title = title.or_else(|| error.as_ref().map(|e| self.interp.error_description(e)));
+        let item = item.or(error);
         let mut content = n.arg("content").or_else(|| n.arg("actions")).cloned();
         let mut message = n.arg("message").cloned();
         let mut title = title;
-        // `alert(isPresented:) { Alert(title:message:dismissButton:) }`.
-        if member == "alert"
+        let mut earlier = Vec::new();
+        // `alert(isPresented:) { Alert(title:message:dismissButton:) }`, `alert(item:) { … }`,
+        // `actionSheet(isPresented:) { ActionSheet(title:message:buttons:) }`.
+        if matches!(member, "alert" | "actionSheet")
             && let Some(c) = content.clone().filter(|_| n.arg("actions").is_none())
         {
-            let alert = self.content_value(&c);
-            if let Some(a) = native(&alert).filter(|a| &*a.ty == "Alert") {
+            let alert = match &item {
+                Some(item) => self.interp.call_closure(&c, vec![item.clone()]),
+                None => self.content_value(&c),
+            };
+            if let Some(a) = native(&alert).filter(|a| matches!(&*a.ty, "Alert" | "ActionSheet")) {
+                earlier = earlier_buttons(a);
                 title = a
                     .arg("title")
                     .cloned()
@@ -185,6 +212,7 @@ impl Builder<'_> {
             }
         }
         let show_title = kind != PresentKind::Dialog
+            || member == "actionSheet"
             || member_name(n.arg("titleVisibility")).as_deref() == Some("visible");
         self.presentations.push(Presentation {
             key,
@@ -199,6 +227,7 @@ impl Builder<'_> {
             scope: self.scope.clone(),
             env: env.clone(),
             menu: Vec::new(),
+            earlier,
         });
     }
 
@@ -320,6 +349,7 @@ impl Builder<'_> {
             scope: self.scope.clone(),
             env: env.clone(),
             menu,
+            earlier: Vec::new(),
         });
     }
 
@@ -539,6 +569,20 @@ impl Builder<'_> {
         self.flatten(&content, &format!("{key}/actions"), &mut flat);
         let mut buttons = Vec::new();
         let mut others = Vec::new();
+        for (i, b) in pres.earlier.iter().enumerate() {
+            let Some(b) = native(b) else { continue };
+            let role = &*b.member;
+            let label = b.arg("label").cloned();
+            buttons.push(DialogButton {
+                title: match label {
+                    Some(l) => text_of_value(self.interp, &l),
+                    None => "Cancel".to_owned(),
+                },
+                role: matches!(role, "cancel" | "destructive").then(|| role.to_owned()),
+                closure: b.arg("action").filter(|a| is_function(a)).cloned(),
+                path: format!("{key}/button{i}"),
+            });
+        }
         for (v, path) in flat {
             match native(&v) {
                 Some(b) if &*b.ty == "Button" && b.recv.is_none() => {
@@ -679,6 +723,7 @@ impl Builder<'_> {
             ..FontDesc::default()
         };
         me.foreground = Some(Fill::Color(env.color("label")));
+        me.quiet_foreground = true;
         header.extend(self.message_nodes(pres, &me));
         let mut column = Vec::new();
         if !header.is_empty() {
@@ -771,6 +816,7 @@ impl Builder<'_> {
             ..FontDesc::default()
         };
         te.foreground = Some(Fill::Color(env.color("secondaryLabel")));
+        te.quiet_foreground = true;
         let mut header = Vec::new();
         if pres.show_title
             && let Some(t) = pres.title.as_deref().filter(|t| !t.is_empty())

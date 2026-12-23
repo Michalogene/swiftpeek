@@ -1,0 +1,208 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct RowFillView @7:1
+  (: View)
+  (var @8:5 body : some View
+    (get
+      (call ScrollView
+        (trailing
+          (closure
+            (call VStack
+              (alignment: .leading)
+              (spacing: 8)
+              (trailing
+                (closure
+                  (call
+                    (.
+                      (call HStack
+                        (trailing
+                          (closure
+                            (call
+                              (. (call (. (call (. (call Rectangle) fill) .red) frame) (width: 6)) accessibilityIdentifier)
+                              "line")
+                            (call (. (. Color gray) frame) (width: 100) (height: 30)))))
+                      accessibilityIdentifier)
+                    "row")
+                  (call LazyVStack
+                    (alignment: .leading)
+                    (trailing
+                      (closure
+                        (call
+                          (.
+                            (call HStack
+                              (trailing
+                                (closure
+                                  (call
+                                    (. (call (. (call (. (call Rectangle) fill) .green) frame) (width: 6)) accessibilityIdentifier)
+                                    "lazy-line")
+                                  (call (. (. Color gray) frame) (width: 100) (height: 30)))))
+                            accessibilityIdentifier)
+                          "lazy-row"))))
+                  (call
+                    (.
+                      (call HStack
+                        (alignment: .firstTextBaseline)
+                        (trailing
+                          (closure
+                            (call
+                              (. (call (. (call (. (call Rectangle) fill) .blue) frame) (width: 6)) accessibilityIdentifier)
+                              "baseline-line")
+                            (call (. (. Color gray) frame) (width: 100) (height: 30)))))
+                      accessibilityIdentifier)
+                    "baseline-row")
+                  (call
+                    (.
+                      (call HStack
+                        (alignment: .top)
+                        (trailing
+                          (closure
+                            (call
+                              (.
+                                (call VStack
+                                  (spacing: 4)
+                                  (trailing
+                                    (closure
+                                      (call (. (. Color blue) accessibilityIdentifier) "nested-fill")
+                                      (call (. (. Color gray) frame) (width: 10) (height: 20)))))
+                                accessibilityIdentifier)
+                              "nested")
+                            (call (. (. Color gray) frame) (width: 100) (height: 70)))))
+                      accessibilityIdentifier)
+                    "nested-row")
+                  (call
+                    (.
+                      (call HStack
+                        (trailing
+                          (closure
+                            (call
+                              (. (call (. (call (. (call Rectangle) fill) .pink) frame) (width: 6)) accessibilityIdentifier)
+                              "aspect-line")
+                            (call
+                              (. (call (. (call Circle) aspectRatio) 1 (contentMode: .fit)) accessibilityIdentifier)
+                              "circle")
+                            (call (. (. Color gray) frame) (width: 100) (height: 40)))))
+                      accessibilityIdentifier)
+                    "circle-row"))))))))))
+(struct RowFrameFillView @55:1
+  (: View)
+  (var @56:5 private line : some View
+    (get (call (. (call (. (call Rectangle) fill) .orange) frame) (width: 6))))
+  (var @60:5 body : some View
+    (get
+      (call ScrollView
+        (trailing
+          (closure
+            (call VStack
+              (alignment: .leading)
+              (spacing: 8)
+              (trailing
+                (closure
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call HStack
+                            (trailing
+                              (closure
+                                (call (. line accessibilityIdentifier) "min-line")
+                                (call (. (. Color gray) frame) (width: 100) (height: 20)))))
+                          frame)
+                        (minHeight: 40))
+                      accessibilityIdentifier)
+                    "min")
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call HStack
+                            (trailing
+                              (closure
+                                (call (. line accessibilityIdentifier) "low-line")
+                                (call (. (. Color gray) frame) (width: 100) (height: 60)))))
+                          frame)
+                        (minHeight: 40))
+                      accessibilityIdentifier)
+                    "low")
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call HStack
+                            (trailing
+                              (closure
+                                (call (. line accessibilityIdentifier) "max-line")
+                                (call (. (. Color gray) frame) (width: 100) (height: 20)))))
+                          frame)
+                        (maxHeight: 50))
+                      accessibilityIdentifier)
+                    "max")
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call HStack
+                            (trailing
+                              (closure
+                                (call (. line accessibilityIdentifier) "ideal-line")
+                                (call (. (. Color gray) frame) (width: 100) (height: 20)))))
+                          frame)
+                        (idealHeight: 45))
+                      accessibilityIdentifier)
+                    "ideal")
+                  (call
+                    (.
+                      (call ZStack
+                        (trailing
+                          (closure
+                            (call (. line accessibilityIdentifier) "z-line")
+                            (call (. (. Color gray) frame) (width: 30) (height: 30)))))
+                      accessibilityIdentifier)
+                    "z")
+                  (call (. (call (. (. Color purple) frame) (width: 20)) accessibilityIdentifier) "bare"))))))))))
+(struct ColumnFillView @100:1
+  (: View)
+  (var @101:5 body : some View
+    (get
+      (call
+        (.
+          (call ScrollView .horizontal
+            (trailing
+              (closure
+                (call HStack
+                  (alignment: .top)
+                  (spacing: 8)
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call VStack
+                            (trailing
+                              (closure
+                                (call
+                                  (. (call (. (call (. (call Rectangle) fill) .red) frame) (height: 6)) accessibilityIdentifier)
+                                  "bar")
+                                (call (. (. Color gray) frame) (width: 80) (height: 30)))))
+                          accessibilityIdentifier)
+                        "column")
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call VStack
+                                (trailing
+                                  (closure
+                                    (call
+                                      (. (call (. (call (. (call Rectangle) fill) .green) frame) (height: 6)) accessibilityIdentifier)
+                                      "wide-bar")
+                                    (call (. (. Color gray) frame) (width: 40) (height: 30)))))
+                              frame)
+                            (minWidth: 90))
+                          accessibilityIdentifier)
+                        "wide-column")))))))
+          frame)
+        (height: 100)))))
+(#Preview "Rows" (trailing (closure (call RowFillView))))
+(#Preview "Frames" (trailing (closure (call RowFrameFillView))))
+(#Preview "Columns" (trailing (closure (call ColumnFillView))))

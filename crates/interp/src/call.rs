@@ -381,6 +381,15 @@ impl Interp {
         {
             return self.optional_map(recv, args, span, ctx);
         }
+        if matches!(name, "map" | "flatMap")
+            && matches!(
+                recv,
+                Value::Str(_) | Value::Array(_) | Value::Set(_) | Value::Dict(_) | Value::Data(_)
+            )
+            && self.is_end_of_collection(base, place.as_ref(), span, ctx)?
+        {
+            return self.optional_map(recv, args, span, ctx);
+        }
         // Statics through `Type.member(…)` have no place to mutate.
         let place = if matches!(recv, Value::Type(_)) {
             None
@@ -413,12 +422,23 @@ impl Interp {
         if let Value::Type(t) = &recv {
             return self.call_static(t, name, args, span, ctx, exp);
         }
+        // `Countdown(from: 3).map { … }`: a sequence of the project has the methods of any
+        // sequence.
+        if matches!(&recv, Value::Struct(_) | Value::Object(_))
+            && !matches!(name, "next" | "makeIterator")
+            && crate::stdlib::is_sequence_method(name)
+            && !self.has_member(&recv, name)
+            && self.conforms_to(&recv, "Sequence")
+        {
+            let items = Value::array(self.iterated(&recv, span, ctx)?);
+            return self.call_on(None, items, name, args, span, ctx, exp);
+        }
         if matches!(name, "map" | "flatMap")
             && self.is_optional_map(place.as_ref(), &recv, name, span, ctx)
         {
             return self.optional_map(recv, args, span, ctx);
         }
-        if recv.is_nil() {
+        if recv.is_nil() && self.extension_members(&recv, name).is_none() {
             return Err(self.fault(
                 ctx.file,
                 span,
@@ -440,6 +460,7 @@ impl Interp {
                     env,
                 } => {
                     let defs = Rc::clone(defs);
+                    self.args_of_a_value(&defs, &mut args, ctx)?;
                     let own = crate::ops::ty_of_value(&recv);
                     let (def, bound) =
                         self.prepare_user(&defs, args, own.as_ref(), span, ctx, exp)?;
@@ -475,8 +496,9 @@ impl Interp {
                 Func::Builtin { name: b, .. } if crate::stdlib::is_mutating(b) => {
                     let b = Rc::clone(b);
                     let element = self.element_type(place.as_ref(), &recv, span, ctx);
+                    let generator = self.generator_cell(name, &mut args, ctx)?;
                     let values = self.eval_builtin_args(args, &recv, name, element, ctx)?;
-                    return match place {
+                    let r = match place {
                         Some(p) => {
                             let mut values = Some(values);
                             self.modify_place(&p, span, ctx, &mut |interp, slot| {
@@ -495,6 +517,8 @@ impl Interp {
                             crate::stdlib::call_mut(self, &b, &mut tmp, values, span, ctx)
                         }
                     };
+                    self.write_generator(generator, span, ctx)?;
+                    return r;
                 }
                 _ => {}
             }
@@ -537,6 +561,46 @@ impl Interp {
             Value::Native(n) => self.api.methods(&n.ty, name).is_empty(),
             _ => false,
         }
+    }
+
+    /// `word.first`, `rows.last`, `rows.first(where:)`…: an optional element of a collection,
+    /// whose own type may be a collection too (`word.first.map(String.init)`).
+    fn is_end_of_collection(
+        &mut self,
+        base: &Expr,
+        place: Option<&Place>,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<bool> {
+        let (member, called) = match &base.kind {
+            ExprKind::Call(call) => (&call.callee.kind, true),
+            kind => (kind, false),
+        };
+        let ExprKind::Member { base: owner, name } = member else {
+            return Ok(false);
+        };
+        let optional = match name.name.as_str() {
+            "first" | "last" => true,
+            "min" | "max" | "randomElement" | "popLast" | "popFirst" => called,
+            _ => false,
+        };
+        if !optional {
+            return Ok(false);
+        }
+        let owner = match place {
+            // Evaluating `rows.popLast()` twice would remove two rows.
+            _ if called => return Ok(true),
+            Some(p) if !p.path.is_empty() => {
+                let mut p = p.clone();
+                p.path.pop();
+                self.read_place(&p, span, ctx)?
+            }
+            _ => self.eval_link(owner, ctx, None)?,
+        };
+        Ok(matches!(
+            owner,
+            Value::Str(_) | Value::Array(_) | Value::Set(_) | Value::Range(_)
+        ))
     }
 
     /// `Optional.map` / `Optional.flatMap`: `nil` stays `nil`, else the transform's result.
@@ -604,6 +668,8 @@ impl Interp {
                         return self.call_value(&system, args, span, ctx, exp);
                     }
                     let defs = Rc::clone(defs);
+                    let mut args = args;
+                    self.args_of_a_value(&defs, &mut args, ctx)?;
                     let (def, bound) = self.prepare_user(&defs, args, None, span, ctx, exp)?;
                     let (r, _) =
                         self.invoke_user(&def, recv.clone(), env.clone(), bound, span, ctx);
@@ -612,10 +678,16 @@ impl Interp {
                 Func::Case { ty, case } => self.construct_case(ty, case, args, span, ctx),
                 Func::Builtin { name, recv } => {
                     let recv_v = recv.clone().unwrap_or(Value::Void);
+                    let mut args = args;
+                    let generator = self.generator_cell(name, &mut args, ctx)?;
                     let values = self.eval_builtin_args(args, &recv_v, name, None, ctx)?;
-                    crate::stdlib::call(self, name, recv.as_ref(), values, span, ctx, exp)
+                    let r = crate::stdlib::call(self, name, recv.as_ref(), values, span, ctx, exp);
+                    self.write_generator(generator, span, ctx)?;
+                    r
                 }
                 Func::Operator(op) => {
+                    let mut args = args;
+                    self.eval_implicit_operands(&mut args, ctx)?;
                     let values = self.eval_plain_args(args, ctx)?;
                     let mut it = values.into_iter();
                     match (it.next(), it.next()) {
@@ -740,14 +812,7 @@ impl Interp {
     ) -> R<Value> {
         let mut written = Vec::new();
         for (i, a) in args.iter_mut().enumerate() {
-            if let ArgSrc::Expr(e) = a.src
-                && let ExprKind::InOut(inner) = &e.kind
-                && let Some(place) = self.place_of(inner, ctx)?
-            {
-                let v = self.read_place(&place, a.span, ctx)?;
-                let cell = Rc::new(std::cell::RefCell::new(v));
-                let binding = BindingValue::Cell(Rc::clone(&cell));
-                a.src = ArgSrc::Value(Value::Binding(Rc::new(binding)));
+            if let Some((place, cell)) = self.inout_cell(a, ctx)? {
                 written.push((i, place, cell));
             }
         }
@@ -759,6 +824,82 @@ impl Interp {
             self.assign_place(&place, v, span, ctx)?;
         }
         Ok(r)
+    }
+
+    /// Replaces an `&x` argument by a cell with the value of `x`, to write back after the call.
+    pub(crate) fn inout_cell(
+        &mut self,
+        a: &mut CallArg<'_>,
+        ctx: &Ctx,
+    ) -> R<Option<(Place, Rc<std::cell::RefCell<Value>>)>> {
+        if let ArgSrc::Expr(e) = a.src
+            && let ExprKind::InOut(inner) = &e.kind
+            && let Some(place) = self.place_of(inner, ctx)?
+        {
+            let v = self.read_place(&place, a.span, ctx)?;
+            let cell = Rc::new(std::cell::RefCell::new(v));
+            let binding = BindingValue::Cell(Rc::clone(&cell));
+            a.src = ArgSrc::Value(Value::Binding(Rc::new(binding)));
+            return Ok(Some((place, cell)));
+        }
+        Ok(None)
+    }
+
+    /// A function used as a value has no labels: `let row = row(for:style:)`, then
+    /// `row(event, .compact)`. The arguments of such a call are evaluated here, which lets them
+    /// match the parameters by position.
+    fn args_of_a_value(
+        &mut self,
+        defs: &[Rc<FuncDef>],
+        args: &mut [CallArg<'_>],
+        ctx: &Ctx,
+    ) -> R<()> {
+        if let [def] = defs
+            && def.params.len() == args.len()
+            && args.iter().all(|a| a.label.is_none())
+            && def.params.iter().any(|p| p.label.is_some())
+        {
+            for (a, p) in args.iter_mut().zip(&def.params) {
+                if let ArgSrc::Expr(e) = a.src
+                    && !matches!(e.kind, ExprKind::InOut(_))
+                {
+                    a.src = ArgSrc::Value(self.eval(e, ctx, Some(&p.ty))?);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Calls a method without arguments of the value in `cell`, which it may change.
+    pub(crate) fn call_mutating(
+        &mut self,
+        cell: &Rc<std::cell::RefCell<Value>>,
+        value: Value,
+        name: &str,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<Value> {
+        let scope = Scope::child(&ctx.scope);
+        scope.define("$generator", value.clone());
+        let place = Place {
+            root: crate::place::Root::Var {
+                scope: Rc::clone(&scope),
+                name: Rc::from("$generator"),
+                wrapped: false,
+            },
+            path: Vec::new(),
+        };
+        let r = self.call_on(
+            Some(place.clone()),
+            value,
+            name,
+            Vec::new(),
+            span,
+            ctx,
+            None,
+        );
+        *cell.borrow_mut() = self.read_place(&place, span, ctx)?;
+        r
     }
 
     /// Calls a function value with positional, evaluated arguments.
@@ -788,6 +929,26 @@ impl Interp {
         Ok(v)
     }
 
+    /// `max(.zero, height)`: the operands of a generic function share their type, which the
+    /// ones that say it give to `.zero`.
+    fn eval_implicit_operands(&mut self, args: &mut [CallArg<'_>], ctx: &Ctx) -> R<()> {
+        let implicit = |a: &CallArg<'_>| matches!(a.src, ArgSrc::Expr(e) if matches!(e.kind, ExprKind::ImplicitMember(_)));
+        if !args.iter().any(implicit) {
+            return Ok(());
+        }
+        let mut ty = None;
+        for a in args.iter_mut().filter(|a| !implicit(a)) {
+            let v = self.eval_arg_value(a, ctx)?;
+            ty = ty.or_else(|| crate::ops::ty_of_value(&v));
+        }
+        for a in args.iter_mut() {
+            if let ArgSrc::Expr(e) = a.src {
+                a.src = ArgSrc::Value(self.eval(e, ctx, ty.as_ref())?);
+            }
+        }
+        Ok(())
+    }
+
     /// Evaluates arguments without parameter information (closures, builtins).
     pub(crate) fn eval_plain_args(&mut self, args: Vec<CallArg<'_>>, ctx: &Ctx) -> R<Vec<Value>> {
         let mut out = Vec::with_capacity(args.len());
@@ -814,6 +975,10 @@ impl Interp {
         ctx: &Ctx,
     ) -> R<Vec<(Option<Str>, Value)>> {
         let method = method.rsplit('.').next().unwrap_or(method);
+        let mut args = args;
+        if matches!((recv, method), (Value::Void, "min" | "max")) {
+            self.eval_implicit_operands(&mut args, ctx)?;
+        }
         let hint = match recv {
             _ if element.is_some() => element,
             Value::Array(a) | Value::Set(a) => a.first().and_then(crate::ops::ty_of_value),
@@ -1429,6 +1594,7 @@ impl Interp {
             attrs: Vec::new(),
             captures: Vec::new(),
             params: None,
+            shorthand: 0,
             effects: ast::Effects::default(),
             result: None,
             body: vec![ast::Stmt {
@@ -1448,21 +1614,11 @@ impl Interp {
 
     fn closure_arg(&mut self, c: &ast::Closure, p: &ParamSpec, ctx: &Ctx, eager: bool) -> R<Value> {
         let f = self.eval_closure(c, ctx, p.builder);
-        if eager
-            && p.builder
-            && c.params.as_ref().is_none_or(Vec::is_empty)
-            && !self.closure_uses_dollar(ctx.file, c.span)
-        {
+        if eager && p.builder && c.params.as_ref().is_none_or(Vec::is_empty) && c.shorthand == 0 {
             // Container initializers run their content closure immediately (like SwiftUI).
             return self.call_func(&f, Vec::new(), c.span, ctx);
         }
         Ok(f)
-    }
-
-    fn closure_uses_dollar(&self, file: crate::program::FileId, span: Span) -> bool {
-        self.prog
-            .file(file)
-            .is_some_and(|u| u.parsed.text(span).contains("$0"))
     }
 
     /// Runs a user function or method. Returns the result and the call scope (for `self`
@@ -1902,8 +2058,11 @@ impl Interp {
                         };
                         let optional = p.init.is_some()
                             || (!p.is_let && matches!(p.ty, Some(Ty::Optional(_))))
-                            || p.wrapper
-                                .is_some_and(|w| w != Wrapper::Binding && p.init.is_some());
+                            // `@Dependency(\.clock) var clock`: the wrapper has its value.
+                            || (p.wrapper == Some(Wrapper::Custom)
+                                && (p.wrapper_attr.as_ref())
+                                    .and_then(|a| a.args.as_ref())
+                                    .is_some_and(|a| !a.is_empty()));
                         let mut spec = ParamSpec::new(Some(&p.name), &p.name, ty);
                         if optional {
                             spec.default = Some("default".into());
@@ -2204,6 +2363,7 @@ impl Interp {
             .or_else(|| Some(Rc::clone(def)));
         let ctx = self.type_ctx(init.file, owner);
         ctx.scope.define("self", selfv);
+        ctx.scope.define(INITIALIZER, Value::Void);
         // `init<T: Entity>(entity: T.Type)`.
         let generics: Vec<Str> = init
             .decl
@@ -2389,6 +2549,9 @@ impl Interp {
         })))
     }
 }
+
+/// Defined in the scope of a running initializer.
+pub(crate) const INITIALIZER: &str = "$init";
 
 /// The storage of a stored property with a property wrapper.
 pub(crate) fn wrap_initial(wrapper: Option<Wrapper>, v: Value) -> Value {

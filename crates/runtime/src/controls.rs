@@ -19,7 +19,7 @@ use crate::build::{
     member_name, quote, text_content, text_of_value,
 };
 use crate::interact::{Action, Field};
-use crate::style::{self, FontBase, FontDesc, native, number};
+use crate::style::{self, FontBase, FontDesc, Scheme, native, number};
 use crate::tree::{Draw, Fill, NodeId, ShapeKind, ViewNode, num};
 
 /// A `Double` from a number value.
@@ -54,6 +54,14 @@ fn fraction(value: f64, lo: f64, hi: f64) -> f32 {
     }
 }
 
+/// The insets of a `.toggleStyle(.button)` in a bar.
+const BAR_TOGGLE: swiftpeek_layout::Insets = swiftpeek_layout::Insets {
+    top: 8.5,
+    leading: 5.0,
+    bottom: 8.5,
+    trailing: 5.0,
+};
+
 /// A picker option: its label value and its tag.
 struct PickerOption {
     label: Value,
@@ -72,9 +80,10 @@ impl Builder<'_> {
         };
         if let Some(Value::Str(icon)) = n.arg("systemImage") {
             let icon = icon.to_string();
-            let icon_only = env.in_bar || env.label_style == LabelStyle::IconOnly;
+            let icon_only = env.icon_only();
             let mut bar_env = env.clone();
-            if env.in_bar {
+            // Beside its title an icon keeps the size of the text.
+            if env.in_bar && icon_only {
                 bar_env.image_scale = 1.3;
             }
             let icon_node = self.symbol_node(&icon, &bar_env, &format!("{p}/icon"), None);
@@ -103,7 +112,16 @@ impl Builder<'_> {
         }
         match n.arg("label").cloned() {
             Some(l) => self.build_arg(&l, env, &format!("{p}/label")),
-            None => Vec::new(),
+            // iOS 26: `Button(role: .close) { … }`.
+            None => match member_name(n.arg("role")).as_deref() {
+                Some("close") => vec![self.symbol_node("xmark", env, &format!("{p}/icon"), None)],
+                Some("confirm") => {
+                    vec![self.symbol_node("checkmark", env, &format!("{p}/icon"), None)]
+                }
+                Some("cancel") => vec![self.text_node("Cancel", env, &format!("{p}/title"))],
+                Some("destructive") => vec![self.text_node("Delete", env, &format!("{p}/title"))],
+                _ => Vec::new(),
+            },
         }
     }
 
@@ -148,22 +166,29 @@ impl Builder<'_> {
         };
         let mut label_env = env.clone();
         let disabled_fg = env.color("tertiaryLabel");
+        let disabled_fg = if env.on_material {
+            disabled_fg.with_opacity(0.55)
+        } else {
+            disabled_fg
+        };
         label_env.foreground = Some(Fill::Color(match style {
             _ if env.disabled => disabled_fg,
             ButtonStyle::Prominent | ButtonStyle::GlassProminent => Color::WHITE,
-            ButtonStyle::Glass if env.foreground.is_none() => env.color("label"),
-            _ => match &env.foreground {
-                Some(f) if !env.in_list && !env.in_bar && style == ButtonStyle::Plain => {
-                    f.main_color()
-                }
-                _ => tint,
-            },
+            ButtonStyle::Glass => env.color("label"),
+            _ => tint,
         }));
-        if style == ButtonStyle::Plain
-            && let Some(f) = &env.foreground
-            && !env.disabled
+        // `Button(…).foregroundStyle(.red)`: the label takes it, whatever the button's style.
+        if let Some(f) = &env.foreground
+            && !env.quiet_foreground
         {
-            label_env.foreground = Some(f.clone());
+            label_env.foreground = Some(match f {
+                Fill::Color(c) if env.disabled => Fill::Color(c.with_opacity(0.5)),
+                f => f.clone(),
+            });
+        }
+        // The lines of a label on a background are centred.
+        if matches!(style, ButtonStyle::Bordered | ButtonStyle::Prominent) {
+            label_env.text_align = swiftpeek_text::TextAlign::Center;
         }
         if explicit_plain && !env.disabled {
             label_env.foreground = env.foreground.clone();
@@ -195,11 +220,20 @@ impl Builder<'_> {
             let size = env.control_size.min(4);
             let m = self.theme.button;
             let fill = match style {
-                _ if env.disabled => Fill::Color(env.color("tertiarySystemFill")),
+                _ if env.disabled && env.on_material => {
+                    // Lighter than a light bar, black on a dark one.
+                    let c = env.color("systemBackground");
+                    Fill::Color(c.with_opacity(if env.scheme == Scheme::Dark {
+                        1.0
+                    } else {
+                        0.35
+                    }))
+                }
+                _ if env.disabled => Fill::Color(env.color(m.bordered_fill)),
                 ButtonStyle::Prominent => Fill::Color(tint),
-                _ => Fill::Color(match m.bordered_fill {
-                    Some(name) => env.color(name),
-                    None => tint.with_opacity(m.bordered_tint_opacity),
+                _ => Fill::Color(match env.tint {
+                    Some(tint) => tint.with_opacity(m.bordered_tint_opacity),
+                    None => env.color(m.bordered_fill),
                 }),
             };
             let shape = if env.capsule_buttons || m.capsule {
@@ -255,8 +289,10 @@ impl Builder<'_> {
                 );
             } else {
                 // A bar button's frame is 4 pt larger than its label on every side (iOS 18
-                // Simulator: "Cancel" is 28.33 pt high at body size).
-                root = self.padded(root, swiftpeek_layout::Insets::new(4.0, 4.0, 4.0, 4.0));
+                // Simulator: "Cancel" is 28.33 pt high at body size), but its label touches the
+                // edge of the frame on the outer side of the bar.
+                let (l, t) = env.bar_side.insets();
+                root = self.padded(root, swiftpeek_layout::Insets::new(4.0, l, 4.0, t));
             }
         }
         let mut node = ViewNode::new(p.to_owned(), name, Kind::Passthrough, Draw::None);
@@ -370,8 +406,10 @@ impl Builder<'_> {
             .is_some_and(|v| matches!(v, Value::Bool(true)));
         let content = if env.toggle_style == ToggleStyle::Button {
             let tint = env.accent();
+            // Tinted like a bordered button; in a bar, a full square.
+            let full = on && env.in_bar;
             let mut le = env.clone();
-            le.foreground = Some(Fill::Color(if on { Color::WHITE } else { tint }));
+            le.foreground = Some(Fill::Color(if full { Color::WHITE } else { tint }));
             let label = self.control_label(n, &le, p);
             let label = self.vstack_or_single(&format!("{p}/content"), label);
             let label = match label.first() {
@@ -380,13 +418,11 @@ impl Builder<'_> {
             };
             let size = env.control_size.min(4);
             let m = self.theme.button;
-            let padded = self.padded(label, m.insets.get(size).copied().unwrap_or_default());
-            let fill = if on {
-                tint
-            } else {
-                tint.with_opacity(m.bordered_tint_opacity)
-            };
+            let insets = m.insets.get(size).copied().unwrap_or_default();
+            let bar = env.in_bar && self.bar().glass.is_none();
+            let padded = self.padded(label, if bar { BAR_TOGGLE } else { insets });
             let radius = m.radius.get(size).copied().unwrap_or(8.0);
+            let radius = if bar { 4.0 } else { radius };
             let shape = if env.capsule_buttons || m.capsule {
                 ShapeKind::Capsule
             } else {
@@ -395,7 +431,16 @@ impl Builder<'_> {
                     continuous: true,
                 }
             };
-            self.behind(padded, shape, Fill::Color(fill), "ButtonBackground")
+            if on {
+                let fill = if full {
+                    tint
+                } else {
+                    tint.with_opacity(m.bordered_tint_opacity)
+                };
+                self.behind(padded, shape, Fill::Color(fill), "ButtonBackground")
+            } else {
+                padded
+            }
         } else {
             let mut row = self.field_label(n, env, p);
             // iOS 26: in a list row the toggle is as high as its label, the switch centred
@@ -419,17 +464,21 @@ impl Builder<'_> {
                     knob: self.theme.control.switch_knob_width,
                 },
             );
+            // The label of a disabled switch keeps its color.
+            let switch = if env.disabled {
+                self.wrap(switch, ".opacity", Kind::Passthrough, Draw::Opacity(0.5))
+            } else {
+                switch
+            };
             row.push(if overflow {
                 self.sized(switch, None, Some(0.0))
             } else {
                 switch
             });
-            self.hstack(&format!("{p}/row"), row, None, VAlign::Center)
+            self.hstack(&format!("{p}/row"), row, Some(0.0), VAlign::Center)
         };
-        let content = if env.disabled {
-            let w = self.wrap(content, ".opacity", Kind::Passthrough, Draw::Opacity(0.4));
-            self.prop(w, "", num(0.4));
-            w
+        let content = if env.disabled && env.toggle_style == ToggleStyle::Button {
+            self.wrap(content, ".opacity", Kind::Passthrough, Draw::Opacity(0.4))
         } else {
             content
         };
@@ -461,13 +510,13 @@ impl Builder<'_> {
             }
             None => self.text_node("", env, p),
         };
-        // A row label (body font in a list) puts its icon in the list's icon column and tints
-        // it; a smaller caption label inside a row keeps the compact layout.
-        let row_label = env.in_list && env.font.base.is_none();
+        // In a list a label puts its icon in the icon column and tints it, in a stack and with
+        // a font of its own too (iOS 18.5: `ProbeRows`).
+        let row_label = env.in_list;
         let icon_fill =
             (env.in_list && env.foreground.is_none()).then(|| Fill::Color(env.accent()));
         let mut icon_env = env.clone();
-        if env.in_bar {
+        if env.in_bar && env.icon_only() {
             icon_env.image_scale = 1.3;
         } else if row_label {
             // A list row's label icon is drawn at the large scale (rows of a `Label` are
@@ -499,7 +548,7 @@ impl Builder<'_> {
             }
             _ => None,
         };
-        let icon_only = env.in_bar || env.label_style == LabelStyle::IconOnly;
+        let icon_only = env.icon_only();
         let kids = match (icon, env.label_style) {
             (Some(i), _) if icon_only => {
                 let title = match n.arg("title") {
@@ -572,7 +621,13 @@ impl Builder<'_> {
     }
 
     /// Registers an editable field (typing writes `binding`).
-    pub(crate) fn register_field(&mut self, id: &str, binding: Value, env: &Env, multiline: bool) {
+    pub(crate) fn register_field(
+        &mut self,
+        id: &str,
+        (binding, format): (Value, Option<Value>),
+        env: &Env,
+        multiline: bool,
+    ) {
         if self.hidden_tab > 0 {
             return;
         }
@@ -580,6 +635,7 @@ impl Builder<'_> {
             id.to_owned(),
             Field {
                 binding,
+                format,
                 on_submit: env.on_submit.clone(),
                 focus: env.focus.clone(),
                 multiline,
@@ -664,14 +720,13 @@ impl Builder<'_> {
         p: &str,
         secure: bool,
     ) -> NodeId {
-        let binding = n
-            .arg("text")
+        let format = n.arg("format").or_else(|| n.arg("formatter")).cloned();
+        let binding = (n.arg("text").or_else(|| n.arg("value")))
             .filter(|b| matches!(b, Value::Binding(_)))
             .cloned();
-        let value = match binding.as_ref().map(|b| self.interp.read_binding(b)) {
-            Some(Value::Str(s)) => s.to_string(),
-            _ => String::new(),
-        };
+        let value = binding.as_ref().map_or_else(String::new, |b| {
+            crate::interact::field_text(self.interp, self.ui, p, b, format.as_ref())
+        });
         let prompt = match (n.arg("prompt"), n.arg("title")) {
             (Some(Value::Native(t)), _) if &*t.ty == "Text" => text_content(self.interp, t),
             (_, Some(Value::Str(s))) => s.to_string(),
@@ -681,10 +736,15 @@ impl Builder<'_> {
         let focused = binding.is_some() && self.field_focused(p, env);
         let multiline = member_name(n.arg("axis")).as_deref() == Some("vertical");
         let placeholder = Fill::Color(env.color("placeholderText"));
-        let t = self.field_text(p, &value, &prompt, secure, focused, env, placeholder, p);
+        // Out of the focus, a line too long for its field is cut short.
+        let mut line = env.clone();
+        if !multiline && !focused {
+            line.line_limit = Some(1);
+        }
+        let t = self.field_text(p, &value, &prompt, secure, focused, &line, placeholder, p);
         // A one-line field is as high as the text style's line pitch (22 pt at body in the
         // iOS 18 Simulator, where a `Text` is 20.33).
-        let rounded = env.rounded_fields && !env.in_list;
+        let rounded = env.rounded_fields;
         let mut min_height = (!multiline && !rounded)
             .then(|| env.font_spec().line_height)
             .flatten();
@@ -702,6 +762,8 @@ impl Builder<'_> {
             t,
             ".frame",
             Kind::FlexFrame(FlexFrame {
+                // A field narrower than its text scrolls it.
+                min_width: Some(0.0),
                 max_width: Some(f32::INFINITY),
                 min_height,
                 alignment: Alignment::new(
@@ -734,7 +796,7 @@ impl Builder<'_> {
                 node.draw = Draw::Shape {
                     shape,
                     fill: None,
-                    stroke: Some((Fill::Color(env.color("opaqueSeparator")), 0.5, true)),
+                    stroke: Some((Fill::Color(env.color("systemGray5")), 1.0, true)),
                     style: None,
                 };
             }
@@ -766,7 +828,7 @@ impl Builder<'_> {
         if let Some(b) = binding
             && !env.disabled
         {
-            self.register_field(p, b, env, multiline);
+            self.register_field(p, (b, format), env, multiline);
             self.make_tappable(id, Action::Focus(p.to_owned()));
         }
         id
@@ -964,7 +1026,7 @@ impl Builder<'_> {
         let c = self.theme.control;
         let inner = c.segmented_height - 2.0 * c.segmented_inset;
         let mut segments = Vec::new();
-        let dark = env.scheme == style::Scheme::Dark;
+        let dark = env.scheme == Scheme::Dark;
         for (i, o) in options.iter().enumerate() {
             let is_sel = Some(i) == selected;
             let mut e = env.clone();
@@ -974,6 +1036,7 @@ impl Builder<'_> {
                 ..FontDesc::default()
             };
             e.foreground = Some(Fill::Color(env.color("label")));
+            e.quiet_foreground = true;
             e.line_limit = Some(1);
             let kids = self.build(&o.label, &e, &o.path);
             let label = match self
@@ -1325,7 +1388,9 @@ impl Builder<'_> {
             row.push(self.spacer(p));
         }
         row.push(control);
-        let content = self.hstack(&format!("{p}/row"), row, None, VAlign::Center);
+        // 8 pt at least between the label and the control: the length of the spacer.
+        let spacing = if labeled { None } else { Some(0.0) };
+        let content = self.hstack(&format!("{p}/row"), row, spacing, VAlign::Center);
         let mut node = ViewNode::new(p.to_owned(), "Stepper", Kind::Passthrough, Draw::None);
         node.children.push(content);
         if let Some(v) = value {
@@ -1345,6 +1410,7 @@ impl Builder<'_> {
         let mut label_env = env.clone();
         if circular {
             label_env.foreground = Some(Fill::Color(env.color("secondaryLabel")));
+            label_env.quiet_foreground = true;
         }
         let label: Vec<NodeId> = match (n.arg("title"), n.arg("label")) {
             (Some(Value::Str(s)), _) => {
@@ -1393,6 +1459,7 @@ impl Builder<'_> {
             if let Some(cv) = n.arg("currentValueLabel").cloned() {
                 let mut e = env.clone();
                 e.foreground = Some(Fill::Color(env.color("secondaryLabel")));
+                e.quiet_foreground = true;
                 e.font = FontDesc {
                     base: Some(FontBase::Style(TextStyle::Footnote)),
                     ..FontDesc::default()
@@ -1476,6 +1543,7 @@ impl Builder<'_> {
             if let Some(cv) = n.arg("currentValueLabel").cloned() {
                 let mut e = env.clone();
                 e.foreground = Some(Fill::Color(env.color("secondaryLabel")));
+                e.quiet_foreground = true;
                 kids.extend(self.build_arg(&cv, &e, &format!("{p}/current")));
             }
             let stack = self.vstack(&format!("{p}/stack"), kids, Some(4.0), HAlign::Leading);
@@ -1693,7 +1761,7 @@ impl Builder<'_> {
         if let Some(b) = binding
             && !env.disabled
         {
-            self.register_field(p, b, env, true);
+            self.register_field(p, (b, None), env, true);
             self.make_tappable(t, Action::Focus(p.to_owned()));
         }
         self.wrap(
@@ -1877,7 +1945,7 @@ impl Builder<'_> {
 
     /// The translucent fill of the navigation bar, tab bar and bottom toolbar.
     pub(crate) fn bar_fill(env: &Env) -> Fill {
-        Fill::Color(if env.scheme == style::Scheme::Dark {
+        Fill::Color(if env.scheme == Scheme::Dark {
             Color::rgb8(0x16, 0x16, 0x17, 0.94)
         } else {
             Color::rgb8(0xF9, 0xF9, 0xF9, 0.94)

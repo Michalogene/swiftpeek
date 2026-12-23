@@ -132,8 +132,9 @@ returned to every client. A screenshot is always of a settled generation.
   The values screens take from `UIKit` (`UIColor`, `UIFont`, `UIImage`, `UITraitCollection`) and
   `AttributedString` live in the interpreter prelude (ADR-0032), with the services screens call
   (`UIApplication`, `UIDevice`, haptics) and the photo picker (ADR-0033): `UIKit` and `PhotosUI` are
-  partial modules, and UIKit views are not drawn.
-  `MapKit`, `AVKit`, … produce an `import.unsupported` warning, and a **module
+  partial modules, and UIKit views are not drawn. `WidgetKit` is partial too: a widget is drawn in
+  the size of its family (ADR-0034). `MapKit` gives its values (coordinates, regions), not the map.
+  `AVKit`, … produce an `import.unsupported` warning, and a **module
   stub registry** maps their well-known symbols (`Map`, `Marker`, `UIImage`,
   `VideoPlayer`, `BarPlot`, …) to stubs with meaningful placeholders instead of
   "unknown identifier".
@@ -232,6 +233,10 @@ returned to every client. A screenshot is always of a settled generation.
   without moving it; `Canvas` logs drawing commands that become display-list items;
   `GeometryReader`, `visualEffect`, preferences and anchors are resolved in at most 8 layout
   rounds; `TimelineView` and the animators read the virtual clock.
+- **Status (Stage 20a, ADR-0034)**: a `PreviewProvider` has one screen per view it returns
+  (`screens.rs`); widgets are drawn at the size of their family (`widget.rs`); a chart is planned
+  (`chart_plan.rs`: scales, ticks, labels, room for annotations) then drawn (`chart.rs`); shapes
+  combine (`boolean.rs`); `MeshGradient` is a picture (`mesh.rs`).
 
 ### 4.5 Layout (`crates/layout`)
 - Faithful re-implementation of SwiftUI's two-phase protocol: a parent proposes a
@@ -250,6 +255,8 @@ returned to every client. A screenshot is always of a settled generation.
   (second pass), baselines, `layoutPriority`, safe areas and `ignoresSafeArea` are implemented.
   Stage 5 adds lazy grids (`Kind::Grid`: fixed, flexible and adaptive tracks) and scroll offsets
   clamped to the content (ADR-0009).
+- **Status (Stage 20a, ADR-0034)**: a stack or a flexible frame that is offered no length across
+  offers its own to its children (a line beside a text is as high as the row, in a scroll view too).
 
 ### 4.6 Text & fonts (`crates/text`)
 - Shaping, bidi and line breaking with `parley` (HarfRust shaping, no system font backends;

@@ -193,8 +193,8 @@ struct UIFont: Hashable {
     static var buttonFontSize: CGFloat { 18 }
     static var systemFontSize: CGFloat { 14 }
     static var smallSystemFontSize: CGFloat { 12 }
-    static var familyNames: [String] { [] }
-    static func fontNames(forFamilyName family: String) -> [String] { [] }
+    static var familyNames: [String] { Bundle.main._fontFamilies }
+    static func fontNames(forFamilyName family: String) -> [String] { Bundle.main._fontNames(family) }
 
     func withSize(_ size: CGFloat) -> UIFont {
         let font = fontName.hasPrefix(".") ? Font.system(size: size) : Font.custom(fontName, fixedSize: size)
@@ -209,6 +209,13 @@ struct UIFont: Hashable {
     var leading: CGFloat { 0 }
     var fontDescriptor: UIFontDescriptor { UIFontDescriptor(_font: self) }
 }
+
+// Core Text registers fonts by file: those of the project always are.
+enum CTFontManagerScope { case none, process, persistent, session, user }
+func CTFontManagerRegisterFontsForURL(_ url: Any, _ scope: CTFontManagerScope, _ error: Any?) -> Bool { true }
+func CTFontManagerUnregisterFontsForURL(_ url: Any, _ scope: CTFontManagerScope, _ error: Any?) -> Bool { true }
+func CTFontManagerRegisterFontURLs(_ urls: Any, _ scope: CTFontManagerScope, _ enabled: Bool, _ handler: Any?) {}
+func CTFontManagerRegisterGraphicsFont(_ font: Any, _ error: Any?) -> Bool { true }
 
 struct UIFontDescriptor {
     struct SymbolicTraits: OptionSet {

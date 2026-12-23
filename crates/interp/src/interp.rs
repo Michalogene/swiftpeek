@@ -255,6 +255,8 @@ pub struct AssetSymbols {
     /// Resource files of the bundle (`seed.json`, `Data/seed.json`), for
     /// `Bundle.url(forResource:withExtension:)` (Stage 14b).
     pub files: BTreeSet<String>,
+    /// The project's fonts: family and PostScript name (`UIFont.familyNames`).
+    pub fonts: Vec<(String, String)>,
 }
 
 impl Interp {

@@ -1,8 +1,8 @@
-//! Screens written by an agent that did not know this project (`fixtures/agent-code/`, not
-//! edited to fit the engine): each one renders, and what it still reports is a snapshot (every
+//! Screens written by agents that did not know this project (`fixtures/agent-code/`, and
+//! `fixtures/held-out/`, measured before any fix; neither is edited to fit the engine): each one renders, and what it still reports is a snapshot (every
 //! severity; the goldens are in `src/tests.rs`).
 
-#![allow(clippy::unwrap_used)]
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -14,9 +14,9 @@ fn repo() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// The screens: `(folder, index)`.
-fn screens() -> Vec<(String, ProjectIndex)> {
-    let dir = repo().join("fixtures/agent-code");
+/// The screens of a fixture directory: `(folder, index)`.
+fn screens(fixtures: &str) -> Vec<(String, ProjectIndex)> {
+    let dir = repo().join("fixtures").join(fixtures);
     let mut names: Vec<String> = std::fs::read_dir(&dir)
         .unwrap()
         .flatten()
@@ -36,9 +36,19 @@ fn screens() -> Vec<(String, ProjectIndex)> {
 
 #[test]
 fn agent_screens_render_with_known_diagnostics() {
-    let report = swiftpeek_interp::on_large_stack(|| {
+    insta::assert_snapshot!(report("agent-code"));
+}
+
+#[test]
+fn held_out_screens_render_with_known_diagnostics() {
+    insta::assert_snapshot!(report("held-out"));
+}
+
+/// What the screens of `fixtures` report.
+fn report(fixtures: &'static str) -> String {
+    swiftpeek_interp::on_large_stack(move || {
         let mut report = String::new();
-        let screens = screens();
+        let screens = screens(fixtures);
         assert_eq!(screens.len(), 12);
         for (name, index) in &screens {
             let file = format!("{name}.swift");
@@ -66,6 +76,5 @@ fn agent_screens_render_with_known_diagnostics() {
         }
         report
     })
-    .expect("a screen panicked");
-    insta::assert_snapshot!(report);
+    .expect("a screen panicked")
 }

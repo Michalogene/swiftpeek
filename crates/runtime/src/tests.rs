@@ -134,6 +134,35 @@ fn agent_screens_match_their_goldens() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// The screens of `fixtures/held-out/` (Stage 20a): written before the engine could draw them.
+#[test]
+fn held_out_screens_match_their_goldens() {
+    let failures = on_stack(|| {
+        [
+            "BirdingOnboarding",
+            "BoardingPass",
+            "CardControls",
+            "ClinicIntake",
+            "InvoiceEditor",
+            "LibraryCatalog",
+            "MetroLineGuide",
+            "ParkingFinder",
+            "ProPaywall",
+            "RunSplits",
+            "SeatPicker",
+            "SolarDashboard",
+        ]
+        .iter()
+        .filter_map(|name| {
+            let file = repo().join(format!("fixtures/held-out/{name}/{name}.swift"));
+            let r = render_file(&file, 0, RenderOptions::default());
+            check_golden(&format!("held-out/{name}"), &r.frame).err()
+        })
+        .collect::<Vec<_>>()
+    });
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 #[test]
 fn layout_fixtures_match_their_goldens_and_snapshots() {
     let dir = repo().join("fixtures/layout");

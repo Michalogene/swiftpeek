@@ -1,0 +1,19 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 11209  lines: 290
+nodes: 3580 (2396 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     5  struct OnboardingPage
+    13  enum BirdingInterest
+    25  enum SkillLevel
+    32  let pages
+    46  struct BirdingOnboarding
+   134  struct IntroPageView
+   170  struct PreferencesPage
+   229  struct PageDots
+   247  struct FlowLayout
+   288  #Preview
+diagnostics: none

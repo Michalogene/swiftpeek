@@ -938,6 +938,7 @@ impl FontDesc {
                         tracking_for_size(size)
                     },
                     line_height: None,
+                    line_spacing: 0.0,
                     monospaced_digits: false,
                     face: None,
                 }
@@ -957,19 +958,80 @@ impl FontDesc {
         {
             spec.design = d;
         }
-        spec.italic |= self.italic;
+        // SF Pro Rounded has no italic: iOS draws it upright.
+        spec.italic = (spec.italic || self.italic) && spec.design != Design::Rounded;
         spec.monospaced_digits |= self.monospaced_digits;
         spec
     }
 }
 
+/// Black and white pixels: a square of `side` modules stretched to `size` pixels, `scale`
+/// pixels per point.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Drawn {
+    pub(crate) modules: Vec<bool>,
+    pub(crate) side: usize,
+    pub(crate) size: (u32, u32),
+    pub(crate) scale: f32,
+}
+
+impl Drawn {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    fn of(v: &Value, scale: f32) -> Option<Self> {
+        let Value::Struct(s) = v else { return None };
+        let field = |name: &str| s.fields.get(s.ty.field_index(name)?);
+        let Some(Value::Str(pixels)) = field("_pixels") else {
+            return None;
+        };
+        let modules: Vec<bool> = pixels.chars().map(|c| c == '1').collect();
+        let side = modules.len().isqrt();
+        let extent = field("extent").and_then(crate::canvas::rect);
+        let length = |name: &str, extent: Option<f32>| {
+            let v = field(name).and_then(number).or(extent)?;
+            (v >= 1.0).then(|| v.min(2048.0) as u32)
+        };
+        let size = (
+            length("width", extent.map(|r| r.width))?,
+            length("height", extent.map(|r| r.height))?,
+        );
+        (side > 0).then_some(Self {
+            modules,
+            side,
+            size,
+            scale: scale.max(0.01),
+        })
+    }
+
+    /// The pixels.
+    pub(crate) fn picture(&self) -> swiftpeek_render::Image {
+        let (width, height) = self.size;
+        let mut rgba = Vec::new();
+        let at = |i: u32, n: u32| (i as usize * self.side) / (n.max(1) as usize);
+        for y in 0..height {
+            for x in 0..width {
+                let i = at(y, height) * self.side + at(x, width);
+                let black = self.modules.get(i).copied().unwrap_or(false);
+                let v = if black { 0 } else { 255 };
+                rgba.extend([v, v, v, 255]);
+            }
+        }
+        swiftpeek_render::Image {
+            width,
+            height,
+            rgba,
+        }
+    }
+}
+
 /// Where an image value comes from: an asset of the project or an SF Symbol.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum ImageSource {
     /// `Image("logo")`, `Image(.logo)`, `UIImage(named:)`, `UIImage(resource:)`.
     Asset(String),
     /// `UIImage(systemName:)`.
     Symbol(String),
+    /// A picture the program made (`CGImage`, `CIImage`).
+    Drawn(Drawn),
 }
 
 /// The source of an image value: an asset name, an `ImageResource`, a `UIImage` (also after
@@ -985,6 +1047,10 @@ pub(crate) fn image_source(v: &Value) -> Option<ImageSource> {
             ("UIImage" | "Image", "init") => {
                 if let Some(Value::Str(s)) = n.arg("systemName") {
                     return Some(ImageSource::Symbol(s.to_string()));
+                }
+                if let Some(image) = ["cgImage", "ciImage"].iter().find_map(|k| n.arg(k)) {
+                    let scale = n.arg("scale").and_then(number).unwrap_or(1.0);
+                    return Drawn::of(image, scale).map(ImageSource::Drawn);
                 }
                 ["name", "resource", "uiImage"]
                     .into_iter()
@@ -1027,6 +1093,10 @@ pub(crate) fn style_reader(
             }
             // A symbol at the body size.
             ImageSource::Symbol(_) => Some((20.0, 20.0)),
+            ImageSource::Drawn(d) => {
+                let points = |v: u32| f64::from(v) / f64::from(d.scale);
+                Some((points(d.size.0), points(d.size.1)))
+            }
         }),
     }
 }

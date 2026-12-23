@@ -1,0 +1,397 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct LineItem @5:1
+  (: Identifiable Hashable)
+  (let @6:5 id = (call UUID))
+  (var @7:5 description : String)
+  (var @8:5 quantity : Int)
+  (var @9:5 rate : Decimal)
+  (var @11:5 amount : Decimal (get (* (call Decimal quantity) rate))))
+(enum InvoiceStatus @14:1
+  (: String CaseIterable Identifiable)
+  (case @15:5 (draft = "Draft") (sent = "Sent") (paid = "Paid") (overdue = "Overdue"))
+  (var @16:5 id : Self (get self))
+  (var @18:5 color : Color
+    (get
+      (switch @19:9 self
+        (case (.draft) (do .gray))
+        (case (.sent) (do .blue))
+        (case (.paid) (do .green))
+        (case (.overdue) (do .red))))))
+(struct Invoice @28:1
+  (var @29:5 number : String)
+  (var @30:5 client : String)
+  (var @31:5 clientEmail : String)
+  (var @32:5 issued : Date)
+  (var @33:5 due : Date)
+  (var @34:5 status : InvoiceStatus)
+  (var @35:5 items : [LineItem])
+  (var @36:5 taxPercent : Int)
+  (var @37:5 discount : Decimal)
+  (var @38:5 notes : String)
+  (var @40:5 subtotal : Decimal
+    (get (call (. items reduce) (. Decimal zero) (trailing (closure (+ $0 (. $1 amount)))))))
+  (var @41:5 tax : Decimal (get (/ (* (- subtotal discount) (call Decimal taxPercent)) 100)))
+  (var @42:5 total : Decimal (get (call max 0 (+ (- subtotal discount) tax))))
+  (var @44:5 isValid : Bool
+    (get
+      (&&
+        (&&
+          (&&
+            (&&
+              (prefix! (. (call (. client trimmingCharacters) (in: .whitespaces)) isEmpty))
+              (call (. clientEmail contains) "@"))
+            (prefix! (. items isEmpty)))
+          (call
+            (. items allSatisfy)
+            (trailing (closure (&& (prefix! (. (. $0 description) isEmpty)) (> (. $0 quantity) 0))))))
+        (>= due issued))))
+  (let @52:5 static sample =
+    (call Invoice
+      (number: "INV-2041")
+      (client: "Harbor & Pine Architects")
+      (clientEmail: "accounts@harborpine.example")
+      (issued: .now)
+      (due: (?? (call (. (. Calendar current) date) (byAdding: .day) (value: 30) (to: .now)) .now))
+      (status: .draft)
+      (items:
+        (array
+          (call LineItem (description: "Brand identity workshop") (quantity: 1) (rate: 1800))
+          (call LineItem (description: "Website design (hours)") (quantity: 32) (rate: 95))
+          (call LineItem (description: "Stock photography license") (quantity: 3) (rate: 45))))
+      (taxPercent: 8)
+      (discount: 150)
+      (notes: "Thank you for your business. Payment by bank transfer within 30 days."))))
+(struct InvoiceEditor @72:1
+  (: View)
+  (var @73:5 @State private invoice = (. Invoice sample))
+  (var @74:5 @State private saved = (. Invoice sample))
+  (var @75:5 @State private showDiscardConfirm = false)
+  (var @76:5 @State private showSentBanner = false)
+  (var @77:5 @FocusState private focusedItem : LineItem.ID?)
+  (let @79:5 private currency = (call (. (. Decimal FormatStyle) Currency) (code: "USD")))
+  (var @80:5 private hasChanges : Bool
+    (get
+      (||
+        (||
+          (||
+            (||
+              (||
+                (||
+                  (|| (!= (. invoice items) (. saved items)) (!= (. invoice client) (. saved client)))
+                  (!= (. invoice discount) (. saved discount)))
+                (!= (. invoice taxPercent) (. saved taxPercent)))
+              (!= (. invoice status) (. saved status)))
+            (!= (. invoice notes) (. saved notes)))
+          (!= (. invoice due) (. saved due)))
+        (!= (. invoice clientEmail) (. saved clientEmail)))))
+  (var @82:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call Form
+                                      (trailing
+                                        (closure
+                                          (call Section
+                                            (trailing
+                                              (closure
+                                                (call HStack
+                                                  (trailing
+                                                    (closure
+                                                      (call (. (call Text (. invoice number)) font) (call (. .headline monospaced)))
+                                                      (call Spacer)
+                                                      (call
+                                                        (.
+                                                          (call
+                                                            (.
+                                                              (call Picker "Status"
+                                                                (selection: (. $invoice status))
+                                                                (trailing
+                                                                  (closure
+                                                                    (call ForEach
+                                                                      (. InvoiceStatus allCases)
+                                                                      (trailing (closure (params (status)) (call (. (call Text (. status rawValue)) tag) status)))))))
+                                                              labelsHidden))
+                                                          tint)
+                                                        (. (. invoice status) color))))))))
+                                          (call Section "Bill to"
+                                            (trailing
+                                              (closure
+                                                (call
+                                                  (. (call TextField "Client name" (text: (. $invoice client))) textContentType)
+                                                  .organizationName)
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call
+                                                          (.
+                                                            (call
+                                                              (. (call TextField "Billing email" (text: (. $invoice clientEmail))) keyboardType)
+                                                              .emailAddress)
+                                                            textContentType)
+                                                          .emailAddress)
+                                                        textInputAutocapitalization)
+                                                      .never)
+                                                    autocorrectionDisabled)))))
+                                          (call Section "Dates"
+                                            (trailing
+                                              (closure
+                                                (call DatePicker "Issued" (selection: (. $invoice issued)) (displayedComponents: .date))
+                                                (call DatePicker "Due"
+                                                  (selection: (. $invoice due))
+                                                  (in: (... (. invoice issued) _))
+                                                  (displayedComponents: .date))
+                                                (call HStack
+                                                  (trailing
+                                                    (closure
+                                                      (call ForEach
+                                                        (array 15 30 60)
+                                                        (id: \.self)
+                                                        (trailing
+                                                          (closure
+                                                            (params (days))
+                                                            (call
+                                                              (.
+                                                                (call
+                                                                  (.
+                                                                    (call Button
+                                                                      (str "Net " (\ days))
+                                                                      (trailing
+                                                                        (closure
+                                                                          (=
+                                                                            (. invoice due)
+                                                                            (??
+                                                                              (call (. (. Calendar current) date) (byAdding: .day) (value: days) (to: (. invoice issued)))
+                                                                              (. invoice due))))))
+                                                                    buttonStyle)
+                                                                  .bordered)
+                                                                font)
+                                                              .caption))))))))))
+                                          (call Section
+                                            (trailing
+                                              (closure
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call ForEach
+                                                          (. $invoice items)
+                                                          (trailing
+                                                            (closure
+                                                              (params ($item))
+                                                              (call
+                                                                (. (call LineItemEditor (item: $item) (currency: currency)) focused)
+                                                                $focusedItem
+                                                                (equals: (. item id))))))
+                                                        onDelete)
+                                                      (trailing (closure (call (. (. invoice items) remove) (atOffsets: $0)))))
+                                                    onMove)
+                                                  (trailing (closure (call (. (. invoice items) move) (fromOffsets: $0) (toOffset: $1)))))
+                                                (call Button
+                                                  (trailing
+                                                    (closure
+                                                      (let @132:25 item = (call LineItem (description: "") (quantity: 1) (rate: 0)))
+                                                      (call withAnimation (trailing (closure (call (. (. invoice items) append) item))))
+                                                      (= focusedItem (. item id))))
+                                                  (trailing label: (closure (call Label "Add line item" (systemImage: "plus.circle.fill")))))))
+                                            (trailing header: (closure (call Text "Line items")))
+                                            (trailing footer:
+                                              (closure
+                                                (if @141:21
+                                                  (cond (. (. invoice items) isEmpty))
+                                                  (then (call Text "Add at least one item to send this invoice."))))))
+                                          (call Section "Adjustments"
+                                            (trailing
+                                              (closure
+                                                (call Stepper
+                                                  (str "Tax " (\ (. invoice taxPercent)) "%")
+                                                  (value: (. $invoice taxPercent))
+                                                  (in: (... 0 30)))
+                                                (call LabeledContent "Discount"
+                                                  (trailing
+                                                    (closure
+                                                      (call
+                                                        (.
+                                                          (call
+                                                            (. (call TextField "Discount" (value: (. $invoice discount)) (format: currency)) keyboardType)
+                                                            .decimalPad)
+                                                          multilineTextAlignment)
+                                                        .trailing)))))))
+                                          (call Section "Summary"
+                                            (trailing
+                                              (closure
+                                                (call summaryRow "Subtotal" (. invoice subtotal))
+                                                (call summaryRow "Discount" (prefix- (. invoice discount)))
+                                                (call summaryRow (str "Tax (" (\ (. invoice taxPercent)) "%)") (. invoice tax))
+                                                (call LabeledContent
+                                                  (trailing
+                                                    (closure
+                                                      (call
+                                                        (.
+                                                          (call
+                                                            (.
+                                                              (call
+                                                                (. (call Text (. invoice total) (format: currency)) font)
+                                                                (call (. (call (. .title3 bold)) monospacedDigit)))
+                                                              contentTransition)
+                                                            (call .numericText))
+                                                          animation)
+                                                        .snappy
+                                                        (value: (. invoice total)))))
+                                                  (trailing label: (closure (call (. (call Text "Total due") font) .headline)))))))
+                                          (call Section "Notes"
+                                            (trailing
+                                              (closure
+                                                (call
+                                                  (. (call TextField "Notes to client" (text: (. $invoice notes)) (axis: .vertical)) lineLimit)
+                                                  (... 2 5))))))))
+                                    navigationTitle)
+                                  "Edit Invoice")
+                                navigationBarTitleDisplayMode)
+                              .inline)
+                            navigationBarBackButtonHidden)
+                          hasChanges)
+                        toolbar)
+                      (trailing
+                        (closure
+                          (call ToolbarItem
+                            (placement: .cancellationAction)
+                            (trailing
+                              (closure
+                                (call
+                                  (. (call Button "Revert" (trailing (closure (= showDiscardConfirm true)))) disabled)
+                                  (prefix! hasChanges)))))
+                          (call ToolbarItem (placement: .primaryAction) (trailing (closure (call EditButton))))
+                          (call ToolbarItemGroup
+                            (placement: .bottomBar)
+                            (trailing
+                              (closure
+                                (call
+                                  (. (call Button "Save Draft" (trailing (closure (= saved invoice)))) disabled)
+                                  (prefix! hasChanges))
+                                (call Spacer)
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call Button
+                                          (trailing (closure (= (. invoice status) .sent) (= saved invoice) (= showSentBanner true)))
+                                          (trailing label:
+                                            (closure
+                                              (call
+                                                (.
+                                                  (call Label
+                                                    (str "Send " (\ (call (. (. invoice total) formatted) currency)))
+                                                    (systemImage: "paperplane.fill"))
+                                                  labelStyle)
+                                                .titleAndIcon))))
+                                        buttonStyle)
+                                      .borderedProminent)
+                                    disabled)
+                                  (prefix! (. invoice isValid))))))
+                          (call ToolbarItemGroup
+                            (placement: .keyboard)
+                            (trailing
+                              (closure
+                                (call Spacer)
+                                (call Button "Done" (trailing (closure (= focusedItem nil) (call hideKeyboard))))))))))
+                    confirmationDialog)
+                  "Discard your changes?"
+                  (isPresented: $showDiscardConfirm)
+                  (titleVisibility: .visible)
+                  (trailing
+                    (closure
+                      (call Button "Discard Changes" (role: .destructive) (trailing (closure (= invoice saved)))))))
+                alert)
+              "Invoice sent"
+              (isPresented: $showSentBanner)
+              (trailing (closure (call Button "OK" (trailing (closure)))))
+              (trailing message:
+                (closure
+                  (call Text (str (\ (. invoice number)) " was emailed to " (\ (. invoice clientEmail)) "."))))))))))
+  (func summaryRow @212:5 private
+    (params (_ title : String) (_ value : Decimal))
+    ->
+    some View
+    (body
+      (call LabeledContent title
+        (trailing (closure (call (. (call Text value (format: currency)) monospacedDigit)))))))
+  (func hideKeyboard @218:5 private
+    (params)
+    (body
+      (call
+        (. (. UIApplication shared) sendAction)
+        #selector(UIResponder.resignFirstResponder)
+        (to: nil)
+        (from: nil)
+        (for: nil)))))
+(struct LineItemEditor @223:1
+  (: View)
+  (var @224:5 @Binding item : LineItem)
+  (let @225:5 currency : Decimal.FormatStyle.Currency)
+  (var @227:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call VStack
+                (alignment: .leading)
+                (spacing: 8)
+                (trailing
+                  (closure
+                    (call
+                      (. (call TextField "Description" (text: (. $item description))) font)
+                      (call (. .body weight) .medium))
+                    (call HStack
+                      (spacing: 12)
+                      (trailing
+                        (closure
+                          (call
+                            (.
+                              (call Stepper
+                                (value: (. $item quantity))
+                                (in: (... 1 999))
+                                (trailing (closure (call (. (call Text (str "× " (\ (. item quantity)))) monospacedDigit)))))
+                              fixedSize))
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (. (call TextField "Rate" (value: (. $item rate)) (format: currency)) keyboardType)
+                                    .decimalPad)
+                                  textFieldStyle)
+                                .roundedBorder)
+                              frame)
+                            (maxWidth: 110))
+                          (call Spacer)
+                          (call
+                            (.
+                              (call
+                                (. (call Text (. item amount) (format: currency)) font)
+                                (call (. .subheadline monospacedDigit)))
+                              foregroundStyle)
+                            .secondary)))))))
+              padding)
+            .vertical
+            4)
+          accessibilityElement)
+        (children: .contain)))))
+(#Preview (trailing (closure (call InvoiceEditor))))

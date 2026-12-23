@@ -7,7 +7,7 @@ use std::rc::Rc;
 use swiftpeek_api::{FuncSpec, ParamSpec, StaticMember, Ty};
 use swiftpeek_syntax::Span;
 
-use crate::call::CallArg;
+use crate::call::{ArgSrc, CallArg};
 use crate::interp::{Ctx, Interp, R};
 use crate::value::{Func, NativeValue, Str, Value};
 
@@ -41,7 +41,75 @@ fn is_shown_text(ty: &str, p: &ParamSpec) -> bool {
         )
 }
 
+/// `houseFill` → `house.fill`, `_1Circle` → `1.circle` (the names of SFSafeSymbols).
+fn dotted_symbol(name: &str) -> String {
+    let mut out = String::with_capacity(name.len() + 4);
+    let mut last: Option<char> = None;
+    for c in name.trim_start_matches('_').chars() {
+        let word = c.is_uppercase()
+            || last.is_some_and(|l| l.is_ascii_digit() != c.is_ascii_digit() && !l.is_uppercase());
+        if word && last.is_some() {
+            out.push('.');
+        }
+        out.extend(c.to_lowercase());
+        last = Some(c);
+    }
+    out
+}
+
 impl Interp {
+    /// `SFSymbol.houseFill`, when the project does not declare `SFSymbol` itself.
+    pub(crate) fn safe_symbol(&mut self, name: &str, span: Span, ctx: &Ctx) -> R<Option<Value>> {
+        let Some(def) = self.prog.type_named("SFSymbol").cloned() else {
+            return Ok(None);
+        };
+        if !self.prog.is_prelude(def.file)
+            || !name.starts_with(['_']) && !name.starts_with(char::is_lowercase)
+        {
+            return Ok(None);
+        }
+        let raw = CallArg::labeled("rawValue", Value::str(&dotted_symbol(name)), span);
+        self.construct(
+            &crate::value::TypeRef::User(def),
+            vec![raw],
+            span,
+            ctx,
+            None,
+        )
+        .map(Some)
+    }
+
+    /// `systemSymbol: .houseFill` (SFSafeSymbols) as the `systemName:` or `systemImage:` it
+    /// stands for.
+    fn symbol_arguments<'a>(&mut self, args: Vec<CallArg<'a>>, ctx: &Ctx) -> R<Vec<CallArg<'a>>> {
+        if !args
+            .iter()
+            .any(|a| a.label.as_deref() == Some("systemSymbol"))
+        {
+            return Ok(args);
+        }
+        let first = args
+            .first()
+            .is_some_and(|a| a.label.as_deref() == Some("systemSymbol"));
+        let symbol = Ty::named("SFSymbol");
+        let mut out = Vec::with_capacity(args.len());
+        for mut a in args {
+            if a.label.as_deref() == Some("systemSymbol")
+                && let ArgSrc::Expr(e) = a.src
+            {
+                let v = self.eval(e, ctx, Some(&symbol))?;
+                let raw = match &v {
+                    Value::Struct(s) if &*s.ty.name == "SFSymbol" => s.fields.first().cloned(),
+                    _ => None,
+                };
+                a.src = ArgSrc::Value(raw.unwrap_or(v));
+                a.label = Some(Rc::from(if first { "systemName" } else { "systemImage" }));
+            }
+            out.push(a);
+        }
+        Ok(out)
+    }
+
     /// Calls a registry initializer, function, method, modifier or static method.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn native_call(
@@ -55,6 +123,7 @@ impl Interp {
         exp: Option<&Ty>,
     ) -> R<Value> {
         let _ = exp;
+        let args = self.symbol_arguments(args, ctx)?;
         if ty.is_empty() && matches!(member, "withAnimation" | "withTransaction") {
             let values = self.eval_plain_args(args, ctx)?;
             return match values
@@ -93,6 +162,13 @@ impl Interp {
             }
             return Ok(view);
         }
+        // iOS 17: `Circle().fill(.white).stroke(.blue, lineWidth: 2)`, a styled shape is styled
+        // again.
+        let styles = |m: &str| matches!(m, "fill" | "stroke" | "strokeBorder");
+        let ty = match &recv {
+            Some(Value::Native(r)) if styles(member) && styles(&r.member) => "Shape",
+            _ => ty,
+        };
         let specs: Vec<FuncSpec> = if ty.is_empty() {
             self.api.function(member).to_vec()
         } else if member == "init" {
@@ -121,6 +197,26 @@ impl Interp {
         {
             // Views the registry has no entry for (`if` content, tuples): `View`'s modifiers.
             return self.native_call("View", member, recv, args, span, ctx, exp);
+        }
+        if specs.is_empty()
+            && member == "init"
+            && let Some(name) = self.api.style_name(ty)
+        {
+            // `InsetGroupedListStyle()`, `SwitchToggleStyle(tint: .red)`: `.insetGrouped`…
+            let labels: Vec<Str> = (args.iter())
+                .map(|a| a.label.clone().unwrap_or_else(|| Rc::from("")))
+                .collect();
+            let color = Ty::named("Color");
+            let mut values = Vec::with_capacity(args.len());
+            for a in args {
+                values.push(match a.src {
+                    ArgSrc::Value(v) => v,
+                    ArgSrc::Closure(c) => self.eval_closure(c, ctx, false),
+                    ArgSrc::Expr(e) => self.eval(e, ctx, Some(&color))?,
+                });
+            }
+            let args = labels.into_iter().zip(values).collect();
+            return Ok(Value::native(ty, &name, None, args));
         }
         if specs.is_empty() {
             return Ok(self.unknown_native(ty, member, recv, recv_is_view, span, ctx));
@@ -393,6 +489,27 @@ impl Interp {
         }
         if name == "description" {
             return Ok(Value::str(&crate::describe::description(recv)));
+        }
+        // `style.timeZone` of a `Date.FormatStyle`: the last one set.
+        if &*n.ty == "DateFormatStyle" && matches!(name, "timeZone" | "locale" | "calendar") {
+            let mut style = Some(n);
+            while let Some(s) = style {
+                if &*s.member == name
+                    && let Some((_, v)) = s.args.first()
+                {
+                    return Ok(v.clone());
+                }
+                style = match &s.recv {
+                    Some(Value::Native(r)) => Some(r),
+                    _ => None,
+                };
+            }
+            let owner = match name {
+                "timeZone" => "TimeZone",
+                "locale" => "Locale",
+                _ => "Calendar",
+            };
+            return Ok(Value::native(owner, "current", None, Vec::new()));
         }
         Ok(self.opaque(
             ctx.file,

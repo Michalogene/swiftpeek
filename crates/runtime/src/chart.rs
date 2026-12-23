@@ -13,44 +13,54 @@
 //! - chart modifiers: axis visibility, `AxisMarks(position: .leading)` for the y axis, the values,
 //!   grid lines and labels of `AxisMarks` on an axis of categories or dates (`.stride(by: .day)`),
 //!   `chartXScale` / `chartYScale` domains (`.automatic(includesZero: false)`), legend
-//!   visibility. Annotations, selections, scrolling and interpolation methods are accepted
-//!   and not drawn (lines are straight segments).
+//!   visibility, axis titles, interpolation methods and annotations (`chart_plan.rs`, which also
+//!   chooses the domains and the ticks). Selections and scrolling are accepted and not drawn.
 //!
 //! The y axis labels sit on the trailing side, the x axis labels below the plot; grid lines
 //! follow the ticks. The proportions are approximations of iOS 18 to be calibrated by the
 //! conformance harness.
 
-use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use swiftpeek_index::{Category, Severity};
 use swiftpeek_interp::Value;
 use swiftpeek_interp::value::NativeValue;
-use swiftpeek_layout::{Kind, Rect};
+use swiftpeek_layout::{Alignment, Kind, Rect};
 use swiftpeek_render::{Color, Item, Paint, PathEl, Point, Shape, StrokeStyle, stroke_outline};
-use swiftpeek_text::{TextAlign, TextStyle, style_spec};
+use swiftpeek_text::{TextAlign, TextStyle, TextSystem, style_spec};
 
 use crate::build::{Builder, Env, member_name, quote};
+use crate::chart_plan::{LABEL_GAP, NAME_TOP, Note, Plan, Scale, at, curve, place};
 use crate::paint::{Painter, arc_to, fit_text, on_circle, paint_of};
 use crate::style::number;
 use crate::tree::{
-    ChartDraw, ChartMark, ChartTick, ChartValue, Draw, Fill, MarkKind, MarkSize, NodeId, TextDraw,
-    ViewNode,
+    ChartDraw, ChartMark, ChartTick, ChartValue, Curve, Draw, Fill, MarkKind, MarkSize, NodeId,
+    NumAxis, NumTick, TextDraw, TickPick, ViewNode,
 };
 
 /// Most marks drawn in one chart.
 const MAX_MARKS: usize = 2000;
+
+/// Between a vertical grid line and the label it carries.
+const LABEL_INSET: f32 = 4.0;
+
+/// How far the grid lines of a horizontal axis go on below the plot, beside the labels.
+const TICK: f32 = 16.3;
 
 /// Series colors, in order of first appearance.
 const PALETTE: [&str; 8] = [
     "blue", "green", "orange", "purple", "red", "cyan", "yellow", "brown",
 ];
 
-/// Default point symbol diameter (a symbol of area 30 pt²).
-const POINT_SIZE: f32 = 6.2;
+/// Default point symbol diameter.
+const POINT_SIZE: f32 = 8.0;
 
-/// Automatic bar width, as a fraction of the category band.
-const BAR_RATIO: f32 = 0.6;
+/// The thickness of a point symbol drawn as a ring.
+const RING: f32 = 2.0;
+
+/// Marks the x or y value of a date without a unit until the whole chart is read: a place in
+/// time (`Num`), or the category of its day when other marks of the chart have a unit.
+const INSTANT: char = '\u{1}';
 
 /// Options set by the `chart…` view modifiers, flowing down the environment.
 #[derive(Debug, Clone)]
@@ -66,6 +76,8 @@ pub(crate) struct ChartOpts {
     scale: Vec<(String, Fill)>,
     x_marks: Option<Rc<NativeValue>>,
     y_marks: Option<Rc<NativeValue>>,
+    x_title: Option<String>,
+    y_title: Option<String>,
 }
 
 impl Default for ChartOpts {
@@ -82,6 +94,8 @@ impl Default for ChartOpts {
             scale: Vec::new(),
             x_marks: None,
             y_marks: None,
+            x_title: None,
+            y_title: None,
         }
     }
 }
@@ -89,7 +103,50 @@ impl Default for ChartOpts {
 /// What the content of an `AxisMarks` shows for one value.
 struct AxisMark {
     grid: bool,
+    tick: bool,
     label: Option<String>,
+    /// `AxisValueLabel(centered:)`.
+    centered: Option<bool>,
+}
+
+/// The `Calendar.Component` steps an axis of dates may have by itself.
+const TIME_STEPS: [(&str, i64); 22] = [
+    ("second", 1),
+    ("second", 5),
+    ("second", 15),
+    ("second", 30),
+    ("minute", 1),
+    ("minute", 5),
+    ("minute", 15),
+    ("minute", 30),
+    ("hour", 1),
+    ("hour", 2),
+    ("hour", 3),
+    ("hour", 6),
+    ("hour", 12),
+    ("day", 1),
+    ("day", 2),
+    ("day", 7),
+    ("day", 14),
+    ("month", 1),
+    ("month", 3),
+    ("month", 6),
+    ("year", 1),
+    ("year", 5),
+];
+
+/// The step of [`TIME_STEPS`] that cuts `seconds` into about `wanted` intervals.
+#[allow(clippy::cast_precision_loss)]
+fn time_step(seconds: f64, wanted: usize) -> (&'static str, i64) {
+    let mut best = (f64::INFINITY, ("year", 1));
+    for (unit, n) in TIME_STEPS {
+        let intervals = seconds / (stride_days(unit) * 86_400.0 * n as f64);
+        let score = (intervals - wanted as f64).abs();
+        if score < best.0 - 1e-9 {
+            best = (score, (unit, n));
+        }
+    }
+    best.1
 }
 
 /// Days in one `Calendar.Component` step, for the axis strides (months and years are average
@@ -115,6 +172,8 @@ struct RawMark {
     /// `foregroundStyle(_:)` was written.
     styled: bool,
     opacity: f32,
+    /// `.annotation { … }`.
+    notes: Vec<Note>,
 }
 
 impl Builder<'_> {
@@ -131,11 +190,14 @@ impl Builder<'_> {
         }
         let opts = env.chart.as_deref().cloned().unwrap_or_default();
         self.chart_dates.clear();
+        self.chart_unit = None;
         let mut raw = Vec::new();
         let mut skipped = 0usize;
         for (v, _) in items.iter().take(MAX_MARKS) {
             match self.chart_mark(v, env) {
                 Some(m) => raw.push(m),
+                // An `if` without `else` that is false.
+                None if matches!(v, Value::Native(n) if &*n.ty == "EmptyView") => {}
                 None => skipped += 1,
             }
         }
@@ -161,6 +223,31 @@ impl Builder<'_> {
                 ),
             );
         }
+        let mut times = (false, false);
+        for r in &mut raw {
+            let m = &mut r.mark;
+            for (v, x) in [(&mut m.x, true), (&mut m.x_end, true)]
+                .into_iter()
+                .chain([(&mut m.y, false), (&mut m.y_end, false)])
+            {
+                let Some(ChartValue::Cat(s)) = v else {
+                    continue;
+                };
+                let Some(t) = s.strip_prefix(INSTANT).and_then(|t| t.parse::<f64>().ok()) else {
+                    continue;
+                };
+                *v = Some(if let Some(unit) = self.chart_unit.clone() {
+                    ChartValue::Cat(self.date_name(t, &unit))
+                } else {
+                    if x {
+                        times.0 = true;
+                    } else {
+                        times.1 = true;
+                    }
+                    ChartValue::Num(t)
+                });
+            }
+        }
         // Series colors: the scale's, else the palette in order of first appearance.
         let mut series: Vec<String> = Vec::new();
         for r in &raw {
@@ -181,7 +268,9 @@ impl Builder<'_> {
                 })
         };
         let mut marks = Vec::with_capacity(raw.len());
+        let mut notes = Vec::new();
         for r in raw {
+            notes.extend(r.notes.into_iter().map(|n| (marks.len(), n)));
             let mut m = r.mark;
             if !r.styled
                 && let Some(s) = &r.by
@@ -214,7 +303,11 @@ impl Builder<'_> {
             Some(quote(&labels.collect::<Vec<_>>().join(", ")))
         };
         let axes = [("xAxis", named(&x_ticks)), ("yAxis", named(&y_ticks))];
-        let draw = ChartDraw {
+        let mut draw = ChartDraw {
+            x_num: NumAxis::default(),
+            y_num: NumAxis::default(),
+            x_title: opts.x_title.clone(),
+            y_title: opts.y_title.clone(),
             x_ticks,
             y_ticks,
             marks,
@@ -223,14 +316,25 @@ impl Builder<'_> {
             y_leading: opts.y_leading,
             x_domain: opts.x_domain,
             y_domain: opts.y_domain,
-            x_zero: opts.x_zero,
-            y_zero: opts.y_zero,
+            x_zero: opts.x_zero && !times.0,
+            y_zero: opts.y_zero && !times.1,
             legend,
             label_font: style_spec(TextStyle::Caption2),
             label: env.color("secondaryLabel"),
             grid: env.color("systemGray4"),
             background: env.color("systemBackground"),
         };
+        draw.x_num = match (&opts.x_marks, times.0) {
+            (spec, true) => self.time_axis(spec.as_ref(), &draw, true),
+            (Some(spec), _) => self.num_axis(spec, &draw, true),
+            _ => NumAxis::default(),
+        };
+        draw.y_num = match (&opts.y_marks, times.1) {
+            (spec, true) => self.time_axis(spec.as_ref(), &draw, false),
+            (Some(spec), _) => self.num_axis(spec, &draw, false),
+            _ => NumAxis::default(),
+        };
+        let plotted = (!notes.is_empty()).then(|| draw.clone());
         let mut node = ViewNode::new(
             p.to_owned(),
             "Chart",
@@ -243,7 +347,11 @@ impl Builder<'_> {
                 node.props.push((key.to_owned(), labels));
             }
         }
-        self.push(node)
+        let chart = self.push(node);
+        match plotted {
+            Some(draw) => self.annotated(chart, draw, notes, env, p),
+            None => chart,
+        }
     }
 
     /// The `chart…` view modifiers: options for the charts below; `None` for other modifiers.
@@ -322,7 +430,22 @@ impl Builder<'_> {
                 }
                 o.scale = scale;
             }
-            // `chartXAxisLabel`, `chartPlotStyle`, `chartOverlay`, `chartBackground`,
+            "chartXAxisLabel" | "chartYAxisLabel" => {
+                let title = match (n.arg("label").cloned(), n.arg("content").cloned()) {
+                    (Some(l), _) => Some(crate::build::text_of_value(self.interp, &l)),
+                    (None, Some(c)) => {
+                        let c = self.content_value(&c);
+                        Some(self.joined_text(&c))
+                    }
+                    _ => None,
+                };
+                if member == "chartXAxisLabel" {
+                    o.x_title = title;
+                } else {
+                    o.y_title = title;
+                }
+            }
+            // `chartPlotStyle`, `chartOverlay`, `chartBackground`,
             // `chartScrollableAxes`, `chartXSelection`…: accepted, not drawn.
             _ => {}
         }
@@ -354,7 +477,6 @@ impl Builder<'_> {
         marks: &[ChartMark],
         x: bool,
     ) -> Option<Vec<ChartTick>> {
-        let spec = spec?;
         let mut cats: Vec<String> = Vec::new();
         for m in marks {
             let vals = if x {
@@ -373,9 +495,15 @@ impl Builder<'_> {
         if cats.is_empty() {
             return None;
         }
+        let dated = cats
+            .iter()
+            .all(|c| self.chart_dates.iter().any(|(k, _)| k == c));
+        if spec.is_none() && !dated {
+            return None;
+        }
         let dates = std::mem::take(&mut self.chart_dates);
         let date = |c: &String| dates.iter().find(|(k, _)| k == c).map(|(_, d)| d.clone());
-        let shown: Vec<String> = match spec.arg("values") {
+        let shown: Vec<String> = match spec.and_then(|s| s.arg("values")) {
             Some(Value::Array(list)) => {
                 let mut named = Vec::new();
                 for v in list.iter() {
@@ -422,10 +550,21 @@ impl Builder<'_> {
                     })
                     .collect()
             }
+            v if dated => {
+                let wanted = match v {
+                    Some(Value::Native(n)) => match n.arg("desiredCount") {
+                        Some(Value::Int(i)) => usize::try_from(*i).unwrap_or(1).clamp(1, 50),
+                        _ => 3,
+                    },
+                    _ => 3,
+                };
+                let every = band_step(self.chart_unit.as_deref(), cats.len(), wanted);
+                cats.into_iter().step_by(every).collect()
+            }
             _ => cats,
         };
         let total = shown.len();
-        let content = spec.arg("content").cloned();
+        let content = spec.and_then(|s| s.arg("content").cloned());
         let mut ticks = Vec::with_capacity(total);
         for (i, c) in shown.into_iter().enumerate() {
             let value = date(&c).unwrap_or_else(|| Value::Str(c.as_str().into()));
@@ -433,13 +572,17 @@ impl Builder<'_> {
                 Some(f) => self.axis_mark(f, &value, &c, i, total),
                 None => AxisMark {
                     grid: true,
+                    tick: true,
                     label: Some(c.clone()),
+                    centered: None,
                 },
             };
             ticks.push(ChartTick {
                 value: c,
                 grid: mark.grid,
+                tick: mark.tick,
                 label: mark.label,
+                centered: mark.centered.unwrap_or(!dated),
             });
         }
         self.chart_dates = dates;
@@ -471,7 +614,9 @@ impl Builder<'_> {
         self.flatten(&built, "axis", &mut items);
         let mut out = AxisMark {
             grid: false,
+            tick: false,
             label: None,
+            centered: None,
         };
         for (v, _) in items {
             let mut cur = v;
@@ -488,18 +633,16 @@ impl Builder<'_> {
             let Value::Native(n) = &cur else { continue };
             match &*n.ty {
                 "AxisGridLine" => out.grid = true,
+                "AxisTick" => out.tick = true,
                 "AxisValueLabel" => {
+                    if let Some(Value::Bool(b)) = n.arg("centered") {
+                        out.centered = Some(*b);
+                    }
                     out.label = Some(if let Some(f) = n.arg("format") {
                         self.interp.format_value(value, f)
                     } else if let Some(c) = n.arg("content").cloned() {
                         let c = self.content_value(&c);
-                        let mut parts = Vec::new();
-                        self.flatten(&c, "label", &mut parts);
-                        parts
-                            .iter()
-                            .map(|(v, _)| crate::build::text_of_value(self.interp, v))
-                            .collect::<Vec<_>>()
-                            .join(" ")
+                        self.joined_text(&c)
                     } else if let Some(Value::Str(s)) = n.arg("label") {
                         s.to_string()
                     } else {
@@ -510,6 +653,162 @@ impl Builder<'_> {
             }
         }
         out
+    }
+
+    /// The texts of `content`, in order (axis labels are drawn as text).
+    fn joined_text(&mut self, content: &Value) -> String {
+        let mut parts = Vec::new();
+        self.flatten(content, "label", &mut parts);
+        let texts: Vec<String> = parts
+            .iter()
+            .map(|(v, _)| crate::build::text_of_value(self.interp, v))
+            .collect();
+        texts.join(" ")
+    }
+
+    /// What an `AxisMarks` asks of an axis of numbers. The values depend on the size of the
+    /// chart, known after the layout: its content is run for every value the axis may show.
+    fn num_axis(&mut self, spec: &Rc<NativeValue>, draw: &ChartDraw, x: bool) -> NumAxis {
+        let f = |v: &Value| match v {
+            #[allow(clippy::cast_precision_loss)]
+            Value::Int(i) => Some(*i as f64),
+            Value::Double(d) if d.is_finite() => Some(*d),
+            _ => None,
+        };
+        let pick = match spec.arg("values") {
+            Some(Value::Array(list)) => TickPick::Values(list.iter().filter_map(f).collect()),
+            Some(Value::Native(n)) if &*n.member == "stride" => n
+                .arg("step")
+                .and_then(f)
+                .filter(|s| *s > 0.0)
+                .map_or(TickPick::Auto, TickPick::Stride),
+            Some(Value::Native(n)) => match n.arg("desiredCount") {
+                Some(Value::Int(i)) => {
+                    TickPick::Count(usize::try_from(*i).unwrap_or(1).clamp(1, 50))
+                }
+                _ => TickPick::Auto,
+            },
+            _ => TickPick::Auto,
+        };
+        let mut axis = NumAxis { pick, marks: None };
+        let Some(content) = spec.arg("content").cloned() else {
+            return axis;
+        };
+        let Some(scale) = axis.scale(draw, x) else {
+            return axis;
+        };
+        let mut shown = Vec::new();
+        let ticks = axis.ticks(&scale);
+        let count = ticks.len();
+        for (i, t) in ticks.into_iter().enumerate() {
+            #[allow(clippy::cast_possible_truncation)]
+            let value = if t.value.fract() == 0.0 && t.value.abs() < 1e15 {
+                Value::Int(t.value as i64)
+            } else {
+                Value::Double(t.value)
+            };
+            let text = t.label.unwrap_or_default();
+            let mark = self.axis_mark(&content, &value, &text, i, count);
+            shown.push(NumTick {
+                value: t.value,
+                grid: mark.grid,
+                tick: mark.tick,
+                label: mark.label,
+            });
+        }
+        axis.marks = Some(shown);
+        axis
+    }
+
+    /// The marks of an axis of dates without a unit: the domain ends with the data, and the
+    /// marks are at the starts of the days, the hours… it has room for.
+    #[allow(clippy::cast_precision_loss)]
+    fn time_axis(&mut self, spec: Option<&Rc<NativeValue>>, draw: &ChartDraw, x: bool) -> NumAxis {
+        let mut axis = NumAxis {
+            pick: TickPick::Values(Vec::new()),
+            marks: None,
+        };
+        let Some(Scale::Num { lo, hi, .. }) = axis.scale(draw, x) else {
+            return axis;
+        };
+        let mut unit = "day".to_owned();
+        let mut picked = None;
+        let mut wanted = 3;
+        match spec.and_then(|s| s.arg("values")) {
+            Some(Value::Array(list)) => {
+                let dates = list.iter().filter_map(|v| match v {
+                    Value::Date(t) => Some(*t),
+                    _ => None,
+                });
+                picked = Some(dates.collect::<Vec<f64>>());
+            }
+            Some(Value::Native(n)) if &*n.member == "stride" => {
+                unit = member_name(n.arg("component")).unwrap_or(unit);
+                let count = match n.arg("count") {
+                    Some(Value::Int(i)) => (*i).clamp(1, 10_000),
+                    _ => 1,
+                };
+                picked = Some(swiftpeek_interp::calendar_steps(lo, hi, &unit, count, 50));
+            }
+            Some(Value::Native(n)) => {
+                if let Some(Value::Int(i)) = n.arg("desiredCount") {
+                    wanted = usize::try_from(*i).unwrap_or(1).clamp(1, 50);
+                }
+            }
+            _ => {}
+        }
+        let values = picked.unwrap_or_else(|| {
+            let (u, count) = time_step(hi - lo, wanted);
+            u.clone_into(&mut unit);
+            swiftpeek_interp::calendar_steps(lo, hi, u, count, 50)
+        });
+        let content = spec.and_then(|s| s.arg("content").cloned());
+        let total = values.len();
+        let mut marks = Vec::with_capacity(total);
+        for (i, &t) in values.iter().enumerate().take(200) {
+            let text = self.date_label(t, &unit);
+            let mark = match &content {
+                Some(f) => self.axis_mark(f, &Value::Date(t), &text, i, total),
+                None => AxisMark {
+                    grid: true,
+                    tick: true,
+                    label: Some(text),
+                    centered: None,
+                },
+            };
+            marks.push(NumTick {
+                value: t,
+                grid: mark.grid,
+                tick: mark.tick,
+                label: mark.label,
+            });
+        }
+        axis.pick = TickPick::Values(values);
+        axis.marks = Some(marks);
+        axis
+    }
+
+    /// The label of the date `t` on an axis whose marks are a `unit` apart.
+    fn date_label(&self, t: f64, unit: &str) -> String {
+        let date = Value::Date(t);
+        let shown = |d: Option<&str>, h: Option<&str>| {
+            self.interp.format_date(&date, d, h).unwrap_or_default()
+        };
+        match unit {
+            "second" | "minute" => shown(None, Some("shortened")),
+            // `9:00 AM` → `9 AM`.
+            "hour" => shown(None, Some("shortened")).replacen(":00", "", 1),
+            _ => short_date(&shown(Some("abbreviated"), None), Some(unit)),
+        }
+    }
+
+    /// The category of the date `t` on an axis of `unit`s.
+    fn date_name(&mut self, t: f64, unit: &str) -> String {
+        let name = self.date_label(t, unit);
+        if !self.chart_dates.iter().any(|(k, _)| *k == name) {
+            self.chart_dates.push((name.clone(), Value::Date(t)));
+        }
+        name
     }
 
     /// A mark and its chart content modifiers; `None` for anything else.
@@ -541,10 +840,10 @@ impl Builder<'_> {
             "SectorMark" => MarkKind::Sector,
             _ => return None,
         };
-        let x = self.plottable(base.arg("x").or_else(|| base.arg("xStart")));
-        let x_end = self.plottable(base.arg("xEnd"));
-        let y = self.plottable(base.arg("y").or_else(|| base.arg("yStart")));
-        let y_end = self.plottable(base.arg("yEnd"));
+        let x = self.position(base.arg("x").or_else(|| base.arg("xStart")));
+        let x_end = self.position(base.arg("xEnd"));
+        let y = self.position(base.arg("y").or_else(|| base.arg("yStart")));
+        let y_end = self.position(base.arg("yEnd"));
         let angle = match self.plottable(base.arg("angle")) {
             Some(ChartValue::Num(a)) => a,
             _ => 0.0,
@@ -562,10 +861,12 @@ impl Builder<'_> {
             fill: Fill::Color(env.accent()),
             series,
             group: None,
-            corner: 0.0,
+            corner: None,
             line_width: if kind == MarkKind::Rule { 1.0 } else { 2.0 },
             dash: Vec::new(),
+            curve: Curve::Linear,
             symbol: (kind == MarkKind::Point).then_some(POINT_SIZE),
+            ring: false,
             width: dimension(base.arg("width")),
             height: dimension(base.arg("height")),
             inner: dimension(base.arg("innerRadius")),
@@ -582,6 +883,7 @@ impl Builder<'_> {
             by: None,
             styled: false,
             opacity: 1.0,
+            notes: Vec::new(),
         };
         // Innermost modifier first; outer ones win.
         for md in mods.iter().rev() {
@@ -595,7 +897,7 @@ impl Builder<'_> {
                     }
                 }
                 "cornerRadius" => {
-                    m.corner = md.arg("radius").and_then(number).unwrap_or(0.0).max(0.0);
+                    m.corner = Some(md.arg("radius").and_then(number).unwrap_or(0.0).max(0.0));
                 }
                 "opacity" => {
                     raw.opacity *= md.arg("opacity").and_then(number).unwrap_or(1.0);
@@ -614,12 +916,33 @@ impl Builder<'_> {
                     if m.symbol.is_none() {
                         m.symbol = Some(POINT_SIZE);
                     }
+                    // A line has the outline of a basic shape, a `Circle()` is filled.
+                    let shape = md.args.first().map(|(_, v)| v);
+                    m.ring = kind == MarkKind::Line
+                        && matches!(shape, Some(Value::Native(n)) if &*n.member == "circle");
                 }
                 "symbolSize" => {
                     if let Some(s) = md.arg("size").and_then(number) {
                         // The size is the symbol's area.
                         m.symbol =
                             Some(2.0 * (s.clamp(0.0, 10_000.0) / std::f32::consts::PI).sqrt());
+                    }
+                }
+                "interpolationMethod" => {
+                    m.curve = Curve::named(member_name(md.arg("method")).as_deref());
+                }
+                "annotation" => {
+                    if let Some(content) = md.arg("content") {
+                        raw.notes.push(Note {
+                            position: member_name(md.arg("position"))
+                                .unwrap_or_else(|| "automatic".to_owned()),
+                            alignment: md
+                                .arg("alignment")
+                                .and_then(crate::style::alignment)
+                                .unwrap_or(Alignment::CENTER),
+                            spacing: md.arg("spacing").and_then(number),
+                            content: content.clone(),
+                        });
                     }
                 }
                 "position" => {
@@ -630,6 +953,19 @@ impl Builder<'_> {
         }
         raw.mark = m;
         Some(raw)
+    }
+
+    /// The value of a `.value(label, value)` on an axis: a date without a unit is a point in
+    /// time, see [`INSTANT`].
+    fn position(&mut self, v: Option<&Value>) -> Option<ChartValue> {
+        if let Some(Value::Native(n)) = v
+            && &*n.ty == "PlottableValue"
+            && let Some(Value::Date(t)) = n.arg("value")
+            && member_name(n.arg("unit")).is_none()
+        {
+            return Some(ChartValue::Cat(format!("{INSTANT}{t}")));
+        }
+        self.plottable(v)
     }
 
     /// The value of a `.value(label, value)`.
@@ -648,15 +984,11 @@ impl Builder<'_> {
                 ChartValue::Num(f)
             }
             Value::Double(d) if d.is_finite() => ChartValue::Num(*d),
-            Value::Date(_) => {
+            Value::Date(t) => {
                 let unit = member_name(n.arg("unit"));
-                let full = self
-                    .interp
-                    .format_date(inner, Some("abbreviated"), None)
-                    .unwrap_or_default();
-                let name = short_date(&full, unit.as_deref());
-                if !self.chart_dates.iter().any(|(k, _)| *k == name) {
-                    self.chart_dates.push((name.clone(), inner.clone()));
+                let name = self.date_name(*t, unit.as_deref().unwrap_or("day"));
+                if unit.is_some() {
+                    self.chart_unit = unit;
                 }
                 ChartValue::Cat(name)
             }
@@ -673,22 +1005,54 @@ fn short_date(full: &str, unit: Option<&str>) -> String {
     let year = parts.next().unwrap_or_default();
     match unit {
         Some("year") => year.to_owned(),
-        Some("month") => day.split(' ').next().unwrap_or_default().to_owned(),
+        Some("month" | "quarter") => day.split(' ').next().unwrap_or_default().to_owned(),
         _ => day.to_owned(),
     }
 }
 
 /// The marks of a category axis: `named`, or one with a grid line and a label per category.
-fn ticks_of(named: Option<&Vec<ChartTick>>, cats: &[String]) -> Vec<ChartTick> {
+pub(crate) fn ticks_of(named: Option<&Vec<ChartTick>>, cats: &[String]) -> Vec<ChartTick> {
     named.cloned().unwrap_or_else(|| {
         cats.iter()
             .map(|c| ChartTick {
                 value: c.clone(),
                 grid: true,
+                tick: true,
                 label: Some(c.clone()),
+                centered: true,
             })
             .collect()
     })
+}
+
+/// Of how many `unit`s one is marked, for about `wanted` intervals between `count` of them.
+#[allow(clippy::cast_precision_loss)]
+fn band_step(unit: Option<&str>, count: usize, wanted: usize) -> usize {
+    let steps: &[usize] = match unit {
+        Some("day" | "weekday") => &[1, 2, 7, 14, 28],
+        Some("month") => &[1, 3, 6, 12, 24],
+        Some("hour") => &[1, 2, 3, 6, 12, 24],
+        Some("minute" | "second") => &[1, 5, 10, 15, 30, 60],
+        _ => &[1, 2, 5, 10, 20, 50],
+    };
+    let score = |s: usize| (count as f64 / s as f64 - wanted as f64).abs();
+    let best = steps
+        .iter()
+        .min_by(|a, b| score(**a).total_cmp(&score(**b)));
+    best.copied().unwrap_or(1)
+}
+
+/// A vertical grid line, dashed as iOS draws the lines of a horizontal axis.
+fn upright(x: f32, y0: f32, y1: f32) -> Vec<PathEl> {
+    let style = StrokeStyle {
+        dash: vec![2.0, 2.0],
+        ..StrokeStyle::new(0.5)
+    };
+    let line = [
+        PathEl::MoveTo(Point::new(x, y0)),
+        PathEl::LineTo(Point::new(x, y1)),
+    ];
+    stroke_outline(&line, &style)
 }
 
 /// The dashes of a line of `m`, as an outline to fill.
@@ -727,6 +1091,7 @@ fn scale_domain(v: &Value) -> (Option<(f64, f64)>, bool) {
             Some(f)
         }
         Value::Double(d) if d.is_finite() => Some(*d),
+        Value::Date(t) => Some(*t),
         _ => None,
     };
     match v {
@@ -754,7 +1119,7 @@ fn scale_domain(v: &Value) -> (Option<(f64, f64)>, bool) {
 }
 
 /// A plotted value as text (series names, categories).
-fn value_text(v: &ChartValue) -> String {
+pub(crate) fn value_text(v: &ChartValue) -> String {
     match v {
         ChartValue::Cat(s) => s.clone(),
         ChartValue::Num(x) => number_text(*x, 1.0),
@@ -762,7 +1127,7 @@ fn value_text(v: &ChartValue) -> String {
 }
 
 /// A number with grouping separators and as many decimals as `step` needs.
-fn number_text(x: f64, step: f64) -> String {
+pub(crate) fn number_text(x: f64, step: f64) -> String {
     let mut decimals = 0usize;
     let mut s = step.abs();
     while decimals < 6 && s > 0.0 && (s - s.round()).abs() > 1e-9 * s.max(1.0) {
@@ -790,128 +1155,6 @@ fn number_text(x: f64, step: f64) -> String {
     }
 }
 
-/// A "nice" domain covering `lo…hi` with about `target` intervals: `(lo, hi, step)`.
-fn nice(lo: f64, hi: f64, target: usize) -> (f64, f64, f64) {
-    let (mut lo, mut hi) = if lo <= hi { (lo, hi) } else { (hi, lo) };
-    if (hi - lo).abs() < 1e-12 {
-        if hi.abs() < 1e-12 {
-            hi = 1.0;
-        } else if hi > 0.0 {
-            lo = 0.0_f64.min(lo);
-            hi = hi.max(lo + 1.0);
-        } else {
-            hi = 0.0;
-        }
-    }
-    #[allow(clippy::cast_precision_loss)]
-    let raw = (hi - lo) / target.max(1) as f64;
-    let mut mag = 1.0_f64;
-    for _ in 0..400 {
-        if mag * 10.0 <= raw {
-            mag *= 10.0;
-        } else if mag > raw {
-            mag /= 10.0;
-        } else {
-            break;
-        }
-    }
-    let norm = raw / mag;
-    let step = mag
-        * if norm <= 1.0 {
-            1.0
-        } else if norm <= 2.0 {
-            2.0
-        } else if norm <= 5.0 {
-            5.0
-        } else {
-            10.0
-        };
-    (
-        (lo / step + 1e-9).floor() * step,
-        (hi / step - 1e-9).ceil() * step,
-        step,
-    )
-}
-
-/// One axis of the plot.
-#[derive(Debug, Clone)]
-enum Scale {
-    /// No value on this axis.
-    None,
-    /// Categories in order of appearance.
-    Cat(Vec<String>),
-    /// A linear domain and its ticks.
-    Num { lo: f64, hi: f64, step: f64 },
-}
-
-impl Scale {
-    fn ticks(&self) -> Vec<f64> {
-        match self {
-            Self::Num { lo, hi, step } if *step > 0.0 => {
-                let mut out = Vec::new();
-                let mut i = 0.0_f64;
-                while out.len() < 50 {
-                    let t = lo + i * step;
-                    if t > hi + step * 1e-6 {
-                        break;
-                    }
-                    out.push(t);
-                    i += 1.0;
-                }
-                out
-            }
-            _ => Vec::new(),
-        }
-    }
-}
-
-/// Positions on one axis of the plot rectangle (`from` = position of the domain's start).
-#[derive(Debug, Clone, Copy)]
-struct Span {
-    from: f32,
-    len: f32,
-}
-
-/// The stacking key of a mark: its category (or number) on the other axis.
-fn key(v: Option<&ChartValue>) -> String {
-    v.map(value_text).unwrap_or_default()
-}
-
-/// `(base, top)` of each bar and area on its value axis, stacked by category.
-fn extents(marks: &[ChartMark], vertical_bars: bool) -> Vec<Option<(f64, f64)>> {
-    let mut pos: BTreeMap<(u8, String), f64> = BTreeMap::new();
-    let mut neg: BTreeMap<(u8, String), f64> = BTreeMap::new();
-    marks
-        .iter()
-        .map(|m| {
-            let (value, end, other, kind) = match m.kind {
-                MarkKind::Bar if vertical_bars || m.y_end.is_some() => {
-                    (m.y.as_ref(), m.y_end.as_ref(), m.x.as_ref(), 0u8)
-                }
-                MarkKind::Bar => (m.x.as_ref(), m.x_end.as_ref(), m.y.as_ref(), 1u8),
-                MarkKind::Area => (m.y.as_ref(), m.y_end.as_ref(), m.x.as_ref(), 2u8),
-                _ => return None,
-            };
-            let Some(ChartValue::Num(v)) = value else {
-                return None;
-            };
-            if let Some(ChartValue::Num(e)) = end {
-                return Some((*v, *e));
-            }
-            let stacks =
-                m.stacked && m.group.is_none() && (m.kind == MarkKind::Bar || m.series.is_some());
-            if !stacks {
-                return Some((0.0, *v));
-            }
-            let k = (kind, key(other));
-            let acc = if *v >= 0.0 { &mut pos } else { &mut neg };
-            let base = acc.get(&k).copied().unwrap_or(0.0);
-            acc.insert(k, base + v);
-            Some((base, base + v))
-        })
-        .collect()
-}
-
 /// Draws a chart into `f`.
 #[allow(
     clippy::too_many_lines,
@@ -930,210 +1173,56 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
         line_limit: Some(1),
         underline: false,
         strikethrough: false,
-    };
-    let lh = {
-        let l = fit_text(p.text, &label("0".to_owned()), None, None, p.scale);
-        l.height.max(1.0)
+        line_fills: [None, None],
     };
     // Legend at the bottom.
-    let mut area = f;
+    let area = above_legend(p.text, c, f, p.scale);
     if !c.legend.is_empty() {
-        let h = legend(p, c, f, lh, false);
-        area.height = (area.height - h - 8.0).max(0.0);
-        legend(
-            p,
-            c,
-            Rect::new(f.x, area.max_y() + 8.0, f.width, h),
-            lh,
-            true,
-        );
+        let y = area.max_y() + LEGEND_GAP;
+        let at = Rect::new(f.x, y, f.width, (f.max_y() - y).max(0.0));
+        for (t, r, fill) in legend(p.text, c, at, p.scale).0 {
+            let d = LEGEND_DOT;
+            let dot_at = Point::new(r.x - LEGEND_INSET - d / 2.0, r.y + r.height / 2.0);
+            let around = Rect::new(r.x - LEGEND_INSET - d, r.y, d, d);
+            dot(p, dot_at, d, paint_of(&fill, around));
+            p.text(&t, r);
+        }
     }
     if c.marks.iter().all(|m| m.kind == MarkKind::Sector) {
         pie(p, c, area);
         return;
     }
-    // Scales.
-    let collect = |x: bool| {
-        let mut cats: Vec<String> = Vec::new();
-        let mut any_num = false;
-        for m in &c.marks {
-            let vals = if x {
-                [&m.x, &m.x_end]
-            } else {
-                [&m.y, &m.y_end]
-            };
-            for v in vals.into_iter().flatten() {
-                match v {
-                    ChartValue::Cat(s) => {
-                        if !cats.contains(s) {
-                            cats.push(s.clone());
-                        }
-                    }
-                    ChartValue::Num(_) => any_num = true,
-                }
-            }
-        }
-        (cats, any_num)
-    };
-    let (x_cats, x_num) = collect(true);
-    let (y_cats, y_num) = collect(false);
-    // Bars are vertical unless their categories are on the y axis.
-    let vertical_bars = !(!y_cats.is_empty() && x_cats.is_empty() && x_num);
-    let ext = extents(&c.marks, vertical_bars);
-    let num_values = |x: bool| {
-        let mut vals = Vec::new();
-        for (m, e) in c.marks.iter().zip(&ext) {
-            let value_axis_is_x = m.kind == MarkKind::Bar && !vertical_bars && m.y_end.is_none();
-            if let Some((a, b)) = e
-                && value_axis_is_x == x
-            {
-                vals.push(*a);
-                vals.push(*b);
-                continue;
-            }
-            let vs = if x {
-                [&m.x, &m.x_end]
-            } else {
-                [&m.y, &m.y_end]
-            };
-            for v in vs.into_iter().flatten() {
-                if let ChartValue::Num(n) = v {
-                    vals.push(*n);
-                }
-            }
-        }
-        vals
-    };
-    let make = |cats: Vec<String>, any_num: bool, x: bool, len: f32| -> Scale {
-        if !cats.is_empty() {
-            return Scale::Cat(cats);
-        }
-        if !any_num {
-            return Scale::None;
-        }
-        let target = if x {
-            ((len / 60.0) as usize).clamp(2, 6)
-        } else {
-            ((len / 36.0) as usize).clamp(2, 5)
-        };
-        let fixed = if x { c.x_domain } else { c.y_domain };
-        if let Some((lo, hi)) = fixed {
-            let (_, _, step) = nice(lo, hi, target);
-            return Scale::Num { lo, hi, step };
-        }
-        let vals = num_values(x);
-        let zero = if x { c.x_zero } else { c.y_zero };
-        let mut lo = vals.iter().copied().fold(f64::INFINITY, f64::min);
-        let mut hi = vals.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-        if !lo.is_finite() || !hi.is_finite() {
-            lo = 0.0;
-            hi = 1.0;
-        }
-        if zero {
-            lo = lo.min(0.0);
-            hi = hi.max(0.0);
-        }
-        let (lo, hi, step) = nice(lo, hi, target);
-        Scale::Num { lo, hi, step }
-    };
-    let ys = make(y_cats, y_num, false, area.height);
-    // Axis label sizes.
-    let y_labels: Vec<(f32, String)> = if c.y_axis {
-        match &ys {
-            Scale::Num { step, .. } => ys
-                .ticks()
-                .into_iter()
-                .map(|t| (t as f32, number_text(t, *step)))
-                .collect(),
-            Scale::Cat(cats) => ticks_of(c.y_ticks.as_ref(), cats)
-                .into_iter()
-                .filter_map(|t| t.label.map(|l| (0.0, l)))
-                .collect(),
-            Scale::None => Vec::new(),
-        }
-    } else {
-        Vec::new()
-    };
-    let mut y_width = 0.0_f32;
-    for (_, t) in &y_labels {
-        let l = fit_text(p.text, &label(t.clone()), None, None, p.scale);
-        y_width = y_width.max(l.width);
-    }
-    let gap = 6.0;
-    let y_space = if y_labels.is_empty() {
-        0.0
-    } else {
-        y_width + gap
-    };
-    let plot_w = (area.width - y_space).max(0.0);
-    let xs = make(x_cats, x_num, true, plot_w);
-    let x_space = if c.x_axis && !matches!(xs, Scale::None) {
-        lh + 4.0
-    } else {
-        0.0
-    };
-    let top = if matches!(ys, Scale::Num { .. }) && c.y_axis {
-        lh / 2.0
-    } else {
-        0.0
-    };
-    let plot = Rect::new(
-        if c.y_leading {
-            area.x + y_space
-        } else {
-            area.x
-        },
-        area.y + top,
-        plot_w,
-        (area.height - top - x_space).max(0.0),
-    );
-    if plot.width <= 0.0 || plot.height <= 0.0 {
+    let Some(plan) = Plan::new(p.text, c, area, p.scale) else {
         return;
-    }
+    };
+    let Plan {
+        plot,
+        ref xs,
+        ref ys,
+        xspan,
+        yspan,
+        ref ext,
+        ref y_labels,
+        y_width,
+        ref names,
+        ..
+    } = plan;
     let hair = 0.5_f32;
-    let xspan = Span {
-        from: plot.x,
-        len: plot.width,
-    };
-    // Quantities grow upward; categories are listed from the top.
-    let yspan = if matches!(ys, Scale::Cat(_)) {
-        Span {
-            from: plot.y,
-            len: plot.height,
-        }
-    } else {
-        Span {
-            from: plot.max_y(),
-            len: -plot.height,
-        }
-    };
-    let place = |s: &Scale, sp: Span, v: &ChartValue| -> Option<f32> {
-        match (s, v) {
-            (Scale::Cat(cats), ChartValue::Cat(name)) => {
-                let i = cats.iter().position(|c| c == name)?;
-                let band = sp.len / cats.len() as f32;
-                Some(sp.from + band * (i as f32 + 0.5))
-            }
-            (Scale::Num { lo, hi, .. }, ChartValue::Num(x)) if hi > lo => {
-                Some(sp.from + (((x - lo) / (hi - lo)) as f32) * sp.len)
-            }
-            _ => None,
-        }
-    };
-    let at = |s: &Scale, sp: Span, x: f64| -> f32 {
-        match s {
-            Scale::Num { lo, hi, .. } if hi > lo => {
-                sp.from + (((x - lo) / (hi - lo)) as f32) * sp.len
-            }
-            _ => sp.from,
-        }
-    };
-    let band = |s: &Scale, sp: Span| -> f32 {
-        match s {
-            Scale::Cat(cats) => sp.len.abs() / cats.len().max(1) as f32,
-            _ => 0.0,
-        }
-    };
+    for (title, x) in [(&c.y_title, false), (&c.x_title, true)] {
+        let Some(title) = title else { continue };
+        let l = fit_text(p.text, &label(title.clone()), None, None, p.scale);
+        let at = if x {
+            (plot.x, area.max_y() - l.height)
+        } else if c.y_leading {
+            (area.x, area.y)
+        } else {
+            (area.max_x() - l.width, area.y)
+        };
+        p.text(
+            &label(title.clone()),
+            Rect::new(at.0, at.1, l.width + 1.0, l.height),
+        );
+    }
     // Grid and labels.
     let fill_rect = |p: &mut Painter<'_>, r: Rect, color: Color| {
         p.items.push(Item::Fill {
@@ -1145,17 +1234,20 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
         let label_x = if c.y_leading {
             area.x
         } else {
-            plot.max_x() + gap
+            plot.max_x() + LABEL_GAP
         };
-        match &ys {
+        match ys {
             Scale::Num { .. } => {
-                for (t, text) in &y_labels {
-                    let y = at(&ys, yspan, f64::from(*t));
-                    fill_rect(
-                        p,
-                        Rect::new(plot.x, y - hair / 2.0, plot.width, hair),
-                        c.grid,
-                    );
+                for t in y_labels {
+                    let y = at(ys, yspan, t.value);
+                    if t.grid {
+                        fill_rect(
+                            p,
+                            Rect::new(plot.x, y - hair / 2.0, plot.width, hair),
+                            c.grid,
+                        );
+                    }
+                    let Some(text) = &t.label else { continue };
                     let l = fit_text(p.text, &label(text.clone()), None, None, p.scale);
                     let dx = if c.y_leading { y_width - l.width } else { 0.0 };
                     p.text(
@@ -1165,16 +1257,31 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
                 }
             }
             Scale::Cat(cats) => {
+                let half = yspan.len.abs() / cats.len().max(1) as f32 / 2.0;
+                let line = |y: f32| Rect::new(plot.x, y - hair / 2.0, plot.width, hair);
                 for t in ticks_of(c.y_ticks.as_ref(), cats) {
-                    let Some(y) = place(&ys, yspan, &ChartValue::Cat(t.value)) else {
+                    let last = cats.last() == Some(&t.value);
+                    let Some(y) = place(ys, yspan, &ChartValue::Cat(t.value)) else {
                         continue;
                     };
+                    // The lines part the categories.
+                    if t.grid {
+                        fill_rect(p, line(y - half), c.grid);
+                        if last {
+                            fill_rect(p, line(y + half), c.grid);
+                        }
+                    }
                     let Some(name) = t.label else { continue };
                     let l = fit_text(p.text, &label(name.clone()), None, None, p.scale);
                     let dx = if c.y_leading { y_width - l.width } else { 0.0 };
+                    let at = if *names > 0.0 {
+                        (plot.x + LABEL_INSET, y - half + NAME_TOP)
+                    } else {
+                        (label_x + dx, y - l.height / 2.0)
+                    };
                     p.text(
                         &label(name.clone()),
-                        Rect::new(label_x + dx, y - l.height / 2.0, l.width + 1.0, l.height),
+                        Rect::new(at.0, at.1, l.width + 1.0, l.height),
                     );
                 }
             }
@@ -1183,21 +1290,26 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
     }
     if c.x_axis {
         let label_y = plot.max_y() + 4.0;
-        match &xs {
-            Scale::Num { step, .. } => {
-                for t in xs.ticks() {
-                    let x = at(&xs, xspan, t);
-                    fill_rect(
-                        p,
-                        Rect::new(x - hair / 2.0, plot.y, hair, plot.height),
-                        c.grid,
-                    );
-                    let text = number_text(t, *step);
+        let upright = |p: &mut Painter<'_>, x: f32, tick: bool| {
+            let bottom = plot.max_y() + if tick { TICK } else { 0.0 };
+            p.items.push(Item::Fill {
+                shape: Shape::Path(upright(x, plot.y, bottom)),
+                paint: Paint::Solid(c.grid),
+            });
+        };
+        match xs {
+            Scale::Num { .. } => {
+                for t in c.x_num.ticks(xs) {
+                    let x = at(xs, xspan, t.value);
+                    if t.grid {
+                        upright(p, x, t.tick);
+                    }
+                    let Some(text) = t.label else { continue };
                     let l = fit_text(p.text, &label(text.clone()), None, None, p.scale);
-                    if x + 2.0 + l.width <= plot.max_x() + 0.5 {
+                    if x + LABEL_INSET + l.width <= plot.max_x() + 0.5 {
                         p.text(
                             &label(text),
-                            Rect::new(x + 2.0, label_y, l.width + 1.0, l.height),
+                            Rect::new(x + LABEL_INSET, label_y, l.width + 1.0, l.height),
                         );
                     }
                 }
@@ -1215,16 +1327,36 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
                 } else {
                     1
                 };
+                let half = xspan.len.abs() / cats.len().max(1) as f32 / 2.0;
+                let starts: Vec<f32> = ticks
+                    .iter()
+                    .filter(|t| t.label.is_some())
+                    .filter_map(|t| place(xs, xspan, &ChartValue::Cat(t.value.clone())))
+                    .map(|x| x - half)
+                    .collect();
                 for (i, t) in ticks.into_iter().enumerate() {
-                    let Some(x) = place(&xs, xspan, &ChartValue::Cat(t.value)) else {
+                    let last = cats.last() == Some(&t.value);
+                    let Some(x) = place(xs, xspan, &ChartValue::Cat(t.value)) else {
                         continue;
                     };
+                    // The lines part the categories.
                     if t.grid {
-                        fill_rect(
-                            p,
-                            Rect::new(x - hair / 2.0, plot.y, hair, plot.height),
-                            c.grid,
-                        );
+                        upright(p, x - half, t.tick);
+                        if last && t.centered {
+                            upright(p, x + half, t.tick);
+                        }
+                    }
+                    if !t.centered {
+                        // After its line, cut short before the next label.
+                        let Some(name) = t.label else { continue };
+                        let left = x - half + LABEL_INSET;
+                        let next = starts.iter().copied().find(|s| *s > left);
+                        let room = next.unwrap_or(plot.max_x()) - left;
+                        let l = fit_text(p.text, &label(name.clone()), Some(room), None, p.scale);
+                        if room > 0.0 {
+                            p.text(&label(name), Rect::new(left, label_y, room, l.height));
+                        }
+                        continue;
                     }
                     let Some(name) = t.label.filter(|_| i % every == 0) else {
                         continue;
@@ -1239,43 +1371,6 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
             Scale::None => {}
         }
     }
-    // Groups of `position(by:)`, in order of appearance.
-    let mut groups: Vec<String> = Vec::new();
-    for m in &c.marks {
-        if let Some(g) = &m.group
-            && !groups.contains(g)
-        {
-            groups.push(g.clone());
-        }
-    }
-    let size_in = |s: MarkSize, b: f32, auto: f32| -> f32 {
-        match s {
-            MarkSize::Auto => auto,
-            MarkSize::Fixed(v) => v,
-            MarkSize::Ratio(r) => b * r,
-            MarkSize::Inset(i) => (b - 2.0 * i).max(0.0),
-        }
-    };
-    // Distance between distinct numeric positions (bars on a numeric axis).
-    let num_band = |s: &Scale, sp: Span, x: bool| -> f32 {
-        let mut ps: Vec<f32> = c
-            .marks
-            .iter()
-            .filter_map(|m| if x { m.x.as_ref() } else { m.y.as_ref() })
-            .filter_map(|v| place(s, sp, v))
-            .collect();
-        ps.sort_by(f32::total_cmp);
-        ps.dedup_by(|a, b| (*a - *b).abs() < 0.01);
-        let min_gap = ps
-            .windows(2)
-            .filter_map(|w| Some((w.get(1)? - w.first()?).abs()))
-            .fold(f32::INFINITY, f32::min);
-        if min_gap.is_finite() {
-            min_gap
-        } else {
-            sp.len.abs() / 8.0
-        }
-    };
     let rounded = |r: Rect, corner: f32| -> Shape {
         let radius = corner.min(r.width.abs() / 2.0).min(r.height.abs() / 2.0);
         if radius > 0.0 {
@@ -1292,41 +1387,18 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
     for (i, m) in c.marks.iter().enumerate() {
         let paint = |r: Rect| paint_of(&m.fill, r);
         match m.kind {
-            MarkKind::Bar => {
-                let Some((a, b)) = ext.get(i).copied().flatten() else {
+            MarkKind::Bar | MarkKind::Rectangle => {
+                let Some(r) = plan.mark_rect(c, i) else {
                     continue;
-                };
-                let horizontal = !vertical_bars && m.y_end.is_none();
-                // Category axis and value axis.
-                let (cs, csp, cv, vs, vsp, dim) = if horizontal {
-                    (&ys, yspan, m.y.as_ref(), &xs, xspan, m.height)
-                } else {
-                    (&xs, xspan, m.x.as_ref(), &ys, yspan, m.width)
-                };
-                let Some(center) = cv.and_then(|v| place(cs, csp, v)) else {
-                    continue;
-                };
-                let b_len = match cs {
-                    Scale::Cat(_) => band(cs, csp),
-                    _ => num_band(cs, csp, !horizontal),
-                };
-                let mut thick = size_in(dim, b_len, b_len * BAR_RATIO);
-                let mut center = center;
-                if let Some(g) = &m.group {
-                    let n = groups.len().max(1) as f32;
-                    let gi = groups.iter().position(|x| x == g).unwrap_or(0) as f32;
-                    thick /= n;
-                    center += (gi - (n - 1.0) / 2.0) * thick;
-                }
-                let (p0, p1) = (at(vs, vsp, a), at(vs, vsp, b));
-                let r = if horizontal {
-                    Rect::new(p0.min(p1), center - thick / 2.0, (p1 - p0).abs(), thick)
-                } else {
-                    Rect::new(center - thick / 2.0, p0.min(p1), thick, (p1 - p0).abs())
                 };
                 if r.width > 0.0 && r.height > 0.0 {
+                    let shape = if m.kind == MarkKind::Bar {
+                        plan.bar_end(c, i, r)
+                    } else {
+                        rounded(r, m.corner.unwrap_or(0.0))
+                    };
                     p.items.push(Item::Fill {
-                        shape: rounded(r, m.corner),
+                        shape,
                         paint: paint(r),
                     });
                 }
@@ -1343,16 +1415,16 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
                     if o.kind != m.kind || o.series != m.series {
                         continue;
                     }
-                    let Some(x) = o.x.as_ref().and_then(|v| place(&xs, xspan, v)) else {
+                    let Some(x) = o.x.as_ref().and_then(|v| place(xs, xspan, v)) else {
                         continue;
                     };
                     if o.kind == MarkKind::Area {
                         let Some((a, b)) = ext.get(j).copied().flatten() else {
                             continue;
                         };
-                        top.push(Point::new(x, at(&ys, yspan, b)));
-                        bottom.push(Point::new(x, at(&ys, yspan, a)));
-                    } else if let Some(y) = o.y.as_ref().and_then(|v| place(&ys, yspan, v)) {
+                        top.push(Point::new(x, at(ys, yspan, b)));
+                        bottom.push(Point::new(x, at(ys, yspan, a)));
+                    } else if let Some(y) = o.y.as_ref().and_then(|v| place(ys, yspan, v)) {
                         top.push(Point::new(x, y));
                     }
                 }
@@ -1360,9 +1432,11 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
                     continue;
                 };
                 let mut els = vec![PathEl::MoveTo(first)];
-                els.extend(top.iter().skip(1).map(|&q| PathEl::LineTo(q)));
+                curve(&top, m.curve, &mut els);
                 if m.kind == MarkKind::Area {
-                    els.extend(bottom.iter().rev().map(|&q| PathEl::LineTo(q)));
+                    bottom.reverse();
+                    els.extend(bottom.first().map(|&q| PathEl::LineTo(q)));
+                    curve(&bottom, m.curve, &mut els);
                     els.push(PathEl::Close);
                     p.items.push(Item::Fill {
                         shape: Shape::Path(els),
@@ -1386,6 +1460,9 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
                     if let Some(d) = m.symbol {
                         for q in &top {
                             dot(p, *q, d, paint(plot));
+                            if m.ring {
+                                dot(p, *q, d - 2.0 * RING, Paint::Solid(c.background));
+                            }
                         }
                     }
                 }
@@ -1393,10 +1470,10 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
             MarkKind::Point => {
                 let (Some(x), Some(y)) = (
                     m.x.as_ref()
-                        .and_then(|v| place(&xs, xspan, v))
+                        .and_then(|v| place(xs, xspan, v))
                         .or_else(|| m.x.is_none().then_some(plot.x + plot.width / 2.0)),
                     m.y.as_ref()
-                        .and_then(|v| place(&ys, yspan, v))
+                        .and_then(|v| place(ys, yspan, v))
                         .or_else(|| m.y.is_none().then_some(plot.y + plot.height / 2.0)),
                 ) else {
                     continue;
@@ -1405,29 +1482,8 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
                 dot(p, Point::new(x, y), d, paint(plot));
             }
             MarkKind::Rule => {
-                let w = m.line_width.max(0.0);
-                let px = m.x.as_ref().and_then(|v| place(&xs, xspan, v));
-                let px2 = m.x_end.as_ref().and_then(|v| place(&xs, xspan, v));
-                let py = m.y.as_ref().and_then(|v| place(&ys, yspan, v));
-                let py2 = m.y_end.as_ref().and_then(|v| place(&ys, yspan, v));
-                let r = match (px, px2, py, py2) {
-                    // Horizontal: `y`, optionally from `xStart` to `xEnd`.
-                    (a, b, Some(y), None) => {
-                        let (x0, x1) = match (a, b) {
-                            (Some(a), Some(b)) => (a.min(b), a.max(b)),
-                            _ => (plot.x, plot.max_x()),
-                        };
-                        Rect::new(x0, y - w / 2.0, x1 - x0, w)
-                    }
-                    // Vertical: `x`, optionally from `yStart` to `yEnd`.
-                    (Some(x), None, a, b) => {
-                        let (y0, y1) = match (a, b) {
-                            (Some(a), Some(b)) => (a.min(b), a.max(b)),
-                            _ => (plot.y, plot.max_y()),
-                        };
-                        Rect::new(x - w / 2.0, y0, w, y1 - y0)
-                    }
-                    _ => continue,
+                let Some(r) = plan.mark_rect(c, i) else {
+                    continue;
                 };
                 let shape = if m.dash.is_empty() {
                     Shape::Rect(r)
@@ -1446,34 +1502,6 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
                     paint: paint(r),
                 });
             }
-            MarkKind::Rectangle => {
-                let span_of = |s: &Scale,
-                               sp: Span,
-                               v: Option<&ChartValue>,
-                               e: Option<&ChartValue>,
-                               dim: MarkSize|
-                 -> Option<(f32, f32)> {
-                    let a = place(s, sp, v?)?;
-                    if let Some(b) = e.and_then(|e| place(s, sp, e)) {
-                        return Some((a.min(b), (a - b).abs()));
-                    }
-                    let b_len = band(s, sp);
-                    let auto = if b_len > 0.0 { b_len } else { 20.0 };
-                    let t = size_in(dim, b_len, auto);
-                    Some((a - t / 2.0, t))
-                };
-                let (Some((x, w)), Some((y, h))) = (
-                    span_of(&xs, xspan, m.x.as_ref(), m.x_end.as_ref(), m.width),
-                    span_of(&ys, yspan, m.y.as_ref(), m.y_end.as_ref(), m.height),
-                ) else {
-                    continue;
-                };
-                let r = Rect::new(x, y, w, h);
-                p.items.push(Item::Fill {
-                    shape: rounded(r, m.corner),
-                    paint: paint(r),
-                });
-            }
             MarkKind::Sector => {}
         }
     }
@@ -1489,12 +1517,35 @@ fn dot(p: &mut Painter<'_>, q: Point, d: f32, paint: Paint) {
     }
 }
 
-/// The legend (dots and series names, wrapped in rows); returns its height, and draws it
-/// into `f` when `draw`.
-fn legend(p: &mut Painter<'_>, c: &ChartDraw, f: Rect, lh: f32, draw: bool) -> f32 {
-    let d = 7.0;
+/// Between the plot area and the legend.
+const LEGEND_GAP: f32 = 8.0;
+/// The dot of a legend entry.
+const LEGEND_DOT: f32 = 8.0;
+/// Between the dot of a legend entry and its name.
+const LEGEND_INSET: f32 = 5.0;
+/// Between two legend entries.
+const LEGEND_SPACING: f32 = 8.0;
+
+/// The part of a chart's frame above its legend.
+pub(crate) fn above_legend(text: &mut TextSystem, c: &ChartDraw, f: Rect, scale: f32) -> Rect {
+    let mut area = f;
+    if !c.legend.is_empty() {
+        let h = legend(text, c, f, scale).1;
+        area.height = (area.height - h - LEGEND_GAP).max(0.0);
+    }
+    area
+}
+
+/// The names of the legend, wrapped in rows from the top of `f`, and their total height.
+fn legend(
+    text: &mut TextSystem,
+    c: &ChartDraw,
+    f: Rect,
+    scale: f32,
+) -> (Vec<(TextDraw, Rect, Fill)>, f32) {
+    let mut out: Vec<(TextDraw, Rect, Fill)> = Vec::new();
     let (mut x, mut y) = (f.x, f.y);
-    let mut rows = 1.0_f32;
+    let mut bottom = f.y;
     for (name, fill) in &c.legend {
         let t = TextDraw {
             text: name.clone(),
@@ -1504,26 +1555,21 @@ fn legend(p: &mut Painter<'_>, c: &ChartDraw, f: Rect, lh: f32, draw: bool) -> f
             line_limit: Some(1),
             underline: false,
             strikethrough: false,
+            line_fills: [None, None],
         };
-        let l = fit_text(p.text, &t, None, None, p.scale);
-        let w = d + 4.0 + l.width;
+        let l = fit_text(text, &t, None, None, scale);
+        let lh = l.height.max(1.0);
+        let w = LEGEND_DOT + LEGEND_INSET + l.width;
         if x > f.x && x + w > f.x + f.width {
             x = f.x;
             y += lh + 4.0;
-            rows += 1.0;
         }
-        if draw {
-            dot(
-                p,
-                Point::new(x + d / 2.0, y + lh / 2.0),
-                d,
-                paint_of(fill, Rect::new(x, y, d, d)),
-            );
-            p.text(&t, Rect::new(x + d + 4.0, y, l.width + 1.0, lh));
-        }
-        x += w + 12.0;
+        bottom = y + lh;
+        let at = Rect::new(x + LEGEND_DOT + LEGEND_INSET, y, l.width + 1.0, lh);
+        out.push((t, at, fill.clone()));
+        x += w + LEGEND_SPACING;
     }
-    rows * lh + (rows - 1.0) * 4.0
+    (out, bottom - f.y)
 }
 
 /// A pie or donut: sectors clockwise from the top.
@@ -1588,15 +1634,6 @@ fn pie(p: &mut Painter<'_>, c: &ChartDraw, area: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn nice_domains_use_round_steps() {
-        assert_eq!(nice(0.0, 2380.0, 5), (0.0, 2500.0, 500.0));
-        assert_eq!(nice(0.0, 1.0, 5), (0.0, 1.0, 0.2));
-        assert_eq!(nice(-3.0, 7.0, 5), (-4.0, 8.0, 2.0));
-        assert_eq!(nice(0.0, 0.0, 5), (0.0, 1.0, 0.2));
-        assert_eq!(nice(5.0, 5.0, 4), (0.0, 6.0, 2.0));
-    }
 
     #[test]
     fn numbers_are_grouped_with_the_decimals_of_the_step() {

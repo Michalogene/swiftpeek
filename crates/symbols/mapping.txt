@@ -3,6 +3,7 @@
 # One mapping per line: `<sf-name> <set> <icon> [fill]`
 #   set  `ph` = Phosphor 2.1.1 (MIT), `lu` = Lucide 1.91.0 (ISC)
 #   fill  use Phosphor's filled weight instead of regular/bold
+#   `<icon>@<degrees>` turns the icon clockwise (SF's airplane flies to the right)
 # Derived names (added by `cargo xtask symbols` when the Phosphor file exists and the name is
 # not listed explicitly), from every explicit Phosphor entry `N -> icon`:
 #   N.fill -> icon (fill)      N.circle -> icon-circle      N.square -> icon-square
@@ -95,7 +96,7 @@ arrow.triangle.2.circlepath         ph arrows-clockwise
 arrow.2.circlepath                  ph arrows-clockwise
 arrow.trianglehead.2.clockwise      ph arrows-clockwise
 arrow.2.squarepath                  ph arrows-counter-clockwise
-arrow.up.arrow.down                 ph arrows-down-up
+arrow.up.arrow.down                 lu arrow-up-down
 arrow.left.arrow.right              ph arrows-left-right
 arrow.up.and.down                   ph arrows-vertical
 arrow.left.and.right                ph arrows-horizontal
@@ -185,11 +186,10 @@ macwindow                           ph app-window
 switch.2                            ph toggle-right
 line.3.horizontal                   ph list
 line.horizontal.3                   ph list
-line.3.horizontal.decrease          ph funnel-simple
+line.3.horizontal.decrease          lu list-filter
 line.horizontal.3.decrease          ph funnel-simple
-line.3.horizontal.decrease.circle   ph funnel
 line.horizontal.3.decrease.circle   ph funnel
-slider.horizontal.3                 ph sliders-horizontal
+slider.horizontal.3                 lu sliders-horizontal
 slider.vertical.3                   ph sliders
 ellipsis                            ph dots-three
 ellipsis.rectangle                  ph dots-three-outline
@@ -410,7 +410,7 @@ speaker.wave.1                      ph speaker-low
 speaker.wave.2                      ph speaker-high
 speaker.wave.3                      ph speaker-high
 speaker.slash                       ph speaker-slash
-headphones                          ph headphones
+headphones                          ph headphones fill
 hifispeaker                         ph speaker-hifi
 music.note                          ph music-note
 music.note.list                     ph playlist
@@ -425,7 +425,10 @@ film                                ph film-strip
 camera                              ph camera
 camera.rotate                       ph camera-rotate
 camera.viewfinder                   ph scan
-camera.filters                      ph aperture
+camera.filters                      ph intersect-three
+camera.aperture                     ph aperture
+camera.shutter.button               ph record
+web.camera                          ph webcam
 camera.macro                        ph flower
 photo                               ph image
 photo.on.rectangle                  ph images
@@ -515,7 +518,7 @@ scooter                             ph scooter
 fuelpump                            ph gas-pump
 ev.charger                          ph charging-station
 parkingsign                         lu circle-parking
-airplane                            ph airplane
+airplane                            ph airplane@90 fill
 airplane.departure                  ph airplane-takeoff
 airplane.arrival                    ph airplane-landing
 sailboat                            ph sailboat
@@ -688,3 +691,45 @@ chevron.left.slash.chevron.right    ph code
 7.circle                            ph number-circle-seven
 8.circle                            ph number-circle-eight
 9.circle                            ph number-circle-nine
+
+# --- Home, energy and transport (Stage 20a) -----------------------------------------------
+battery.100percent                  ph battery-full
+battery.75percent                   ph battery-high
+battery.50percent                   ph battery-medium
+battery.25percent                   ph battery-low
+battery.0percent                    ph battery-empty
+battery.100percent.bolt             ph battery-charging
+washer                              ph washing-machine
+dryer                               ph washing-machine
+oven                                ph oven
+refrigerator                        lu refrigerator
+microwave                           lu microwave
+heat.waves                          lu waves-vertical
+heater.vertical                     lu heater
+air.conditioner.horizontal          lu air-vent
+sofa                                ph couch
+chair                               ph chair
+chair.lounge                        ph armchair
+bathtub                             ph bathtub
+shower                              ph shower
+stairs                              ph stairs
+door.left.hand.closed               ph door
+door.right.hand.closed              ph door
+door.left.hand.open                 ph door-open
+door.right.hand.open                ph door-open
+door.garage.closed                  ph garage
+steeringwheel                       ph steering-wheel
+bolt.car                            ph charging-station
+box.truck                           ph truck
+arrow.triangle.turn.up.right.diamond ph traffic-sign
+wave.3.right                        lu nfc
+wave.3.forward                      lu nfc
+waveform.and.mic                    lu mic-audio-lines
+photo.badge.plus                    lu image-plus
+cart.badge.plus                     lu shopping-cart-plus
+cart.badge.minus                    lu shopping-cart-minus
+text.badge.plus                     ph list-plus
+text.badge.checkmark                ph list-checks
+questionmark.diamond                lu badge-question-mark
+list.bullet.rectangle.portrait      ph list-bullets
+robotic.vacuum                      ph robot

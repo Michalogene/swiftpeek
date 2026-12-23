@@ -51,6 +51,7 @@ impl Interp {
             | Value::Nil
             | Value::Bool(_)
             | Value::Int(_)
+            | Value::UInt(_)
             | Value::Double(_)
             | Value::Str(_)
             | Value::Date(_)

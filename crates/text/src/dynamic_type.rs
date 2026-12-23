@@ -396,6 +396,7 @@ pub fn style_spec_at(style: TextStyle, size: DynamicTypeSize) -> FontSpec {
     FontSpec {
         size: points,
         line_height: Some(leading),
+        line_spacing: 0.0,
         tracking: tracking_for_size(points),
         ..style_spec(style)
     }
@@ -441,6 +442,7 @@ pub const fn style_spec(style: TextStyle) -> FontSpec {
         italic: false,
         tracking,
         line_height: Some(leading),
+        line_spacing: 0.0,
         monospaced_digits: false,
         face: None,
     }

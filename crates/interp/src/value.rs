@@ -31,6 +31,9 @@ pub enum Value {
     Bool(bool),
     /// `Int` (and the other integer types).
     Int(i64),
+    /// A `UInt` / `UInt64` above `Int64.max` (smaller ones are [`Value::Int`]): hashes and
+    /// random number generators use all 64 bits.
+    UInt(u64),
     /// `Double` (also `CGFloat`, `Float`, `TimeInterval`).
     Double(f64),
     /// `String`, `Substring` and `Character`.
@@ -737,6 +740,7 @@ impl Value {
             Self::Nil => "Optional".into(),
             Self::Bool(_) => "Bool".into(),
             Self::Int(_) => "Int".into(),
+            Self::UInt(_) => "UInt64".into(),
             Self::Double(_) => "Double".into(),
             Self::Str(_) => "String".into(),
             Self::Array(a) => match a.first() {
@@ -791,6 +795,7 @@ pub fn values_equal(a: &Value, b: &Value) -> bool {
         (Value::Void, Value::Void) | (Value::Nil, Value::Nil) => true,
         (Value::Bool(x), Value::Bool(y)) => x == y,
         (Value::Int(x), Value::Int(y)) => x == y,
+        (Value::UInt(x), Value::UInt(y)) => x == y,
         (Value::Double(x), Value::Double(y)) => x == y,
         #[allow(clippy::cast_precision_loss)]
         (Value::Int(x), Value::Double(y)) | (Value::Double(y), Value::Int(x)) => (*x as f64) == *y,

@@ -302,6 +302,8 @@ pub struct TextDraw {
     pub underline: bool,
     /// Strikethrough.
     pub strikethrough: bool,
+    /// `underline(color:)`, `strikethrough(color:)`: other colors than the text's.
+    pub line_fills: [Option<Fill>; 2],
 }
 
 /// A value on a chart axis (`PlottableValue`).
@@ -366,14 +368,18 @@ pub struct ChartMark {
     pub series: Option<String>,
     /// `position(by:)`: bars of a category side by side instead of stacked.
     pub group: Option<String>,
-    /// `cornerRadius`.
-    pub corner: f32,
+    /// `cornerRadius` (`None`: the end of a bar is a little rounded).
+    pub corner: Option<f32>,
     /// Line width of lines and rules.
     pub line_width: f32,
     /// Dashes and gaps of lines and rules (empty: solid).
     pub dash: Vec<f32>,
+    /// `interpolationMethod`.
+    pub curve: Curve,
     /// Diameter of the point symbol (points, or lines with `symbol`).
     pub symbol: Option<f32>,
+    /// The symbol is a ring (`.symbol(.circle)` on a line).
+    pub ring: bool,
     /// `width:` of bars and rectangles.
     pub width: MarkSize,
     /// `height:` of bars and rectangles.
@@ -388,6 +394,61 @@ pub struct ChartMark {
     pub stacked: bool,
 }
 
+/// How a line or an area goes from one point to the next (`InterpolationMethod`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Curve {
+    /// Straight segments.
+    Linear,
+    /// A centripetal Catmull-Rom spline.
+    CatmullRom,
+    /// A cardinal spline.
+    Cardinal,
+    /// A cubic that keeps the monotonicity of the data.
+    Monotone,
+    /// Steps at the start, the middle or the end of each interval.
+    StepStart,
+    /// See [`Self::StepStart`].
+    StepCenter,
+    /// See [`Self::StepStart`].
+    StepEnd,
+}
+
+/// The values an axis of numbers marks (`AxisMarks(values:)`).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum TickPick {
+    /// Round values, about three intervals.
+    #[default]
+    Auto,
+    /// About this many round values.
+    Count(usize),
+    /// The multiples of a step.
+    Stride(f64),
+    /// These values.
+    Values(Vec<f64>),
+}
+
+/// One mark of an axis of numbers.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NumTick {
+    /// The value.
+    pub value: f64,
+    /// Whether a grid line is drawn.
+    pub grid: bool,
+    /// The grid line goes on beside the labels.
+    pub tick: bool,
+    /// The label (`None`: no label).
+    pub label: Option<String>,
+}
+
+/// What an `AxisMarks` asks of an axis of numbers.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct NumAxis {
+    /// The values marked.
+    pub pick: TickPick,
+    /// What its content shows for each value (`None`: a grid line and the number).
+    pub marks: Option<Vec<NumTick>>,
+}
+
 /// One mark of a category axis: the category, its grid line and its label.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChartTick {
@@ -395,8 +456,12 @@ pub struct ChartTick {
     pub value: String,
     /// `AxisGridLine`.
     pub grid: bool,
+    /// The grid line goes on beside the labels.
+    pub tick: bool,
     /// `AxisValueLabel`.
     pub label: Option<String>,
+    /// The label is in the middle of the category (names), not after its line (dates).
+    pub centered: bool,
 }
 
 /// A `Chart`, drawn into its frame (axes, grid, marks, legend).
@@ -406,6 +471,14 @@ pub struct ChartDraw {
     pub x_ticks: Option<Vec<ChartTick>>,
     /// The marks an `AxisMarks` gives a category y axis (`None`: automatic).
     pub y_ticks: Option<Vec<ChartTick>>,
+    /// The marks of an x axis of numbers.
+    pub x_num: NumAxis,
+    /// The marks of a y axis of numbers.
+    pub y_num: NumAxis,
+    /// `chartXAxisLabel`.
+    pub x_title: Option<String>,
+    /// `chartYAxisLabel`.
+    pub y_title: Option<String>,
     /// Marks, in declaration order.
     pub marks: Vec<ChartMark>,
     /// The x axis is shown.
@@ -535,7 +608,18 @@ pub enum Draw {
     Opacity(f32),
     /// Clip the children to a shape.
     Clip(ShapeKind),
-    /// A drop shadow under the children.
+    /// `.shadow`: each thing the children draw casts one.
+    Shadows {
+        /// Color.
+        color: Color,
+        /// Blur radius.
+        radius: f32,
+        /// Offset x.
+        x: f32,
+        /// Offset y.
+        y: f32,
+    },
+    /// The shadow of a panel or a control: one, with the shape of its first background.
     Shadow {
         /// Color.
         color: Color,

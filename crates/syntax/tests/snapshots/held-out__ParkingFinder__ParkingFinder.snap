@@ -1,0 +1,17 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 10881  lines: 267
+nodes: 3860 (2574 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     2  import MapKit
+     6  struct ParkingLot
+    33  struct ParkingFilters
+    42  struct ParkingFinder
+   129  struct LotPin
+   160  struct LotCard
+   236  struct FilterSheet
+   265  #Preview
+diagnostics: none

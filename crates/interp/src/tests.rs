@@ -16,6 +16,7 @@ mod real_code;
 mod state;
 mod strings;
 mod types;
+mod unseen_code;
 mod views;
 
 use crate::{Config, Evaluation, run_script};

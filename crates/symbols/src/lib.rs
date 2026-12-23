@@ -113,6 +113,18 @@ pub struct Symbol {
     pub matched: Match,
     /// Where the glyph comes from.
     pub source: Source,
+    /// The shape around the glyph, when the name asks for one the icon sets do not have
+    /// (`airplane.circle.fill`).
+    pub enclosure: Option<Enclosure>,
+}
+
+/// A circle or a square around a glyph.
+#[derive(Debug, Clone, Copy)]
+pub struct Enclosure {
+    /// The shape, in the same unit square.
+    pub glyph: Glyph,
+    /// The shape is filled and the symbol is cut out of it.
+    pub filled: bool,
 }
 
 struct Row {
@@ -212,12 +224,33 @@ pub fn resolve(name: &str, bold: bool) -> Option<Symbol> {
             glyph: glyph_of(row, bold)?,
             matched: Match::Exact,
             source: row.source,
+            enclosure: None,
         });
     }
     let (base, fill) = match name.strip_suffix(".fill") {
         Some(b) => (b, true),
         None => (name, false),
     };
+    if let Some((inner, shape)) = base.rsplit_once('.')
+        && matches!(shape, "circle" | "square")
+        && let Some(row) =
+            (fill.then(|| find(&format!("{inner}.fill"))).flatten()).or_else(|| find(inner))
+        && let Some(around) = find(&if fill {
+            format!("{shape}.fill")
+        } else {
+            shape.to_owned()
+        })
+    {
+        return Some(Symbol {
+            glyph: glyph_of(row, true)?,
+            matched: Match::Exact,
+            source: row.source,
+            enclosure: Some(Enclosure {
+                glyph: glyph_of(around, bold)?,
+                filled: fill,
+            }),
+        });
+    }
     let parts: Vec<&str> = base.split('.').collect();
     let mut candidates: Vec<String> = Vec::new();
     if fill {
@@ -236,6 +269,7 @@ pub fn resolve(name: &str, bold: bool) -> Option<Symbol> {
             glyph: glyph_of(row, bold)?,
             matched: Match::Approximate(row.name),
             source: row.source,
+            enclosure: None,
         })
     })
 }

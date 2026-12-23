@@ -500,11 +500,17 @@ fn shoot_screen(
             if i > 0 {
                 std::thread::sleep(Duration::from_secs(5));
             }
-            tool("xcrun", &["simctl", "spawn", udid, "launchctl", "list"], None)
-                .is_ok_and(|list| list.contains(&id))
+            tool(
+                "xcrun",
+                &["simctl", "spawn", udid, "launchctl", "list"],
+                None,
+            )
+            .is_ok_and(|list| list.contains(&id))
         });
         if !running {
-            return Err(format!("{name} is not running: it crashed or did not start"));
+            return Err(format!(
+                "{name} is not running: it crashed or did not start"
+            ));
         }
         if std::mem::take(warm_up) {
             std::thread::sleep(Duration::from_secs(30));

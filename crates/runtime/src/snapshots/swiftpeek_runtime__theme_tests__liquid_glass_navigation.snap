@@ -59,20 +59,18 @@ NavigationGallery @ 0 62 402×778
                                 Row @ 16 268.33 370×52
                                   .padding @ 16 269.33 97.67×50.33
                                     Text("Row one") #n.row1 @ 32 284.33 65.67×20.33
-                                .padding @ 16 320 370×0.33
-                                  Divider @ 32 320 338×0.33
+                                Divider @ 32 320 338×0.33
                               .overlay @ 16 320.33 370×52
                                 Row @ 16 320.33 370×52
                                   .padding @ 16 321.33 97.33×50.33
                                     Text("Row two") @ 32 336.33 65.33×20.33
-                                .padding @ 16 372 370×0.33
-                                  Divider @ 32 372 338×0.33
+                                Divider @ 32 372 338×0.33
                               Row @ 16 372.33 370×52
                                 .padding @ 16 373.33 370×50.33
                                   Toggle(isOn: true) @ 32 388.33 338×20.33
                                     HStack @ 32 388.33 338×20.33
                                       Text("Switch") @ 32 388.33 51×20.33
-                                      Spacer @ 91 398.33 208×0
+                                      Spacer @ 83 398.33 224×0
                                       .frame @ 307 398.33 63×0
                                         Switch @ 307 384.33 63×28
                             SectionBackground(cornerRadius: 26) @ 16 268.33 370×156
@@ -88,8 +86,7 @@ NavigationGallery @ 0 62 402×778
                                       .frame @ 32 485.67 28×0
                                         Image(systemName: "star") @ 32 472.33 28×26.67
                                       Text("Label") @ 72 475.67 41×20.33
-                                .padding @ 16 511.33 370×0.33
-                                  Divider @ 72 511.33 298×0.33
+                                Divider @ 72 511.33 298×0.33
                               Row @ 16 511.67 370×52
                                 .padding @ 16 512.67 370×50.33
                                   NavigationLink @ 32 527.67 338×20.33

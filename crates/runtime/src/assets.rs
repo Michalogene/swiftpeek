@@ -399,8 +399,21 @@ impl Scanner<'_> {
             return;
         }
         if matches!(ext.as_str(), "ttf" | "otf" | "ttc") {
+            // In the bundle too: `Bundle.url(forResource: "Icons", withExtension: "ttf")`.
+            self.out.files.insert(e.name.clone(), e.path.clone());
             self.font_files.push(e);
             return;
+        }
+        // `Shop-Info.plist`: the `Info.plist` of the product. The first one is the target's own
+        // (an embedded extension or a package may have another).
+        if e.name.ends_with("Info.plist") {
+            let files = &mut self.out.files;
+            files
+                .entry("Info.plist".to_owned())
+                .or_insert_with(|| e.path.clone());
+            if e.name == "Info.plist" {
+                return;
+            }
         }
         // Bundle paths: the flattened name (`.process`) and every trailing part of its path
         // below its location (`.copy` keeps folders: `Data/seed.json`, `Resources/Data/…`).
@@ -735,6 +748,12 @@ impl Assets {
             }
         }
         s.files = self.files.keys().cloned().collect();
+        s.fonts = self
+            .fonts
+            .faces()
+            .iter()
+            .map(|f| (f.family.clone(), f.postscript.clone()))
+            .collect();
         s
     }
 

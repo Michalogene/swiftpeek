@@ -1,0 +1,15 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 4858  lines: 133
+nodes: 1474 (1003 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     7  struct RowFillView
+    55  struct RowFrameFillView
+   100  struct ColumnFillView
+   123  #Preview Rows
+   127  #Preview Frames
+   131  #Preview Columns
+diagnostics: none

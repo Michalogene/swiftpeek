@@ -83,6 +83,9 @@ fn write_value(out: &mut String, v: &Value, quoted: bool, depth: usize) {
         Value::Int(i) => {
             let _ = write!(out, "{i}");
         }
+        Value::UInt(u) => {
+            let _ = write!(out, "{u}");
+        }
         Value::Double(x) => out.push_str(&double_description(*x)),
         Value::Decimal(x) => {
             let _ = write!(out, "{x}");

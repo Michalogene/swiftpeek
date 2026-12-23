@@ -240,6 +240,11 @@ const SET_MUTATING: &[&str] = &[
     "popFirst",
     "toggle",
 ];
+/// `true` for the methods every `Sequence` has.
+pub(crate) fn is_sequence_method(name: &str) -> bool {
+    SEQ_METHODS.contains(&name)
+}
+
 const DICT_METHODS: &[&str] = &[
     "mapValues",
     "compactMapValues",
@@ -677,8 +682,8 @@ impl Interp {
             })))
         };
         Ok(match (ty, name) {
-            (t, "max") if swiftpeek_api::is_int_name(t) => Some(Value::Int(i64::MAX)),
-            (t, "min") if swiftpeek_api::is_int_name(t) => Some(Value::Int(i64::MIN)),
+            (t, "max") if swiftpeek_api::is_int_name(t) => Some(crate::ops::int_max(t)),
+            (t, "min") if swiftpeek_api::is_int_name(t) => Some(crate::ops::int_min(t)),
             (t, "zero") if swiftpeek_api::is_int_name(t) => Some(Value::Int(0)),
             (t, "random") if swiftpeek_api::is_int_name(t) => builtin("Int.random"),
             (t, n) if swiftpeek_api::is_float_name(t) => match n {
@@ -915,7 +920,10 @@ pub(crate) fn call(
         "Array" | "Set" | "Range" => seq_method(interp, &recv_v, method, args, span, ctx),
         "Dictionary" => dict_method(interp, &recv_v, method, args, span, ctx),
         "Bool" => match method {
-            "random" => Ok(Value::Bool(interp.next_random() & 1 == 1)),
+            "random" => {
+                let source = crate::random::Source::of(&args);
+                Ok(Value::Bool(source.bool(interp, span, ctx)?))
+            }
             _ => Ok(Value::Void),
         },
         "Binding" => match method {
@@ -1260,6 +1268,7 @@ fn numeric_method(
             let Value::Range(range) = &r else {
                 return Ok(Value::Int(0));
             };
+            let source = crate::random::Source::of(args);
             if kind == "Int" {
                 let Some((lo, hi)) = range.int_bounds().filter(|(lo, hi)| lo < hi) else {
                     return Err(interp.fault(
@@ -1270,14 +1279,13 @@ fn numeric_method(
                     ));
                 };
                 let width = u64::try_from(i128::from(hi) - i128::from(lo)).unwrap_or(u64::MAX);
-                let off = interp.next_random() % width.max(1);
+                let off = source.below(interp, width, span, ctx)?;
                 Ok(Value::Int(lo.wrapping_add_unsigned(off)))
             } else {
                 let lo = range.lower.as_ref().and_then(as_f64).unwrap_or(0.0);
                 let hi = range.upper.as_ref().and_then(as_f64).unwrap_or(1.0);
-                #[allow(clippy::cast_precision_loss)]
-                let unit = (interp.next_random() >> 11) as f64 / (1u64 << 53) as f64;
-                Ok(Value::Double(lo + (hi - lo) * unit))
+                let unit = source.unit(interp, range.closed, span, ctx)?;
+                Ok(Value::Double((hi - lo) * unit + lo))
             }
         }
         (Value::Int(i), "isMultiple") => match to_int(&first_arg(args)) {
@@ -1522,8 +1530,7 @@ fn string_method(
         }
         "components" => {
             if let Value::Native(n) = first_arg(&args) {
-                let set = char_set_name(&n);
-                Value::array(s.split(|c| in_char_set(&set, c)).map(Value::str).collect())
+                Value::array(s.split(|c| in_char_set(&n, c, 0)).map(Value::str).collect())
             } else {
                 let sep = arg_str(0);
                 if sep.is_empty() {
@@ -1533,14 +1540,10 @@ fn string_method(
                 }
             }
         }
-        "trimmingCharacters" => {
-            let set = match first_arg(&args) {
-                Value::Native(n) => char_set_name(&n),
-                _ => "whitespaces".to_owned(),
-            };
-            let trimmed = s.trim_matches(|c| in_char_set(&set, c));
-            Value::str(trimmed)
-        }
+        "trimmingCharacters" => Value::str(match first_arg(&args) {
+            Value::Native(n) => s.trim_matches(|c| in_char_set(&n, c, 0)),
+            _ => s.trim_matches(|c: char| c.is_whitespace()),
+        }),
         "replacingOccurrences" | "replacing" => {
             let of = labeled(&args, "of")
                 .map_or_else(|| arg_str(0), |v| crate::describe::description(&v));
@@ -2063,13 +2066,17 @@ pub(crate) fn seq_method(
             }
             int(n)
         }
-        "shuffled" => Value::array(shuffle(interp, items)),
+        "shuffled" => {
+            let source = crate::random::Source::of(&args);
+            Value::array(source.shuffle(interp, items, span, ctx)?)
+        }
         "randomElement" => {
             if items.is_empty() {
                 Value::Nil
             } else {
                 let len = u64::try_from(items.len()).unwrap_or(1);
-                let i = usize::try_from(interp.next_random() % len).unwrap_or(0);
+                let source = crate::random::Source::of(&args);
+                let i = usize::try_from(source.below(interp, len, span, ctx)?).unwrap_or(0);
                 items.get(i).cloned().unwrap_or(Value::Nil)
             }
         }
@@ -2249,16 +2256,6 @@ fn invoke_inout(
     let r = interp.exec_body(&c.code.body, &ctx);
     interp.leave_call();
     r
-}
-
-fn shuffle(interp: &mut Interp, mut v: Vec<Value>) -> Vec<Value> {
-    let n = v.len();
-    for i in (1..n).rev() {
-        let j =
-            usize::try_from(interp.next_random() % u64::try_from(i + 1).unwrap_or(1)).unwrap_or(0);
-        v.swap(i, j);
-    }
-    v
 }
 
 fn dict_method(
@@ -2598,7 +2595,8 @@ pub(crate) fn call_mut(
                 }
                 "shuffle" => {
                     let items = std::mem::take(&mut list.0);
-                    list.0 = shuffle(interp, items);
+                    let source = crate::random::Source::of(&args);
+                    list.0 = source.shuffle(interp, items, span, ctx)?;
                     Value::Void
                 }
                 "swapAt" => {
@@ -2902,6 +2900,7 @@ pub(crate) fn construct(
                     // `String(format: .Tabs.title, n)`: a constant of an extension of `String`.
                     ("String", Some("format" | "repeating")) => Some(Ty::named("String")),
                     ("Date", Some("since")) => Some(Ty::named("Date")),
+                    ("Calendar", Some("identifier")) => Some(Ty::named("Calendar.Identifier")),
                     ("String" | "Data", Some("encoding" | "using")) => {
                         Some(Ty::named("String.Encoding"))
                     }
@@ -2922,13 +2921,37 @@ pub(crate) fn construct(
     }
     Ok(match name {
         n if swiftpeek_api::is_int_name(n) => match (&v, label.as_deref()) {
+            (Value::Int(_) | Value::UInt(_), Some("truncatingIfNeeded" | "bitPattern")) => {
+                crate::ops::fit_int(&v, n).unwrap_or(v)
+            }
+            (Value::UInt(_), l) if !matches!(n, "UInt" | "UInt64") => {
+                if l == Some("exactly") {
+                    Value::Nil
+                } else {
+                    return Err(interp.fault(
+                        file,
+                        span,
+                        "runtime.fault",
+                        format!("Not enough bits to represent the passed value in {n}."),
+                    ));
+                }
+            }
             (Value::Int(i), _) => Value::Int(*i),
+            (Value::UInt(u), _) => Value::UInt(*u),
             (Value::Double(d), Some("exactly")) => {
                 if d.fract() == 0.0 && d.is_finite() {
                     to_int(&v).map_or(Value::Nil, Value::Int)
                 } else {
                     Value::Nil
                 }
+            }
+            // `UInt64(random * Double(UInt64.max))`
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            (Value::Double(d), _)
+                if matches!(n, "UInt" | "UInt64")
+                    && (0.0..18_446_744_073_709_551_616.0).contains(d) =>
+            {
+                crate::ops::unsigned(*d as u64)
             }
             (Value::Double(d), _) => {
                 if !d.is_finite() || d.abs() >= 9.223_372_036_854_776e18 {
@@ -2946,7 +2969,13 @@ pub(crate) fn construct(
                     .and_then(|r| to_int(&r))
                     .unwrap_or(10);
                 let radix = u32::try_from(radix).unwrap_or(10).clamp(2, 36);
-                i64::from_str_radix(s.trim_start_matches('+'), radix).map_or(Value::Nil, Value::Int)
+                let digits = s.strip_prefix('+').unwrap_or(s);
+                i64::from_str_radix(digits, radix)
+                    .map(Value::Int)
+                    .or_else(|_| u64::from_str_radix(digits, radix).map(crate::ops::unsigned))
+                    .ok()
+                    .filter(|v| matches!(v, Value::Int(_)) || matches!(n, "UInt" | "UInt64"))
+                    .unwrap_or(Value::Nil)
             }
             (Value::Bool(b), _) => Value::Int(i64::from(*b)),
             (Value::Decimal(d), _) => d.to_int().map_or(Value::Nil, Value::Int),
@@ -2955,6 +2984,7 @@ pub(crate) fn construct(
         },
         n if swiftpeek_api::is_float_name(n) => match &v {
             Value::Int(i) => Value::Double(to_f64(*i)),
+            Value::UInt(_) => Value::Double(as_f64(&v).unwrap_or(0.0)),
             Value::Double(d) => Value::Double(*d),
             Value::Decimal(d) => Value::Double(d.to_f64()),
             Value::Str(s) => s.trim().parse::<f64>().map_or(Value::Nil, Value::Double),
@@ -3230,17 +3260,39 @@ fn radix_string(mut i: i64, radix: i64) -> String {
     digits.iter().rev().collect()
 }
 
-/// Whether `c` belongs to the `CharacterSet` static member `set` (unknown sets: whitespace and
-/// newlines).
-/// The name of a character set for [`in_char_set`]; `in:…` lists its characters.
-fn char_set_name(n: &crate::value::NativeValue) -> String {
+/// Whether `c` belongs to a `CharacterSet`: a static set, `CharacterSet(charactersIn:)`, or
+/// `inverted`, `union(_:)`… of another one (unknown sets: whitespace and newlines).
+fn in_char_set(n: &crate::value::NativeValue, c: char, depth: u8) -> bool {
+    if depth > 32 {
+        return false;
+    }
+    let of = |v: Option<&Value>| match v {
+        Some(Value::Native(n)) => in_char_set(n, c, depth + 1),
+        _ => false,
+    };
+    let other = || of(n.args.first().map(|(_, v)| v));
+    match (&n.recv, &*n.member) {
+        (Some(base), "inverted") => return !of(Some(base)),
+        (Some(base), "union") => return of(Some(base)) || other(),
+        (Some(base), "subtracting") => return of(Some(base)) && !other(),
+        (Some(base), "intersection") => return of(Some(base)) && other(),
+        _ => {}
+    }
     match n.arg("charactersIn") {
-        Some(Value::Str(s)) => format!("in:{s}"),
-        _ => n.member.to_string(),
+        Some(Value::Str(s)) => s.contains(c),
+        Some(Value::Range(r)) => {
+            let bound = |v: &Option<Value>| match v {
+                Some(Value::Str(s)) => s.chars().next(),
+                _ => None,
+            };
+            bound(&r.lower).is_none_or(|lo| lo <= c)
+                && bound(&r.upper).is_none_or(|hi| c < hi || (r.closed && c == hi))
+        }
+        _ => in_named_char_set(&n.member, c),
     }
 }
 
-fn in_char_set(set: &str, c: char) -> bool {
+fn in_named_char_set(set: &str, c: char) -> bool {
     match set {
         "whitespaces" => c == ' ' || c == '\t' || (c.is_whitespace() && c != '\n' && c != '\r'),
         "newlines" => matches!(
@@ -3262,8 +3314,9 @@ fn in_char_set(set: &str, c: char) -> bool {
         }
         "lowercaseLetters" => c.is_lowercase(),
         "uppercaseLetters" => c.is_uppercase(),
-        // `CharacterSet(charactersIn: "-_")`.
-        set if set.starts_with("in:") => set.get(3..).unwrap_or("").contains(c),
+        "urlUserAllowed" | "urlPasswordAllowed" => {
+            c.is_ascii_alphanumeric() || "-._~!$&'()*+,;=".contains(c)
+        }
         _ => c.is_whitespace(),
     }
 }

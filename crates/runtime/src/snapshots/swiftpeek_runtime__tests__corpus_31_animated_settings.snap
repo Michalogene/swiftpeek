@@ -62,7 +62,7 @@ AnimatedSettingsView @ 0 62 402×778
                     Spacer @ 130.33 401 124×0
                     Toggle(isOn: false) @ 262.33 385.33 123.67×31
                       HStack @ 262.33 385.33 123.67×31
-                        Spacer @ 262.33 401 64.67×0
+                        Spacer @ 262.33 401 72.67×0
                         Switch @ 335 385.33 51×31
                   .background @ 16 440.33 45.67×22.33
                     .padding(4, 0, 4, 0) @ 16 440.33 45.67×22.33

@@ -13,7 +13,8 @@ use swiftpeek_text::{
 };
 
 use crate::build::{
-    Builder, Env, NavCtx, Search, ToolbarEntry, member_name, quote, text_of_value, type_key,
+    BarOpts, BarSide, Builder, Env, NavCtx, Search, ToolbarEntry, member_name, quote,
+    text_of_value, type_key,
 };
 use crate::interact::{Action, Dest, Registered, Scope, ScreenSource, TransitionKind};
 use crate::style::{FontBase, FontDesc};
@@ -31,6 +32,7 @@ struct ScreenParts {
     toolbar: Vec<ToolbarEntry>,
     search: Option<Search>,
     back_hidden: bool,
+    bars: BarOpts,
     appear_mark: usize,
     disappear_mark: usize,
 }
@@ -58,6 +60,7 @@ impl Builder<'_> {
         let outer_toolbar = std::mem::take(&mut self.toolbar);
         let outer_search = self.search.take();
         let outer_back = std::mem::take(&mut self.back_hidden);
+        let outer_bars = std::mem::take(&mut self.bars);
         self.nav_ctx.push(NavCtx {
             path: p.to_owned(),
             ..NavCtx::default()
@@ -163,6 +166,7 @@ impl Builder<'_> {
         self.toolbar = outer_toolbar;
         self.search = outer_search;
         self.back_hidden = outer_back;
+        self.bars = outer_bars;
 
         // Screens below the top are kept alive but are not on screen: no `onAppear` for them.
         let depth = screens.len() - 1;
@@ -191,6 +195,16 @@ impl Builder<'_> {
                 Draw::None,
             ));
         };
+        // The tab bar belongs to the `TabView` around the stack.
+        if self.bars.tab.hidden.is_none() {
+            self.bars.tab = top.bars.tab.clone();
+        }
+        let look = top.bars.nav.clone();
+        let bar_hidden = look.hidden == Some(true);
+        let mut nav_env = env.clone();
+        if let Some(s) = look.scheme {
+            nav_env.scheme = s;
+        }
         let back = back.filter(|_| !top.back_hidden);
         let is_list = self.is_list_content(&top.kids);
         let mut filled = self.screen_content(top.kids, &format!("{p}/content"));
@@ -242,18 +256,20 @@ impl Builder<'_> {
             .into_iter()
             .filter(|t| t.placement != "keyboard")
             .partition(|t| !matches!(t.placement.as_str(), "bottomBar" | "status"));
-        let bar = self.nav_bar(
-            title.as_deref(),
-            inline,
-            &top_items,
-            back.as_deref(),
-            env,
-            p,
-        );
-        let mut column = vec![bar];
+        let mut column = Vec::new();
+        if !bar_hidden {
+            column.push(self.nav_bar(
+                title.as_deref(),
+                inline,
+                &top_items,
+                back.as_deref(),
+                &nav_env,
+                p,
+            ));
+        }
         let b = self.bar();
-        if let Some(t) = title.as_deref().filter(|_| !inline) {
-            let mut te = env.clone();
+        if let Some(t) = title.as_deref().filter(|_| !inline && !bar_hidden) {
+            let mut te = nav_env.clone();
             te.foreground = None;
             te.font = FontDesc {
                 base: Some(FontBase::Style(TextStyle::LargeTitle)),
@@ -276,16 +292,26 @@ impl Builder<'_> {
             );
             column.push(full);
         }
-        if let Some(search) = &top.search {
-            let mut pinned = env.clone();
+        if let Some(search) = top.search.as_ref().filter(|_| !bar_hidden) {
+            let mut pinned = nav_env.clone();
             pinned.dynamic_type = DynamicTypeSize::Large;
-            column.push(self.search_field(search, &pinned, p));
+            let large = title.is_some() && !inline;
+            column.push(self.search_field(search, &pinned, p, large));
+        }
+        if let Some(fill) = look.background().filter(|_| !bar_hidden) {
+            let bars = self.vstack(
+                &format!("{p}/bars"),
+                std::mem::take(&mut column),
+                Some(0.0),
+                HAlign::Leading,
+            );
+            column.push(self.behind_extended(bars, fill, Edges::TOP, "ToolbarBackground"));
         }
         for &c in &column {
             self.bring_to_front(c);
         }
         column.push(filled);
-        if !bottom.is_empty() {
+        if !bottom.is_empty() && top.bars.bottom.hidden != Some(true) {
             column.push(self.bottom_bar(&bottom, env, p));
         }
         let stack = self.container(
@@ -308,7 +334,7 @@ impl Builder<'_> {
             self.prop(stack, "depth", depth.to_string());
         }
         // iOS 26 starts the navigation bar at the top safe-area inset.
-        let lift = if b.glass.is_some() {
+        let lift = if b.glass.is_some() || bar_hidden {
             0.0
         } else {
             self.screen.safe_area.y - self.nav_bar_top
@@ -351,12 +377,14 @@ impl Builder<'_> {
     fn screen(&mut self, content: &Value, env: &Env, path: &str, scope: Scope) -> ScreenParts {
         let outer_scope = std::mem::replace(&mut self.scope, scope);
         let appear_mark = self.appear.len();
+        let lists = self.list_tops.len();
         let disappear_mark = self.disappear.len();
         self.nav_title = None;
         self.nav_inline = None;
         self.toolbar.clear();
         self.search = None;
         self.back_hidden = false;
+        self.bars = BarOpts::default();
         let kids = self.build_arg(content, env, path);
         let parts = ScreenParts {
             kids,
@@ -365,9 +393,13 @@ impl Builder<'_> {
             toolbar: std::mem::take(&mut self.toolbar),
             search: self.search.take(),
             back_hidden: std::mem::take(&mut self.back_hidden),
+            bars: std::mem::take(&mut self.bars),
             appear_mark,
             disappear_mark,
         };
+        if parts.title.is_some() && !parts.inline && !self.compact_height {
+            self.lists_under_large_title(lists);
+        }
         self.scope = outer_scope;
         parts
     }
@@ -528,6 +560,13 @@ impl Builder<'_> {
         }
         for it in items {
             let mut e = bar_env.clone();
+            e.bar_side = match it.placement.as_str() {
+                "topBarLeading" | "navigationBarLeading" | "cancellationAction" | "navigation" => {
+                    BarSide::Leading
+                }
+                "principal" => BarSide::Middle,
+                _ => BarSide::Trailing,
+            };
             if it.placement == "confirmationAction" {
                 e.font.weight = Some(600.0);
             }
@@ -674,8 +713,9 @@ impl Builder<'_> {
     }
 
     /// The search field of `.searchable`: the bound text (or the prompt), editable.
-    fn search_field(&mut self, search: &Search, env: &Env, p: &str) -> NodeId {
-        let sm = self.bar().search;
+    fn search_field(&mut self, search: &Search, env: &Env, p: &str, large: bool) -> NodeId {
+        let b = self.bar();
+        let sm = b.search;
         let prompt = search.prompt.as_str();
         let secondary = Fill::Color(env.color("secondaryLabel"));
         let e = Self::symbol_env(env, sm.icon_size, Some(500.0));
@@ -740,13 +780,19 @@ impl Builder<'_> {
             "SearchFieldBackground",
         );
         self.prop(field, "prompt", quote(prompt));
-        let padded = self.padded(field, sm.insets);
+        let mut insets = sm.insets;
+        if !large && b.glass.is_none() {
+            // Under an inline title the field is lower in the same height.
+            insets.top += 14.0 / 3.0;
+            insets.bottom -= 14.0 / 3.0;
+        }
+        let padded = self.padded(field, insets);
         let mut node = ViewNode::new(id.clone(), "SearchField", Kind::Passthrough, Draw::None);
         node.children.push(padded);
         node.props.push(("text".to_owned(), quote(&value)));
         let node = self.push(node);
         if let Some(b) = &search.binding {
-            self.register_field(&id, b.clone(), env, false);
+            self.register_field(&id, (b.clone(), None), env, false);
             self.make_tappable(node, Action::Focus(id.clone()));
         }
         node
@@ -805,8 +851,12 @@ impl Builder<'_> {
                     (n.id.ends_with("/group") || n.id.contains("/glassGroup"))
                         && !n.children.iter().any(|c| has_spacer(self, c))
                 });
+            // A group with its own spacers fills the bar.
+            let spread = (kids.first().and_then(|&k| self.tree.get(k)))
+                .is_some_and(|n| n.children.iter().any(|c| has_spacer(self, c)));
             let last = self.spacer(&format!("{p}/bottom/trail"));
-            if single_group {
+            if spread {
+            } else if single_group {
                 kids.push(last);
             } else {
                 let first = self.spacer(&format!("{p}/bottom/lead"));
@@ -822,9 +872,15 @@ impl Builder<'_> {
             }
             _ => (0.0, VAlign::Center),
         };
+        // iOS 18: the items are centred a little under the middle of the bar.
+        let drop = if b.glass.is_some() || self.compact_height {
+            0.0
+        } else {
+            14.0 / 3.0
+        };
         let row = self.padded(
             row,
-            Insets::new(top, b.bar_item_margin, 0.0, b.bar_item_margin),
+            Insets::new(top + drop, b.bar_item_margin, 0.0, b.bar_item_margin),
         );
         let row = self.wrap(
             row,
@@ -1031,6 +1087,8 @@ impl Builder<'_> {
         let index = index.min(items.len().saturating_sub(1));
         // Every tab is built so that its state lives on; only the selected one is shown, and
         // the others present nothing and run no `onAppear`.
+        let outer_bars = std::mem::take(&mut self.bars);
+        let mut shown_bars = BarOpts::default();
         let mut content = Vec::new();
         let mut tab_env = env.clone();
         tab_env.above_tab_bar = !env.page_tabs;
@@ -1038,7 +1096,9 @@ impl Builder<'_> {
             let c = it.content.clone();
             let path = it.path.clone();
             if i == index {
+                self.bars = BarOpts::default();
                 content = self.build_arg(&c, &tab_env, &path);
+                shown_bars = std::mem::take(&mut self.bars);
             } else {
                 // Its nodes are dropped: only its state matters.
                 let mark = self.tree.nodes.len();
@@ -1049,6 +1109,8 @@ impl Builder<'_> {
                 self.deferred.retain(|d| d.node < mark);
             }
         }
+        // The bars of the screen in the tab other than the tab bar are not this view's.
+        self.bars = outer_bars;
         let content = match self
             .vstack_or_single(&format!("{p}/selected"), content)
             .first()
@@ -1067,8 +1129,19 @@ impl Builder<'_> {
         } else if env.page_tabs {
             let dots = self.page_dots(items.len(), index, env, p);
             self.overlaid(filled, dots, Alignment::new(HAlign::Center, VAlign::Bottom))
+        } else if shown_bars.tab.hidden == Some(true) {
+            self.vstack(p, vec![filled], Some(0.0), HAlign::Center)
         } else {
-            let mut bar = self.tab_bar(&items, index, binding.as_ref(), env, p);
+            let mut bar_env = env.clone();
+            if let Some(s) = shown_bars.tab.scheme {
+                bar_env.scheme = s;
+            }
+            let mut bar = self.tab_bar(&items, index, binding.as_ref(), &bar_env, p);
+            if let Some(fill) = shown_bars.tab.background()
+                && self.bar().glass.is_none()
+            {
+                bar = self.behind_extended(bar, fill, Edges::BOTTOM, "ToolbarBackground");
+            }
             if self.bar().glass.is_some() {
                 // The floating tab bar shows the screen's background around it.
                 let fill = self

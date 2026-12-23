@@ -1,0 +1,512 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(import Charts @2:1)
+(struct Split @6:1
+  (: Identifiable)
+  (let @7:5 id : Int)
+  (let @8:5 paceSeconds : Int)
+  (let @9:5 heartRate : Int)
+  (let @10:5 elevationGain : Int)
+  (var @12:5 paceText : String
+    (get (call String (format: "%d:%02d") (/ paceSeconds 60) (% paceSeconds 60)))))
+(struct HeartZone @15:1
+  (: Identifiable)
+  (var @16:5 id : Int (get number))
+  (let @17:5 number : Int)
+  (let @18:5 name : String)
+  (let @19:5 minutes : Double)
+  (let @20:5 color : Color))
+(struct RunWorkout @23:1
+  (let @24:5 title : String)
+  (let @25:5 date : Date)
+  (let @26:5 distanceKm : Double)
+  (let @27:5 duration : Duration)
+  (let @28:5 calories : Int)
+  (let @29:5 cadence : Int)
+  (let @30:5 splits : [Split])
+  (let @31:5 zones : [HeartZone])
+  (var @33:5 averagePace : Int
+    (get
+      (?:
+        (. splits isEmpty)
+        0
+        (/ (call (. (call (. splits map) \.paceSeconds) reduce) 0 +) (. splits count)))))
+  (var @34:5 fastest : Split?
+    (get (call (. splits min) (trailing (closure (< (. $0 paceSeconds) (. $1 paceSeconds)))))))
+  (var @35:5 averageHeartRate : Int
+    (get
+      (?:
+        (. splits isEmpty)
+        0
+        (/ (call (. (call (. splits map) \.heartRate) reduce) 0 +) (. splits count)))))
+  (let @37:5 static sample : RunWorkout =
+    (call
+      (closure
+        (let @38:9 paces = (array 338 331 327 335 342 329 324 333 340 318))
+        (let @39:9 hr = (array 142 151 156 158 160 161 163 164 166 172))
+        (let @40:9 gain = (array 4 12 2 18 22 3 1 9 14 0))
+        (let @41:9 splits =
+          (call
+            (. (. paces indices) map)
+            (trailing
+              (closure
+                (call Split
+                  (id: (+ $0 1))
+                  (paceSeconds: (subscript paces $0))
+                  (heartRate: (subscript hr $0))
+                  (elevationGain: (subscript gain $0)))))))
+        (return
+          (call RunWorkout
+            (title: "Sunday Long Run")
+            (date:
+              (?? (call (. (. Calendar current) date) (byAdding: .day) (value: (prefix- 1)) (to: .now)) .now))
+            (distanceKm: 10.02)
+            (duration: (call .seconds (call (. paces reduce) 0 +)))
+            (calories: 712)
+            (cadence: 172)
+            (splits: splits)
+            (zones:
+              (array
+                (call HeartZone (number: 1) (name: "Recovery") (minutes: 3.5) (color: .gray))
+                (call HeartZone (number: 2) (name: "Endurance") (minutes: 11.2) (color: .blue))
+                (call HeartZone (number: 3) (name: "Tempo") (minutes: 25.8) (color: .green))
+                (call HeartZone (number: 4) (name: "Threshold") (minutes: 13.4) (color: .orange))
+                (call HeartZone (number: 5) (name: "Max") (minutes: 2.0) (color: .red))))))))))
+(enum SplitMetric @61:1
+  (: String CaseIterable Identifiable)
+  (case @62:5 (pace = "Pace") (heartRate = "Heart Rate"))
+  (var @63:5 id : Self (get self)))
+(struct RunSplits @68:1
+  (: View)
+  (let @69:5 private run = (. RunWorkout sample))
+  (var @70:5 @State private metric : SplitMetric = .pace)
+  (var @71:5 @State private selectedKm : Int?)
+  (var @73:5 private selectedSplit : Split?
+    (get
+      (call
+        (. selectedKm flatMap)
+        (trailing
+          (closure (params (km)) (call (. (. run splits) first) (trailing (closure (== (. $0 id) km)))))))))
+  (var @75:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call ScrollView
+                          (trailing
+                            (closure
+                              (call
+                                (.
+                                  (call VStack
+                                    (alignment: .leading)
+                                    (spacing: 20)
+                                    (trailing (closure header statsGrid splitsChart zonesCard splitsTable)))
+                                  padding)))))
+                        navigationTitle)
+                      (. run title))
+                    navigationBarTitleDisplayMode)
+                  .inline)
+                toolbar)
+              (trailing
+                (closure
+                  (call ShareLink
+                    (item:
+                      (str
+                        (\ (. run title))
+                        ": "
+                        (\ (call (. (. run distanceKm) formatted) (call (. .number precision) (call .fractionLength 2))))
+                        " km at "
+                        (\ (call format (pace: (. run averagePace))))
+                        "/km")))))))))))
+  (var @95:5 private header : some View
+    (get
+      (call VStack
+        (alignment: .leading)
+        (spacing: 4)
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call Text
+                      (. run date)
+                      (format:
+                        (call (. (call (. (call (. (call (. (call (. .dateTime weekday) .wide) month)) day)) hour)) minute))))
+                    font)
+                  .subheadline)
+                foregroundStyle)
+              .secondary)
+            (call
+              (.
+                (call
+                  (.
+                    (call HStack
+                      (alignment: .firstTextBaseline)
+                      (spacing: 4)
+                      (trailing
+                        (closure
+                          (call
+                            (.
+                              (call Text (. run distanceKm) (format: (call (. .number precision) (call .fractionLength 2))))
+                              font)
+                            (call (. (call .system (size: 64) (weight: .heavy) (design: .rounded)) italic)))
+                          (call (. (call (. (call Text "KM") font) (call (. .title2 bold))) foregroundStyle) .secondary))))
+                    foregroundStyle)
+                  (call LinearGradient (colors: (array .yellow .orange)) (startPoint: .leading) (endPoint: .trailing)))
+                accessibilityElement)
+              (children: .combine)))))))
+  (var @110:5 private statsGrid : some View
+    (get
+      (call Grid
+        (alignment: .leading)
+        (horizontalSpacing: 20)
+        (verticalSpacing: 16)
+        (trailing
+          (closure
+            (call GridRow
+              (trailing
+                (closure
+                  (call stat "Time" (call (. (. run duration) formatted) (call .time (pattern: .hourMinuteSecond))))
+                  (call stat "Avg Pace" (+ (call format (pace: (. run averagePace))) " /km"))
+                  (call stat "Avg HR" (str (\ (. run averageHeartRate)) " bpm")))))
+            (call GridRow
+              (trailing
+                (closure
+                  (call stat "Calories" (str (\ (. run calories))))
+                  (call stat "Cadence" (str (\ (. run cadence)) " spm"))
+                  (call stat "Elevation"
+                    (str (\ (call (. (call (. (. run splits) map) \.elevationGain) reduce) 0 +)) " m"))))))))))
+  (var @125:5 private splitsChart : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call VStack
+                (alignment: .leading)
+                (spacing: 12)
+                (trailing
+                  (closure
+                    (call
+                      (.
+                        (call Picker "Metric"
+                          (selection: $metric)
+                          (trailing
+                            (closure
+                              (call ForEach
+                                (. SplitMetric allCases)
+                                (trailing (closure (call (. (call Text (. $0 rawValue)) tag) $0)))))))
+                        pickerStyle)
+                      .segmented)
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call Text
+                              (??
+                                (call
+                                  (. selectedSplit map)
+                                  (trailing
+                                    (closure
+                                      (str "KM "
+                                        (\ (. $0 id))
+                                        ": "
+                                        (\ (call format (pace: (. $0 paceSeconds))))
+                                        " /km · "
+                                        (\ (. $0 heartRate))
+                                        " bpm"))))
+                                "Tap or drag to inspect a split"))
+                            font)
+                          (call (. .caption monospacedDigit)))
+                        foregroundStyle)
+                      .secondary)
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call
+                                              (.
+                                                (call Chart
+                                                  (trailing
+                                                    (closure
+                                                      (call ForEach
+                                                        (. run splits)
+                                                        (trailing
+                                                          (closure
+                                                            (params (split))
+                                                            (switch @138:21 metric
+                                                              (case
+                                                                (.pace)
+                                                                (do
+                                                                  (call
+                                                                    (.
+                                                                      (call
+                                                                        (.
+                                                                          (call BarMark
+                                                                            (x: (call .value "KM" (. split id)))
+                                                                            (yStart: (call .value "Base" 300))
+                                                                            (yEnd: (call .value "Pace" (. split paceSeconds)))
+                                                                            (width: (call .ratio 0.7)))
+                                                                          foregroundStyle)
+                                                                        (?:
+                                                                          (== (. split id) (. (? (. run fastest)) id))
+                                                                          (. Color orange)
+                                                                          (call
+                                                                            (. (. Color yellow) opacity)
+                                                                            (?: (|| (== selectedKm nil) (== selectedKm (. split id))) 0.9 0.4))))
+                                                                      cornerRadius)
+                                                                    4)))
+                                                              (case
+                                                                (.heartRate)
+                                                                (do
+                                                                  (call
+                                                                    (.
+                                                                      (call
+                                                                        (.
+                                                                          (call
+                                                                            (.
+                                                                              (call LineMark (x: (call .value "KM" (. split id))) (y: (call .value "BPM" (. split heartRate))))
+                                                                              foregroundStyle)
+                                                                            .red)
+                                                                          interpolationMethod)
+                                                                        .monotone)
+                                                                      symbol)
+                                                                    .circle)))))))
+                                                      (if @150:17
+                                                        (cond (== metric .pace))
+                                                        (then
+                                                          (call
+                                                            (.
+                                                              (call
+                                                                (.
+                                                                  (call
+                                                                    (. (call RuleMark (y: (call .value "Average" (. run averagePace)))) foregroundStyle)
+                                                                    (. Color secondary))
+                                                                  lineStyle)
+                                                                (call StrokeStyle (lineWidth: 1) (dash: (array 4 4))))
+                                                              annotation)
+                                                            (position: .top)
+                                                            (alignment: .trailing)
+                                                            (trailing
+                                                              (closure
+                                                                (call
+                                                                  (.
+                                                                    (call (. (call Text (str "avg " (\ (call format (pace: (. run averagePace)))))) font) .caption2)
+                                                                    foregroundStyle)
+                                                                  .secondary)))))))))
+                                                chartYScale)
+                                              (domain: (?: (== metric .pace) (... 300 350) (... 130 180))))
+                                            chartYAxis)
+                                          (trailing
+                                            (closure
+                                              (call AxisMarks
+                                                (position: .leading)
+                                                (trailing
+                                                  (closure
+                                                    (params (value))
+                                                    (call AxisGridLine)
+                                                    (call AxisValueLabel
+                                                      (trailing
+                                                        (closure
+                                                          (if @164:25
+                                                            (cond (let? v = (call (. value as) (. Int self))))
+                                                            (then (call Text (?: (== metric .pace) (call format (pace: v)) (str (\ v)))))))))))))))
+                                        chartXAxis)
+                                      (trailing (closure (call AxisMarks (values: (call Array (... 1 (. (. run splits) count))))))))
+                                    chartXSelection)
+                                  (value: $selectedKm))
+                                frame)
+                              (height: 220))
+                            animation)
+                          .easeInOut
+                          (value: metric))
+                        accessibilityLabel)
+                      (str (\ (. metric rawValue)) " per kilometre chart")))))
+              padding))
+          background)
+        (call Color .secondarySystemBackground)
+        (in: (call RoundedRectangle (cornerRadius: 20))))))
+  (var @180:5 private zonesCard : some View
+    (get
+      (let @181:9 total = (call (. (. run zones) reduce) 0 (trailing (closure (+ $0 (. $1 minutes))))))
+      (return
+        (call
+          (.
+            (call
+              (.
+                (call VStack
+                  (alignment: .leading)
+                  (spacing: 10)
+                  (trailing
+                    (closure
+                      (call (. (call Text "Heart rate zones") font) .headline)
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call GeometryReader
+                                    (trailing
+                                      (closure
+                                        (params (proxy))
+                                        (call HStack
+                                          (spacing: 2)
+                                          (trailing
+                                            (closure
+                                              (call ForEach
+                                                (. run zones)
+                                                (trailing
+                                                  (closure
+                                                    (params (zone))
+                                                    (call
+                                                      (. (. zone color) frame)
+                                                      (width: (call max 0 (- (/ (* (. (. proxy size) width) (. zone minutes)) total) 2)))))))))))))
+                                  frame)
+                                (height: 14))
+                              clipShape)
+                            (call Capsule))
+                          accessibilityHidden)
+                        true)
+                      (call ForEach
+                        (. run zones)
+                        (trailing
+                          (closure
+                            (params (zone))
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call HStack
+                                      (trailing
+                                        (closure
+                                          (call (. (call (. (call Circle) fill) (. zone color)) frame) (width: 10) (height: 10))
+                                          (call Text (str "Zone " (\ (. zone number)) " · " (\ (. zone name))))
+                                          (call Spacer)
+                                          (call
+                                            (.
+                                              (call
+                                                (. (call Text (str (\ (call Int (call (. (. zone minutes) rounded)))) " min")) monospacedDigit))
+                                              foregroundStyle)
+                                            .secondary))))
+                                    font)
+                                  .subheadline)
+                                accessibilityElement)
+                              (children: .combine))))))))
+                padding))
+            background)
+          (call Color .secondarySystemBackground)
+          (in: (call RoundedRectangle (cornerRadius: 20)))))))
+  (var @209:5 private splitsTable : some View
+    (get
+      (call VStack
+        (spacing: 0)
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call HStack
+                          (trailing
+                            (closure
+                              (call (. (call Text "KM") frame) (width: 36) (alignment: .leading))
+                              (call (. (call Text "Pace") frame) (maxWidth: .infinity) (alignment: .leading))
+                              (call (. (call Text "HR") frame) (width: 50) (alignment: .trailing))
+                              (call (. (call Text "Elev") frame) (width: 50) (alignment: .trailing)))))
+                        font)
+                      (call (. .caption bold)))
+                    foregroundStyle)
+                  .secondary)
+                padding)
+              .bottom
+              8)
+            (call ForEach
+              (. run splits)
+              (trailing
+                (closure
+                  (params (split))
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call HStack
+                                    (trailing
+                                      (closure
+                                        (call (. (call Text (str (\ (. split id)))) frame) (width: 36) (alignment: .leading))
+                                        (call
+                                          (.
+                                            (call HStack
+                                              (spacing: 6)
+                                              (trailing
+                                                (closure
+                                                  (call Text (. split paceText))
+                                                  (if @225:25
+                                                    (cond (== (. split id) (. (? (. run fastest)) id)))
+                                                    (then
+                                                      (call
+                                                        (. (call (. (call Image (systemName: "bolt.fill")) foregroundStyle) .orange) accessibilityLabel)
+                                                        "Fastest"))))))
+                                            frame)
+                                          (maxWidth: .infinity)
+                                          (alignment: .leading))
+                                        (call (. (call Text (str (\ (. split heartRate)))) frame) (width: 50) (alignment: .trailing))
+                                        (call
+                                          (. (call Text (str "+" (\ (. split elevationGain)))) frame)
+                                          (width: 50)
+                                          (alignment: .trailing)))))
+                                  font)
+                                (call (. .subheadline monospacedDigit)))
+                              padding)
+                            .vertical
+                            8)
+                          background)
+                        (?: (== selectedKm (. split id)) (call (. (. Color yellow) opacity) 0.15) .clear))
+                      accessibilityElement)
+                    (children: .combine))
+                  (call Divider)))))))))
+  (func stat @242:5 private
+    (params (_ title : String) (_ value : String))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call VStack
+            (alignment: .leading)
+            (spacing: 2)
+            (trailing
+              (closure
+                (call (. (call Text value) font) (call (. (call (. .title3 bold)) monospacedDigit)))
+                (call (. (call (. (call Text title) font) .caption) foregroundStyle) .secondary))))
+          accessibilityElement)
+        (children: .combine))))
+  (func format @250:5 private
+    (params (pace : Int))
+    ->
+    String
+    (body (call String (format: "%d:%02d") (/ pace 60) (% pace 60)))))
+(#Preview (trailing (closure (call (. (call RunSplits) preferredColorScheme) .dark))))

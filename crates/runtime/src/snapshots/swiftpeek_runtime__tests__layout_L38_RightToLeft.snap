@@ -34,18 +34,16 @@ RightToLeftView @ 0 20 375×647
                                   Text("مرحبا") #hello @ 277 172.5 36×20.5
                                   Spacer @ 97 182.5 172×0
                                   Text("١٬٢٣٤٫٥") #number @ 32 172.5 57×20.5
-                            .padding @ 16 204 343×0.5
-                              Divider @ 16 204 327×0.5
+                            Divider @ 16 204 297×0.5
                           .overlay @ 16 204.5 343×44
                             Row @ 16 204.5 343×44
                               .padding @ 16 205.5 343×42.5
                                 Toggle(isOn: true) #toggle @ 32 211 311×31
                                   HStack @ 32 211 311×31
                                     Text("تشغيل") @ 295.5 216.5 47.5×20.5
-                                    Spacer @ 91 226.5 196.5×0
+                                    Spacer @ 83 226.5 212.5×0
                                     Switch @ 32 211 51×31
-                            .padding @ 16 248 343×0.5
-                              Divider @ 16 248 327×0.5
+                            Divider @ 16 248 327×0.5
                           .overlay @ 16 248.5 343×44
                             Row @ 16 248.5 343×44
                               .padding @ 16 251 343×39
@@ -53,8 +51,7 @@ RightToLeftView @ 0 20 375×647
                                   HStack @ 32 255 311×31
                                     .frame @ 32 255 311×31
                                       SliderTrack @ 32 255 311×31
-                            .padding @ 16 292 343×0.5
-                              Divider @ 16 292 327×0.5
+                            Divider @ 16 292 327×0.5
                           .overlay @ 16 292.5 343×44
                             Row @ 16 292.5 343×44
                               .padding @ 16 308.5 343×12
@@ -63,8 +60,7 @@ RightToLeftView @ 0 20 375×647
                                     VStack @ 32 312.5 311×4
                                       .frame @ 32 312.5 311×4
                                         ProgressBar @ 32 312.5 311×4
-                            .padding @ 16 336 343×0.5
-                              Divider @ 16 336 327×0.5
+                            Divider @ 16 336 327×0.5
                           Row @ 16 336.5 343×44
                             .padding @ 16 337.5 343×42.5
                               NavigationLink #link @ 32 348.5 311×20.5
@@ -83,8 +79,7 @@ RightToLeftView @ 0 20 375×647
                                 HStack [ltr] @ 312.5 427.5 30.5×20.5
                                   Text("A") #ltr-a @ 312.5 427.5 11.5×20.5
                                   Text("B") #ltr-b @ 332 427.5 11×20.5
-                            .padding @ 16 459 343×0.5
-                              Divider @ 16 459 327×0.5
+                            Divider @ 16 459 327×0.5
                           Row @ 16 459.5 343×44
                             .padding @ 236.5 460.5 122.5×42.5
                               .padding(0, 30, 0, 0) #padded @ 252.5 471.5 90.5×20.5

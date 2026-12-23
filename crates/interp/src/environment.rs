@@ -142,6 +142,12 @@ impl Interp {
                     "leftToRight"
                 },
             ),
+            "widgetFamily" => native("WidgetFamily", "systemMedium"),
+            "widgetRenderingMode" => native("WidgetRenderingMode", "fullColor"),
+            "showsWidgetContainerBackground" => Value::Bool(true),
+            "showsWidgetLabel" | "isActivityFullscreen" | "isActivityUpdateReduced" => {
+                Value::Bool(false)
+            }
             "scenePhase" => native("ScenePhase", "active"),
             "locale" => native("Locale", "current"),
             "calendar" => native("Calendar", "current"),

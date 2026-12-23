@@ -391,7 +391,7 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 | `caption2` | text | 22.67 610.33 121×34.67 | 19 610.33 121.67×34.67 | 3.67 | 0 | -0.67 | 0 |
 | `fixed` | text | 22.67 653 79.67×20.33 | 19 653 81.67×20.33 | 3.67 | 0 | -2 | 0 |
 
-- Accepted (`symbol`): placed in a stack centred on its Inter text widths (see large-title)
+- Accepted (`symbol`): placed in a stack centred on its text widths, which still differ from SF Pro's by 1-2 % in Inter
 
 #### layout/L36_DynamicType.swift #1
 

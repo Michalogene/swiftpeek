@@ -724,6 +724,7 @@ impl Program {
             locals: BTreeMap::new(),
             scoped_names: BTreeSet::new(),
             alias_files: BTreeMap::new(),
+            compositions: BTreeMap::new(),
             files,
         };
         let parsed: Vec<Arc<ParsedFile>> = b.files.iter().map(|f| Arc::clone(&f.parsed)).collect();
@@ -758,7 +759,7 @@ impl Program {
 }
 
 /// The interpreter prelude: several files, so that they are parsed in parallel.
-const PRELUDE: [(&str, &str); 17] = [
+const PRELUDE: [(&str, &str); 21] = [
     ("<prelude>/coredata", include_str!("prelude/coredata.swift")),
     ("<prelude>/core", include_str!("prelude/core.swift")),
     ("<prelude>/coding", include_str!("prelude/coding.swift")),
@@ -789,6 +790,10 @@ const PRELUDE: [(&str, &str); 17] = [
     ("<prelude>/drawing", include_str!("prelude/drawing.swift")),
     ("<prelude>/graphics", include_str!("prelude/graphics.swift")),
     ("<prelude>/devices", include_str!("prelude/devices.swift")),
+    ("<prelude>/location", include_str!("prelude/location.swift")),
+    ("<prelude>/imaging", include_str!("prelude/imaging.swift")),
+    ("<prelude>/packages", include_str!("prelude/packages.swift")),
+    ("<prelude>/widgets", include_str!("prelude/widgets.swift")),
     ("<prelude>/regex", include_str!("prelude/regex.swift")),
     ("<prelude>/uikit", include_str!("prelude/uikit.swift")),
 ];
@@ -939,6 +944,8 @@ struct Build {
     locals: BTreeMap<(FileId, u32), Str>,
     scoped_names: BTreeSet<Str>,
     alias_files: BTreeMap<Str, (FileId, bool)>,
+    /// Protocols of the aliases of a composition (`typealias StoryView = Story & View`).
+    compositions: BTreeMap<Str, Vec<Str>>,
     types: BTreeMap<Str, TypeBuilder>,
     funcs: BTreeMap<Str, Vec<Rc<FuncDef>>>,
     vars: BTreeMap<Str, Rc<GlobalVar>>,
@@ -1049,6 +1056,13 @@ impl Build {
                 }
                 self.alias_files
                     .insert(Rc::clone(&name), (file, is_private(decl)));
+                if let ast::TypeKind::Composition(parts) = &a.ty.kind {
+                    let parts = parts.iter().filter_map(ast::Type::dotted_name);
+                    self.compositions.insert(
+                        Rc::clone(&name),
+                        parts.map(|p| Str::from(p.as_str())).collect(),
+                    );
+                }
                 self.aliases.insert(name, Ty::from_ast(&a.ty));
             }
             DeclKind::IfConfig(config) => {
@@ -1700,9 +1714,16 @@ impl Build {
 
         let conformances = self.conformances(b, superclass.as_ref(), done);
         // A shape is a view too (it fills itself with the foreground style).
-        let is_view = conformances
-            .iter()
-            .any(|c| matches!(&**c, "View" | "Shape" | "InsettableShape"));
+        let is_view = conformances.iter().any(|c| {
+            matches!(
+                &**c,
+                "View"
+                    | "Shape"
+                    | "InsettableShape"
+                    | "UIViewRepresentable"
+                    | "UIViewControllerRepresentable"
+            )
+        });
         let raw_type = if b.kind == TypeDeclKind::Enum {
             b.inherits
                 .iter()
@@ -1861,6 +1882,10 @@ impl Build {
                 }
             } else {
                 out.push(Rc::clone(&resolved));
+                // `struct Intro: StoryView` with `typealias StoryView = Story & View`.
+                for part in self.compositions.get(&resolved).into_iter().flatten() {
+                    queue.push((Rc::clone(part), None, file));
+                }
                 for a in api.ancestors(&resolved).into_iter().skip(1) {
                     queue.push((Rc::from(a), None, file));
                 }

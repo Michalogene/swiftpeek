@@ -246,9 +246,9 @@ fn unsupported_apis_degrade_with_located_diagnostics() {
             list.iter()
                 .any(|x| x["code"] == code && x["range"]["start"]["line"] == line)
         };
-        // UIKit is partial since Stage 19b (ADR-0033).
+        // UIKit is partial since Stage 19b (ADR-0033), MapKit since Stage 20a.
         assert!(has("import.partial", 2), "{d}");
-        assert!(has("import.unsupported", 3), "{d}");
+        assert!(has("import.partial", 3), "{d}");
         assert!(has("runtime.stubbed", 35), "{d}");
         assert!(has("asset.missing", 24), "{d}");
         let asset = list.iter().find(|x| x["code"] == "asset.missing").unwrap();
@@ -420,7 +420,7 @@ fn degradation_fixture() {
         };
         for (code, line) in [
             ("import.partial", 2),
-            ("import.unsupported", 3),
+            ("import.partial", 3),
             ("import.partial", 4),
             ("import.partial", 6),
             ("runtime.fault", 27),

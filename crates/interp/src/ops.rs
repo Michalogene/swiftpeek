@@ -16,6 +16,7 @@ use crate::value::{Str, Value, values_equal};
 pub(crate) fn ty_of_value(v: &Value) -> Option<Ty> {
     Some(match v {
         Value::Int(_) => Ty::named("Int"),
+        Value::UInt(_) => Ty::named("UInt64"),
         Value::Double(_) => Ty::named("Double"),
         Value::Str(_) => Ty::named("String"),
         Value::Bool(_) => Ty::named("Bool"),
@@ -63,6 +64,11 @@ pub(crate) fn coerce(v: Value, ty: &Ty) -> Value {
     }
     match (v, ty.unwrap_optional()) {
         (Value::Int(i), t) if t.is_float() => Value::Double(to_f64(i)),
+        (v @ (Value::Int(_) | Value::UInt(_)), Ty::Named { name, .. })
+            if int_width(name).is_some() =>
+        {
+            fit_int(&v, name).unwrap_or(v)
+        }
         (Value::Int(i), _) => Value::decimal(Dec::from_int(i)),
         (Value::Double(d), _) => Value::decimal(Dec::from_f64(d).unwrap_or(Dec::ZERO)),
         (Value::Array(a), Ty::Array(elem)) => {
@@ -84,6 +90,14 @@ pub(crate) fn coerce(v: Value, ty: &Ty) -> Value {
 /// Whether [`coerce`] would change `v` for `ty` (cheap check that avoids copying collections).
 fn needs_coercion(v: &Value, ty: &Ty) -> bool {
     match (v, ty.unwrap_optional()) {
+        (Value::Int(i), Ty::Named { name, .. })
+            if int_width(name).is_some_and(|(bits, signed)| !fits(*i, bits, signed)) =>
+        {
+            true
+        }
+        (Value::UInt(_), Ty::Named { name, .. }) => {
+            int_width(name).is_some_and(|w| w != (64, false))
+        }
         (Value::Int(_), t) => t.is_float() || is_decimal(t),
         (Value::Double(_), t) => is_decimal(t),
         (Value::Array(a), Ty::Array(elem)) => a.iter().any(|v| needs_coercion(v, elem)),
@@ -97,6 +111,109 @@ fn needs_coercion(v: &Value, ty: &Ty) -> bool {
     }
 }
 
+/// Bits and signedness of a fixed-width integer type, except `Int` and `Int64`, the width of
+/// [`Value::Int`].
+fn int_width(name: &str) -> Option<(u32, bool)> {
+    Some(match name {
+        "UInt" | "UInt64" => (64, false),
+        "UInt32" => (32, false),
+        "UInt16" => (16, false),
+        "UInt8" => (8, false),
+        "Int32" => (32, true),
+        "Int16" => (16, true),
+        "Int8" => (8, true),
+        _ => return None,
+    })
+}
+
+fn fits(i: i64, bits: u32, signed: bool) -> bool {
+    match (bits, signed) {
+        (64, false) => i >= 0,
+        (b, false) => i >= 0 && i < 1 << b,
+        (b, true) => i >= -(1 << (b - 1)) && i < 1 << (b - 1),
+    }
+}
+
+/// The low bits of an integer as a value of the type `name`: values do not carry their width,
+/// so the result of a wrapping operation takes it where it is stored (`hash: UInt32`).
+pub(crate) fn fit_int(v: &Value, name: &str) -> Option<Value> {
+    let raw = bits(v)?;
+    let Some((width, signed)) = int_width(name) else {
+        return Some(Value::Int(raw.cast_signed()));
+    };
+    if width == 64 {
+        return Some(unsigned(raw));
+    }
+    let low = (raw & ((1 << width) - 1)).cast_signed();
+    Some(Value::Int(if signed && low >= 1 << (width - 1) {
+        low - (1 << width)
+    } else {
+        low
+    }))
+}
+
+/// `T.max` of an integer type.
+pub(crate) fn int_max(name: &str) -> Value {
+    match int_width(name) {
+        None => Value::Int(i64::MAX),
+        Some((64, _)) => Value::UInt(u64::MAX),
+        Some((bits, signed)) => Value::Int((1 << (bits - u32::from(signed))) - 1),
+    }
+}
+
+/// `T.min` of an integer type.
+pub(crate) fn int_min(name: &str) -> Value {
+    Value::Int(match int_width(name) {
+        None => i64::MIN,
+        Some((_, false)) => 0,
+        Some((bits, true)) => -(1 << (bits - 1)),
+    })
+}
+
+/// The 64 bits of an integer.
+pub(crate) fn bits(v: &Value) -> Option<u64> {
+    match v {
+        Value::Int(i) => Some(i.cast_unsigned()),
+        Value::UInt(u) => Some(*u),
+        _ => None,
+    }
+}
+
+/// An unsigned integer: [`Value::Int`] while it fits.
+pub(crate) fn unsigned(u: u64) -> Value {
+    i64::try_from(u).map_or(Value::UInt(u), Value::Int)
+}
+
+/// Arithmetic with an integer above `Int64.max`: 64-bit unsigned, `None` on overflow or for
+/// other operands.
+fn unsigned_op(op: &BinaryOp, l: &Value, r: &Value) -> Option<Value> {
+    if !matches!(l, Value::UInt(_)) && !matches!(r, Value::UInt(_)) {
+        return None;
+    }
+    let (a, b) = (bits(l)?, bits(r)?);
+    // The amount of a shift is a small integer, never the wide operand.
+    let shift = u32::try_from(b).ok();
+    Some(unsigned(match op {
+        BinaryOp::Add => a.checked_add(b)?,
+        BinaryOp::Sub => a.checked_sub(b)?,
+        BinaryOp::Mul => a.checked_mul(b)?,
+        BinaryOp::Div => a.checked_div(b)?,
+        BinaryOp::Rem => a.checked_rem(b)?,
+        BinaryOp::BitAnd => a & b,
+        BinaryOp::BitOr => a | b,
+        BinaryOp::BitXor => a ^ b,
+        BinaryOp::Shl => shift.and_then(|s| a.checked_shl(s)).unwrap_or(0),
+        BinaryOp::Shr => shift.and_then(|s| a.checked_shr(s)).unwrap_or(0),
+        BinaryOp::Custom(name) => match name.as_str() {
+            "&+" => a.wrapping_add(b),
+            "&-" => a.wrapping_sub(b),
+            "&*" => a.wrapping_mul(b),
+            _ => return None,
+        },
+        _ => return None,
+    }))
+}
+
 fn is_decimal(t: &Ty) -> bool {
     matches!(t, Ty::Named { name, .. } if name == "Decimal" || name == "Foundation.Decimal")
 }
@@ -107,6 +224,7 @@ fn as_decimal(v: &Value) -> Option<Dec> {
         Value::Decimal(d) => Some(**d),
         Value::Int(i) => Some(Dec::from_int(*i)),
         Value::Double(d) => Dec::from_f64(*d),
+        Value::UInt(u) => u.to_string().parse().ok(),
         _ => None,
     }
 }
@@ -115,6 +233,8 @@ fn as_decimal(v: &Value) -> Option<Dec> {
 pub(crate) fn as_f64(v: &Value) -> Option<f64> {
     match v {
         Value::Int(i) => Some(to_f64(*i)),
+        #[allow(clippy::cast_precision_loss)]
+        Value::UInt(u) => Some(*u as f64),
         Value::Double(d) => Some(*d),
         Value::Decimal(d) => Some(d.to_f64()),
         _ => None,
@@ -155,6 +275,9 @@ pub(crate) fn size_category_rank(n: &crate::value::NativeValue) -> Option<usize>
 pub(crate) fn compare(a: &Value, b: &Value) -> Option<Ordering> {
     match (a, b) {
         (Value::Int(x), Value::Int(y)) => Some(x.cmp(y)),
+        (Value::UInt(x), Value::UInt(y)) => Some(x.cmp(y)),
+        (Value::UInt(_), Value::Int(_)) => Some(Ordering::Greater),
+        (Value::Int(_), Value::UInt(_)) => Some(Ordering::Less),
         (Value::Str(x), Value::Str(y)) => Some(x.cmp(y)),
         (Value::Bool(x), Value::Bool(y)) => Some(x.cmp(y)),
         (Value::Date(x), Value::Date(y)) => x.partial_cmp(y),
@@ -324,6 +447,9 @@ impl Interp {
                 format!("Arithmetic overflow in `{}`.", op.as_str()),
             )
         };
+        if let Some(v) = unsigned_op(op, &l, &r) {
+            return Ok(v);
+        }
         Ok(match op {
             BinaryOp::Eq => Value::Bool(self.equal(&l, &r, span, ctx)?),
             BinaryOp::Ne => Value::Bool(!self.equal(&l, &r, span, ctx)?),
@@ -653,9 +779,10 @@ impl Interp {
             }),
             ("-", Value::Double(d)) => Ok(Value::Double(-d)),
             ("-", Value::Decimal(d)) => Ok(Value::decimal(d.negated())),
-            ("+", Value::Int(_) | Value::Double(_) | Value::Decimal(_)) => Ok(v),
+            ("+", Value::Int(_) | Value::UInt(_) | Value::Double(_) | Value::Decimal(_)) => Ok(v),
             ("!", Value::Bool(b)) => Ok(Value::Bool(!b)),
             ("~", Value::Int(i)) => Ok(Value::Int(!i)),
+            ("~", Value::UInt(u)) => Ok(unsigned(!u)),
             ("..<" | "...", _) => Ok(Value::Range(Rc::new(crate::value::RangeValue {
                 lower: None,
                 upper: Some(v.clone()),

@@ -1,0 +1,16 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 11739  lines: 287
+nodes: 3821 (2539 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     5  enum MerchantCategory
+    24  struct CardSettings
+    35  struct PaymentCard
+    48  class CardControlsModel
+    86  struct CardControls
+   226  struct CardFace
+   285  #Preview
+diagnostics: none

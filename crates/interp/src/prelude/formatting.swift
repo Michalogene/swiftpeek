@@ -10,6 +10,10 @@ func NSLocalizedString(_ key: String, tableName: String? = nil, bundle: Any? = n
 extension String {
     typealias LocalizationValue = String
 
+    static func localizedStringWithFormat(_ format: String, _ arguments: Any...) -> String {
+        String(format: format, arguments: arguments)
+    }
+
     enum Encoding {
         case utf8, ascii, unicode, utf16, utf16BigEndian, utf16LittleEndian, utf32, isoLatin1, isoLatin2
         case windowsCP1252, macOSRoman, nonLossyASCII, shiftJIS
@@ -483,4 +487,146 @@ struct DateInterval: Hashable {
     var duration: TimeInterval { end.timeIntervalSince(start) }
     func contains(_ date: Date) -> Bool { date >= start && date <= end }
     func intersects(_ other: DateInterval) -> Bool { start <= other.end && other.start <= end }
+}
+
+// Format styles kept in a property (`Decimal.FormatStyle.Currency(code: "USD")`).
+
+typealias FloatingPointFormatStyle = NumberFormatStyle
+typealias IntegerFormatStyle = NumberFormatStyle
+extension Decimal { typealias FormatStyle = NumberFormatStyle }
+extension Date { typealias FormatStyle = DateFormatStyle }
+
+extension FormatStyle {
+    func format(_ value: Any) -> String { value.formatted(self) }
+}
+
+extension CharacterSet {
+    func contains(_ member: Any) -> Bool { "\(member)".trimmingCharacters(in: self).isEmpty }
+    mutating func formUnion(_ other: CharacterSet) { self = union(other) }
+    mutating func insert(charactersIn text: String) { self = union(CharacterSet(charactersIn: text)) }
+    mutating func remove(charactersIn text: String) { self = subtracting(CharacterSet(charactersIn: text)) }
+    mutating func invert() { self = inverted }
+}
+
+/// Reads numbers and words from the start of a string.
+class Scanner {
+    let string: String
+    var charactersToBeSkipped: CharacterSet? = .whitespacesAndNewlines
+    var caseSensitive = false
+    private var characters: [Character]
+    private var position = 0
+
+    init(string: String) {
+        self.string = string
+        self.characters = Array(string)
+    }
+
+    var isAtEnd: Bool {
+        skip()
+        return position >= characters.count
+    }
+    var currentIndex: String.Index {
+        get { string.index(string.startIndex, offsetBy: position) }
+        set { position = string.distance(from: string.startIndex, to: newValue) }
+    }
+    var scanLocation: Int {
+        get { position }
+        set { position = newValue }
+    }
+
+    private func skip() {
+        guard let skipped = charactersToBeSkipped else { return }
+        while position < characters.count && skipped.contains(characters[position]) { position += 1 }
+    }
+    private func take(while test: (Character) -> Bool) -> String? {
+        let start = position
+        while position < characters.count && test(characters[position]) { position += 1 }
+        return position > start ? String(characters[start..<position]) : nil
+    }
+    private func hexDigits() -> String? {
+        skip()
+        if position + 1 < characters.count && characters[position] == "0"
+            && (characters[position + 1] == "x" || characters[position + 1] == "X") {
+            position += 2
+        }
+        return take(while: { $0.isHexDigit })
+    }
+
+    func scanHexInt64(_ result: inout UInt64) -> Bool {
+        guard let digits = hexDigits(), let value = UInt64(digits, radix: 16) else { return false }
+        result = value
+        return true
+    }
+    func scanHexInt32(_ result: inout UInt32) -> Bool {
+        guard let digits = hexDigits(), let value = UInt32(digits, radix: 16) else { return false }
+        result = value
+        return true
+    }
+    func scanUInt64(representation: Any) -> UInt64? {
+        guard let digits = hexDigits() else { return nil }
+        return UInt64(digits, radix: 16)
+    }
+    func scanInt() -> Int? {
+        skip()
+        let start = position
+        if position < characters.count && "+-".contains(characters[position]) { position += 1 }
+        guard take(while: { $0.isNumber }) != nil else {
+            position = start
+            return nil
+        }
+        return Int(String(characters[start..<position]))
+    }
+    func scanDouble() -> Double? {
+        skip()
+        let start = position
+        if position < characters.count && "+-".contains(characters[position]) { position += 1 }
+        let whole = take(while: { $0.isNumber })
+        var fraction: String? = nil
+        if position < characters.count && characters[position] == "." {
+            position += 1
+            fraction = take(while: { $0.isNumber })
+        }
+        guard whole != nil || fraction != nil else {
+            position = start
+            return nil
+        }
+        return Double((whole ?? "0") + "." + (fraction ?? "0"))
+    }
+    func scanDecimal() -> Decimal? {
+        guard let number = scanDouble() else { return nil }
+        return Decimal(number)
+    }
+    func scanCharacter() -> Character? {
+        skip()
+        guard position < characters.count else { return nil }
+        position += 1
+        return characters[position - 1]
+    }
+    func scanString(_ text: String) -> String? {
+        skip()
+        let end = position + text.count
+        guard end <= characters.count, String(characters[position..<end]) == text else { return nil }
+        position = end
+        return text
+    }
+    func scanCharacters(from set: CharacterSet) -> String? {
+        skip()
+        return take(while: { set.contains($0) })
+    }
+    func scanUpToCharacters(from set: CharacterSet) -> String? {
+        skip()
+        return take(while: { !set.contains($0) })
+    }
+    func scanUpToString(_ text: String) -> String? {
+        skip()
+        let start = position
+        while position + text.count <= characters.count {
+            if String(characters[position..<(position + text.count)]) == text {
+                return position > start ? String(characters[start..<position]) : nil
+            }
+            position += 1
+        }
+        position = characters.count
+        return position > start ? String(characters[start..<position]) : nil
+    }
 }

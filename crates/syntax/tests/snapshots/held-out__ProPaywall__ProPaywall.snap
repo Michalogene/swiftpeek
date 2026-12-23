@@ -1,0 +1,16 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 10452  lines: 275
+nodes: 3752 (2479 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     5  struct SubscriptionPlan
+    36  struct ProFeature
+    43  let features
+    50  enum PurchaseState
+    56  struct ProPaywall
+   234  struct PlanRow
+   273  #Preview
+diagnostics: none

@@ -70,10 +70,18 @@ pub(crate) fn is_method(ty: &str, name: &str) -> bool {
         "Task" => matches!(name, "cancel" | "sleep" | "checkCancellation" | "detached"),
         "Bundle" => matches!(
             name,
-            "url" | "path" | "urls" | "object" | "localizedString" | "image"
+            "url" | "path" | "urls" | "object" | "localizedString" | "image" | "_fontNames"
         ),
         _ => false,
     }
+}
+
+/// `true` for the properties of `Calendar` that a program may set.
+pub(crate) fn is_calendar_setting(name: &str) -> bool {
+    matches!(
+        name,
+        "timeZone" | "locale" | "firstWeekday" | "minimumDaysInFirstWeek"
+    )
 }
 
 /// `true` if `v` (a `Date` or `UUID`) has the property `name`.
@@ -131,7 +139,12 @@ pub(crate) fn static_member(interp: &Interp, ty: &str, name: &str) -> Option<Val
         ("Date", "now") => Value::Date(interp.now()),
         ("Date", "distantPast") => Value::Date(-62_135_769_600.0),
         ("Date", "distantFuture") => Value::Date(64_092_211_200.0),
-        ("Calendar" | "Locale" | "TimeZone" | "Bundle", _) | ("DispatchQueue", "main") => {
+        ("DispatchQueue", "main") => Value::native(ty, name, None, Vec::new()),
+        // Not the types an `extension Bundle` names (`Bundle.main`, `Locale.current`): they are
+        // first looked for among its own static members.
+        ("Calendar" | "Locale" | "TimeZone" | "Bundle", _)
+            if !name.starts_with(char::is_uppercase) =>
+        {
             Value::native(ty, name, None, Vec::new())
         }
         ("Task", "isCancelled") => Value::Bool(interp.cancelled),
@@ -247,15 +260,73 @@ fn bundle(interp: &Interp, recv: Option<&Value>, member: &str, args: &Args) -> V
             Some("CFBundleShortVersionString") => Value::str("1.0"),
             Some("CFBundleVersion") => Value::str("1"),
             Some("CFBundleName" | "CFBundleDisplayName") => Value::str("Preview"),
-            _ => Value::Nil,
+            Some(key) => info_plist(interp)
+                .and_then(|d| d.get(&Value::str(key)).cloned())
+                .unwrap_or(Value::Nil),
+            None => Value::Nil,
         },
         "preferredLocalizations" | "localizations" => {
             Value::array(vec![Value::str(interp.config.locale.language())])
         }
-        "infoDictionary" => Value::Dict(Rc::new(crate::value::Dict {
-            entries: Vec::new(),
-        })),
+        "_fontFamilies" => {
+            let mut names: Vec<&str> = Vec::new();
+            for (family, _) in &interp.asset_symbols.fonts {
+                if !names.contains(&family.as_str()) {
+                    names.push(family);
+                }
+            }
+            Value::array(names.into_iter().map(Value::str).collect())
+        }
+        "_fontNames" => {
+            let family = first();
+            let fonts = interp.asset_symbols.fonts.iter();
+            Value::array(
+                fonts
+                    .filter(|(f, _)| Some(f) == family.as_ref())
+                    .map(|(_, name)| Value::str(name))
+                    .collect(),
+            )
+        }
+        "infoDictionary" | "localizedInfoDictionary" => {
+            Value::Dict(info_plist(interp).unwrap_or_else(|| {
+                Rc::new(crate::value::Dict {
+                    entries: Vec::new(),
+                })
+            }))
+        }
         _ => Value::Nil,
+    }
+}
+
+/// The modules of a QR code with the margin of one module Core Image leaves around it, row
+/// after row (`1` is black); empty when the message is too long.
+pub(crate) fn qr_code(message: &[u8], level: &str) -> String {
+    use qrcodegen::{QrCode, QrCodeEcc};
+    let level = match level {
+        "L" => QrCodeEcc::Low,
+        "Q" => QrCodeEcc::Quartile,
+        "H" => QrCodeEcc::High,
+        _ => QrCodeEcc::Medium,
+    };
+    let Ok(code) = QrCode::encode_binary(message, level) else {
+        return String::new();
+    };
+    let range = -1..=code.size();
+    let cells = range
+        .clone()
+        .flat_map(|y| range.clone().map(move |x| (x, y)));
+    cells
+        .map(|(x, y)| if code.get_module(x, y) { '1' } else { '0' })
+        .collect()
+}
+
+/// The `Info.plist` of the previewed target. The build settings it names (`$(GROUP_ID)`) are
+/// kept as written.
+fn info_plist(interp: &Interp) -> Option<Rc<crate::value::Dict>> {
+    let bytes = interp.resource(&format!("{BUNDLE_ROOT}/Info.plist"))?;
+    match crate::plist::parse(&bytes) {
+        Some(Value::Dict(d)) => Some(d),
+        _ => None,
     }
 }
 
@@ -589,6 +660,13 @@ pub(crate) fn call(
                     std::cmp::Ordering::Greater => "orderedDescending",
                 };
                 Value::native("ComparisonResult", case, None, Vec::new())
+            }
+            // Set on a copy: `calendar.timeZone = zone`.
+            _ if is_calendar_setting(method)
+                && let Some(Value::Native(n)) = recv
+                && let Some(v) = n.arg(method) =>
+            {
+                v.clone()
             }
             "firstWeekday" | "minimumDaysInFirstWeek" => Value::Int(1),
             "locale" => Value::native("Locale", "current", None, Vec::new()),
@@ -1184,8 +1262,16 @@ impl Interp {
         let mut chain: Vec<(String, Vec<(String, Value)>)> = Vec::new();
         let mut cur = Some(style.clone());
         while let Some(Value::Native(n)) = cur {
+            // `Decimal.FormatStyle.Currency(code:)`, `Date.FormatStyle()`.
+            let member = match (&*n.member, &*n.ty) {
+                ("init", "NumberFormatStyle") => "number",
+                ("init", ty) if ty.ends_with("Currency") => "currency",
+                ("init", ty) if ty.ends_with("Percent") => "percent",
+                ("init", "DateFormatStyle") => "dateTime",
+                (member, _) => member,
+            };
             chain.push((
-                n.member.to_string(),
+                member.to_owned(),
                 n.args
                     .iter()
                     .map(|(k, v)| (k.to_string(), v.clone()))
@@ -1262,8 +1348,9 @@ impl Interp {
                 _ => {}
             }
         }
+        let of_text = matches!(style, Value::Native(n) if &*n.ty == "DateStyle" || n.ty.ends_with(".DateStyle"));
         let x = as_f64(v);
-        if let Some(s) = self.special_style(v, &base, &base_args) {
+        if let Some(s) = self.special_style(v, &base, &base_args, of_text) {
             return s;
         }
         let plus = if opts.plus && x.is_some_and(|x| x > 0.0) {
@@ -1316,6 +1403,26 @@ impl Interp {
                 currency(locale, v, &code, &opts)
             }
             "dateTime" => match v {
+                Value::Date(t) if date_fields.is_empty() => {
+                    let style = |label: &str| {
+                        base_args
+                            .iter()
+                            .find(|(k, _)| k == label)
+                            .and_then(|(_, v)| match v {
+                                Value::Native(n) => Some(n.member.to_string()),
+                                _ => None,
+                            })
+                    };
+                    match (style("date"), style("time")) {
+                        (None, None) => format_fields(locale, *t, &date_fields),
+                        (d, h) => format_date_in(
+                            locale,
+                            *t,
+                            d.as_deref().filter(|s| *s != "omitted"),
+                            h.as_deref().filter(|s| *s != "omitted"),
+                        ),
+                    }
+                }
                 Value::Date(t) => format_fields(locale, *t, &date_fields),
                 other => format_number_default(locale, other),
             },
@@ -1412,6 +1519,11 @@ fn format_fields_en(t: f64, fields: &[(String, Option<String>)]) -> String {
         (false, false, false) => String::new(),
     };
     match (date_part.is_empty(), time_part.is_empty()) {
+        // "Monday, Dec 21 at 4:30 PM" with a named month, "12/21, 4:30 PM" with a number
+        // (iOS 18.6 Simulator).
+        (false, false) if month.is_some() && !numeric_month => {
+            format!("{date_part} at {time_part}")
+        }
         (false, false) => format!("{date_part}, {time_part}"),
         (false, true) => date_part,
         _ => time_part,

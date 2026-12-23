@@ -529,3 +529,13 @@ struct URLComponents: Hashable {
     }
     var url: URL? { URL(string: string ?? "") }
 }
+
+extension URL {
+    static var documentsDirectory: URL { URL(fileURLWithPath: "/SwiftPeek/Documents") }
+    static var libraryDirectory: URL { URL(fileURLWithPath: "/SwiftPeek/Library") }
+    static var cachesDirectory: URL { URL(fileURLWithPath: "/SwiftPeek/Library/Caches") }
+    static var applicationSupportDirectory: URL { URL(fileURLWithPath: "/SwiftPeek/Library/Application Support") }
+    static var downloadsDirectory: URL { URL(fileURLWithPath: "/SwiftPeek/Downloads") }
+    static var homeDirectory: URL { URL(fileURLWithPath: "/SwiftPeek") }
+    static var temporaryDirectory: URL { URL(fileURLWithPath: "/SwiftPeek/tmp") }
+}

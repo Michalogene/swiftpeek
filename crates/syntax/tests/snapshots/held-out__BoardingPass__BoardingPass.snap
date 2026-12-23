@@ -1,0 +1,17 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 11783  lines: 310
+nodes: 4145 (2787 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     2  import CoreImage.CIFilterBuiltins
+     6  struct BoardingPassInfo
+    42  enum Barcode
+    58  struct NotchedRect
+    77  struct DashedLine
+    88  struct BoardingPass
+   275  struct FlightDetailsSheet
+   308  #Preview
+diagnostics: none

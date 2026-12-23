@@ -935,9 +935,10 @@ impl Slot {
         if same_request && let Some(out) = self.keep_if_broken(&index, &key) {
             return out;
         }
-        let previews: Vec<String> = index
-            .previews_in(&key)
-            .map(|p| p.preview.label.clone())
+        let (assets, scan) = cx.caches.assets(index.scope());
+        let previews: Vec<String> = swiftpeek_runtime::screens(&index, &key, &assets)
+            .into_iter()
+            .map(|s| s.label)
             .collect();
         let mut note = None;
         // Which preview: a view by name, a preview by index or name, or the first one.
@@ -1020,7 +1021,6 @@ impl Slot {
             right_to_left: self.right_to_left,
             ios: self.ios,
         };
-        let (assets, scan) = cx.caches.assets(index.scope());
         *cx.last_open = OpenStats {
             files: index.len(),
             parsed,

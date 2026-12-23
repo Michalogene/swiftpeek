@@ -81,3 +81,31 @@ struct NavigationPath: Hashable {
         elements.removeAll()
     }
 }
+
+struct ObjectIdentifier: Hashable {
+    let _object: Any
+    init(_ object: Any) { _object = object }
+}
+
+// Iterators written by hand.
+
+class AnyIterator<Element>: Sequence, IteratorProtocol {
+    var _next: () -> Element?
+    init(_ next: @escaping () -> Element?) { _next = next }
+    func next() -> Element? { _next() }
+    func makeIterator() -> AnyIterator<Element> { self }
+}
+
+struct IndexingIterator<Element> {
+    var _items: [Element]
+    var _index = 0
+    mutating func next() -> Element? {
+        if _index >= _items.count { return nil }
+        _index += 1
+        return _items[_index - 1]
+    }
+}
+
+extension Sequence {
+    func makeIterator() -> IndexingIterator<Element> { IndexingIterator(_items: Array(self)) }
+}

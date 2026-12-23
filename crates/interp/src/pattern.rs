@@ -39,6 +39,8 @@ impl Interp {
                 let items: Vec<Value> = match v {
                     Value::Tuple(t) => t.0.iter().map(|(_, x)| x.clone()).collect(),
                     _ if elems.len() == 1 => vec![v.clone()],
+                    // `let (a, b) = unknown()`: both are unknown.
+                    Value::Opaque(_) if bind => vec![v.clone(); elems.len()],
                     _ => return Ok(false),
                 };
                 self.match_elems(elems, &items, ctx, bind)

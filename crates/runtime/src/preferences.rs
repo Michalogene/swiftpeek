@@ -59,10 +59,23 @@ enum Write {
 /// `.onPreferenceChange(_:perform:)`.
 struct Watcher {
     node: NodeId,
-    key: Value,
+    watched: Watched,
     action: Value,
     path: String,
     scope: Scope,
+}
+
+/// The value a [`Watcher`] follows.
+enum Watched {
+    /// A preference, by key.
+    Preference(Value),
+    /// `.onGeometryChange(for:of:action:)`: what the closure makes of a `GeometryProxy`.
+    Geometry(Value),
+    /// `.onScrollGeometryChange(for:of:action:)`: what the closure makes of the geometry of
+    /// the scroll view.
+    Scroll(Value),
+    /// `.onScrollVisibilityChange(threshold:_:)`: whether that part of the view shows.
+    Visibility(f32),
 }
 
 /// `.overlayPreferenceValue(_:_:)`, `.backgroundPreferenceValue(_:_:)`.
@@ -141,6 +154,18 @@ fn anchor_value(source: &Value, r: Rect) -> Value {
     Value::native("Anchor", "init", None, vec![(Rc::from(kind), value)])
 }
 
+/// The part of the area of `r` inside `view`, 0 to 1.
+fn visible_part(r: Rect, view: Rect) -> f32 {
+    let w = r.max_x().min(view.max_x()) - r.x.max(view.x);
+    let h = r.max_y().min(view.max_y()) - r.y.max(view.y);
+    let area = r.width * r.height;
+    if area > 0.0 {
+        w.max(0.0) * h.max(0.0) / area
+    } else {
+        0.0
+    }
+}
+
 /// The parent of each node.
 pub(crate) fn parents(tree: &ViewTree) -> NodeParents {
     let mut out = vec![None; tree.nodes.len()];
@@ -209,7 +234,32 @@ impl Builder<'_> {
                 {
                     self.preferences.watchers.push(Watcher {
                         node,
-                        key,
+                        watched: Watched::Preference(key),
+                        action,
+                        path: path.to_owned(),
+                        scope: self.scope.clone(),
+                    });
+                }
+                return Some(kids);
+            }
+            "onGeometryChange" | "onScrollGeometryChange" | "onScrollVisibilityChange" => {
+                let kids = self.build(base, env, path);
+                let watched = match member {
+                    "onScrollVisibilityChange" => Some(Watched::Visibility(
+                        arg("threshold")
+                            .as_ref()
+                            .and_then(style::number)
+                            .unwrap_or(0.5),
+                    )),
+                    "onGeometryChange" => arg("transform").map(Watched::Geometry),
+                    _ => arg("transform").map(Watched::Scroll),
+                };
+                if let (Some(watched), Some(action), Some(&node), 0) =
+                    (watched, arg("action"), kids.first(), self.hidden_tab)
+                {
+                    self.preferences.watchers.push(Watcher {
+                        node,
+                        watched,
                         action,
                         path: path.to_owned(),
                         scope: self.scope.clone(),
@@ -347,19 +397,96 @@ impl Builder<'_> {
     }
 
     /// The actions of `onPreferenceChange`, as changes of the values read.
-    pub(crate) fn watch_preferences(&mut self, frames: &[Rect]) {
+    /// The actions of `onGeometryChange` and of its scroll view variants run with them.
+    pub(crate) fn watch_preferences(&mut self, frames: &[Rect], safe: Rect) {
         let watchers = std::mem::take(&mut self.preferences.watchers);
+        if watchers.is_empty() {
+            return;
+        }
+        let parents = parents(&self.tree);
         for (i, w) in watchers.into_iter().enumerate() {
-            let (value, written) = self.read_preference(w.node, &w.key, frames);
+            let frame = frames.get(w.node).copied().unwrap_or_default();
+            let (value, initial, new_only) = match &w.watched {
+                Watched::Preference(key) => {
+                    let (value, written) = self.read_preference(w.node, key, frames);
+                    (value, written, true)
+                }
+                Watched::Geometry(transform) => {
+                    let spaces = self.spaces_around(w.node, &parents, frames);
+                    let proxy = geometry_proxy(frame, safe, &spaces);
+                    (
+                        self.interp.call_closure(transform, vec![proxy]),
+                        true,
+                        false,
+                    )
+                }
+                Watched::Scroll(transform) => {
+                    let Some(geometry) = self.scroll_geometry(w.node, frames, safe) else {
+                        continue;
+                    };
+                    let value = self.interp.call_closure(transform, vec![geometry]);
+                    (value, true, false)
+                }
+                Watched::Visibility(threshold) => {
+                    let view = self
+                        .spaces_around(w.node, &parents, frames)
+                        .into_iter()
+                        .find(|(name, _)| name == "scrollView")
+                        .map_or(safe, |(_, r)| r);
+                    let shown = visible_part(frame, view) >= threshold.clamp(0.0, 1.0)
+                        && visible_part(frame, view) > 0.0;
+                    (Value::Bool(shown), shown, true)
+                }
+            };
             self.changes.push(ChangeEvent {
                 key: format!("{}|onPreferenceChange{i}", w.path),
                 value,
                 action: w.action,
-                initial: written,
-                new_only: true,
+                initial,
+                new_only,
                 scope: w.scope,
             });
         }
+    }
+
+    /// The `ScrollGeometry` of the first scroll view in the subtree of `node`.
+    fn scroll_geometry(&self, node: NodeId, frames: &[Rect], safe: Rect) -> Option<Value> {
+        let mut stack = vec![node];
+        let mut steps = 0;
+        while let Some(id) = stack.pop() {
+            steps += 1;
+            if steps > self.tree.nodes.len() {
+                return None;
+            }
+            let n = self.tree.get(id)?;
+            if !matches!(n.layout, Kind::Scroll { .. }) {
+                stack.extend(n.children.iter().rev());
+                continue;
+            }
+            let d = f64::from;
+            let view = frames.get(id).copied()?;
+            let content = frames.get(*n.children.first()?).copied()?;
+            let top = d((safe.y - view.y).max(0.0));
+            let bottom = d((view.max_y() - safe.max_y()).max(0.0));
+            let (x, y) = (d(view.x - content.x), d(view.y - content.y));
+            let (w, h) = (d(view.width), d(view.height));
+            let args = vec![
+                (Rc::from("contentOffset"), point_value(x, y)),
+                (
+                    Rc::from("contentSize"),
+                    size_value(d(content.width), d(content.height)),
+                ),
+                (
+                    Rc::from("contentInsets"),
+                    insets_value(top, 0.0, bottom, 0.0),
+                ),
+                (Rc::from("containerSize"), size_value(w, h)),
+                (Rc::from("visibleRect"), rect_value(x, y, w, h)),
+                (Rc::from("bounds"), rect_value(x, y, w, h)),
+            ];
+            return Some(Value::native("ScrollGeometry", "init", None, args));
+        }
+        None
     }
 
     /// The value of preference `key` for the subtree of `node`, and whether a view wrote it.

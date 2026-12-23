@@ -107,8 +107,27 @@ fn vector(
     items.push(Item::Pop);
 }
 
+/// Size of a symbol inside the circle or square drawn around it.
+const ENCLOSED_SCALE: f32 = 0.52;
+
+/// The outline of a glyph drawn in the square of side `s` at `at`.
+fn glyph_path(glyph: &swiftpeek_symbols::Glyph, at: Point, s: f32) -> Vec<PathEl> {
+    let p = |x: f32, y: f32| Point::new(at.x + x * s, at.y + y * s);
+    (glyph.elements())
+        .map(|e| match e {
+            swiftpeek_symbols::El::MoveTo(x, y) => PathEl::MoveTo(p(x, y)),
+            swiftpeek_symbols::El::LineTo(x, y) => PathEl::LineTo(p(x, y)),
+            swiftpeek_symbols::El::QuadTo(a, b, x, y) => PathEl::QuadTo(p(a, b), p(x, y)),
+            swiftpeek_symbols::El::CurveTo(a, b, c, d, x, y) => {
+                PathEl::CurveTo(p(a, b), p(c, d), p(x, y))
+            }
+            swiftpeek_symbols::El::Close => PathEl::Close,
+        })
+        .collect()
+}
+
 /// `path` with its curves replaced by lines (segments of about a quarter point).
-fn flatten(path: &[PathEl]) -> Vec<PathEl> {
+pub(crate) fn flatten(path: &[PathEl]) -> Vec<PathEl> {
     let mut out = Vec::with_capacity(path.len());
     let mut cur = Point::new(0.0, 0.0);
     let mut start = cur;
@@ -337,10 +356,10 @@ pub(crate) struct Painter<'a> {
     pub(crate) unmapped_symbols: Vec<String>,
     /// `(requested, drawn)` for names drawn with a related mapped name.
     pub(crate) approximated_symbols: Vec<(String, String)>,
-    /// Bottom of the safe area and of the screen: a vertical scroll view that reaches the
-    /// safe area shows its content down to the screen edge, under the home indicator.
-    pub(crate) safe_bottom: f32,
-    pub(crate) screen_bottom: f32,
+    /// Bottoms of the safe areas around the node being painted, each with how far down a
+    /// vertical scroll view that reaches it shows its content: to the screen edge, under the
+    /// home indicator and under the views of `.safeAreaInset(edge: .bottom)`.
+    pub(crate) bottoms: Vec<(f32, f32)>,
     /// Text nodes drawn truncated (a line limit or a frame too short for the paragraph).
     pub(crate) truncated: Vec<NodeId>,
     /// The node being painted is laid out right to left (switches, sliders and progress
@@ -607,8 +626,7 @@ impl<'a> Painter<'a> {
             items: Vec::new(),
             unmapped_symbols: Vec::new(),
             approximated_symbols: Vec::new(),
-            safe_bottom: screen.safe_area.max_y(),
-            screen_bottom: screen.size.height,
+            bottoms: vec![(screen.safe_area.max_y(), screen.size.height)],
             truncated: Vec::new(),
             rtl: false,
         }
@@ -618,6 +636,25 @@ impl<'a> Painter<'a> {
 impl Painter<'_> {
     fn frame(&self, id: NodeId) -> Rect {
         self.frames.get(id).copied().unwrap_or_default()
+    }
+
+    /// How far down a scroll view that ends at `y` shows its content, when that is further.
+    fn shown_bottom(&self, y: f32) -> Option<f32> {
+        let at = |(bottom, _): &&(f32, f32)| (bottom - y).abs() < 0.5;
+        self.bottoms.iter().rev().find(at).map(|b| b.1)
+    }
+
+    /// The safe area that a `.safeAreaInset(edge: .bottom)` leaves its content: its bottom and
+    /// how far down scrolled content shows, behind the inset.
+    fn under_inset(&self, id: NodeId) -> Option<(f32, f32)> {
+        let n = self.tree.get(id)?;
+        let bottom = |p: &(String, String)| p.0 == "edge" && p.1 == "bottom";
+        if n.name != ".safeAreaInset" || !n.props.iter().any(bottom) {
+            return None;
+        }
+        let end = self.frame(id).max_y();
+        let content = self.frame(*n.children.first()?).max_y();
+        Some((content, self.shown_bottom(end).unwrap_or(end)))
     }
 
     /// The render shape of a view shape in `f`.
@@ -655,7 +692,12 @@ impl Painter<'_> {
         if let Some(rtl) = self.tree.get(id).and_then(|n| n.rtl) {
             self.rtl = rtl;
         }
+        let bottoms = self.bottoms.len();
+        if let Some(under) = self.under_inset(id) {
+            self.bottoms.push(under);
+        }
         self.paint_node(id, depth);
+        self.bottoms.truncate(bottoms);
         self.rtl = outer;
     }
 
@@ -691,9 +733,9 @@ impl Painter<'_> {
             Draw::Clip(shape) => {
                 let mut clip = f;
                 if let swiftpeek_layout::Kind::Scroll { vertical: true, .. } = n.layout
-                    && (f.max_y() - self.safe_bottom).abs() < 0.5
+                    && let Some(bottom) = self.shown_bottom(f.max_y())
                 {
-                    clip.height = (self.screen_bottom - f.y).max(f.height);
+                    clip.height = (bottom - f.y).max(f.height);
                 }
                 let clip = self.shape(*shape, clip);
                 self.items.push(Item::PushClip(clip));
@@ -726,6 +768,22 @@ impl Painter<'_> {
                 self.items.push(Item::PushEffect(Effect::Mask(mask)));
                 self.paint(content, depth + 1);
                 self.items.push(Item::Pop);
+                return;
+            }
+            Draw::Shadows {
+                color,
+                radius,
+                x,
+                y,
+            } => {
+                let shadow = crate::shadows::Shadow {
+                    color: *color,
+                    radius: *radius,
+                    x: *x,
+                    y: *y,
+                };
+                let drawn = self.aside(&n.children, depth + 1);
+                self.items.extend(crate::shadows::cast(drawn, shadow));
                 return;
             }
             Draw::Shadow {
@@ -992,27 +1050,24 @@ impl Painter<'_> {
             });
         }
         let thickness = (t.font.size / 17.0).max(1.0 / self.scale);
-        if t.underline && l.lines > 0 {
-            self.items.push(Item::Fill {
-                shape: Shape::Rect(Rect::new(
-                    f.x + dx,
-                    f.y + l.first_baseline + 2.0,
-                    l.width,
-                    thickness,
-                )),
-                paint: paint.clone(),
-            });
-        }
-        if t.strikethrough && l.lines > 0 {
-            self.items.push(Item::Fill {
-                shape: Shape::Rect(Rect::new(
-                    f.x + dx,
-                    f.y + l.first_baseline - t.font.size * 0.3,
-                    l.width,
-                    thickness,
-                )),
-                paint,
-            });
+        for (on, fill, dy) in [
+            (t.underline, &t.line_fills[0], 2.0),
+            (t.strikethrough, &t.line_fills[1], -t.font.size * 0.3),
+        ] {
+            if !on {
+                continue;
+            }
+            let paint = fill
+                .as_ref()
+                .map_or_else(|| paint.clone(), |c| paint_of(c, f));
+            let mut y = f.y + l.first_baseline + dy;
+            for (x, width) in &l.extents {
+                self.items.push(Item::Fill {
+                    shape: Shape::Rect(Rect::new(f.x + dx + x, y, *width, thickness)),
+                    paint: paint.clone(),
+                });
+                y += l.line_pitch;
+            }
         }
         l.truncated
     }
@@ -1035,20 +1090,21 @@ impl Painter<'_> {
             }
             let x0 = cx - s / 2.0;
             let y0 = cy - s / 2.0;
-            let p = |x: f32, y: f32| Point::new(x0 + x * s, y0 + y * s);
-            let els: Vec<PathEl> = sym
-                .glyph
-                .elements()
-                .map(|e| match e {
-                    swiftpeek_symbols::El::MoveTo(x, y) => PathEl::MoveTo(p(x, y)),
-                    swiftpeek_symbols::El::LineTo(x, y) => PathEl::LineTo(p(x, y)),
-                    swiftpeek_symbols::El::QuadTo(a, b, x, y) => PathEl::QuadTo(p(a, b), p(x, y)),
-                    swiftpeek_symbols::El::CurveTo(a, b, c, d, x, y) => {
-                        PathEl::CurveTo(p(a, b), p(c, d), p(x, y))
+            let els = match sym.enclosure {
+                None => glyph_path(&sym.glyph, Point::new(x0, y0), s),
+                Some(around) => {
+                    let inner = s * ENCLOSED_SCALE;
+                    let at = Point::new(cx - inner / 2.0, cy - inner / 2.0);
+                    let mark = glyph_path(&sym.glyph, at, inner);
+                    let mut shape = glyph_path(&around.glyph, Point::new(x0, y0), s);
+                    if around.filled {
+                        crate::boolean::combine(&shape, &mark, crate::boolean::Boolean::Subtracting)
+                    } else {
+                        shape.extend(mark);
+                        shape
                     }
-                    swiftpeek_symbols::El::Close => PathEl::Close,
-                })
-                .collect();
+                }
+            };
             self.items.push(Item::Fill {
                 shape: Shape::Path(els),
                 paint,
@@ -1585,6 +1641,11 @@ impl ScaleAbout {
                 }
             }
             Item::PushEffect(Effect::Blur(r)) => *r = self.len(*r),
+            Item::PushEffect(Effect::Contrast { area, .. }) => *area = self.rect(*area),
+            Item::PushEffect(Effect::Shadow { blur, x, y, .. }) => {
+                *blur = self.len(*blur);
+                (*x, *y) = (*x * self.x, *y * self.y);
+            }
             Item::PushEffect(Effect::Mask(items)) => {
                 for item in items {
                     self.item(item);

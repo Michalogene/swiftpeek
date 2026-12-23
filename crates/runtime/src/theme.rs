@@ -10,8 +10,10 @@ use swiftpeek_text::{DynamicTypeSize, TextStyle, style_spec_at};
 /// Metrics of lists and forms.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ListMetrics {
-    /// Space above the first section when it has no header, and below the last.
+    /// Space below the last section.
     pub(crate) content_inset: f32,
+    /// Space above the first section when it has no header, and the same under a large title.
+    pub(crate) first_section: (f32, f32),
     /// Space of a missing header or footer between two sections, rounded up to the pixel
     /// (35 pt between two cards at @2x, 35.33 at @3x).
     pub(crate) empty_header_footer: f32,
@@ -35,6 +37,8 @@ pub(crate) struct ListMetrics {
     pub(crate) flexible_row_vertical: f32,
     /// Space above and below a section header's text (inset grouped and grouped).
     pub(crate) header_padding: (f32, f32),
+    /// The same with `.headerProminence(.increased)`.
+    pub(crate) prominent_header_padding: (f32, f32),
     /// Space above and below a section footer's text.
     pub(crate) footer_padding: (f32, f32),
     /// Height of a plain list's section header, and its text's horizontal padding.
@@ -91,15 +95,15 @@ pub(crate) struct ButtonMetrics {
     pub(crate) insets: [Insets; 5],
     /// Corner radius of bordered buttons, by control size.
     pub(crate) radius: [f32; 5],
-    /// Opacity of the tint behind a `.bordered` button.
+    /// Opacity of the tint behind a `.bordered` button that has one.
     pub(crate) bordered_tint_opacity: f32,
     /// Padding of the glass buttons (`.glass`, `.glassProminent`), by control size.
     pub(crate) glass_insets: [Insets; 5],
     /// Bordered and prominent buttons are capsules (iOS 26).
     pub(crate) capsule: bool,
-    /// System color behind a `.bordered` button (iOS 26: a gray fill); `None`: the tint at
-    /// `bordered_tint_opacity`.
-    pub(crate) bordered_fill: Option<&'static str>,
+    /// System color behind a `.bordered` button without a `.tint` of its own, and behind a
+    /// disabled button (iOS 18.6 Simulator, `conformance/probes/ProbeButtons.swift`).
+    pub(crate) bordered_fill: &'static str,
 }
 
 /// Metrics of the other controls.
@@ -389,6 +393,8 @@ pub(crate) const IOS18: Theme = Theme {
     // it with 12 pt under the text, 29 pt from a footer to the next header, plain headers 48 pt.
     list: ListMetrics {
         content_inset: 20.0,
+        // iOS 18.5 screenshots: as between two cards, but right under a large title.
+        first_section: (106.0 / 3.0, 0.0),
         empty_header_footer: 17.5,
         margin_wide: 20.0,
         margin_compact: 16.0,
@@ -401,6 +407,7 @@ pub(crate) const IOS18: Theme = Theme {
         row_vertical: 11.0,
         flexible_row_vertical: 4.0,
         header_padding: (17.0, 6.0),
+        prominent_header_padding: (23.0 / 3.0, 32.0 / 3.0),
         footer_padding: (6.0, 12.0),
         plain_header_height: 48.0,
         icon_spacing: 12.0,
@@ -427,7 +434,7 @@ pub(crate) const IOS18: Theme = Theme {
         bordered_tint_opacity: 0.15,
         glass_insets: GLASS_BUTTON_INSETS,
         capsule: false,
-        bordered_fill: None,
+        bordered_fill: "secondarySystemFill",
     },
     control: ControlMetrics {
         switch_size: Size::new(51.0, 31.0),
@@ -493,7 +500,8 @@ pub(crate) const IOS18: Theme = Theme {
             radius: 10.0,
             fill: "tertiarySystemFill",
             // The search bar under a navigation bar is 52 pt high (iOS 18 Simulator).
-            insets: Insets::new(6.0, 16.0, 10.0, 16.0),
+            // Its field 1.33 pt under the title (iOS 18.5 screenshots).
+            insets: Insets::new(4.0 / 3.0, 16.0, 44.0 / 3.0, 16.0),
             padding: 8.0,
             icon_size: 15.0,
             icon_color: "secondaryLabel",
@@ -522,7 +530,9 @@ pub(crate) const IOS26: Theme = Theme {
         row_min_height: 52.0,
         row_vertical: 15.0,
         flexible_row_vertical: 15.0,
+        first_section: (20.0, 20.0),
         header_padding: (10.0, 10.0),
+        prominent_header_padding: (10.0, 10.0),
         footer_padding: (8.0, 6.0),
         plain_header_height: 187.0 / 3.0,
         icon_width: 28.0,
@@ -536,7 +546,6 @@ pub(crate) const IOS26: Theme = Theme {
     // sits on a gray fill instead of the tint (gallery: 34.33 / 28 / 50.33 pt high).
     button: ButtonMetrics {
         capsule: true,
-        bordered_fill: Some("secondarySystemFill"),
         ..IOS18.button
     },
     // Switch 63 × 28, slider 31 pt, stepper 32 pt, segmented control 31 pt (gallery and L23);

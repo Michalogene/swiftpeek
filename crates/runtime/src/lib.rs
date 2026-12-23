@@ -16,9 +16,11 @@ mod animate;
 mod assets;
 mod bars;
 pub mod bezel;
+mod boolean;
 mod build;
 mod canvas;
 mod chart;
+mod chart_plan;
 pub mod check;
 mod chrome;
 mod compose;
@@ -31,16 +33,20 @@ mod glass;
 mod interact;
 mod json;
 mod list;
+mod mesh;
 mod paint;
 mod preferences;
 mod present;
+mod screens;
 mod scrolling;
+mod shadows;
 mod shapes;
 mod style;
 mod theme;
 mod tree;
 mod views;
 pub mod visible;
+mod widget;
 
 #[cfg(test)]
 mod direction_tests;
@@ -60,7 +66,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use swiftpeek_devices::DeviceProfile;
-use swiftpeek_index::{Diagnostic, ProjectIndex};
+use swiftpeek_index::{Diagnostic, PreviewSource, ProjectIndex};
 pub use swiftpeek_interp::locale::{self, Locale};
 use swiftpeek_interp::value::List;
 use swiftpeek_interp::{Config, HostRequest, Interp, Program, Value};
@@ -78,6 +84,7 @@ pub use crate::assets::{AssetColor, Assets, ImageAsset, Picture, ScanStats, symb
 pub use crate::build::StateStore;
 pub use crate::interact::Key;
 pub use crate::json::ui_tree;
+pub use crate::screens::{Screen as PreviewScreen, screens};
 pub use crate::style::{Scheme, system_color, system_color_for};
 pub use crate::tree::{
     ChartDraw, ChartMark, ChartValue, Draw, Fill, ImageDraw, MarkKind, MarkSize, NodeId, PathShape,
@@ -356,6 +363,8 @@ pub struct Session {
     root: Value,
     /// The preview and its file (re-evaluated by [`Self::reset_state`]).
     preview: swiftpeek_index::Preview,
+    /// The screen shown, when the preview gives several.
+    view: usize,
     file: swiftpeek_interp::FileId,
     store: StateStore,
     assets: Assets,
@@ -367,6 +376,10 @@ pub struct Session {
     gestures: gesture::Gestures,
     /// `refreshable` actions of the last render by the identity of the node they wrap.
     refreshables: BTreeMap<String, (Value, Scope)>,
+    /// `preferredColorScheme` of the last render.
+    preferred: Option<Scheme>,
+    /// The system chrome the program hides.
+    hidden_chrome: chrome::Hidden,
     /// The finger on the screen, between `touch_begin` and `touch_end`.
     touch: Option<gesture::Touch>,
     /// Drag sources and drop targets of the last render.
@@ -429,6 +442,23 @@ impl Session {
         Self::open_with(index, key, n, options, assets, Config::default())
     }
 
+    /// The value of preview `n` of the index, before anything is laid out.
+    fn evaluate(
+        index: &ProjectIndex,
+        key: &str,
+        n: usize,
+        assets: &Assets,
+    ) -> Option<(Interp, Value)> {
+        let preview = index.previews_in(key).nth(n)?.preview;
+        let program = Rc::new(Program::from_index(index));
+        let file = program.file_id(key)?;
+        let mut interp = Interp::new(program, Config::default());
+        interp.set_asset_symbols(assets.symbols());
+        interp.set_resource_reader(assets.resource_reader());
+        let root = interp.eval_preview(file, preview);
+        Some((interp, root))
+    }
+
     /// [`Self::open`] with an interpreter configuration (limits, date, locale); its color
     /// scheme is replaced by the one of `options`.
     #[must_use]
@@ -440,7 +470,16 @@ impl Session {
         assets: Assets,
         config: Config,
     ) -> Option<Self> {
-        let preview = index.previews_in(key).nth(n)?.preview.clone();
+        let previews = || index.previews_in(key).map(|p| p.preview);
+        // A `PreviewProvider` may give several screens.
+        let several = previews().any(|p| matches!(p.source, PreviewSource::Provider { .. }));
+        let (n, view) = if several {
+            let screen = screens(index, key, &assets).into_iter().nth(n)?;
+            (screen.preview, screen.view)
+        } else {
+            (n, 0)
+        };
+        let preview = previews().nth(n)?.clone();
         let program = Rc::new(Program::from_index(index));
         let file = program.file_id(key)?;
         let config = Config {
@@ -455,10 +494,12 @@ impl Session {
         let mut text = TextSystem::new();
         text.set_project_fonts(assets.fonts());
         let root = interp.eval_preview(file, &preview);
+        let root = screens::pick(&mut interp, &preview, root, view);
         Some(Self {
             interp,
             root,
             preview,
+            view,
             file,
             store: StateStore::new(),
             assets,
@@ -468,6 +509,8 @@ impl Session {
             actions: BTreeMap::new(),
             gestures: BTreeMap::new(),
             refreshables: BTreeMap::new(),
+            preferred: None,
+            hidden_chrome: chrome::Hidden::default(),
             touch: None,
             drags: drag::Drags::default(),
             dragging: None,
@@ -504,6 +547,7 @@ impl Session {
     /// kept.
     pub fn set_scheme(&mut self, scheme: Scheme) {
         self.options.scheme = scheme;
+        self.preferred = None;
         self.interp.set_color_scheme(scheme.as_str());
     }
 
@@ -558,7 +602,8 @@ impl Session {
     pub fn reset_state(&mut self) {
         // The root view's state cells live in the evaluated preview value: evaluate it again.
         self.interp.refuel();
-        self.root = self.interp.eval_preview(self.file, &self.preview);
+        let root = self.interp.eval_preview(self.file, &self.preview);
+        self.root = screens::pick(&mut self.interp, &self.preview, root, self.view);
         self.store.clear();
         self.ui = UiState::default();
         self.actions.clear();
@@ -653,11 +698,12 @@ impl Session {
 
     /// The text of the field node `id` edits (`None` if it is not a text field).
     pub fn field_value(&mut self, id: &str) -> Option<String> {
-        let binding = self.field_of(id)?.binding.clone();
-        match self.interp.read_binding(&binding) {
-            Value::Str(s) => Some(s.to_string()),
-            _ => Some(String::new()),
-        }
+        let field = self.field_of(id)?.clone();
+        let edited = match self.actions.get(id).map(|r| &r.action) {
+            Some(Action::Focus(f)) => f.clone(),
+            _ => id.to_owned(),
+        };
+        Some(self.edited_text(&edited, &field))
     }
 
     /// URLs opened with `openURL` so far.
@@ -684,7 +730,18 @@ impl Session {
 
     /// Builds and lays out the current state; records actions, fields and presentations.
     fn build_once(&mut self, screen: &Screen) -> Build {
-        let scheme = self.options.scheme;
+        self.build_in_scheme(screen, true)
+    }
+
+    /// The color scheme of the window: the one the program prefers, else the device's.
+    fn window_scheme(&self) -> Scheme {
+        self.preferred.unwrap_or(self.options.scheme)
+    }
+
+    /// [`Self::build_once`]; `first`: a `preferredColorScheme` that is not the window's yet
+    /// changes it, and the screen is built again.
+    fn build_in_scheme(&mut self, screen: &Screen, first: bool) -> Build {
+        let scheme = self.window_scheme();
         // A running transition: its eased progress, or its end.
         let now = self.clock_ms();
         let transition = self.ui.transition.as_ref().and_then(|t| {
@@ -714,6 +771,15 @@ impl Session {
         env.locale = self.options.locale;
         env.ios = self.options.ios_major();
         let nodes = builder.build(&self.root, &env, "0");
+        let preferred = builder.preferred;
+        if first && preferred != self.preferred {
+            drop(builder);
+            self.preferred = preferred;
+            let scheme = self.window_scheme();
+            self.interp.set_color_scheme(scheme.as_str());
+            return self.build_in_scheme(screen, false);
+        }
+        self.hidden_chrome = builder.chrome;
         let root = match builder.vstack_or_single("root", nodes).first() {
             Some(&r) => r,
             None => builder.container("root", "EmptyView", Kind::Leaf, Vec::new()),
@@ -737,6 +803,7 @@ impl Session {
         for _ in 0..preferences::MAX_ROUNDS {
             if !builder.resolve_relative(&frames)
                 && !builder.resolve_deferred(&frames, screen.safe_area)
+                && !builder.place_annotations(&frames, &mut self.text, screen.scale)
             {
                 break;
             }
@@ -775,7 +842,7 @@ impl Session {
         }
         builder.resolve_shapes(&frames);
         builder.draw_canvases(&frames, &mut self.text);
-        builder.watch_preferences(&frames);
+        builder.watch_preferences(&frames, screen.safe_area);
         self.scrolls = {
             let waits = !builder.ui.scroll.requests.is_empty();
             builder.measure_scrolls(&frames, waits)
@@ -962,7 +1029,7 @@ impl Session {
                 self.ui.anchors.insert(n.id.clone(), *f);
             }
         }
-        let scheme = self.options.scheme;
+        let scheme = self.window_scheme();
         let mut items = Vec::new();
         let mut unmapped = Vec::new();
         let mut approximated = Vec::new();
@@ -980,7 +1047,12 @@ impl Session {
         }
         let content_len = items.len();
         if self.options.chrome {
-            chrome::draw(self.options.device, scheme, &mut self.text, &mut items);
+            chrome::draw(
+                self.options.device,
+                self.hidden_chrome,
+                &mut self.text,
+                &mut items,
+            );
         }
         let list = DisplayList {
             size: screen.size,
@@ -1691,11 +1763,41 @@ impl Session {
         ok
     }
 
+    fn edited_text(&mut self, id: &str, field: &Field) -> String {
+        let format = field.format.as_ref();
+        interact::field_text(&mut self.interp, &self.ui, id, &field.binding, format)
+    }
+
+    /// What field `id` holds after an edit: its text right away, its value when editing ends.
+    fn set_field(&mut self, id: &str, field: &Field, text: String) {
+        if field.format.is_some() {
+            self.ui.draft = Some((id.to_owned(), text));
+        } else {
+            self.interp.write_binding(&field.binding, Value::str(&text));
+        }
+    }
+
+    /// Writes the value typed in a field that has a format; a text without a value is dropped.
+    fn end_editing(&mut self) {
+        let Some((id, text)) = self.ui.draft.take() else {
+            return;
+        };
+        let Some(field) = self.fields.get(&id).cloned() else {
+            return;
+        };
+        let old = self.interp.read_binding(&field.binding);
+        let format = field.format.as_ref();
+        if let Some(v) = self.interp.parse_field(&text, &old, format) {
+            self.interp.write_binding(&field.binding, v);
+        }
+    }
+
     /// Moves the focus to field `to` (or nowhere), writing `@FocusState` bindings.
     fn focus(&mut self, to: Option<&str>) {
         if self.ui.focus.as_deref() == to {
             return;
         }
+        self.end_editing();
         if let Some(old) = self.ui.focus.take()
             && let Some((b, eq)) = self.fields.get(&old).and_then(|f| f.focus.clone())
         {
@@ -1752,10 +1854,7 @@ impl Session {
         let Some(field) = self.fields.get(&id).cloned() else {
             return false;
         };
-        let cur = match self.interp.read_binding(&field.binding) {
-            Value::Str(s) => s.to_string(),
-            _ => String::new(),
-        };
+        let cur = self.edited_text(&id, &field);
         let (cur, caret) = if replace {
             (String::new(), 0)
         } else {
@@ -1769,8 +1868,7 @@ impl Session {
             text.chars().filter(|c| *c != '\n' && *c != '\r').collect()
         };
         let (next, caret) = interact::insert(&cur, caret, &typed);
-        self.interp
-            .write_binding(&field.binding, Value::Str(next.as_str().into()));
+        self.set_field(&id, &field, next);
         self.ui.carets.insert(id.clone(), caret);
         if submit {
             self.submit(&id);
@@ -1799,16 +1897,12 @@ impl Session {
                 true
             }
             _ => {
-                let cur = match self.interp.read_binding(&field.binding) {
-                    Value::Str(s) => s.to_string(),
-                    _ => String::new(),
-                };
+                let cur = self.edited_text(&id, &field);
                 let len = cur.chars().count();
                 let caret = self.ui.carets.get(&id).copied().unwrap_or(len);
                 let (next, caret) = interact::edit(&cur, caret, key);
                 if next != cur {
-                    self.interp
-                        .write_binding(&field.binding, Value::Str(next.as_str().into()));
+                    self.set_field(&id, &field, next);
                 }
                 self.ui.carets.insert(id, caret);
                 true

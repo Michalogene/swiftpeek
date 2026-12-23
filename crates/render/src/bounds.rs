@@ -116,10 +116,19 @@ pub(crate) fn bounds(items: &[Item], base: Affine) -> Option<[i64; 4]> {
             }
             Item::PushEffect(effect) => {
                 stack.push((t, margin));
-                if let Effect::Blur(r) = effect
-                    && r.is_finite()
-                {
-                    margin += f64::from(r.clamp(0.0, 500.0)) * 3.0 * t.determinant().abs().sqrt();
+                let sigma = match effect {
+                    Effect::Blur(r) => *r,
+                    Effect::Shadow { blur, x, y, .. } => {
+                        if x.is_finite() && y.is_finite() {
+                            t *= Affine::translate((f64::from(*x), f64::from(*y)));
+                        }
+                        blur / 2.0
+                    }
+                    Effect::Colors(_) | Effect::Mask(_) | Effect::Contrast { .. } => 0.0,
+                };
+                if sigma.is_finite() {
+                    let reach = f64::from(sigma.clamp(0.0, 500.0)) * 3.0;
+                    margin += reach * t.determinant().abs().sqrt();
                 }
             }
             Item::Pop => {

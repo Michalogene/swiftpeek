@@ -120,6 +120,9 @@ impl Builder<'_> {
             ("Toggle", "init") => vec![self.toggle(n, env, &p)],
             ("Label", "init") => vec![self.label(n, env, &p)],
             ("List" | "Form", "init") => vec![self.list(n, env, &p, ty)],
+            ("Section", "init") if let Some(place) = env.section => {
+                vec![self.placed_section(n, env, &p, place)]
+            }
             ("Section", "init") => {
                 // Outside a list: header, content and footer stacked.
                 let mut kids = Vec::new();
@@ -156,6 +159,14 @@ impl Builder<'_> {
                     None => Vec::new(),
                 }
             }
+            ("_WidgetContainer", "init") => {
+                let content = n.arg("content").cloned().unwrap_or(Value::Void);
+                vec![self.widget_container(n, &content, env, &p)]
+            }
+            ("AccessoryWidgetBackground", "init") => {
+                let fill = Fill::Color(env.color("tertiarySystemFill"));
+                vec![self.shape_node(ShapeKind::Rect, Some(fill), &p, "AccessoryWidgetBackground")]
+            }
             ("GeometryReader", "init") => {
                 let node = self.push(ViewNode::new(
                     p.clone(),
@@ -177,6 +188,10 @@ impl Builder<'_> {
             ("_PlacedView", _) => match n.arg("node") {
                 Some(Value::Int(i)) => usize::try_from(*i).into_iter().collect(),
                 _ => Vec::new(),
+            },
+            ("MeshGradient", "init") => match self.mesh_gradient(n, env, &p) {
+                Some(node) => vec![node],
+                None => vec![self.placeholder("MeshGradient", env, &p)],
             },
             ("Canvas", "init") => vec![self.canvas_view(n, env, &p)],
             ("TimelineView", "init") => {
@@ -304,6 +319,7 @@ impl Builder<'_> {
                 )));
                 let mut value_env = env.clone();
                 value_env.foreground = Some(Fill::Color(env.color("secondaryLabel")));
+                value_env.quiet_foreground = true;
                 if let Some(Value::Str(s)) = n.arg("value") {
                     row.push(self.text_node(&s.clone(), &value_env, &format!("{p}/value")));
                 } else if let (Some(input), Some(format)) = (n.arg("value"), n.arg("format")) {
@@ -506,15 +522,33 @@ impl Builder<'_> {
         id
     }
 
+    /// An image made by the program.
+    fn drawn_image(&mut self, d: &style::Drawn, path: &str) -> NodeId {
+        let image = std::sync::Arc::new(d.picture());
+        #[allow(clippy::cast_precision_loss)]
+        let size = Size::new(image.width as f32 / d.scale, image.height as f32 / d.scale);
+        let index = self.tree.images.len();
+        self.tree.images.push(ImageDraw::Raster {
+            image: std::sync::Arc::clone(&image),
+            original: image,
+        });
+        let mut node = ViewNode::new(
+            format!("{path}:Image"),
+            "Image",
+            Kind::Leaf,
+            Draw::Image { image: index },
+        );
+        node.intrinsic = Some(size);
+        self.push(node)
+    }
+
     fn image(&mut self, n: &NativeValue, env: &Env, path: &str) -> NodeId {
         if let Some(Value::Str(name)) = n.arg("systemName") {
             return self.symbol_node(&name.clone(), env, path, None);
         }
         // `Image(_:)`, `Image(decorative:)`, `Image(.logo)`, `Image(uiImage: UIImage(named:))`.
-        let source = ["name", "resource", "uiImage"]
-            .into_iter()
-            .find_map(|k| n.arg(k).and_then(style::image_source));
-        let name = match source {
+        let name = match style::image_source(&Value::Native(Rc::new(n.clone()))) {
+            Some(style::ImageSource::Drawn(d)) => return self.drawn_image(&d, path),
             Some(style::ImageSource::Symbol(symbol)) => {
                 return self.symbol_node(&symbol, env, path, None);
             }
@@ -809,6 +843,32 @@ impl Builder<'_> {
         }
         id
     }
+}
+
+/// `image` with each pixel repeated, up to about 1024 pixels wide.
+pub(crate) fn enlarged(
+    image: &std::sync::Arc<swiftpeek_render::Image>,
+) -> std::sync::Arc<swiftpeek_render::Image> {
+    let by = (1024 / image.width.max(image.height).max(1)).max(1) as usize;
+    if by == 1 {
+        return std::sync::Arc::clone(image);
+    }
+    let row = image.width as usize * 4;
+    let mut rgba = Vec::with_capacity(image.rgba.len() * by * by);
+    for line in image.rgba.chunks_exact(row.max(4)) {
+        let wide: Vec<u8> = (line.as_chunks::<4>().0.iter())
+            .flat_map(|p| p.iter().copied().cycle().take(4 * by))
+            .collect();
+        for _ in 0..by {
+            rgba.extend_from_slice(&wide);
+        }
+    }
+    let scale = u32::try_from(by).unwrap_or(1);
+    std::sync::Arc::new(swiftpeek_render::Image {
+        width: image.width * scale,
+        height: image.height * scale,
+        rgba,
+    })
 }
 
 /// `image` drawn in `color` keeping its alpha (a template image).

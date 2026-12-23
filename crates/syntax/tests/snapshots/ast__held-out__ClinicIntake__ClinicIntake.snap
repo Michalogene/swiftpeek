@@ -1,0 +1,462 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(enum IntakeStep @5:1
+  (: Int CaseIterable Identifiable)
+  (case @6:5 (about) (symptoms) (insurance) (review))
+  (var @7:5 id : Int (get rawValue))
+  (var @9:5 title : String
+    (get
+      (switch @10:9 self
+        (case (.about) (do "About you"))
+        (case (.symptoms) (do "Symptoms"))
+        (case (.insurance) (do "Insurance"))
+        (case (.review) (do "Review"))))))
+(enum Symptom @19:1
+  (: String CaseIterable Identifiable)
+  (case @20:5
+    (fever = "Fever")
+    (cough = "Cough")
+    (soreThroat = "Sore throat")
+    (headache = "Headache"))
+  (case @21:5
+    (fatigue = "Fatigue")
+    (nausea = "Nausea")
+    (shortnessOfBreath = "Shortness of breath")
+    (rash = "Rash"))
+  (var @22:5 id : String (get rawValue))
+  (var @24:5 symbol : String
+    (get
+      (switch @25:9 self
+        (case (.fever) (do "thermometer.medium"))
+        (case (.cough) (do "lungs"))
+        (case (.soreThroat) (do "mouth"))
+        (case (.headache) (do "brain.head.profile"))
+        (case (.fatigue) (do "bed.double"))
+        (case (.nausea) (do "stomach"))
+        (case (.shortnessOfBreath) (do "wind"))
+        (case (.rash) (do "hand.raised"))))))
+(class IntakeModel @38:1 @MainActor @Observable final
+  (var @41:5 step : IntakeStep = .about)
+  (var @42:5 fullName = "")
+  (var @43:5 birthDate =
+    (?? (call (. (. Calendar current) date) (byAdding: .year) (value: (prefix- 30)) (to: .now)) .now))
+  (var @44:5 phone = "")
+  (var @45:5 symptoms : Set<Symptom> = (array))
+  (var @46:5 severity : Double = 4)
+  (var @47:5 daysSinceOnset = 1)
+  (var @48:5 notes = "")
+  (var @49:5 hasInsurance = true)
+  (var @50:5 insurer = "")
+  (var @51:5 memberID = "")
+  (var @52:5 consent = false)
+  (var @53:5 isSubmitting = false)
+  (var @54:5 submittedReference : String?)
+  (var @56:5 canAdvance : Bool
+    (get
+      (switch @57:9 step
+        (case
+          (.about)
+          (do
+            (&&
+              (>= (. (call (. fullName trimmingCharacters) (in: .whitespaces)) count) 2)
+              (>= (. (call (. phone filter) \.isNumber) count) 10))))
+        (case (.symptoms) (do (prefix! (. symptoms isEmpty))))
+        (case
+          (.insurance)
+          (do (|| (prefix! hasInsurance) (&& (prefix! (. insurer isEmpty)) (>= (. memberID count) 6)))))
+        (case (.review) (do consent)))))
+  (var @69:5 progress : Double
+    (get (/ (call Double (+ (. step rawValue) 1)) (call Double (. (. IntakeStep allCases) count)))))
+  (func next @71:5
+    (params)
+    (body
+      (guard @72:9
+        (cond (let? next = (call IntakeStep (rawValue: (+ (. step rawValue) 1)))))
+        (else (return)))
+      (= step next)))
+  (func back @76:5
+    (params)
+    (body
+      (guard @77:9
+        (cond (let? previous = (call IntakeStep (rawValue: (- (. step rawValue) 1)))))
+        (else (return)))
+      (= step previous)))
+  (func submit @81:5
+    (params)
+    async
+    (body
+      (= isSubmitting true)
+      (try? (await (call (. Task sleep) (for: (call .seconds 1.2)))))
+      (= submittedReference (+ "INT-" (call String (call (. Int random) (in: (... 100_000 999_999))))))
+      (= isSubmitting false))))
+(struct ClinicIntake @91:1
+  (: View)
+  (var @92:5 @State private model = (call IntakeModel))
+  (var @94:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call Group
+                          (trailing
+                            (closure
+                              (if @97:17
+                                (cond (let? reference = (. model submittedReference)))
+                                (then (call SubmittedView (name: (. model fullName)) (reference: reference)))
+                                (else
+                                  (call VStack (spacing: 0) (trailing (closure (call StepHeader (model: model)) stepContent footer))))))))
+                        navigationTitle)
+                      "Check-in")
+                    navigationBarTitleDisplayMode)
+                  .inline)
+                animation)
+              .snappy
+              (value: (. model step))))))))
+  (var @113:5 @ViewBuilder private stepContent : some View
+    (get
+      (switch @114:9
+        (. model step)
+        (case
+          (.about)
+          (do (call (. (call AboutStep (model: model)) transition) (call .push (from: .trailing)))))
+        (case
+          (.symptoms)
+          (do (call (. (call SymptomsStep (model: model)) transition) (call .push (from: .trailing)))))
+        (case
+          (.insurance)
+          (do (call (. (call InsuranceStep (model: model)) transition) (call .push (from: .trailing)))))
+        (case
+          (.review)
+          (do (call (. (call ReviewStep (model: model)) transition) (call .push (from: .trailing))))))))
+  (var @122:5 private footer : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call HStack
+                (spacing: 12)
+                (trailing
+                  (closure
+                    (if @124:13
+                      (cond (!= (. model step) .about))
+                      (then
+                        (call
+                          (.
+                            (call (. (call Button "Back" (trailing (closure (call (. model back))))) buttonStyle) .bordered)
+                            controlSize)
+                          .large)))
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call Button
+                                  (trailing
+                                    (closure
+                                      (if @130:17
+                                        (cond (== (. model step) .review))
+                                        (then (call Task (trailing (closure (await (call (. model submit)))))))
+                                        (else (call (. model next))))))
+                                  (trailing label:
+                                    (closure
+                                      (call
+                                        (.
+                                          (call Group
+                                            (trailing
+                                              (closure
+                                                (if @137:21
+                                                  (cond (. model isSubmitting))
+                                                  (then (call ProgressView))
+                                                  (else (call Text (?: (== (. model step) .review) "Submit check-in" "Continue")))))))
+                                          frame)
+                                        (maxWidth: .infinity)))))
+                                buttonStyle)
+                              .borderedProminent)
+                            controlSize)
+                          .large)
+                        disabled)
+                      (|| (prefix! (. model canAdvance)) (. model isSubmitting))))))
+              padding))
+          background)
+        .bar))))
+(struct StepHeader @154:1
+  (: View)
+  (let @155:5 model : IntakeModel)
+  (var @157:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call VStack
+                (alignment: .leading)
+                (spacing: 8)
+                (trailing
+                  (closure
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call Text
+                              (str "Step " (\ (+ (. (. model step) rawValue) 1)) " of " (\ (. (. IntakeStep allCases) count))))
+                            font)
+                          (call (. .caption weight) .semibold))
+                        foregroundStyle)
+                      .secondary)
+                    (call (. (call Text (. (. model step) title)) font) (call (. .title2 bold)))
+                    (call
+                      (.
+                        (call
+                          (. (call (. (call ProgressView (value: (. model progress))) tint) .teal) accessibilityLabel)
+                          "Progress")
+                        accessibilityValue)
+                      (str "Step " (\ (+ (. (. model step) rawValue) 1)) " of " (\ (. (. IntakeStep allCases) count)))))))
+              frame)
+            (maxWidth: .infinity)
+            (alignment: .leading))
+          padding)))))
+(struct AboutStep @176:1
+  (: View)
+  (var @177:5 @Bindable model : IntakeModel)
+  (var @179:5 body : some View
+    (get
+      (call Form
+        (trailing
+          (closure
+            (call Section
+              (trailing
+                (closure
+                  (call (. (call TextField "Full legal name" (text: (. $model fullName))) textContentType) .name)
+                  (call DatePicker "Date of birth"
+                    (selection: (. $model birthDate))
+                    (in: (... _ (. Date now)))
+                    (displayedComponents: .date))
+                  (call
+                    (.
+                      (call (. (call TextField "Mobile number" (text: (. $model phone))) keyboardType) .phonePad)
+                      textContentType)
+                    .telephoneNumber)))
+              (trailing footer: (closure (call Text "We'll text you when a room is ready."))))))))))
+(struct SymptomsStep @195:1
+  (: View)
+  (var @196:5 @Bindable model : IntakeModel)
+  (let @197:5 private columns = (array (call GridItem (call .adaptive (minimum: 150)) (spacing: 10))))
+  (var @199:5 body : some View
+    (get
+      (call Form
+        (trailing
+          (closure
+            (call Section "What are you experiencing?"
+              (trailing
+                (closure
+                  (call
+                    (.
+                      (call LazyVGrid
+                        (columns: columns)
+                        (spacing: 10)
+                        (trailing
+                          (closure
+                            (call ForEach
+                              (. Symptom allCases)
+                              (trailing
+                                (closure
+                                  (params (symptom))
+                                  (let @204:25 selected = (call (. (. model symptoms) contains) symptom))
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call Button
+                                            (trailing
+                                              (closure
+                                                (if @206:29
+                                                  (cond selected)
+                                                  (then (call (. (. model symptoms) remove) symptom))
+                                                  (else (call (. (. model symptoms) insert) symptom)))))
+                                            (trailing label:
+                                              (closure
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call
+                                                          (.
+                                                            (call
+                                                              (.
+                                                                (call (. (call Label (. symptom rawValue) (systemImage: (. symptom symbol))) font) .subheadline)
+                                                                frame)
+                                                              (maxWidth: .infinity)
+                                                              (alignment: .leading))
+                                                            padding)
+                                                          10)
+                                                        background)
+                                                      (?: selected (call (. (. Color teal) opacity) 0.2) (call Color .tertiarySystemFill))
+                                                      (in: (call RoundedRectangle (cornerRadius: 10))))
+                                                    overlay)
+                                                  (call
+                                                    (. (call RoundedRectangle (cornerRadius: 10)) stroke)
+                                                    (?: selected (. Color teal) .clear)
+                                                    (lineWidth: 1.5))))))
+                                          buttonStyle)
+                                        .plain)
+                                      accessibilityAddTraits)
+                                    (?: selected .isSelected (array)))))))))
+                      padding)
+                    .vertical
+                    4))))
+            (call Section "Severity"
+              (trailing
+                (closure
+                  (call VStack
+                    (alignment: .leading)
+                    (trailing
+                      (closure
+                        (call Slider
+                          (value: (. $model severity))
+                          (in: (... 1 10))
+                          (step: 1)
+                          (trailing (closure (call Text "Severity")))
+                          (trailing minimumValueLabel: (closure (call Text "1")))
+                          (trailing maximumValueLabel: (closure (call Text "10"))))
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call Text
+                                  (str
+                                    (\ (call Int (. model severity)))
+                                    " — "
+                                    (\ (?: (>= (. model severity) 8) "Severe" (?: (>= (. model severity) 5) "Moderate" "Mild")))))
+                                font)
+                              .footnote)
+                            foregroundStyle)
+                          .secondary))))
+                  (call Stepper
+                    (str "Started "
+                      (\ (. model daysSinceOnset))
+                      " day"
+                      (\ (?: (== (. model daysSinceOnset) 1) "" "s"))
+                      " ago")
+                    (value: (. $model daysSinceOnset))
+                    (in: (... 0 60))))))
+            (call Section "Anything else?"
+              (trailing
+                (closure
+                  (call
+                    (.
+                      (call TextField "Medications, allergies, recent travel…"
+                        (text: (. $model notes))
+                        (axis: .vertical))
+                      lineLimit)
+                    (... 3 6)))))
+            (if @236:13
+              (cond (&& (call (. (. model symptoms) contains) .shortnessOfBreath) (>= (. model severity) 8)))
+              (then
+                (call Section
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call Label "If you have severe trouble breathing, tell the front desk now or call 911."
+                            (systemImage: "exclamationmark.triangle.fill"))
+                          foregroundStyle)
+                        .red))))))))))))
+(struct InsuranceStep @246:1
+  (: View)
+  (var @247:5 @Bindable model : IntakeModel)
+  (let @248:5 private insurers =
+    (array "Aetna" "Blue Shield" "Cigna" "Kaiser Permanente" "UnitedHealthcare"))
+  (var @250:5 body : some View
+    (get
+      (call Form
+        (trailing
+          (closure
+            (call Toggle "I have health insurance" (isOn: (. $model hasInsurance)))
+            (if @253:13
+              (cond (. model hasInsurance))
+              (then
+                (call Section "Coverage"
+                  (trailing
+                    (closure
+                      (call Picker "Provider"
+                        (selection: (. $model insurer))
+                        (trailing
+                          (closure
+                            (call (. (call Text "Select") tag) "")
+                            (call ForEach insurers (id: \.self) (trailing (closure (call (. (call Text $0) tag) $0)))))))
+                      (call
+                        (.
+                          (call
+                            (. (call TextField "Member ID" (text: (. $model memberID))) textInputAutocapitalization)
+                            .characters)
+                          autocorrectionDisabled))))))
+              (else
+                (call Section
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call Text "Self-pay visits start at $145. Ask about our sliding-scale program at the desk.")
+                          foregroundStyle)
+                        .secondary))))))))))))
+(struct ReviewStep @273:1
+  (: View)
+  (var @274:5 @Bindable model : IntakeModel)
+  (var @276:5 body : some View
+    (get
+      (call Form
+        (trailing
+          (closure
+            (call Section "Patient"
+              (trailing
+                (closure
+                  (call LabeledContent "Name" (value: (. model fullName)))
+                  (call LabeledContent "Born"
+                    (value: (call (. (. model birthDate) formatted) (date: .long) (time: .omitted))))
+                  (call LabeledContent "Phone" (value: (. model phone))))))
+            (call Section "Visit"
+              (trailing
+                (closure
+                  (call LabeledContent "Symptoms"
+                    (value:
+                      (call
+                        (. (call (. (call (. (. model symptoms) map) \.rawValue) sorted)) formatted)
+                        (call .list (type: .and)))))
+                  (call LabeledContent "Severity" (value: (str (\ (call Int (. model severity))) " / 10")))
+                  (call LabeledContent "Coverage" (value: (?: (. model hasInsurance) (. model insurer) "Self-pay"))))))
+            (call Section
+              (trailing
+                (closure
+                  (call Toggle "I confirm this information is accurate and consent to treatment."
+                    (isOn: (. $model consent))))))))))))
+(struct SubmittedView @295:1
+  (: View)
+  (let @296:5 name : String)
+  (let @297:5 reference : String)
+  (var @299:5 body : some View
+    (get
+      (call ContentUnavailableView
+        (trailing
+          (closure
+            (call
+              (. (call Label "You're checked in" (systemImage: "checkmark.seal.fill")) foregroundStyle)
+              .teal)))
+        (trailing description:
+          (closure
+            (call Text
+              (str "Thanks, "
+                (\ (?? (. (call (. name components) (separatedBy: " ")) first) name))
+                ". Estimated wait is about 20 minutes. Reference "
+                (\ reference)
+                "."))))))))
+(#Preview (trailing (closure (call ClinicIntake))))

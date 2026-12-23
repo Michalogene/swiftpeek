@@ -1,0 +1,20 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 10953  lines: 311
+nodes: 3646 (2394 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     5  enum IntakeStep
+    19  enum Symptom
+    38  class IntakeModel
+    91  struct ClinicIntake
+   154  struct StepHeader
+   176  struct AboutStep
+   195  struct SymptomsStep
+   246  struct InsuranceStep
+   273  struct ReviewStep
+   295  struct SubmittedView
+   309  #Preview
+diagnostics: none

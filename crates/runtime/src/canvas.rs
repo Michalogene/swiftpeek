@@ -73,7 +73,7 @@ fn point(v: &Value) -> Option<Point> {
     point_of(v).map(|(x, y)| Point::new(x as f32, y as f32))
 }
 
-fn rect(v: &Value) -> Option<Rect> {
+pub(crate) fn rect(v: &Value) -> Option<Rect> {
     rect_of(v).map(|(x, y, w, h)| Rect::new(x as f32, y as f32, w as f32, h as f32))
 }
 

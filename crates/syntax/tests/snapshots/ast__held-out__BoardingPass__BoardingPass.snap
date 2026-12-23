@@ -1,0 +1,565 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(import CoreImage.CIFilterBuiltins @2:1)
+(struct BoardingPassInfo @6:1
+  (let @7:5 passenger : String)
+  (let @8:5 airline : String)
+  (let @9:5 flightNumber : String)
+  (let @10:5 fromCode : String)
+  (let @11:5 fromCity : String)
+  (let @12:5 toCode : String)
+  (let @13:5 toCity : String)
+  (let @14:5 departure : Date)
+  (let @15:5 arrival : Date)
+  (let @16:5 gate : String)
+  (let @17:5 terminal : String)
+  (let @18:5 seat : String)
+  (let @19:5 group : String)
+  (let @20:5 cabin : String)
+  (let @21:5 confirmation : String)
+  (let @22:5 aircraft : String)
+  (var @24:5 boardingTime : Date (get (call (. departure addingTimeInterval) (prefix- (* 40 60)))))
+  (var @25:5 duration : Duration (get (call .seconds (call (. arrival timeIntervalSince) departure))))
+  (var @26:5 barcodePayload : String
+    (get
+      (str "M1"
+        (\ (call (. passenger uppercased)))
+        "/"
+        (\ confirmation)
+        " "
+        (\ fromCode)
+        (\ toCode)
+        " "
+        (\ flightNumber)
+        " "
+        (\ seat))))
+  (let @28:5 static sample : BoardingPassInfo =
+    (call
+      (closure
+        (let @29:9 departure = (call (. (. Date now) addingTimeInterval) (+ (* 2 3600) (* 15 60))))
+        (return
+          (call BoardingPassInfo
+            (passenger: "Amara Okafor")
+            (airline: "Northwind Air")
+            (flightNumber: "NW 482")
+            (fromCode: "SFO")
+            (fromCity: "San Francisco")
+            (toCode: "JFK")
+            (toCity: "New York")
+            (departure: departure)
+            (arrival: (call (. departure addingTimeInterval) (+ (* 5 3600) (* 25 60))))
+            (gate: "B14")
+            (terminal: "2")
+            (seat: "17A")
+            (group: "3")
+            (cabin: "Main Cabin")
+            (confirmation: "QX7P2L")
+            (aircraft: "Airbus A321neo")))))))
+(enum Barcode @42:1
+  (func qr @43:5 static
+    (params (_ string : String))
+    ->
+    Image
+    (body
+      (let @44:9 context = (call CIContext))
+      (let @45:9 filter = (call (. CIFilter qrCodeGenerator)))
+      (= (. filter message) (call Data (. string utf8)))
+      (= (. filter correctionLevel) "M")
+      (guard @48:9
+        (cond
+          (let? output =
+            (call
+              (. (? (. filter outputImage)) transformed)
+              (by: (call CGAffineTransform (scaleX: 10) (y: 10)))))
+          (let? cgImage = (call (. context createCGImage) output (from: (. output extent)))))
+        (else (return (call Image (systemName: "qrcode")))))
+      (return (call Image (decorative: cgImage) (scale: 1))))))
+(struct NotchedRect @58:1
+  (: Shape)
+  (enum NotchedEdge @59:5 (case @59:24 (top) (bottom)))
+  (var @60:5 edge : NotchedEdge)
+  (var @61:5 cornerRadius : CGFloat = 22)
+  (var @62:5 notchRadius : CGFloat = 14)
+  (func path @64:5
+    (params (in rect : CGRect))
+    ->
+    Path
+    (body
+      (let @65:9 radii =
+        (?:
+          (== edge .bottom)
+          (call RectangleCornerRadii
+            (topLeading: cornerRadius)
+            (bottomLeading: 0)
+            (bottomTrailing: 0)
+            (topTrailing: cornerRadius))
+          (call RectangleCornerRadii
+            (topLeading: 0)
+            (bottomLeading: cornerRadius)
+            (bottomTrailing: cornerRadius)
+            (topTrailing: 0))))
+      (let @68:9 base = (call (. (call UnevenRoundedRectangle (cornerRadii: radii)) path) (in: rect)))
+      (let @69:9 y = (?: (== edge .bottom) (. rect maxY) (. rect minY)))
+      (var @70:9 notches = (call Path))
+      (call
+        (. notches addEllipse)
+        (in:
+          (call CGRect
+            (x: (- (. rect minX) notchRadius))
+            (y: (- y notchRadius))
+            (width: (* notchRadius 2))
+            (height: (* notchRadius 2)))))
+      (call
+        (. notches addEllipse)
+        (in:
+          (call CGRect
+            (x: (- (. rect maxX) notchRadius))
+            (y: (- y notchRadius))
+            (width: (* notchRadius 2))
+            (height: (* notchRadius 2)))))
+      (return (call (. base subtracting) notches)))))
+(struct DashedLine @77:1
+  (: Shape)
+  (func path @78:5
+    (params (in rect : CGRect))
+    ->
+    Path
+    (body
+      (call Path
+        (trailing
+          (closure
+            (params (p))
+            (call (. p move) (to: (call CGPoint (x: (. rect minX)) (y: (. rect midY)))))
+            (call (. p addLine) (to: (call CGPoint (x: (. rect maxX)) (y: (. rect midY)))))))))))
+(struct BoardingPass @88:1
+  (: View)
+  (let @89:5 private info = (. BoardingPassInfo sample))
+  (var @90:5 @State private showDetails = false)
+  (var @91:5 @State private gateAlerts = true)
+  (var @92:5 @State private addedToWallet = false)
+  (var @94:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call ScrollView
+                                      (trailing
+                                        (closure
+                                          (call
+                                            (.
+                                              (call VStack
+                                                (spacing: 20)
+                                                (trailing
+                                                  (closure
+                                                    (call
+                                                      (. (call VStack (spacing: 0) (trailing (closure topHalf bottomHalf))) shadow)
+                                                      (color: (call (. .black opacity) 0.12))
+                                                      (radius: 16)
+                                                      (y: 8))
+                                                    statusCard
+                                                    actionButtons)))
+                                              padding)))))
+                                    background)
+                                  (call Color .systemGroupedBackground))
+                                navigationTitle)
+                              "Boarding Pass")
+                            navigationBarTitleDisplayMode)
+                          .inline)
+                        toolbar)
+                      (trailing
+                        (closure
+                          (call ShareLink
+                            (item:
+                              (str
+                                (\ (. info flightNumber))
+                                " "
+                                (\ (. info fromCode))
+                                " → "
+                                (\ (. info toCode))
+                                ", seat "
+                                (\ (. info seat))
+                                ". Confirmation "
+                                (\ (. info confirmation))))))))
+                    sheet)
+                  (isPresented: $showDetails)
+                  (trailing
+                    (closure
+                      (call (. (call FlightDetailsSheet (info: info)) presentationDetents) (array .medium .large)))))
+                sensoryFeedback)
+              .success
+              (trigger: addedToWallet)))))))
+  (var @123:5 private topHalf : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call VStack
+                    (alignment: .leading)
+                    (spacing: 18)
+                    (trailing
+                      (closure
+                        (call
+                          (.
+                            (call HStack
+                              (trailing
+                                (closure
+                                  (call (. (call Label (. info airline) (systemImage: "airplane.circle.fill")) font) .headline)
+                                  (call Spacer)
+                                  (call
+                                    (. (call Text (. info flightNumber)) font)
+                                    (call (. (call (. .subheadline monospaced)) weight) .semibold)))))
+                            foregroundStyle)
+                          .white)
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call HStack
+                                  (alignment: .center)
+                                  (trailing
+                                    (closure
+                                      (call airport
+                                        (code: (. info fromCode))
+                                        (city: (. info fromCity))
+                                        (time: (. info departure))
+                                        (alignment: .leading))
+                                      (call Spacer)
+                                      (call
+                                        (.
+                                          (call VStack
+                                            (spacing: 4)
+                                            (trailing
+                                              (closure
+                                                (call (. (call Image (systemName: "airplane")) font) .title2)
+                                                (call
+                                                  (.
+                                                    (call Text
+                                                      (call
+                                                        (. (. info duration) formatted)
+                                                        (call .units (allowed: (array .hours .minutes)) (width: .narrow))))
+                                                    font)
+                                                  (call (. .caption2 weight) .medium)))))
+                                          foregroundStyle)
+                                        (call (. .white opacity) 0.85))
+                                      (call Spacer)
+                                      (call airport
+                                        (code: (. info toCode))
+                                        (city: (. info toCity))
+                                        (time: (. info arrival))
+                                        (alignment: .trailing)))))
+                                accessibilityElement)
+                              (children: .ignore))
+                            accessibilityLabel)
+                          (str "From "
+                            (\ (. info fromCity))
+                            " "
+                            (\ (. info fromCode))
+                            " to "
+                            (\ (. info toCity))
+                            " "
+                            (\ (. info toCode))
+                            ", departs "
+                            (\ (call (. (. info departure) formatted) (date: .omitted) (time: .shortened)))))
+                        (call Grid
+                          (alignment: .leading)
+                          (horizontalSpacing: 16)
+                          (verticalSpacing: 12)
+                          (trailing
+                            (closure
+                              (call GridRow
+                                (trailing
+                                  (closure
+                                    (call (. (call field "Passenger" (. info passenger)) gridCellColumns) 2)
+                                    (call (. (call field "Cabin" (. info cabin)) gridCellColumns) 2))))
+                              (call GridRow
+                                (trailing
+                                  (closure
+                                    (call field "Boarding"
+                                      (call (. (. info boardingTime) formatted) (date: .omitted) (time: .shortened)))
+                                    (call field "Gate" (. info gate))
+                                    (call field "Seat" (. info seat))
+                                    (call field "Group" (. info group)))))))))))
+                  padding)
+                20)
+              padding)
+            .bottom
+            8)
+          background)
+        (call LinearGradient
+          (colors: (array .indigo .blue))
+          (startPoint: .topLeading)
+          (endPoint: .bottomTrailing))
+        (in: (call NotchedRect (edge: .bottom))))))
+  (var @173:5 private bottomHalf : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call VStack
+                        (spacing: 12)
+                        (trailing
+                          (closure
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call
+                                              (.
+                                                (call (. (call (. (call (. Barcode qr) (. info barcodePayload)) interpolation) .none) resizable))
+                                                scaledToFit))
+                                            frame)
+                                          (width: 170)
+                                          (height: 170))
+                                        padding)
+                                      10)
+                                    background)
+                                  .white
+                                  (in: (call RoundedRectangle (cornerRadius: 12))))
+                                accessibilityLabel)
+                              (str "Boarding barcode for " (\ (. info passenger))))
+                            (call
+                              (.
+                                (call
+                                  (. (call Text (str "Confirmation " (\ (. info confirmation)))) font)
+                                  (call (. .footnote monospaced)))
+                                foregroundStyle)
+                              .secondary))))
+                      frame)
+                    (maxWidth: .infinity))
+                  padding)
+                .vertical
+                24)
+              background)
+            (call Color .secondarySystemGroupedBackground)
+            (in: (call NotchedRect (edge: .top))))
+          overlay)
+        (alignment: .top)
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (. (call DashedLine) stroke)
+                      (call (. (. Color secondary) opacity) 0.5)
+                      (style: (call StrokeStyle (lineWidth: 1) (dash: (array 6 5)))))
+                    frame)
+                  (height: 1))
+                padding)
+              .horizontal
+              20))))))
+  (var @198:5 private statusCard : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call VStack
+                (alignment: .leading)
+                (spacing: 12)
+                (trailing
+                  (closure
+                    (call HStack
+                      (trailing
+                        (closure
+                          (call
+                            (.
+                              (call (. (call Label "On time" (systemImage: "checkmark.circle.fill")) foregroundStyle) .green)
+                              font)
+                            (call (. .subheadline weight) .semibold))
+                          (call Spacer)
+                          (call
+                            (. (call (. (call Text (str "Terminal " (\ (. info terminal)))) font) .subheadline) foregroundStyle)
+                            .secondary))))
+                    (call
+                      (.
+                        (call HStack
+                          (spacing: 4)
+                          (trailing
+                            (closure
+                              (call Text "Boarding starts in")
+                              (call
+                                (. (call (. (call Text (. info boardingTime) (style: .relative)) monospacedDigit)) fontWeight)
+                                .semibold))))
+                        font)
+                      .subheadline)
+                    (call (. (call Toggle "Gate change alerts" (isOn: $gateAlerts)) font) .subheadline))))
+              padding))
+          background)
+        (call Color .secondarySystemGroupedBackground)
+        (in: (call RoundedRectangle (cornerRadius: 16))))))
+  (var @223:5 private actionButtons : some View
+    (get
+      (call VStack
+        (spacing: 12)
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call Button
+                                  (trailing (closure (= addedToWallet true)))
+                                  (trailing label:
+                                    (closure
+                                      (call
+                                        (.
+                                          (call Label
+                                            (?: addedToWallet "Added to Wallet" "Add to Apple Wallet")
+                                            (systemImage: (?: addedToWallet "checkmark" "wallet.pass.fill")))
+                                          frame)
+                                        (maxWidth: .infinity)))))
+                                buttonStyle)
+                              .borderedProminent)
+                            tint)
+                          .primary)
+                        foregroundStyle)
+                      (call Color .systemBackground))
+                    controlSize)
+                  .large)
+                disabled)
+              addedToWallet)
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (. (call Button "Flight Details" (trailing (closure (= showDetails true)))) buttonStyle)
+                      .bordered)
+                    controlSize)
+                  .large)
+                frame)
+              (maxWidth: .infinity)))))))
+  (func airport @245:5 private
+    (params (code : String) (city : String) (time : Date) (alignment : HorizontalAlignment))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call VStack
+            (alignment: alignment)
+            (spacing: 2)
+            (trailing
+              (closure
+                (call (. (call Text code) font) (call .system (size: 40) (weight: .bold) (design: .rounded)))
+                (call (. (call (. (call Text city) font) .caption) opacity) 0.85)
+                (call
+                  (. (call Text time (format: (call (. (call (. .dateTime hour)) minute)))) font)
+                  (call (. .subheadline weight) .semibold)))))
+          foregroundStyle)
+        .white)))
+  (func field @258:5 private
+    (params (_ title : String) (_ value : String))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call
+            (.
+              (call VStack
+                (alignment: .leading)
+                (spacing: 2)
+                (trailing
+                  (closure
+                    (call
+                      (.
+                        (call (. (call Text (call (. title uppercased))) font) (call (. .caption2 weight) .semibold))
+                        opacity)
+                      0.7)
+                    (call
+                      (.
+                        (call (. (call (. (call Text value) font) (call (. .subheadline weight) .semibold)) lineLimit) 1)
+                        minimumScaleFactor)
+                      0.8))))
+              foregroundStyle)
+            .white)
+          accessibilityElement)
+        (children: .combine)))))
+(struct FlightDetailsSheet @275:1
+  (: View)
+  (let @276:5 info : BoardingPassInfo)
+  (var @277:5 (@Environment \.dismiss) private dismiss)
+  (var @279:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call List
+                          (trailing
+                            (closure
+                              (call Section "Flight"
+                                (trailing
+                                  (closure
+                                    (call LabeledContent "Flight" (value: (. info flightNumber)))
+                                    (call LabeledContent "Aircraft" (value: (. info aircraft)))
+                                    (call LabeledContent "Duration"
+                                      (value:
+                                        (call
+                                          (. (. info duration) formatted)
+                                          (call .units (allowed: (array .hours .minutes)) (width: .wide))))))))
+                              (call Section "Schedule"
+                                (trailing
+                                  (closure
+                                    (call LabeledContent "Boarding"
+                                      (value: (call (. (. info boardingTime) formatted) (date: .abbreviated) (time: .shortened))))
+                                    (call LabeledContent "Departure"
+                                      (value: (call (. (. info departure) formatted) (date: .abbreviated) (time: .shortened))))
+                                    (call LabeledContent "Arrival"
+                                      (value: (call (. (. info arrival) formatted) (date: .abbreviated) (time: .shortened)))))))
+                              (call Section "Baggage"
+                                (trailing
+                                  (closure
+                                    (call LabeledContent "Carry-on" (value: "1 bag + 1 personal item"))
+                                    (call LabeledContent "Checked" (value: "Not included"))))))))
+                        navigationTitle)
+                      "Details")
+                    navigationBarTitleDisplayMode)
+                  .inline)
+                toolbar)
+              (trailing
+                (closure
+                  (call ToolbarItem
+                    (placement: .confirmationAction)
+                    (trailing (closure (call Button "Done" (trailing (closure (call dismiss))))))))))))))))
+(#Preview (trailing (closure (call BoardingPass))))

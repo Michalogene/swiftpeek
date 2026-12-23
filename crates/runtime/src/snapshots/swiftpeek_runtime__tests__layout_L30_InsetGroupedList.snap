@@ -18,8 +18,7 @@ InsetGroupedListView @ 0 20 375×647
                       Row @ 16 59 343×44
                         .padding @ 16 60 100.5×42.5
                           Text("Plain row") #plain @ 32 71 68.5×20.5
-                      .padding @ 16 102.5 343×0.5
-                        Divider @ 32 102.5 327×0.5
+                      Divider @ 32 102.5 327×0.5
                     .overlay @ 16 103 343×44
                       Row @ 16 103 343×44
                         .padding @ 16 104 149.5×42.5
@@ -27,8 +26,7 @@ InsetGroupedListView @ 0 20 375×647
                             .frame @ 32 112 32×26.5
                               Image(systemName: "star") @ 34 112 28×26.5
                             Text("Label row") @ 76 115 73.5×20.5
-                      .padding @ 16 146.5 343×0.5
-                        Divider @ 76 146.5 283×0.5
+                      Divider @ 76 146.5 283×0.5
                     .overlay @ 16 147 343×44
                       Row @ 16 147 343×44
                         .padding @ 16 148 343×42.5
@@ -36,8 +34,7 @@ InsetGroupedListView @ 0 20 375×647
                             Text("Leading") @ 32 159 60.5×20.5
                             Spacer @ 100.5 169 192.5×0
                             Text("Value") @ 301 159 42×20.5
-                      .padding @ 16 190.5 343×0.5
-                        Divider @ 32 190.5 327×0.5
+                      Divider @ 32 190.5 327×0.5
                     Row @ 16 191 343×44
                       .padding @ 16 191 343×44
                         .frame @ 32 195 311×36
@@ -57,14 +54,13 @@ InsetGroupedListView @ 0 20 375×647
                       Row @ 16 308 343×64.5
                         .padding @ 16 308 317.5×64.5
                           Text("A row with enough text to wrap onto a second line of the list") #wrapped @ 32 319 285.5×42.5
-                      .padding @ 16 372 343×0.5
-                        Divider @ 32 372 327×0.5
+                      Divider @ 32 372 327×0.5
                     Row @ 16 372.5 343×44
                       .padding @ 16 373.5 343×42.5
                         Toggle(isOn: true) #toggle @ 32 379 311×31
                           HStack @ 32 379 311×31
                             Text("Toggle") @ 32 384.5 51.5×20.5
-                            Spacer @ 91.5 394.5 192.5×0
+                            Spacer @ 83.5 394.5 208.5×0
                             Switch @ 292 379 51×31
                   SectionBackground(cornerRadius: 10) @ 16 308 343×108.5
     ListBackground @ 0 0 375×667

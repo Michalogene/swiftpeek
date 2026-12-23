@@ -274,6 +274,33 @@ impl Interp {
         Ok(None)
     }
 
+    /// The elements a sequence of the project gives (`func next() -> Element?`). An endless
+    /// one stops at a length no preview shows.
+    pub(crate) fn iterated(&mut self, v: &Value, span: Span, ctx: &Ctx) -> R<Vec<Value>> {
+        const LONGEST: usize = 10_000;
+        let mut it = v.clone();
+        if !self.has_member(&it, "next") {
+            it = self.call_method(v, "makeIterator", Vec::new());
+            if !self.has_member(&it, "next") {
+                return match &it {
+                    Value::Struct(_) | Value::Object(_) => Ok(Vec::new()),
+                    other => crate::stdlib::elements(self, other, span, ctx),
+                };
+            }
+        }
+        let cell = Rc::new(std::cell::RefCell::new(it.clone()));
+        let mut out = Vec::new();
+        while out.len() < LONGEST {
+            self.burn(1, ctx.file, span)?;
+            let now = cell.borrow().clone();
+            match self.call_mutating(&cell, now, "next", span, ctx)? {
+                Value::Nil | Value::Opaque(_) => break,
+                x => out.push(x),
+            }
+        }
+        Ok(out)
+    }
+
     /// The elements of a sequence.
     pub(crate) fn sequence(&mut self, v: &Value, span: Span, ctx: &Ctx) -> R<Seq> {
         Ok(match v {
@@ -314,6 +341,11 @@ impl Interp {
                     .into_iter(),
             ),
             Value::Opaque(_) | Value::Nil => Seq::Values(Vec::new().into_iter()),
+            Value::Struct(_) | Value::Object(_)
+                if self.has_member(v, "next") || self.has_member(v, "makeIterator") =>
+            {
+                Seq::Values(self.iterated(v, span, ctx)?.into_iter())
+            }
             other => {
                 return Err(self.fault(
                     ctx.file,
@@ -499,6 +531,28 @@ impl Interp {
                         None if matches!(ty, Some(Ty::Optional(_))) => Value::Nil,
                         None => Value::Void,
                     };
+                    // `@Dependency(\.clock) var clock` in a function: what the wrapper holds.
+                    if wrapper.is_none()
+                        && let Some(attr) = d.attrs.iter().find(|a| {
+                            self.find_user_type(&a.name.name, ctx)
+                                .is_some_and(|t| t.declared && t.is_property_wrapper)
+                        })
+                    {
+                        let optional = matches!(ty, Some(Ty::Optional(_)));
+                        let given = (binding.init.is_some() || optional).then_some(value);
+                        let storage =
+                            self.wrapper_instance(attr, given, optional, binding.span, ctx)?;
+                        let value = match storage {
+                            Value::Struct(_) | Value::Object(_) | Value::Enum(_) => {
+                                self.get_member(&storage, "wrappedValue", binding.span, ctx, None)?
+                            }
+                            other => other,
+                        };
+                        if let Some(name) = binding.pattern.binding_name() {
+                            ctx.scope.define(name, value);
+                        }
+                        continue;
+                    }
                     match (wrapper, binding.pattern.binding_name()) {
                         (Some(w), Some(name)) if w.is_cell() => {
                             ctx.scope
@@ -702,6 +756,7 @@ fn computed_local(ctx: &Ctx, binding: &ast::VarBinding, builder: bool) -> Value 
             attrs: Vec::new(),
             captures: Vec::new(),
             params,
+            shorthand: 0,
             effects: ast::Effects::default(),
             result: binding.ty.clone().filter(|_| is_get),
             body: found
