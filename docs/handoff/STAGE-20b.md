@@ -79,11 +79,22 @@ screens 2 were right, 11 are now; of 180 files 11 were mostly grey, 8 are now, a
 - The three frame buffers of the window take 8.6 MiB, as in 0.3.0.
 - A text field that is filled loses its label in the UI tree (its title is only there while it is empty).
 - An optional selection with untagged options (above).
-- Rows W3 to W22 and W28 of `docs/manual-checklist.md` were not replayed on 0.4.0, nor the agent mode of VS Code and
-  Cursor: they need a person at the screen.
+- Markdown in a text literal is not interpreted (`Text("**bold**")` shows the asterisks) and nothing reports it. Already
+  so in 0.3.0; left for after 0.4.0 by the maintainer's decision, and listed in the limits of the README and changelog.
+- Rows W12 (IME), W20 (two agents at once) and W28 (agent mode of VS Code and Cursor) of `docs/manual-checklist.md` were
+  not replayed on 0.4.0.
+- The zoom is fitted to the monitor only when a window opens: moved to a smaller screen, the phone can be too tall
+  (Ctrl+0 fits it).
+- The toolbar buttons have no name on hover, and copying a screenshot gives no visible confirmation.
+
+## Manual checks (2026-12-23, by the maintainer, on the release executable)
+Passed: launch and single instance, toolbar and menu, drag and zoom, text, taps, scroll, navigation, shortcuts, copy and
+paste, file drop with the HIG overlay, a second monitor, hot reload with its banner, idle (0 % CPU, 23 MB) and quit. The
+reset of a `@State` whose initial value changes (W18) was checked by a script on a hidden window. The long fuzzing of
+`docs/release.md` §1 ran on the final code: 27 293 inputs in 600 s, 0 failures.
 
 ## Left to the maintainer
-1. The manual rows above, on the 0.4.0 window.
+1. ~~The manual rows, on the 0.4.0 window.~~ Done (above).
 2. Set the date of `[0.4.0]` in `CHANGELOG.md` to the day of the tag, then `docs/release.md` §2: tag `v0.4.0`, check
    the draft release, publish it.
 3. Submit the Scoop and winget manifests **of that release**.

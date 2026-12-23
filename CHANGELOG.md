@@ -97,6 +97,8 @@ that nobody had tuned SwiftPeek for; the measures, samples and method are in `do
   packages, whose sources are not read.
 - Texts that Xcode generates from string catalogs (`Text(.app(.tags))` with a `.xcstrings` file) are drawn as
   "…".
+- Markdown in a text is not interpreted: `Text("**bold**")` shows the asterisks, where iOS shows bold text (also
+  italics, links and code). No diagnostic reports it.
 - Serif, rounded and monospaced fonts are drawn with Inter; SF Symbols with open equivalents.
 - Windows x86_64 only. The executable is not code-signed (SmartScreen may warn).
 

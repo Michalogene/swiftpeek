@@ -103,6 +103,8 @@ differences are listed there. Expect these:
   players, and the views of remote packages, whose sources are not read.
 - **"…" instead of texts that Xcode generates** from string catalogs (`Text(.app(.tags))` with a
   `.xcstrings` file), or that a build script generates.
+- **Markdown in texts is not interpreted**: `Text("**bold**")` shows the asterisks, where iOS shows bold text. The
+  same goes for italics, links and code. No diagnostic reports it.
 - **Fonts and icons**: no Apple font is shipped. Text is set in Inter, so widths differ by a percent or
   two, and serif, rounded and monospaced designs are drawn with Inter too. SF Symbols are drawn with
   open equivalents.
