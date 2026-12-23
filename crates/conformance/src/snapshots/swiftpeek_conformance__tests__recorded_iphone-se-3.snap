@@ -8,7 +8,7 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | device | system | previews | views | exact | text | drift | accepted | missing-swiftpeek | missing-simulator | offscreen |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `iphone-se-3` | iOS 18.6 · SwiftPeek conformance iphone-se-3 · Xcode 16.4 | 79 | 795 | 671 | 100 | 0 | 12 | 0 | 0 | 12 |
+| `iphone-se-3` | iOS 18.6 · SwiftPeek conformance iphone-se-3 · Xcode 16.4 | 82 | 822 | 698 | 100 | 0 | 12 | 0 | 0 | 12 |
 
 ## iPhone SE (3rd generation) (`iphone-se-3`)
 
@@ -427,4 +427,4 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 | `lazily-8` | offscreen | 864 328.5 100×30 | — | | | | | |
 | `lazily-9` | offscreen | 972 328.5 100×30 | — | | | | | |
 
-35 of 79 previews have every view within the strict tolerance.
+38 of 82 previews have every view within the strict tolerance.

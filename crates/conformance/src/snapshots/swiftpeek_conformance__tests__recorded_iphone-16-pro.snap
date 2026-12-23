@@ -8,7 +8,7 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 
 | device | system | previews | views | exact | text | drift | accepted | missing-swiftpeek | missing-simulator | offscreen |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `iphone-16-pro` | iOS 18.6 · SwiftPeek conformance iphone-16-pro · Xcode 16.4 | 79 | 795 | 631 | 138 | 0 | 14 | 0 | 0 | 12 |
+| `iphone-16-pro` | iOS 18.6 · SwiftPeek conformance iphone-16-pro · Xcode 16.4 | 82 | 822 | 658 | 138 | 0 | 14 | 0 | 0 | 12 |
 
 ## iPhone 16 Pro (`iphone-16-pro`)
 
@@ -508,4 +508,4 @@ Frames of the views that have an `accessibilityIdentifier` in `fixtures/layout` 
 | `lazily-8` | offscreen | 864 436 100×30 | — | | | | | |
 | `lazily-9` | offscreen | 972 436 100×30 | — | | | | | |
 
-28 of 79 previews have every view within the strict tolerance.
+31 of 82 previews have every view within the strict tolerance.

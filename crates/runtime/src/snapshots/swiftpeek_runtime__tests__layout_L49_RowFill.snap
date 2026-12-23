@@ -18,8 +18,8 @@ RowFillView @ 0 20 375×647
             .frame(width: 100, height: 30) @ 14 58 100×30
               Color(#8e8e93ff) @ 14 58 100×30
         HStack #baseline-row @ 0 96 114×30
-          .frame(width: 6) #baseline-line @ 0 116 6×10
-            Rectangle(fill: #007affff) @ 0 116 6×10
+          .frame(width: 6) #baseline-line @ 0 96 6×30
+            Rectangle(fill: #007affff) @ 0 96 6×30
           .frame(width: 100, height: 30) @ 14 96 100×30
             Color(#8e8e93ff) @ 14 96 100×30
         HStack #nested-row @ 0 134 375×70

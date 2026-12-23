@@ -49,6 +49,11 @@ Measured with `cargo xtask real-code` on the same files.
 | Stage 18b (state: SwiftData, environment, Combine) | 4 | 102 | 62 | 167 | 82 |
 | Stage 19a (drawing, UIKit values) | 4 | 93 | 38 | 181 | 101 |
 | Stage 19b (interaction, UIKit services, Core Data) | 4 | 77 | 40 | 186 | 110 |
+| Stage 20a (code never seen, below) | 4 | 48 | 40 | 151 | 174 |
+
+The targets of 0.4 on these 417 files were at most 15 % grey and at least 35 % clean: **11.5 % and 41.7 %**. In
+the older code (111 files), 23 are grey and 32 clean. Against 0.3.0, 278 files are in a better class and 9 in a
+worse one. The files that got greyer since Stage 19b are explained in `docs/handoff/STAGE-20a.md`.
 
 The twelve screens of `fixtures/agent-code/` are all right since Stage 19b: no grey area, no error, no
 warning, each read by eye and covered by a golden.
@@ -87,6 +92,17 @@ frame differs from what iOS is expected to draw, apart from the font and the dra
 Five of the twelve had no error and no warning (BirdingOnboarding, ClinicIntake, RunSplits, SeatPicker,
 SolarDashboard) and three of these five were wrong: a clean report does not prove that a screen is right.
 
+**After: 11 right of 12** (Stage 20a, 2026-12-23; the target was 10). This time each screen was also compared by
+eye with a screenshot of the iOS 18.6 Simulator, in light and dark. The one still wrong is **ParkingFinder**: the
+map itself is a placeholder, and so are its markers; the bar and the button over it are drawn.
+
+What still differs in the eleven others, and was not counted as wrong: SwiftPeek draws Inter in place of the serif,
+rounded and monospaced fonts of Apple, and its own icons; its clock is fixed (June 9, 2025, 9:41); the
+screenshot of ProPaywall caught an animation midway; materials are a little darker in dark mode.
+
+These figures are from the code that was fixed with these screens in view. They say that the causes are gone, not
+how SwiftPeek does on the next twelve.
+
 ### Three projects
 Chosen for three different profiles before any render: a small app, a mature app in several modules, a recent
 library of components. None is in the survey. At most 60 files with previews each, drawn at random (Python
@@ -99,6 +115,19 @@ library of components. None is in the survey. At most 60 files with previews eac
 | swift-paperless (`ae3429a`) | 60 | 2 | 4 (7 %) | 6 | 43 | 5 (8 %) |
 | ShipSwift (`d05d75e`) | 60 | 0 | 4 (7 %) | 4 | 30 | 22 (37 %) |
 | **All** | 180 | 2 | **11 (6 %)** | 12 | 114 | **41 (23 %)** |
+
+The same files after the fixes of Stage 20a (commit `58efe21`, `fixtures/real-code/held-out-20a.json`); no target was
+set for them:
+
+| After | Files | No preview found | Grey | Partly grey | With warnings | Clean |
+|---|---|---|---|---|---|---|
+| foqos | 60 | 0 | 1 (2 %) | 3 | 24 | 32 (53 %) |
+| swift-paperless | 60 | 2 | 4 (7 %) | 7 | 41 | 6 (10 %) |
+| ShipSwift | 60 | 0 | 3 (5 %) | 3 | 28 | 26 (43 %) |
+| **All** | 180 | 2 | **8 (4 %)** | 13 | 93 | **64 (36 %)** |
+
+swift-paperless hardly moves: its texts are symbols that Xcode generates from string catalogs
+(`Text(.app(.tags))`), which SwiftPeek does not generate. They are drawn as "…".
 
 ## Causes in the recent projects
 As found in 0.3.0.

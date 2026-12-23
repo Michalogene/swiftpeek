@@ -80,6 +80,9 @@ whole screens on an iPhone 16 Pro with iOS 18.6; the rules below come from them,
   (`Effect::Shadow`).
 - **Bottom insets.** A scroll view shows its content behind `.safeAreaInset(edge: .bottom)`, and what ignores
   the safe area goes on under an inset of any edge, which is drawn over it.
+- **Stacks offered no length** (in a scroll view) offer their own to their children, so a line beside a text is as
+  high as the row. L49 showed that this also holds on a text baseline and in a `ZStack`. When a filled child on a
+  baseline becomes higher than the texts, the texts stay where they are: that is a choice, not a measure.
 - **Maps.** A `Map` reaches the screen edges by itself; so does its placeholder.
 - **Status bar.** Each side of it is black or white after what is under it, in both appearances
   (`UIStatusBarStyle.default` since iOS 17); the home indicator is black or a dark gray (0.3). The rasterizer decides (`Effect::Contrast`), since

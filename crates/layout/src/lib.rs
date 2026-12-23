@@ -1053,10 +1053,19 @@ impl<'a> Engine<'a> {
                 spacing,
             } => self.stack(children, axis, alignment, spacing, p, d),
             Kind::ZStack { alignment } => {
-                let sizes: Vec<Size> = children.iter().map(|&c| self.size(c, p, d)).collect();
+                let mut sizes: Vec<Size> = children.iter().map(|&c| self.size(c, p, d)).collect();
                 let w = sizes.iter().fold(0.0f32, |a, s| a.max(s.width));
                 let h = sizes.iter().fold(0.0f32, |a, s| a.max(s.height));
                 let size = Size::new(w, h);
+                // Offered no length, it offers its own to its children, like a stack does
+                // across its axis (iOS 18.6 Simulator, L49).
+                let or = |offered: Option<f32>, own: f32| {
+                    offered.or(Some(own).filter(|l| l.is_finite()))
+                };
+                let p = Proposal::new(or(p.width, w), or(p.height, h));
+                for (s, &c) in sizes.iter_mut().zip(children) {
+                    *s = self.size(c, p, d);
+                }
                 let places = self.aligned(children, &sizes, size, alignment, p, d);
                 (size, places)
             }
@@ -2051,10 +2060,10 @@ impl<'a> Engine<'a> {
         // Sizes stay infinite while a parent stack probes flexibility (a stack holding a
         // greedy child is greedy too); `size()` already removed NaN.
         let main: f32 = sizes.iter().map(|s| s.main(axis)).sum::<f32>() + total_spacing;
+        let mut above = 0.0f32;
         let cross_size = match (axis, alignment.v) {
             (Axis::Horizontal, VAlign::FirstBaseline | VAlign::LastBaseline) => {
                 let last = alignment.v == VAlign::LastBaseline;
-                let mut above = 0.0f32;
                 let mut below = 0.0f32;
                 for (i, &c) in children.iter().enumerate() {
                     let (Some(&s), Some(&pp)) = (sizes.get(i), props.get(i)) else {
@@ -2071,10 +2080,8 @@ impl<'a> Engine<'a> {
         let size = Size::from_axis(axis, main, cross_size);
         // A stack that is offered no length across offers its own to its children: a line
         // beside a text is as high as the row, in a scroll view too (iOS 18.6 Simulator,
-        // `conformance/probes/ProbeShapes.swift`).
-        let on_baseline = axis == Axis::Horizontal
-            && matches!(alignment.v, VAlign::FirstBaseline | VAlign::LastBaseline);
-        if cross.is_none() && cross_size.is_finite() && !on_baseline {
+        // `conformance/probes/ProbeShapes.swift`), and on a baseline (L49), which does not move.
+        if cross.is_none() && cross_size.is_finite() {
             for (i, &c) in children.iter().enumerate() {
                 let (Some(s), Some(pp)) = (sizes.get_mut(i), props.get_mut(i)) else {
                     continue;
@@ -2108,9 +2115,6 @@ impl<'a> Engine<'a> {
             }
             _ => None,
         };
-        let top = baselines
-            .as_ref()
-            .map_or(0.0, |b| b.iter().fold(0.0f32, |a, v| a.max(*v)));
         for (i, &c) in children.iter().enumerate() {
             let s = sizes.get(i).copied().unwrap_or_default();
             let pp = props.get(i).copied().unwrap_or_default();
@@ -2118,7 +2122,7 @@ impl<'a> Engine<'a> {
                 Axis::Vertical => Point::new(align_h(alignment.h, size.width, s.width), pos),
                 Axis::Horizontal => {
                     let y = match &baselines {
-                        Some(b) => top - b.get(i).copied().unwrap_or(0.0),
+                        Some(b) => above - b.get(i).copied().unwrap_or(0.0),
                         None => align_v(alignment.v, size.height, s.height),
                     };
                     Point::new(pos, y)
