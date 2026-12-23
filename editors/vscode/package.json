@@ -2,7 +2,7 @@
   "name": "swiftpeek",
   "displayName": "SwiftPeek — SwiftUI previews on Windows",
   "description": "Open SwiftUI previews in SwiftPeek's floating iPhone window, see its diagnostics in the Problems panel, and give your agent its MCP tools. No Mac needed.",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "publisher": "swiftpeek",
   "license": "MIT OR Apache-2.0",
   "icon": "icon.png",

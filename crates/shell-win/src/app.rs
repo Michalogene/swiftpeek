@@ -26,7 +26,7 @@ use swiftpeek_engine::{Engine, EngineHandle, SessionId, View};
 use swiftpeek_protocol::wire::{self, ClientMsg, Hello};
 use swiftpeek_protocol::{Command, Outcome, PreviewSel, Request, json, parse_request};
 use swiftpeek_runtime::Scheme;
-use swiftpeek_runtime::bezel;
+use swiftpeek_runtime::bezel::{self, Bezel};
 use swiftpeek_text::TextSystem;
 use windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW;
 
@@ -228,6 +228,8 @@ type FrameKey = (
 #[derive(Default)]
 struct Published {
     keys: BTreeMap<SessionId, FrameKey>,
+    /// The device frame of each window, drawn once.
+    bezels: BTreeMap<SessionId, Bezel>,
     sessions: Vec<SessionId>,
     roots: BTreeSet<PathBuf>,
 }
@@ -378,6 +380,7 @@ fn publish(
     if ids != published.sessions {
         published.sessions.clone_from(&ids);
         published.keys.retain(|k, _| ids.contains(k));
+        published.bezels.retain(|k, _| ids.contains(k));
         if let Ok(mut s) = shared.sessions.lock() {
             s.clone_from(&ids);
         }
@@ -428,7 +431,20 @@ fn publish(
         timing("text system ready");
         let findings = (overlay && view.list.is_some()).then(|| e.hig_findings_of(w.session));
         let stops = (inspector && view.list.is_some()).then(|| e.accessibility_items_of(w.session));
-        let frame = render_frame(&view, scale, text, findings.as_deref(), stops.as_deref());
+        if !published
+            .bezels
+            .get(&w.session)
+            .is_some_and(|b| b.is_for(view.device, scale))
+        {
+            published
+                .bezels
+                .insert(w.session, Bezel::new(view.device, scale));
+        }
+        let Some(bezel) = published.bezels.get(&w.session) else {
+            continue;
+        };
+        let (findings, stops) = (findings.as_deref(), stops.as_deref());
+        let frame = render_frame(&view, scale, bezel, text, findings, stops);
         timing("first frame rendered");
         if let Ok(mut slot) = w.frame.lock() {
             *slot = Some(frame);
@@ -535,12 +551,13 @@ pub(crate) fn dropped_file(paths: &[PathBuf]) -> Option<PathBuf> {
         .cloned()
 }
 
-/// The window frame of `view` (or of the empty screen) at `scale`, in the device frame;
+/// The window frame of `view` (or of the empty screen) at `scale`, in the device frame `around`;
 /// `hig`: findings to draw over the screen (overlay on); `stops`: the accessibility
 /// inspector's VoiceOver stops (inspector on).
 pub(crate) fn render_frame(
     view: &View,
     scale: f32,
+    around: &Bezel,
     text: &mut TextSystem,
     hig: Option<&[swiftpeek_lint::Finding]>,
     stops: Option<&[swiftpeek_engine::AccessibilityItem]>,
@@ -570,7 +587,7 @@ pub(crate) fn render_frame(
         bezel::banner(&mut list, device, msg, text);
     }
     let screen = swiftpeek_render::rasterize(&list, scale);
-    let framed = bezel::framed(&screen, device, scale);
+    let framed = around.around(&screen);
     WindowFrame {
         width: framed.width,
         height: framed.height,

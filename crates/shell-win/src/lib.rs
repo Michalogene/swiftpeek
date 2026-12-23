@@ -15,6 +15,8 @@ pub mod bridge;
 #[cfg(windows)]
 mod clipboard;
 #[cfg(windows)]
+mod hud;
+#[cfg(windows)]
 pub mod instance;
 #[cfg(windows)]
 pub mod pipe;

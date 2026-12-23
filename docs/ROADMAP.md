@@ -36,6 +36,7 @@ and the prompt of the next part.
 | 19b | Real code: interaction, first causes of the survey | v0.4 | ✅ done |
 | 20a | Check on code never seen | v0.4 | ✅ done |
 | 20b | Release v0.4 | v0.4 | ✅ done (published on GitHub) |
+| 21 | 0.4.1: the look of the window | v0.4 | ✅ done (not published: awaiting OK) |
 
 ## v0.1 acceptance criteria (the target of stages 1–9)
 
@@ -476,3 +477,12 @@ drawing, recorded if a macOS run is possible.
 - Nothing lost: no drift in conformance, no golden changed without a reviewed reason, budgets met, fuzzing
   finds nothing.
 - Everything is committed and CI is green. Tagging and publishing need the maintainer's explicit OK.
+
+## Stage 21 — 0.4.1: the look of the window (v0.4)
+Before a demo video, the window only: no change to the SwiftUI engine, no other feature.
+- Names of the toolbar buttons on hover, and a confirmation when a screenshot is copied.
+- A discreet disc under the cursor while the button is held on the screen.
+- The window fits the monitor it is moved to.
+- A realistic device frame: thin metal band with soft reflections, side buttons, clean island, soft shadow.
+
+**Done when**: tests pass, budgets met, no Apple asset; the maintainer has seen it on screen before any tag.

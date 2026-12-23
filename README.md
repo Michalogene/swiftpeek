@@ -17,7 +17,7 @@ uses, a re-implementation of SwiftUI's runtime and layout, and a deterministic C
 Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Quickstart (60 seconds)
-1. **Install** — download `swiftpeek-0.4.0-x86_64-pc-windows-msvc.zip` from the Releases page,
+1. **Install** — download `swiftpeek-0.4.1-x86_64-pc-windows-msvc.zip` from the Releases page,
    extract it to a folder of your choice (for example `C:\Tools\SwiftPeek`) and add that folder
    to your `PATH`. Or with Scoop:
    `scoop bucket add swiftpeek https://github.com/Michalogene/scoop-swiftpeek`, then `scoop install swiftpeek`.
@@ -49,7 +49,8 @@ swiftpeek eval <file.swift>           # view tree of the first #Preview
 swiftpeek parse | index ...           # front-end inspection (see `swiftpeek --help`)
 swiftpeek quit                        # close the window app (every window)
 ```
-In the window: hover for the toolbar (previews, device, appearance, reset, pin, zoom), right
+In the window: hover for the toolbar (each button says its name), hold the button and drag to scroll like
+with a finger, right
 click for the menu; Ctrl+D dark / light, Ctrl+R reset state, Ctrl+T always on top, Ctrl+H HIG
 overlay, Ctrl+I accessibility inspector, Ctrl+L landscape, Ctrl+C copy the screen, Ctrl+V paste into a field, Ctrl+= / Ctrl+− / Ctrl+0 zoom, Esc back, Ctrl+N the same
 preview in a new window, Ctrl+W close the window. Each `swiftpeek <file>` of another file opens

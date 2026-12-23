@@ -4,6 +4,27 @@ All notable changes to SwiftPeek are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.1] — unreleased
+
+The window only: what SwiftUI code gives is the same as in 0.4.0.
+
+### Added
+- Toolbar buttons say their name and shortcut when the mouse is on them.
+- Copying a screenshot is confirmed under the toolbar (also with Ctrl+C), or says why it failed.
+- A discreet disc follows the cursor while the button is held on the screen: it shows that the screen is
+  dragged like with a finger. Screenshots never contain it.
+
+### Changed
+- The device frame is redrawn: a thin titanium band with soft reflections, side buttons, antenna lines, a
+  thinner black border, the camera in the Dynamic Island or notch, and a shadow that fades out instead of
+  being cut at the edge of the window. Still drawn from the public dimensions, without any Apple artwork.
+  `screenshot {frame: true}` has it too, and its size changes a little (492 × 964 points for the iPhone 16 Pro).
+- The frame is drawn once and reused: 2 ms of each picture of the window instead of 31.
+
+### Fixed
+- A window moved to a smaller screen is zoomed out to fit it, and gets its size back on the larger one.
+- A press that another window interrupts (Alt+Tab, a menu) ends there instead of staying held.
+
 ## [0.4.0] — 2026-12-23
 
 The SwiftUI that people and agents write today: data, state, drawing and interaction. The goal was code
@@ -233,5 +254,6 @@ First version: preview SwiftUI screens on Windows and let AI agents drive them.
 - The executable is not code-signed yet (SmartScreen may warn).
 - See `docs/handoff/STAGE-09.md` for the known issues.
 
+[0.4.1]: https://github.com/Michalogene/swiftpeek/releases/tag/v0.4.1
 [0.4.0]: https://github.com/Michalogene/swiftpeek/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Michalogene/swiftpeek/releases/tag/v0.3.0

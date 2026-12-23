@@ -235,6 +235,104 @@ mod windows {
     }
 
     #[test]
+    fn a_window_fits_the_monitor_it_lands_on() {
+        use crate::window::{TOOLBAR, fitted_zoom};
+        use windows_sys::Win32::Foundation::RECT;
+        let work = |width: i32, height: i32| RECT {
+            left: 1000,
+            top: 50,
+            right: 1000 + width,
+            bottom: 50 + height,
+        };
+        let phone = (492.0, 964.0); // device frame in points
+        // A large screen: the zoom the person had.
+        assert_eq!(fitted_zoom(1.0, &work(2560, 1400), 96, phone), 1.0);
+        assert_eq!(fitted_zoom(1.2, &work(2560, 1400), 96, phone), 1.2);
+        // A 1080p laptop at 125 %: the device and its toolbar fit, with room around.
+        let laptop = work(1920, 1032);
+        let z = fitted_zoom(1.0, &laptop, 120, phone);
+        let height = (phone.1 + TOOLBAR) * 1.25 * z;
+        assert!(z < 1.0 && (height - (1032.0 - 48.0)).abs() < 0.5, "{z}");
+        // A window that already fits is left alone, and going back restores the zoom.
+        assert_eq!(fitted_zoom(0.5, &laptop, 120, phone), 0.5);
+        assert_eq!(fitted_zoom(1.0, &work(2560, 1400), 96, phone), 1.0);
+        // Landscape: the width counts too.
+        let z = fitted_zoom(1.0, &work(800, 1400), 96, (964.0, 492.0));
+        assert!((964.0 * z - 752.0).abs() < 0.5, "{z}");
+        // Never below the smallest zoom.
+        assert!(fitted_zoom(1.0, &work(10, 10), 96, phone) >= 0.35);
+    }
+
+    /// Red of the pixel `(x, y)` of a window filled with an opaque `grey`, once `draw` has drawn.
+    fn over_grey(
+        grey: u8,
+        (x, y): (usize, usize),
+        draw: impl Fn(&mut crate::hud::Canvas<'_>),
+    ) -> u8 {
+        let mut pixels = [grey, grey, grey, 255].repeat(100 * 100);
+        draw(&mut crate::hud::Canvas {
+            pixels: &mut pixels,
+            width: 100,
+            height: 100,
+        });
+        assert!(pixels.as_chunks::<4>().0.iter().all(|p| p[3] == 255));
+        pixels[(y * 100 + x) * 4 + 2]
+    }
+
+    #[test]
+    fn the_touch_disc_shows_on_light_and_dark_screens() {
+        use crate::hud::{Area, centred, touch_disc};
+        let disc = touch_disc(1.0);
+        let at = centred(&disc, (50, 50));
+        assert_eq!((at.x0 + at.x1) / 2, 50);
+        let all = Area::new(0, 0, 100, 100);
+        for (grey, name) in [(255u8, "white"), (0, "black")] {
+            let red = |p, clip| {
+                over_grey(grey, p, |c| {
+                    c.draw(&disc.rgba, disc.width, disc.height, (at.x0, at.y0), clip);
+                })
+            };
+            assert!(red((50, 50), all).abs_diff(grey) > 30, "{name}");
+            assert_eq!(red((2, 2), all), grey, "{name}: outside the disc");
+            // Clipped to the screen of the device.
+            assert_eq!(red((50, 50), Area::new(0, 0, 40, 100)), grey, "{name}");
+        }
+        // Partly out of the window: no panic, and the visible part is drawn.
+        let edge = |c: &mut crate::hud::Canvas<'_>| {
+            c.draw(&disc.rgba, disc.width, disc.height, (-20, -20), all);
+            c.draw(&disc.rgba, disc.width, disc.height, (90, 95), all);
+            c.draw(&disc.rgba, disc.width, disc.height, (500, 500), all);
+        };
+        assert_ne!(over_grey(255, (3, 3), edge), 255);
+    }
+
+    #[test]
+    fn labels_stay_inside_the_window() {
+        use crate::hud::label;
+        use crate::window::copy_message;
+        let done = copy_message(true, true);
+        assert_eq!(done.text, "Screenshot copied");
+        assert!(done.icon.is_some());
+        assert!(copy_message(true, false).icon.is_none());
+        assert_ne!(
+            copy_message(true, false).text,
+            copy_message(false, false).text
+        );
+        // Buttons at both ends of the toolbar, at 100 % and at the smallest zooms.
+        for (zoom, scale) in [(1.0f32, 1.0f32), (0.6, 0.9), (0.35, 0.35)] {
+            for center in [70.0, 246.0, 420.0] {
+                let s = label(done, center, 48.0, 492.0, zoom, scale);
+                let right = s.at.0 + s.frame.width as i32;
+                assert!(s.at.0 >= 0 && right as f32 <= 492.0 * scale + 2.0, "{zoom}");
+                assert!(s.frame.rgba.as_chunks::<4>().0.iter().any(|p| p[3] > 200));
+            }
+        }
+        // Zoomed out, the text is larger in points: it stays readable.
+        let height = |zoom| label(done, 246.0, 48.0, 492.0, zoom, 1.0).frame.height;
+        assert!(height(0.6) > height(1.0));
+    }
+
+    #[test]
     fn the_caret_maps_to_client_pixels() {
         use crate::window::caret_px;
         let caret = swiftpeek_layout::Rect::new(20.0, 100.0, 2.0, 22.0);
@@ -259,6 +357,9 @@ mod windows {
             "minus.magnifyingglass",
             "plus.magnifyingglass",
             "xmark",
+            "checklist",
+            "checkmark",
+            "checkmark.circle.fill",
         ] {
             let s = swiftpeek_symbols::resolve(name, false);
             assert!(s.is_some_and(|s| !s.glyph.is_empty()), "{name}");
@@ -363,8 +464,10 @@ fn hig_overlay_draws_in_the_window_and_never_in_screenshots() {
             let view = e.view();
             let findings = e.hig_findings();
             let mut text = swiftpeek_text::TextSystem::new();
-            let plain = crate::app::render_frame(&view, 1.0, &mut text, None, None);
-            let overlaid = crate::app::render_frame(&view, 1.0, &mut text, Some(&findings), None);
+            let bezel = swiftpeek_runtime::bezel::Bezel::new(view.device, 1.0);
+            let plain = crate::app::render_frame(&view, 1.0, &bezel, &mut text, None, None);
+            let overlaid =
+                crate::app::render_frame(&view, 1.0, &bezel, &mut text, Some(&findings), None);
             (plain, overlaid, findings.len())
         })
         .unwrap();
@@ -379,7 +482,8 @@ fn hig_overlay_draws_in_the_window_and_never_in_screenshots() {
             let view = e.view();
             let stops = e.accessibility_items();
             let mut text = swiftpeek_text::TextSystem::new();
-            let frame = crate::app::render_frame(&view, 1.0, &mut text, None, Some(&stops));
+            let bezel = swiftpeek_runtime::bezel::Bezel::new(view.device, 1.0);
+            let frame = crate::app::render_frame(&view, 1.0, &bezel, &mut text, None, Some(&stops));
             (frame, stops.len())
         })
         .unwrap();

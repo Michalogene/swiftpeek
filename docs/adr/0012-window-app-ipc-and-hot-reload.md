@@ -1,7 +1,7 @@
 # ADR-0012 — Window app, named-pipe IPC, MCP bridge and state-preserving hot reload
 
 - Status: accepted (Stage 8a)
-- Date: 2026-12-13
+- Date: 2026-12-13 (§4 and §8 updated, §9 added for 0.4.1, 2026-12-23)
 
 ## Context
 Stage 7 (ADR-0011) gave SwiftPeek an engine actor and a headless MCP server. Stage 8 adds the
@@ -58,7 +58,10 @@ window keeps the last good render with a banner (`stale`) instead of switching t
 ### 4. Device frame drawn from public dimensions
 `runtime::bezel` draws the device body, side buttons and screen mask procedurally from the
 `devices` profile (screen size, corner radius, home button vs Dynamic Island); the screen
-image is pasted pixel-aligned with an anti-aliased rounded mask. No Apple artwork. It serves
+image is pasted pixel-aligned with an anti-aliased rounded mask. No Apple artwork. The metal
+is gradients and strokes on nested outlines, lit from the top left. `Bezel` draws a frame once
+for a device and a scale and keeps only the pixels around the screen (a few hundred kilobytes):
+putting it around a new picture takes 2 ms instead of 31. It serves
 `screenshot { frame: true }` and the window; the stale banner and the "open a file" / "no
 preview" screens are display lists drawn in the same style. Golden images:
 `fixtures/goldens/bezel/`.
@@ -107,6 +110,19 @@ Ctrl+wheel = zoom, `WM_CHAR` (UTF-16 surrogates joined, so IME commits arrive as
 editing keys to the focused field, Esc = back, drag by the bezel moves the window, a dropped
 `.swift` file opens. Copy puts `CF_DIB` (over white) and registered `PNG` on the clipboard;
 Ctrl+V types clipboard text. Idle = blocked in `GetMessageW`.
+
+### 9. What the window draws over the device (0.4.1)
+`hud.rs` makes small pictures (label, message, touch disc) composed into the window's pixels, never
+into the engine's frames. Labels are drawn with our own text and shapes rather than the Win32
+tooltip control: same look as the toolbar, no common-controls dependency, no hover timer (they
+show at once). The text system is not kept, only the glyphs of the few strings shown. While the
+touch disc moves, only the pixels it leaves and enters are composed (`UpdateLayeredWindowIndirect`
+with a dirty rectangle). A message is taken away by a one-shot timer: idle is still 0 % CPU.
+
+A window fits its monitor: after a drag ends, or a move without one, and only if the work area
+changed, the zoom becomes `min(zoom the person chose, zoom that fits)`. During the drag nothing is
+resized, because the system's move loop would lose the point held by the mouse. The window is then
+kept on the monitor it was fitted to, so that shrinking between two monitors cannot make it hop.
 
 ## Consequences
 - Tests cover the engine (hot reload kept / reset counts, objects, framed screenshots, window

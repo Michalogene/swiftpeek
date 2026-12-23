@@ -30,37 +30,7 @@ pub(crate) fn draw(
     if device.status_bar_height > 0.0 && !hidden.status {
         status_bar(device, text, items);
     }
-    match device.top_cutout {
-        TopCutout::DynamicIsland { frame, .. } => {
-            let f = rect(frame);
-            items.push(Item::Fill {
-                shape: Shape::RoundedRect {
-                    rect: f,
-                    radius: f.width.min(f.height) / 2.0,
-                    continuous: false,
-                },
-                paint: Paint::Solid(Color::BLACK),
-            });
-        }
-        TopCutout::Notch { frame, .. } => {
-            // Only the inner corners are rounded: the shape runs past the screen edge.
-            let f = rect(frame);
-            let grown = if device.is_landscape() {
-                Rect::new(f.x - NOTCH_RADIUS, f.y, f.width + NOTCH_RADIUS, f.height)
-            } else {
-                Rect::new(f.x, f.y - NOTCH_RADIUS, f.width, f.height + NOTCH_RADIUS)
-            };
-            items.push(Item::Fill {
-                shape: Shape::RoundedRect {
-                    rect: grown,
-                    radius: NOTCH_RADIUS,
-                    continuous: true,
-                },
-                paint: Paint::Solid(Color::BLACK),
-            });
-        }
-        TopCutout::None => {}
-    }
+    items.extend(cutout(device));
     if let HomeAffordance::HomeIndicator { frame, .. } = device.home
         && !hidden.home
     {
@@ -79,6 +49,35 @@ pub(crate) fn draw(
         });
         items.push(Item::Pop);
     }
+}
+
+/// The Dynamic Island or the notch.
+pub(crate) fn cutout(device: &DeviceProfile) -> Option<Item> {
+    let (rect, radius, continuous) = match device.top_cutout {
+        TopCutout::DynamicIsland { frame, .. } => {
+            let f = rect(frame);
+            (f, f.width.min(f.height) / 2.0, false)
+        }
+        TopCutout::Notch { frame, .. } => {
+            // Only the inner corners are rounded: the shape runs past the screen edge.
+            let f = rect(frame);
+            let grown = if device.is_landscape() {
+                Rect::new(f.x - NOTCH_RADIUS, f.y, f.width + NOTCH_RADIUS, f.height)
+            } else {
+                Rect::new(f.x, f.y - NOTCH_RADIUS, f.width, f.height + NOTCH_RADIUS)
+            };
+            (grown, NOTCH_RADIUS, true)
+        }
+        TopCutout::None => return None,
+    };
+    Some(Item::Fill {
+        shape: Shape::RoundedRect {
+            rect,
+            radius,
+            continuous,
+        },
+        paint: Paint::Solid(Color::BLACK),
+    })
 }
 
 /// The home indicator over something dark, whatever it is (iOS 18.6 Simulator).

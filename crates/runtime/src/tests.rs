@@ -1205,6 +1205,19 @@ fn device_frames_match_their_goldens() {
             (framed.width, framed.height),
             (g.size.width.ceil() as u32, g.size.height.ceil() as u32)
         );
+        // The shadow has faded out before the edge of the image: no visible cut.
+        let (w, h) = (framed.width as usize, framed.height as usize);
+        let alpha = |x: usize, y: usize| framed.rgba[(y * w + x) * 4 + 3];
+        let edge = (0..w)
+            .flat_map(|x| [alpha(x, 0), alpha(x, h - 1)])
+            .chain((0..h).flat_map(|y| [alpha(0, y), alpha(w - 1, y)]))
+            .max();
+        assert!(edge.is_some_and(|a| a <= 3), "{id}: {edge:?}");
+        // A frame drawn once and used again gives the same pixels.
+        let bezel = bezel::Bezel::new(device, 1.0);
+        assert!(bezel.is_for(device, 1.0) && !bezel.is_for(device, 1.5));
+        assert_eq!(bezel.around(&screen), framed, "{id}");
+        assert_eq!(bezel.around(&screen), framed, "{id}: again");
         // Corners are transparent, the screen centre is the screen's own pixel.
         assert_eq!(framed.rgba[3], 0, "{id}");
         let (ox, oy) = bezel::screen_origin_px(device, 1.0);
@@ -1217,6 +1230,39 @@ fn device_frames_match_their_goldens() {
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+#[test]
+fn a_bezel_takes_any_screen() {
+    let device = swiftpeek_devices::default_device();
+    let bezel = bezel::Bezel::new(device, 0.5);
+    let full = bezel.around(&Frame {
+        width: 201,
+        height: 437,
+        rgba: [10, 20, 30, 255].repeat(201 * 437),
+    });
+    // A screen that is too small, too large, empty or cut short changes neither the size nor
+    // the phone around it.
+    for (width, height, bytes) in [
+        (0, 0, 0),
+        (3, 3, 36),
+        (900, 900, 900 * 900 * 4),
+        (201, 437, 50),
+    ] {
+        let f = bezel.around(&Frame {
+            width,
+            height,
+            rgba: vec![255; bytes],
+        });
+        assert_eq!((f.width, f.height), (full.width, full.height));
+        assert_eq!(f.rgba.len(), full.rgba.len());
+        assert_eq!(
+            f.rgba[..full.width as usize * 80],
+            full.rgba[..full.width as usize * 80]
+        );
+    }
+    // A scale that makes no sense is drawn at 1.
+    let _ = bezel::Bezel::new(device, f32::NAN).around(&full);
 }
 
 #[test]

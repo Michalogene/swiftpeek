@@ -1,7 +1,7 @@
 {
   "name": "swiftpeek",
   "displayName": "SwiftPeek",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "See and drive SwiftUI previews on Windows: screenshots, UI tree, taps, diagnostics.",
   "author": { "name": "SwiftPeek contributors", "url": "https://github.com/Michalogene/swiftpeek" },
   "homepage": "https://github.com/Michalogene/swiftpeek",

@@ -326,12 +326,13 @@ returned to every client. A screenshot is always of a settled generation.
   window (`UpdateLayeredWindow`, per-pixel alpha) → a floating device silhouette with rounded
   corners and soft shadow, always-on-top toggle, drag by the bezel, zoom steps.
 - A slim toolbar appears on hover: preview picker, device, light/dark, reset state, pin, copy
-  screenshot.
+  screenshot. `hud.rs` draws the name of the button under the mouse, the confirmation of a copy and
+  the touch disc over the window's pixels; they are never part of a screenshot (ADR-0012 §9).
 - Input mapping: click = tap, drag = scroll/pan with momentum, wheel = scroll, keyboard → focused
   `TextField` (WM_CHAR + IME composition, selection, clipboard), `Esc` = back/dismiss.
 - File watching via `ReadDirectoryChangesW` (own small wrapper, no `notify` crate), ~25 ms
   debounce, atomic-save patterns of common editors handled.
-- Idle = blocked in `GetMessage`; timers exist only while an animation or a caret blink is active.
+- Idle = blocked in `GetMessage`; the only timer takes a short message away, once.
 - Single instance: named mutex + named pipe `\\.\pipe\swiftpeek-<user SID>` restricted to the
   current user.
 - **Status (Stage 8a, ADR-0012)**: window, toolbar, input, clipboard, drag-and-drop, watcher,
