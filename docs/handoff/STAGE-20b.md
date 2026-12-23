@@ -4,8 +4,7 @@
 SwiftPeek 0.4.0 is ready to tag: version, changelog, README with measured results and limits, icon, and
 distribution files. The release executable passed the checks of `docs/release.md` §1 and a live session with
 agents. They found two defects worth stopping for (pickers fed by a `ForEach` without `.tag`, memory over its
-budget), now fixed. **No tag was
-created and nothing was published.** This is the last part of v0.4.
+budget), now fixed. **No tag was created and nothing was published.** This is the last part of v0.4.
 
 ## Delivered
 - **Version 0.4.0** in the workspace, the VS Code extension and the agent plugin; the `[Unreleased]` section
@@ -56,6 +55,8 @@ created and nothing was published.** This is the last part of v0.4.
 | Survey, 528 files | same figures as Stage 20a, no new message, no file greyer |
 | Projects never seen, 180 files | unchanged since Stage 20a |
 | Conformance with recorded references, 6 devices | 0 drift |
+| CI on `main` (1a6fb76), Windows and Linux | green |
+| `release.yml` started by hand, without a tag | green: all files built, no release created; RAM 38 MiB (43 before) |
 | Live scenarios 1 and 2 with an agent | agree with their `EXPECTED.md` |
 | Plugin, marketplace, winget and Scoop manifests | valid (`claude plugin validate`, `winget validate`, Scoop schema) |
 | VSIX installed in a throwaway editor profile | installed as 0.4.0 with its icon |
@@ -65,11 +66,11 @@ created and nothing was published.** This is the last part of v0.4.
 |---|---|---|
 | Recent files (417) mostly grey | 36 % | 11.5 % |
 | Recent files clean | 10 % | 41.7 % |
-| Screens never seen (12) right | 2 | 11 (after fixes made with them in view) |
-| Files never seen (180): grey / clean | 11 / 41 | 8 / 64 (same remark) |
 | `render` of a small screen, whole process | 103 ms | 163 ms |
 | RAM of the window | 31 MiB | 47 MiB |
 
+Code never seen, first tried with the build of Stage 19b and fixed in Stage 20a with these samples in view: of 12
+screens 2 were right, 11 are now; of 180 files 11 were mostly grey, 8 are now, and 41 were clean, 64 are now.
 47 files are greyer than after Stage 19b; the causes are in `STAGE-20a.md`.
 
 ## Known issues / debt
