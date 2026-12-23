@@ -13,6 +13,7 @@ swiftpeek-interp.workspace = true
 swiftpeek-runtime.workspace = true
 swiftpeek-index.workspace = true
 swiftpeek-render.workspace = true
+swiftpeek-vector.workspace = true
 swiftpeek-engine.workspace = true
 swiftpeek-protocol.workspace = true
 swiftpeek-agentconf.workspace = true

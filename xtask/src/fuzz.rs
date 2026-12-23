@@ -752,7 +752,11 @@ pub(crate) fn fuzz(root: &Path, options: &FuzzOptions) -> usize {
     let config_seeds = Arc::new(setup_seeds(&root.join("fixtures").join("setup")));
     let asset_seeds = Arc::new(asset_seeds(&root.join("fixtures").join("projects")));
     let project_seeds = Arc::new(project_seeds(&root.join("fixtures").join("projects")));
-    let work = root.join("target").join("fuzz-work");
+    // One folder per process: two runs at the same time must not write each other's projects.
+    let work = root
+        .join("target")
+        .join("fuzz-work")
+        .join(std::process::id().to_string());
     let artifacts = root.join("target").join("fuzz-artifacts");
     let jobs = options.jobs.max(1);
     let shared = Arc::new(Shared {
@@ -985,6 +989,7 @@ pub(crate) fn fuzz(root: &Path, options: &FuzzOptions) -> usize {
         let _ = h.join();
     }
     let _ = std::panic::take_hook();
+    let _ = std::fs::remove_dir_all(&work);
     let n = shared.iterations.load(Ordering::Relaxed);
     let count = failures.lock().map_or(1, |f| f.len());
     eprintln!(

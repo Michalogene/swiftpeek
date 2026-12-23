@@ -212,11 +212,13 @@ impl ParsedFile {
             };
         };
         let root = tree.root_node();
-        let mut diagnostics = diag::walk(root, parsed, &lines).diagnostics;
+        let mut diagnostics = diag::walk(root, parsed, &source, &lines).diagnostics;
         let (ast, lowering) = {
             let mut lowerer = lower::Lowerer::new(parsed, &source, &lines);
             let ast = lowerer.source_file(root);
-            (ast, lowerer.diagnostics)
+            // The copy has no spare capacity, like the bodies it shares (`lower::shared`): the
+            // tree stays in memory while the file is open, the whole process for the prelude.
+            (ast.clone(), lowerer.diagnostics)
         };
         diagnostics.extend(lowering);
         diagnostics.sort_by(|a, b| {

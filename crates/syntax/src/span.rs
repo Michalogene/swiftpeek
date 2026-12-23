@@ -121,9 +121,11 @@ impl LineIndex {
             .partition_point(|&s| s <= byte)
             .saturating_sub(1);
         let line_start = self.starts.get(line_idx).copied().unwrap_or(0);
+        // Counted on the bytes: an offset inside a character is as good as the next one.
         let column = source
+            .as_bytes()
             .get(line_start..byte)
-            .map_or(byte.saturating_sub(line_start), |s| s.chars().count());
+            .map_or(0, |s| s.iter().filter(|b| (**b & 0xC0) != 0x80).count());
         Position {
             line: u32::try_from(line_idx + 1).unwrap_or(u32::MAX),
             column: u32::try_from(column + 1).unwrap_or(u32::MAX),
@@ -164,6 +166,8 @@ mod tests {
         assert_eq!(idx.position(src, 7), Position { line: 2, column: 1 });
         assert_eq!(idx.position(src, 100), Position { line: 2, column: 3 });
         assert_eq!(idx.line_count(), 2);
+        // Inside a character: never past the end of the line.
+        assert_eq!(idx.position(src, 1), Position { line: 1, column: 2 });
     }
 
     #[test]

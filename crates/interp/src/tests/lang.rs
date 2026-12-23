@@ -337,3 +337,19 @@ script_tests! {
     if_config_unknown_flag: "#if SOME_FLAG\nprint(\"a\")\n#else\nprint(\"b\")\n#endif" => "b";
     if_config_swift_version: "#if swift(>=5.9)\nprint(\"new\")\n#endif" => "new";
 }
+
+#[test]
+fn a_program_shares_the_bodies_of_its_files() {
+    // A copy per program would double the memory of the prelude and slow every reload.
+    let p = crate::Program::from_source(
+        "a.swift",
+        "func f() -> Int { 1 }\nstruct S { func g() { } }",
+    );
+    let parsed = &p.file(p.file_id("a.swift").unwrap()).unwrap().parsed;
+    let written = parsed.ast.decls().find_map(|d| match &d.kind {
+        swiftpeek_syntax::ast::DeclKind::Func(f) => f.body.as_ref(),
+        _ => None,
+    });
+    let kept = p.funcs["f"][0].decl.body.as_ref();
+    assert!(std::sync::Arc::ptr_eq(written.unwrap(), kept.unwrap()));
+}

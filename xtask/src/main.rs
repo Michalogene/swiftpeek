@@ -5,6 +5,8 @@
 //! - `site [--out dir] [--repo owner/name] [--check]` — the static documentation site, and the
 //!   link check of every Markdown file (see `site.rs`).
 //! - `vsix [--out dir]` — the VS Code extension package (see `vsix.rs`).
+//! - `icon [--check]` — the PNG icons of the extension and the plugin, from `assets/icon/` (see
+//!   `icon.rs`).
 //! - `parse-report [dir]` — parse every `.swift` file under `dir` (default `fixtures/`) and print
 //!   a Markdown table: lines, `ERROR` / `MISSING` nodes, clean-byte ratio, median parse time.
 //! - `size-report <exe> [--budget-mb N]` — print the size of a binary and fail above the budget
@@ -41,6 +43,7 @@ mod conformance;
 mod dist;
 mod docs;
 mod fuzz;
+mod icon;
 mod real_code;
 mod site;
 mod symbols;
@@ -61,6 +64,8 @@ fn main() -> ExitCode {
             vsix::run(&workspace_root(), &workspace_root().join("target/dist")),
         ),
         ["vsix", "--out", dir] => exit_with("vsix", vsix::run(&workspace_root(), Path::new(dir))),
+        ["icon"] => exit_with("icon", icon::run(&workspace_root(), false)),
+        ["icon", "--check"] => exit_with("icon", icon::run(&workspace_root(), true)),
         ["parse-report"] => parse_report(&workspace_root().join("fixtures")),
         ["parse-report", dir] => parse_report(Path::new(dir)),
         ["size-report", exe] => size_report(Path::new(exe), 20.0),
@@ -175,7 +180,7 @@ fn fuzz_options(args: &[&str]) -> Option<fuzz::FuzzOptions> {
 fn usage() -> ExitCode {
     eprintln!(
         "usage: cargo xtask docs [--check] | site [--out dir] [--repo owner/name] [--check]\n       \
-         | vsix [--out dir]\n       \
+         | vsix [--out dir] | icon [--check]\n       \
          | parse-report [dir] | size-report <exe> [--budget-mb N]\n       \
          | budgets <exe> [--runs N] [--startup-ms MS] [--idle-seconds S] [--idle-cpu-ms MS]\n       \
            [--ram-mb MB] [--size-mb MB] [--settle-ms MS] [--fixture file.swift] [--hidden]\n       \

@@ -90,7 +90,7 @@ pub fn parse(source: &str) -> CstSummary {
     };
 
     let root = tree.root_node();
-    let stats = crate::diag::walk(root, source, &lines);
+    let stats = crate::diag::walk(root, source, source, &lines);
     summary.nodes = stats.nodes;
     summary.named_nodes = stats.named_nodes;
     summary.error_nodes = stats.error_nodes;

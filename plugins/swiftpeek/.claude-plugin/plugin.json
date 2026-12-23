@@ -1,10 +1,14 @@
 {
   "name": "swiftpeek",
-  "version": "0.3.0",
+  "displayName": "SwiftPeek",
+  "version": "0.4.0",
   "description": "See and drive SwiftUI previews on Windows: screenshots, UI tree, taps, diagnostics.",
   "author": { "name": "SwiftPeek contributors", "url": "https://github.com/Michalogene/swiftpeek" },
   "homepage": "https://github.com/Michalogene/swiftpeek",
   "repository": "https://github.com/Michalogene/swiftpeek",
   "license": "MIT OR Apache-2.0",
+  "icon": "./icon.png",
+  "documentationUrl": "https://github.com/Michalogene/swiftpeek/blob/main/docs/agents.md",
+  "supportUrl": "https://github.com/Michalogene/swiftpeek/issues",
   "keywords": ["swift", "swiftui", "preview", "ios", "windows"]
 }

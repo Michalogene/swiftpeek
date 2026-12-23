@@ -931,6 +931,68 @@ struct C: View {
     assert!(r.diagnostics.iter().all(|d| d.severity != Severity::Error));
 }
 
+/// The options and pages of a `ForEach` are tagged with the identity of their element, or their
+/// position in a range; an explicit `.tag` wins, and an identity of another type than the
+/// selection selects nothing (iOS 18.6 Simulator, `ProbeTags` and `ProbePages`).
+#[test]
+fn views_of_a_for_each_are_tagged_with_their_identity() {
+    let source = r#"
+import SwiftUI
+struct Crop: Identifiable, Hashable { let id: Int; let name: String }
+struct V: View {
+    let beds = ["North", "South"]
+    let crops = [Crop(id: 1, name: "Basil"), Crop(id: 2, name: "Leek")]
+    @State private var bed = "South"
+    @State private var days = 3
+    @State private var crop = 2
+    @State private var level = 10
+    @State private var whole = Crop(id: 1, name: "Basil")
+    @State private var page = "South"
+    var body: some View {
+        VStack {
+            Picker("Bed", selection: $bed) { ForEach(beds, id: \.self) { Text($0) } }
+            Picker("Days", selection: $days) { ForEach(1..<5) { Text("\($0) days") } }
+            Picker("Same days", selection: $days) {
+                ForEach(1..<5, id: \.self) { Text("\($0) days") }
+            }
+            Picker("Crop", selection: $crop) { ForEach(crops) { Text($0.name) } }
+            Picker("Level", selection: $level) {
+                ForEach([1, 2], id: \.self) { Text("Level \($0)").tag($0 * 10) }
+            }
+            Picker("Section", selection: $bed) {
+                Section("Outside") { ForEach(beds, id: \.self) { Text($0 + " bed") } }
+            }
+            Picker("Whole", selection: $whole) { ForEach(crops) { Text("Whole " + $0.name) } }
+            TabView(selection: $page) { ForEach(beds, id: \.self) { Text("Page " + $0) } }
+                .tabViewStyle(.page)
+        }
+    }
+}
+#Preview { V() }
+"#;
+    let r = on_stack(|| session_on(source, se()).render());
+    let selections: Vec<&str> = r
+        .tree
+        .nodes
+        .iter()
+        .filter(|n| &*n.name == "Picker")
+        .filter_map(|n| n.props.iter().find(|(k, _)| k == "selection"))
+        .map(|(_, v)| v.as_str())
+        .collect();
+    let expected = [
+        "\"South\"",
+        "\"4 days\"",
+        "\"3 days\"",
+        "\"Leek\"",
+        "\"Level 1\"",
+        "\"South bed\"",
+        "\"\"",
+    ];
+    assert_eq!(selections, expected);
+    let texts = text_of(&r);
+    assert!(texts.contains(&"Page South".to_owned()), "{texts:?}");
+}
+
 #[test]
 fn custom_button_styles_call_make_body() {
     let source = r#"

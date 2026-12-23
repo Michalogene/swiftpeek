@@ -13,10 +13,14 @@ use swiftpeek_protocol::Json;
 
 use crate::dist::{VERSION, write_zip};
 
+/// What `icon` names in the manifest (`cargo xtask icon` draws it).
+const ICON: &str = "icon.png";
+
 /// The files of the extension: (path in `extension/`, source in the repository).
 const PAYLOAD: &[(&str, &str)] = &[
     ("package.json", "editors/vscode/package.json"),
     ("README.md", "editors/vscode/README.md"),
+    (ICON, "editors/vscode/icon.png"),
     ("LICENSE.txt", "LICENSE-MIT"),
     ("LICENSE-APACHE.txt", "LICENSE-APACHE"),
     ("extension.js", "editors/vscode/extension.js"),
@@ -30,6 +34,7 @@ const CONTENT_TYPES: &str = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n\
 <Default Extension=\".json\" ContentType=\"application/json\"/>\
 <Default Extension=\".js\" ContentType=\"application/javascript\"/>\
 <Default Extension=\".md\" ContentType=\"text/markdown\"/>\
+<Default Extension=\".png\" ContentType=\"image/png\"/>\
 <Default Extension=\".txt\" ContentType=\"text/plain\"/>\
 <Default Extension=\".vsixmanifest\" ContentType=\"text/xml\"/>\
 </Types>\n";
@@ -47,6 +52,11 @@ fn package(root: &Path) -> Result<(String, Vec<u8>), String> {
     let mut files = Vec::new();
     let mut manifest = Json::Null;
     for (name, source) in PAYLOAD {
+        if *name == ICON {
+            let bytes = std::fs::read(root.join(source)).map_err(|e| format!("{source}: {e}"))?;
+            files.push((format!("extension/{name}"), bytes));
+            continue;
+        }
         // LF whatever the checkout: the same package on every machine.
         let text = std::fs::read_to_string(root.join(source))
             .map_err(|e| format!("{source}: {e}"))?
@@ -147,6 +157,7 @@ fn vsix_manifest(m: &Json) -> Result<String, String> {
          <GalleryFlags>Public</GalleryFlags>\n\
          <Properties>{properties}</Properties>\n\
          <License>extension/LICENSE.txt</License>\n\
+         <Icon>extension/{icon}</Icon>\n\
          </Metadata>\n\
          <Installation><InstallationTarget Id=\"Microsoft.VisualStudio.Code\"/></Installation>\n\
          <Dependencies/>\n\
@@ -157,6 +168,8 @@ fn vsix_manifest(m: &Json) -> Result<String, String> {
          Path=\"extension/README.md\" Addressable=\"true\"/>\n\
          <Asset Type=\"Microsoft.VisualStudio.Services.Content.License\" \
          Path=\"extension/LICENSE.txt\" Addressable=\"true\"/>\n\
+         <Asset Type=\"Microsoft.VisualStudio.Services.Icons.Default\" \
+         Path=\"extension/{icon}\" Addressable=\"true\"/>\n\
          </Assets>\n\
          </PackageManifest>\n",
         xml(field(m, "/name")?),
@@ -166,6 +179,7 @@ fn vsix_manifest(m: &Json) -> Result<String, String> {
         xml(field(m, "/description")?),
         xml(&joined(m, "keywords")),
         xml(&joined(m, "categories")),
+        icon = xml(field(m, "/icon")?),
     ))
 }
 
@@ -206,6 +220,7 @@ mod tests {
         }
         let m = json_file("editors/vscode/package.json");
         assert!(m.get("dependencies").is_none(), "no runtime dependency");
+        assert_eq!(m["icon"], ICON);
     }
 
     /// Everything that ships with SwiftPeek carries the workspace version.
@@ -248,6 +263,8 @@ mod tests {
         let source = entry["source"].as_str().unwrap().trim_start_matches("./");
         let plugin = json_file(&format!("{source}/.claude-plugin/plugin.json"));
         assert_eq!(entry["name"], plugin["name"]);
+        let icon = plugin["icon"].as_str().unwrap().trim_start_matches("./");
+        assert!(root.join(source).join(icon).is_file(), "{icon}");
         let mcp = json_file(&format!("{source}/.mcp.json"));
         assert_eq!(
             mcp["mcpServers"]["swiftpeek"],

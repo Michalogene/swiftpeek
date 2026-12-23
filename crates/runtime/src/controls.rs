@@ -834,12 +834,25 @@ impl Builder<'_> {
         id
     }
 
-    /// The options of a picker's content: label value and `.tag`.
+    /// The options of a picker's content: label value and tag.
     fn picker_options(&mut self, n: &NativeValue, p: &str) -> Vec<PickerOption> {
         let mut items = Vec::new();
         if let Some(c) = n.arg("content").cloned() {
             let content = self.content_value(&c);
-            self.flatten(&content, &format!("{p}/options"), &mut items);
+            let mut flat = Vec::new();
+            self.flatten(&content, &format!("{p}/options"), &mut flat);
+            // The options of a `Section`; its header is not shown.
+            for (v, path) in flat {
+                match &v {
+                    Value::Native(s) if &*s.ty == "Section" && s.recv.is_none() => {
+                        if let Some(c) = s.arg("content").cloned() {
+                            let content = self.content_value(&c);
+                            self.flatten(&content, &format!("{path}/Section"), &mut items);
+                        }
+                    }
+                    _ => items.push((v, path)),
+                }
+            }
         }
         items
             .into_iter()
@@ -858,7 +871,7 @@ impl Builder<'_> {
                 }
                 PickerOption {
                     label: base,
-                    tag,
+                    tag: tag.or_else(|| self.implicit_tag(&path)),
                     path,
                 }
             })

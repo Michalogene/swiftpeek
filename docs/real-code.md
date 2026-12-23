@@ -51,7 +51,8 @@ Measured with `cargo xtask real-code` on the same files.
 | Stage 19b (interaction, UIKit services, Core Data) | 4 | 77 | 40 | 186 | 110 |
 | Stage 20a (code never seen, below) | 4 | 48 | 40 | 151 | 174 |
 
-The targets of 0.4 on these 417 files were at most 15 % grey and at least 35 % clean: **11.5 % and 41.7 %**. In
+0.4.0 gives the same figures as Stage 20a: the one fix made since (pickers, below) changes what eight of these
+files show, not their class. The targets of 0.4 on these 417 files were at most 15 % grey and at least 35 % clean: **11.5 % and 41.7 %**. In
 the older code (111 files), 23 are grey and 32 clean. Against 0.3.0, 278 files are in a better class and 9 in a
 worse one. The files that got greyer since Stage 19b are explained in `docs/handoff/STAGE-20a.md`.
 
@@ -128,6 +129,13 @@ set for them:
 
 swift-paperless hardly moves: its texts are symbols that Xcode generates from string catalogs
 (`Text(.app(.tags))`), which SwiftPeek does not generate. They are drawn as "…".
+
+### One more screen, for the release (Stage 20b, 2026-12-23)
+In the live session of the release, an agent that does not know SwiftPeek wrote a thirteenth screen (a garden
+planner) and checked it with the MCP tools. It had no grey area and no error, and it was **wrong**: a
+`Picker` fed by a `ForEach` without `.tag` showed no value and could not be changed. The defect dated from Stage 5.
+Eight files of the survey had it, five of them counted as clean, and none of the 24 agent screens, which all write `.tag`.
+It is fixed. This is what the figures above cannot say: a clean file may be wrong.
 
 ## Causes in the recent projects
 As found in 0.3.0.

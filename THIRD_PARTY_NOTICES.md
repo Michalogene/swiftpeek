@@ -20,6 +20,7 @@ redistribution of the binary and any bundled assets.
 | [fearless_simd](https://github.com/linebender/fearless_simd) 1.3 | Apache-2.0 OR MIT | SIMD abstraction, pinned to the scalar level |
 | [png](https://github.com/image-rs/image-png) 0.18 | MIT OR Apache-2.0 | PNG encoding / decoding |
 | [zune-jpeg](https://github.com/etemesi254/zune-image) 0.5 (and `zune-core` 0.5) | MIT OR Apache-2.0 OR Zlib | JPEG decoding of image assets, scalar paths only (Stage 14b, ADR-0026) |
+| [qrcodegen](https://github.com/nayuki/QR-Code-generator) 1.8 | MIT | QR codes of `CIFilter` (Stage 20a, ADR-0034) |
 
 Their transitive dependencies (Linebender `skrifa`, `read-fonts`, `peniko`, `kurbo`, `color`,
 `harfrust`, ICU4X segmentation data, `fdeflate`, `miniz_oxide`, `crc32fast`…) are permissive

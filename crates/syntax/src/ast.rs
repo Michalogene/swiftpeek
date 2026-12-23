@@ -10,6 +10,8 @@
 //!   interpreter decides how to evaluate them.
 //! - No tree-sitter type appears here (ADR-0002).
 
+use std::sync::Arc;
+
 use crate::Span;
 
 /// An identifier with its span. Backticks (`` `default` ``) are removed.
@@ -62,6 +64,9 @@ fn collect_stmt_decls<'a>(stmts: &'a [Stmt], out: &mut Vec<&'a Decl>) {
 }
 
 /// A `{ … }` block of statements.
+///
+/// The bodies of functions, initializers and accessors are shared (`Arc`): a program keeps its own
+/// copy of the declarations of every file, prelude included, but not of what they contain.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Block {
     /// Statements in order.
@@ -389,7 +394,7 @@ pub struct Accessor {
     /// Effects (`get async throws`).
     pub effects: Effects,
     /// Body; `None` for a protocol requirement.
-    pub body: Option<Block>,
+    pub body: Option<Arc<Block>>,
     /// The accessor.
     pub span: Span,
 }
@@ -462,7 +467,7 @@ pub struct FuncDecl {
     /// `where` requirements.
     pub requirements: Vec<Requirement>,
     /// Body; `None` for a protocol requirement.
-    pub body: Option<Block>,
+    pub body: Option<Arc<Block>>,
 }
 
 /// Failability of an initializer.
@@ -491,7 +496,7 @@ pub struct InitDecl {
     /// `where` requirements.
     pub requirements: Vec<Requirement>,
     /// Body; `None` for a protocol requirement.
-    pub body: Option<Block>,
+    pub body: Option<Arc<Block>>,
 }
 
 /// A `subscript` declaration.

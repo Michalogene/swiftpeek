@@ -1,7 +1,7 @@
 # SwiftPeek
 
 **Preview SwiftUI screens on Windows — and let your AI agent see and drive them.**
-No Mac, no WSL, no cloud, no Swift toolchain: one portable `swiftpeek.exe` (17 MB).
+No Mac, no WSL, no cloud, no Swift toolchain: one portable `swiftpeek.exe` (19 MB).
 
 ![SwiftPeek: an agent opens a two-screen SwiftUI app, types, taps and navigates](docs/assets/swiftpeek-demo.gif)
 
@@ -17,7 +17,7 @@ uses, a re-implementation of SwiftUI's runtime and layout, and a deterministic C
 Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Quickstart (60 seconds)
-1. **Install** — download `swiftpeek-0.3.0-x86_64-pc-windows-msvc.zip` from the Releases page,
+1. **Install** — download `swiftpeek-0.4.0-x86_64-pc-windows-msvc.zip` from the Releases page,
    extract it to a folder of your choice (for example `C:\Tools\SwiftPeek`) and add that folder
    to your `PATH`. (Scoop and winget packages follow the first release.)
 2. **Preview** — open a SwiftUI file that has a `#Preview` (or a `PreviewProvider`):
@@ -58,10 +58,14 @@ More: [using it with agents](docs/agents.md), [MCP server](docs/mcp.md) and
 [tool reference](docs/tools.md), [diagnostics](docs/diagnostics.md),
 [what is supported](docs/compatibility.md).
 
-## What to expect from v0.3
-- **SwiftUI**: stacks, grids, custom layouts, lists, forms, navigation, tabs, sheets and alerts,
-  controls, gestures, static Swift Charts, `@State` / `@Observable` / `@Binding` / `@AppStorage`, and
-  1 310 SF Symbols mapped to open icon sets. Full list: [compatibility](docs/compatibility.md).
+## What to expect from v0.4
+- **SwiftUI**: stacks, grids, custom layouts, lists, forms, navigation, tabs, sheets and alerts, controls,
+  gestures, drag and drop, `Canvas`, `Path` and `Shape`s, masks, blurs and blend modes, preferences and
+  anchors, static Swift Charts, and 1 428 SF Symbol names mapped to open icon sets. Full list:
+  [compatibility](docs/compatibility.md).
+- **State and data**: `@State`, `@Observable`, `@Binding`, `@AppStorage`, `@Entry`, Combine, SwiftData and Core
+  Data in memory, `Codable` and JSON, formatters, regular expressions. The clock and the random numbers are
+  fixed, and there is no network: a request fails like on a phone that is offline.
 - **Six iPhones**, portrait and landscape: 16 Pro, 16e and SE with the iOS 18 look; 17 Pro,
   17 Pro Max and Air with the iOS 26 (Liquid Glass) look. Light and dark, the twelve Dynamic Type
   sizes, ten locales, right to left.
@@ -70,11 +74,41 @@ More: [using it with agents](docs/agents.md), [MCP server](docs/mcp.md) and
 - **Checks**: touch targets, contrast, safe areas, truncated text and overlaps, with the element and
   frame concerned; an accessibility inspector.
 
+### How well it does on code it was not written for
+Measured on the first preview of each file, with the method, the samples and the causes in
+[real code](docs/real-code.md):
+
+| | 0.3.0 | 0.4.0 |
+|---|---|---|
+| 417 recent files of 10 open-source projects: mostly a grey placeholder | 36 % | **11.5 %** |
+| The same files: no grey area and no warning (which does not prove that the screen is right) | 10 % | **41.7 %** |
+
+Before the last fixes, 0.4 was tried on code never seen until then:
+
+| | First try | After the fixes |
+|---|---|---|
+| Twelve screens written by an agent that does not know SwiftPeek: right by eye | 2 | **11** |
+| 180 files of three other projects: grey | 11 | **8** |
+| 180 files of three other projects: clean | 41 | **64** |
+
+The right column comes from code that was fixed with these screens in view, so it does not say how the next
+twelve will do. The fixes also made 47 of 528 files greyer than before them, most often because a placeholder now
+takes the room it has on iOS ([each file and its cause](docs/handoff/STAGE-20a.md#files-greyer-than-after-stage-19b)).
+
+### Limits
 It is an approximation of iOS, not a simulator. Layout is [compared with real
 SwiftUI](fixtures/conformance/README.md) in the iOS Simulator for all six devices, and the known
-differences are listed there. Text is set in Inter (no Apple font is shipped), so widths differ by
-a percent or two; glass is flat translucent paint; many animations show only their final state. The
-executable is not code-signed yet: SmartScreen may warn on the first run.
+differences are listed there. Expect these:
+- **Grey placeholders** for `Map` and its markers, UIKit views (`UIViewRepresentable`), web content, media
+  players, and the views of remote packages, whose sources are not read.
+- **"…" instead of texts that Xcode generates** from string catalogs (`Text(.app(.tags))` with a
+  `.xcstrings` file), or that a build script generates.
+- **Fonts and icons**: no Apple font is shipped. Text is set in Inter, so widths differ by a percent or
+  two, and serif, rounded and monospaced designs are drawn with Inter too. SF Symbols are drawn with
+  open equivalents.
+- **Finish**: glass is flat translucent paint; many animations show only their final state; 3D rotations have
+  no perspective.
+- **The executable is not code-signed yet**: SmartScreen may warn on the first run.
 
 Unsupported APIs degrade instead of failing; please
 [report them](.github/ISSUE_TEMPLATE/swiftui_support.yml) with a small example. When something
@@ -95,7 +129,7 @@ Releases: [`docs/release.md`](docs/release.md) and [`CHANGELOG.md`](CHANGELOG.md
 `crates/` (engine crates, platform-independent and `#![forbid(unsafe_code)]`; `shell-win` is
 the only Win32 crate), `fixtures/` (acceptance scenarios and a corpus of realistic screens, each
 with an `EXPECTED.md`), `editors/vscode/` (the VS Code extension), `plugins/` (the agent plugin and
-skill), `packaging/` (Scoop and winget templates), `spikes/` (Stage 1
+skill), `packaging/` (Scoop and winget templates), `assets/` (fonts, icons), `spikes/` (Stage 1
 measurements behind ADR-0003..0005), `docs/` (architecture, ADRs, roadmap, stage handoffs).
 
 ## Contributing

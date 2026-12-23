@@ -894,7 +894,7 @@ impl Slot {
         if !file.is_file() {
             return Outcome::error(
                 "file.not-found",
-                format!("{} is not a file.", file.display()),
+                format!("{} is not a file.", display_path(&file)),
                 json!({ "path": path }),
             );
         }

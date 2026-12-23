@@ -1130,12 +1130,28 @@ impl<'a> Builder<'a> {
             let row = self.interp.call_closure(&f, vec![item]);
             let path = format!("{path}/[{key}]");
             if let Some(value) = id {
-                let id = Identity { value, positional };
+                // iOS counts the rows of `ForEach(2..<9)`: the tag of the first one is 0.
+                let tag = if positional {
+                    Value::Int(i64::try_from(i).unwrap_or(i64::MAX))
+                } else {
+                    value.clone()
+                };
+                let id = Identity {
+                    value,
+                    positional,
+                    tag,
+                };
                 self.scrolling.rows.insert(path.clone(), id);
             }
             out.push((row, path));
         }
         out
+    }
+
+    /// The tag SwiftUI gives to the views of a `ForEach` that have none: the identity of their
+    /// element, or the position in a range. `path` is one that [`Self::flatten`] gave.
+    pub(crate) fn implicit_tag(&self, path: &str) -> Option<Value> {
+        self.scrolling.rows.get(path).map(|id| id.tag.clone())
     }
 
     /// A user view: `@State` re-bound by identity, then its `body`.
@@ -2089,6 +2105,7 @@ impl<'a> Builder<'a> {
             let kids = self.build(base, env, &format!("{path}#id={key}"));
             if let Some(id) = first {
                 let id = Identity {
+                    tag: id.clone(),
                     value: id,
                     positional: false,
                 };

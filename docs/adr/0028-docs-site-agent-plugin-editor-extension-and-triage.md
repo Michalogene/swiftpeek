@@ -74,6 +74,12 @@ Issue text is untrusted. It is read from the event file, never interpolated in a
 comment contains only names found in our own documentation. The job has `issues: write` and nothing
 else, writes one comment per issue and updates it, and never closes an issue.
 
+### 6. One drawing for every icon (update, Stage 20b)
+The Marketplace refuses SVG icons and a plugin can only name a file of its own folder, so both need a PNG.
+`assets/icon/swiftpeek.svg` is the source (original work, under the licenses of the project); `cargo xtask icon`
+draws the copies with our own SVG reader and rasterizer, and a unit test fails when one is stale. The
+executable has no icon resource: it would need a resource compiler in the build.
+
 ## Consequences
 - Changing a tool, a view, a modifier, a module, a device or a symbol requires `cargo xtask docs`;
   the test message says so.

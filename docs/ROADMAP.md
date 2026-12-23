@@ -35,7 +35,7 @@ and the prompt of the next part.
 | 19a | Real code: drawing | v0.4 | ✅ done |
 | 19b | Real code: interaction, first causes of the survey | v0.4 | ✅ done |
 | 20a | Check on code never seen | v0.4 | ✅ done |
-| 20b | Release v0.4 | v0.4 | next |
+| 20b | Release v0.4 | v0.4 | ✅ done (ready to tag; not published: awaiting OK) |
 
 ## v0.1 acceptance criteria (the target of stages 1–9)
 

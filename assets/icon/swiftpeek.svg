@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- The SwiftPeek icon: an eye looking through a phone. Original work, MIT OR Apache-2.0.
+       `cargo xtask icon` draws the PNG files from it; keep to filled shapes and gradients. -->
+  <defs>
+    <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="24" y1="8" x2="232" y2="248">
+      <stop offset="0" stop-color="#6d5cff"/>
+      <stop offset="1" stop-color="#12b5bf"/>
+    </linearGradient>
+    <linearGradient id="iris" gradientUnits="userSpaceOnUse" x1="104" y1="96" x2="152" y2="160">
+      <stop offset="0" stop-color="#7a6bff"/>
+      <stop offset="1" stop-color="#14bcc6"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="58" fill="url(#sky)"/>
+  <rect x="70" y="26" width="116" height="204" rx="28" fill="#ffffff"/>
+  <rect x="81" y="37" width="94" height="182" rx="18" fill="#1a1d4a"/>
+  <path fill="#1a1d4a" d="M30 128 C60 82 96 66 128 66 C160 66 196 82 226 128 C196 174 160 190 128 190 C96 190 60 174 30 128 Z"/>
+  <path fill="#ffffff" d="M44 128 C70 92 100 78 128 78 C156 78 186 92 212 128 C186 164 156 178 128 178 C100 178 70 164 44 128 Z"/>
+  <circle cx="128" cy="128" r="38" fill="url(#iris)"/>
+  <circle cx="128" cy="128" r="18" fill="#1a1d4a"/>
+  <circle cx="141" cy="115" r="8" fill="#ffffff"/>
+</svg>

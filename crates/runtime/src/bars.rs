@@ -990,7 +990,7 @@ impl Builder<'_> {
             out.push(TabItem {
                 title,
                 icon,
-                tag,
+                tag: tag.or_else(|| self.implicit_tag(&path)),
                 badge,
                 content,
                 path,

@@ -495,3 +495,19 @@ fn trailing_closure_after_a_ternary_belongs_to_its_last_operand() {
         "{dump}"
     );
 }
+
+#[test]
+fn columns_after_a_regex_literal_count_characters() {
+    // The content of the literal is replaced by one letter per byte before parsing.
+    let source = "import SwiftUI\nmmport DesignKit\n\n/\u{fffd}\u{e9}/ The app's sc";
+    let f = check::check_source(source).expect("ranges inside the file");
+    let end = f.lines().position(source, source.len());
+    assert_eq!(
+        end,
+        Position {
+            line: 4,
+            column: 18
+        }
+    );
+    assert_eq!(f.diagnostics.last().map(|d| d.range.end), Some(end));
+}

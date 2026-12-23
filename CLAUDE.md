@@ -43,6 +43,7 @@ cargo xtask symbols [--check]                       # recompile SF Symbol equiva
 cargo xtask docs [--check]                          # regenerate docs/tools.md and docs/compatibility.md (after a tool / view / modifier / device / symbol change)
 cargo xtask site                                    # docs site in target/site (links are checked by cargo test -p xtask)
 cargo xtask vsix                                    # VS Code extension package in target/dist
+cargo xtask icon [--check]                          # PNG icons of the extension and the plugin, from assets/icon/swiftpeek.svg
 node --test ".github/scripts/*.test.mjs" "editors/vscode/test/*.test.js"  # JS tests (SWIFTPEEK_EXE=<exe> adds the end-to-end ones)
 cargo xtask conformance prepare|compare <ref.json>  # differential conformance (run: macOS only, conformance/README.md)
 cargo xtask real-code [--exe <exe>] [--out <json>]   # survey of pinned open-source projects (docs/real-code.md; network once, minutes)

@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use swiftpeek_api::{ParamSpec, Ty};
@@ -823,18 +824,32 @@ const PRELUDE: [(&str, &str); 21] = [
     ("<prelude>/uikit", include_str!("prelude/uikit.swift")),
 ];
 
+/// Threads that read the prelude. The syntax trees being read at the same time set the memory the
+/// process keeps; more threads do not start a preview sooner.
+const PRELUDE_THREADS: usize = 3;
+
 /// The parsed prelude (parsed once per process).
 fn prelude() -> &'static [Arc<ParsedFile>] {
     static PARSED: OnceLock<Vec<Arc<ParsedFile>>> = OnceLock::new();
     PARSED.get_or_init(|| {
         let slots: Vec<OnceLock<ParsedFile>> = PRELUDE.iter().map(|_| OnceLock::new()).collect();
+        // The longest files first, so that the threads end together.
+        let mut order: Vec<_> = PRELUDE.iter().zip(&slots).collect();
+        order.sort_by_key(|((_, source), _)| std::cmp::Reverse(source.len()));
+        let next = AtomicUsize::new(0);
         std::thread::scope(|scope| {
-            for ((_, source), slot) in PRELUDE.iter().zip(&slots) {
-                // A thread that cannot start leaves its file to the line below.
+            for _ in 0..PRELUDE_THREADS {
+                // Files left by threads that cannot start are read by the line below.
                 let _ = std::thread::Builder::new()
                     .name("swiftpeek-prelude".to_owned())
                     .stack_size(swiftpeek_syntax::FRONTEND_STACK_SIZE)
-                    .spawn_scoped(scope, || slot.set(parse_file(source)));
+                    .spawn_scoped(scope, || {
+                        while let Some(((_, source), slot)) =
+                            order.get(next.fetch_add(1, Ordering::Relaxed))
+                        {
+                            let _ = slot.set(parse_file(source));
+                        }
+                    });
             }
         });
         PRELUDE

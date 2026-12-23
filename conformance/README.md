@@ -79,6 +79,7 @@ screens written to ask the Simulator a question. The images contain Apple's font
 | `ProbeButtons` | The color of a button's label and fill when a style is set outside it; button toggles |
 | `ProbeCharts` | Axis values and labels, annotations, curves |
 | `ProbeOrphans` | When the word before a lone last word goes down with it |
+| `ProbeTags`, `ProbePages` | What a picker or a paged `TabView` selects when the views of a `ForEach` have no `.tag` |
 | `ProbeParagraphs` | The same in paragraphs of three lines or more |
 | `ProbeRows` | Labels, pickers, separators, disabled controls and headers in a list |
 | `ProbeSections` | What modifiers on a whole `Section` do |

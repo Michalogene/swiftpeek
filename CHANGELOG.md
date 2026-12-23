@@ -4,10 +4,24 @@ All notable changes to SwiftPeek are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.4.0] — 2026-12-23
+
+The SwiftUI that people and agents write today: data, state, drawing and interaction. The goal was code
+that nobody had tuned SwiftPeek for; the measures, samples and method are in `docs/real-code.md`.
+
+| Measured on code of others | 0.3.0 | 0.4.0 |
+|---|---|---|
+| 417 recent files of 10 open-source projects: mostly a grey placeholder | 36 % | **11.5 %** |
+| The same files: no grey area, no warning | 10 % | **41.7 %** |
+
+- Code never seen before, measured first and fixed after. Twelve screens written by an agent: 2 were right,
+  11 are now. Three more projects (180 files): 11 grey files, now 8; 41 clean files, now 64. The second
+  figures come from code that was fixed with these samples in view: they do not predict the next ones.
+- Against 0.3.0, 278 of all 528 surveyed files are in a better class and 9 in a worse one. 47 files are greyer
+  than they were in the build before the last fixes, most of them because placeholders now have the size
+  they have on iOS; each one is explained in `docs/handoff/STAGE-20a.md`.
 
 ### Added
-- `cargo xtask real-code`: a survey of pinned open-source projects (`docs/real-code.md`).
 - Data (ADR-0030): `Data`, `Codable` with `JSONDecoder` / `JSONEncoder` and XML property lists, exact
   `Decimal`, `Measurement` and units, `DateFormatter`, `NumberFormatter` and the other formatters,
   `NSLocalizedString`, `String.LocalizationValue`, `srand48` / `drand48`.
@@ -16,17 +30,43 @@ All notable changes to SwiftPeek are listed here. The format follows
 - State (ADR-0031): SwiftData in memory (`@Model`, `@Query`, `ModelContainer`, `modelContext`, relationships,
   `#Predicate`), keys added to `EnvironmentValues` and `@Entry`, `StateObject(wrappedValue:)`, and Combine
   (subjects, `$published`, timers, operators, `onReceive`) on virtual time.
-- Resources of the project are found by `Bundle.url(forResource:)` and can be decoded.
+- Core Data in memory: `NSManagedObject` classes of the project, contexts, containers, `@FetchRequest`,
+  predicates (model files are not read).
 - Drawing (ADR-0032): `Path` and the `Shape`s of a project, stroke styles and `trim`, `rotationEffect`,
   `mask`, `blur`, `blendMode` and color filters, real angular gradients, `Canvas` (paths, text, images,
-  symbols, layers and filters), `TimelineView`, `PhaseAnimator` and `KeyframeAnimator` on virtual time.
+  symbols, layers and filters), `TimelineView`, `PhaseAnimator` and `KeyframeAnimator` on virtual time,
+  `MeshGradient`, `union` / `subtracting` and the other operations on shapes, QR codes of Core Image.
+- Materials blur what is under them.
 - Geometry: preferences and anchors (`onPreferenceChange`, `overlayPreferenceValue`, `proxy[anchor]`),
   named coordinate spaces, `visualEffect`, `ModifiedContent`, `layoutValue` in custom layouts,
   `contentMargins`, `backgroundStyle`, `AnyShapeStyle`, `ContainerRelativeShape`.
+- Interaction (ADR-0033): drag and drop (`draggable`, `dropDestination`, `onDrag`, `onDrop`), scroll targets and
+  positions (`viewAligned`, `scrollPosition`, `ScrollViewReader`, `containerRelativeFrame`), options of symbol
+  effects and haptics, `PhotosPicker` drawn as its label. The MCP tool `drag` takes `hold` to lift a view.
+- Charts are planned before they are drawn: axes and their own content, annotations, date scales and the
+  interpolation curves.
 - Values from UIKit: `UIColor` (with `dynamicProvider`), `UIFont`, `UIImage` from assets, resources and
-  symbols, `Color.resolve(in:)`, `AttributedString`, `UITraitCollection` and `UIContentSizeCategory`.
-- Asset symbols of folders that provide a namespace (`ImageResource.Fountain.terracotta`), and
-  `OpenURLAction { url in … }` handlers set with `.environment(\.openURL, …)`.
+  symbols, `Color.resolve(in:)`, `AttributedString`, `UITraitCollection`, `UIContentSizeCategory`, and the
+  services `UIApplication`, `UIDevice`, `UIScreen`, `UIPasteboard`.
+- Regular expressions: literals, `Regex`, `wholeMatch` and `NSRegularExpression` (not `RegexBuilder`).
+- Widgets (first timeline entry, in the size of their family), values of `MapKit` and `CoreLocation`,
+  `@Dependency` and `Image(systemSymbol:)`.
+- 150 more modifiers (353) and 118 more SF Symbol names (1 428).
+- Resources of the project are found by `Bundle.url(forResource:)` and can be decoded; asset symbols of
+  folders that provide a namespace (`ImageResource.Fountain.terracotta`); `OpenURLAction { url in … }`.
+- An icon for the VS Code extension and the agent plugin.
+- For contributors: `cargo xtask real-code` (the survey of pinned open-source projects), `cargo xtask
+  conformance screens` (whole screens drawn by the iOS Simulator), `cargo xtask icon`.
+
+### Changed
+- A `PreviewProvider` gives one preview per view it returns, as in Xcode, instead of stacking them. Number *n*
+  of a file may therefore be another screen than in 0.3.
+- `import UIKit`, `PhotosUI`, `CoreData`, `SwiftData` and `MapKit` are reported as partially supported (`import.partial`,
+  info) instead of unsupported. UIKit views and `Map` still give a warning where they are used.
+- Closer to screenshots of iOS 18.6 (ADR-0034): list separators and margins, bordered and disabled buttons,
+  continuous corners, shadows cast by each element, status bar color, content behind bottom insets, long
+  words, a short last word of a paragraph, `minimumScaleFactor`.
+- A view that cannot be drawn takes its place in the layout and shows its name.
 
 ### Fixed
 - Every live preview of the surveyed projects is found (previews in extensions, under `if #available`…).
@@ -34,7 +74,14 @@ All notable changes to SwiftPeek are listed here. The format follows
   and computed globals, extensions of aliased and nested types, module-qualified names (ADR-0029).
 - Language: `Button("Save", action: save)` with a method, optional calls (`onTap?()`), local functions used
   before their declaration, `@autoclosure`, names such as `items(with:)`, subscripts in extensions, a variable
-  named `copy`, labels and default values in enum cases.
+  named `copy`, labels and default values in enum cases, closures in conditions, private statics that stay in
+  their file, a trailing closure after `try` or `await`.
+- Integers of 64 unsigned bits are exact, and a seeded generator written in the preview gives the numbers it
+  gives on an iPhone.
+- A `Picker` or a `TabView` whose views come from a `ForEach` without `.tag` knows its selection: each view is
+  tagged with the identity of its element (its position in a range), as on iOS. The value was empty and options
+  could not be chosen.
+- Columns of diagnostics after a regular expression literal with accents or emoji on the same line.
 - An icon-only `Label` keeps its title for VoiceOver, the UI tree and `tap`.
 - A view that contains itself no longer takes up to a minute when its inputs hold unknown values.
 - A value that cannot be computed shows `…` instead of a diagnostic drawn as text.
@@ -44,6 +91,14 @@ All notable changes to SwiftPeek are listed here. The format follows
 - A `ShapeStyle` shortcut declared `where Self == Color` no longer applies to other styles, which made
   `Color(.assetSymbol)` loop when both had the same name.
 - Large projects open faster (DuckDuckGo: 4.2 s to 2.7 s when measured for Stage 17).
+
+### Known limitations
+- Grey placeholders: `Map` with its markers, UIKit views, web content, media players, and the views of remote
+  packages, whose sources are not read.
+- Texts that Xcode generates from string catalogs (`Text(.app(.tags))` with a `.xcstrings` file) are drawn as
+  "…".
+- Serif, rounded and monospaced fonts are drawn with Inter; SF Symbols with open equivalents.
+- Windows x86_64 only. The executable is not code-signed (SmartScreen may warn).
 
 ## [0.3.0] — 2026-12-19
 
@@ -176,4 +231,5 @@ First version: preview SwiftUI screens on Windows and let AI agents drive them.
 - The executable is not code-signed yet (SmartScreen may warn).
 - See `docs/handoff/STAGE-09.md` for the known issues.
 
+[0.4.0]: https://github.com/Michalogene/swiftpeek/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Michalogene/swiftpeek/releases/tag/v0.3.0

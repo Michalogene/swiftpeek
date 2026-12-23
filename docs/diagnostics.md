@@ -18,8 +18,8 @@ with each stage. Errors of the MCP tools themselves (`target.not-found`…) are 
 ## Files and imports (`crates/index`)
 | Code | Severity | Category | Meaning |
 |---|---|---|---|
-| `import.unsupported` | warning | semantic | The module is not rendered (`MapKit`, `AVKit`, `WebKit`, …). Its well-known symbols are stubbed (module stub registry, `crates/index/src/modules.rs`). |
-| `import.partial` | info | semantic | Only a subset of the module is supported (`Combine`, `SwiftData`, `CoreData` in memory, `Charts`; the values and services of `UIKit` and `PhotosUI`, not their views). |
+| `import.unsupported` | warning | semantic | The module is not rendered (`AVKit`, `WebKit`, `StoreKit`, …). Its well-known symbols are stubbed (module stub registry, `crates/syntax/src/modules.rs`). |
+| `import.partial` | info | semantic | Only a subset of the module is supported (`Combine`, `SwiftData`, `CoreData` in memory, `Charts`; the values and services of `UIKit`, `PhotosUI` and `MapKit`, not their views). |
 | `import.unknown` | warning | semantic | Not a known module and not a local SwiftPM target; its symbols render as placeholders. |
 | `decl.duplicate` | warning | semantic | A type is declared twice outside `#if`; the first declaration (by file key, then position) is used. |
 | `app.multiple-main` | warning | semantic | More than one `@main` type; the first one is the entry point. |
@@ -42,10 +42,10 @@ Placeholders absorb further member accesses, calls and operators silently (no ca
 | `runtime.limit` | error | A collection over `Limits::max_elements` (2²⁰) elements or a string over `Limits::max_string` (16 MiB). |
 | `runtime.type-mismatch` | error / warning | An operation on values of the wrong kind (`"a" - 1`, calling a non-function, a pattern or cast that cannot apply, an argument the registry rejects). |
 | `runtime.unknown-symbol` | warning | A name that is neither a local, a declaration of the project, a standard-library / Foundation name nor a registry type. |
-| `runtime.stubbed` | warning / info | A symbol of an unsupported imported module (`Map` from MapKit, `BarPlot` from Charts…, see the stub registry); a view renders as a placeholder, a type's values are inert and its calls do nothing (`UIPasteboard`, `CLLocationCoordinate2D`) (warning). A modifier of such a module is ignored (info). |
+| `runtime.stubbed` | warning / info | A symbol that an imported module does not provide here (`Map` from MapKit, `BarPlot` from Charts…, see the stub registry); a view renders as a placeholder, a type's values are inert and its calls do nothing (`AVPlayer`, `MKLocalSearch`) (warning). A modifier of such a module is ignored (info). |
 | `runtime.unknown-member` | warning / error | A property, method or initializer that the value's type does not have (or that SwiftPeek does not implement yet), e.g. ``Value of type `Int` has no member `foo`.`` |
 | `runtime.unknown-modifier` | warning | A view modifier that is not in the API registry; the view is kept without it. |
-| `runtime.unsupported` | warning / error | Valid Swift that the interpreter does not evaluate yet: a regular expression construct that is not supported, some macros (`#{name}`), set operators, an environment value that is not modelled, a custom `@propertyWrapper` (the property keeps its initial value), a preview whose body was not found. |
+| `runtime.unsupported` | warning / error | Valid Swift that the interpreter does not evaluate yet: a regular expression construct that is not supported, some macros (`#{name}`), set operators, an environment value that is not modelled, a preview whose body was not found. |
 
 ## Rendering (`crates/runtime`)
 Since Stage 7, rendering diagnostics carry the file and range of the call that built the view

@@ -12,6 +12,8 @@
 //! conditions and `case` patterns are flattened token sequences; `throw`, statement labels and
 //! `#if` directives are siblings of the statements they apply to; `defer { }` parses as a call.
 
+use std::sync::Arc;
+
 use crate::ast::*;
 use crate::{LineIndex, Span, SyntaxDiagnostic, SyntaxDiagnosticCode};
 
@@ -226,6 +228,12 @@ pub(crate) struct Lowerer<'s> {
     pub(crate) diagnostics: Vec<SyntaxDiagnostic>,
 }
 
+/// A body to share. The copy has no spare capacity: a tree as it is built holds more than twice
+/// the memory it needs.
+fn shared(body: &Block) -> Arc<Block> {
+    Arc::new(body.clone())
+}
+
 impl<'s> Lowerer<'s> {
     pub(crate) fn new(src: &'s str, original: &'s str, lines: &'s LineIndex) -> Self {
         Self {
@@ -264,7 +272,7 @@ impl<'s> Lowerer<'s> {
     fn diag(&mut self, code: SyntaxDiagnosticCode, span: Span, message: String) {
         self.diagnostics.push(SyntaxDiagnostic {
             code,
-            range: self.lines.range(self.src, span),
+            range: self.lines.range(self.original, span),
             message,
         });
     }
@@ -3156,7 +3164,7 @@ impl<'s> Lowerer<'s> {
                 kind: AccessorKind::Get,
                 param: None,
                 effects: Effects::default(),
-                body: Some(self.block_of(node)),
+                body: Some(shared(&self.block_of(node))),
                 span: span_of(node),
             }];
         }
@@ -3195,7 +3203,7 @@ impl<'s> Lowerer<'s> {
             kind,
             param,
             effects,
-            body: has_body.then(|| self.block_of(node)),
+            body: has_body.then(|| shared(&self.block_of(node))),
             span: span_of(node),
         }
     }
@@ -3334,7 +3342,7 @@ impl<'s> Lowerer<'s> {
             effects: sig.effects,
             result: sig.result,
             requirements: sig.requirements,
-            body: sig.body,
+            body: sig.body.as_ref().map(shared),
         })
     }
 
@@ -3346,7 +3354,7 @@ impl<'s> Lowerer<'s> {
             params: sig.params,
             effects: sig.effects,
             requirements: sig.requirements,
-            body: sig.body,
+            body: sig.body.as_ref().map(shared),
         }
     }
 

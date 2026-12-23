@@ -13,6 +13,8 @@ cargo build --release -p swiftpeek -p xtask
 target/release/xtask budgets target/release/swiftpeek.exe          # 300 ms startup budget
 target/release/xtask fuzz --seconds 600 --jobs 2 --target all      # no failure
 target/release/xtask dist target/release/swiftpeek.exe --repo <owner>/swiftpeek
+target/release/xtask vsix
+winget validate --manifest target/dist/winget
 ```
 Keep the mouse away from the window while `budgets` measures idle CPU (hovering animates the
 toolbar). Then the manual checklist (`docs/manual-checklist.md`) on the release build and the
@@ -31,6 +33,7 @@ live acceptance session below.
 3. Record the outcome in the stage handoff.
 
 ## 2. Tag and build
+Set the date of the version in `CHANGELOG.md` to the day of the tag.
 ```text
 git tag -a v<version> -m "SwiftPeek <version>"
 git push origin v<version>          # needs the maintainer's explicit OK
@@ -42,8 +45,13 @@ VSIX. Its text is the changelog section of the version (`target/dist/release-not
 artifact of the run also holds the filled-in Scoop and winget manifests.
 
 ## 3. Publish (explicit OK)
+Submit the Scoop and winget manifests of the `dist` artifact **of the tag's run** (`gh run download <id> -n
+dist`), not those of a local build: they hold the hash of the archive that GitHub built, and two machines do
+not give the same executable. Compare it with the `.sha256` of the release.
+
 1. Review the draft release notes (the version's section of `CHANGELOG.md`) and publish the draft.
-2. Scoop: commit `scoop/swiftpeek.json` to the bucket repository.
+2. Scoop: commit `scoop/swiftpeek.json` as `bucket/swiftpeek.json` of a repository named `scoop-swiftpeek`
+   (`scoop bucket add swiftpeek https://github.com/<owner>/scoop-swiftpeek`).
 3. winget: `winget validate --manifest <dir>` then a PR to `microsoft/winget-pkgs` under
    `manifests/s/SwiftPeek/SwiftPeek/<version>/` (for example with `wingetcreate submit`).
 4. Check the installs: `scoop install swiftpeek` / `winget install SwiftPeek.SwiftPeek`, then

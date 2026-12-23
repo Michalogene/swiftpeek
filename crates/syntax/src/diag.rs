@@ -23,7 +23,15 @@ const PUNCTUATION: &[&str] = &[
 ];
 
 /// Iterative pre-order walk (no recursion: deeply nested input cannot overflow the stack).
-pub(crate) fn walk(root: tree_sitter::Node<'_>, source: &str, lines: &LineIndex) -> CstStats {
+///
+/// `source` is the parsed text; `original`, of the same length, is the file as written: columns
+/// count its characters.
+pub(crate) fn walk(
+    root: tree_sitter::Node<'_>,
+    source: &str,
+    original: &str,
+    lines: &LineIndex,
+) -> CstStats {
     let mut out = CstStats::default();
     let mut cursor = root.walk();
     // Depth of the outermost ERROR node we are inside, if any.
@@ -39,7 +47,7 @@ pub(crate) fn walk(root: tree_sitter::Node<'_>, source: &str, lines: &LineIndex)
             out.missing_nodes += 1;
             out.diagnostics.push(SyntaxDiagnostic {
                 code: SyntaxDiagnosticCode::MissingToken,
-                range: lines.range(source, span(node)),
+                range: lines.range(original, span(node)),
                 message: missing_message(node, source),
             });
         } else if node.is_error() {
@@ -49,7 +57,7 @@ pub(crate) fn walk(root: tree_sitter::Node<'_>, source: &str, lines: &LineIndex)
                 out.error_bytes += node.end_byte().saturating_sub(node.start_byte());
                 out.diagnostics.push(SyntaxDiagnostic {
                     code: SyntaxDiagnosticCode::UnexpectedText,
-                    range: lines.range(source, span(node)),
+                    range: lines.range(original, span(node)),
                     message: error_message(node, source),
                 });
             }

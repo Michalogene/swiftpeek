@@ -73,6 +73,8 @@ pub(crate) struct Identity {
     /// The identity of a row of `ForEach(0..<n)`: a program cannot scroll to it, unless the
     /// view also has an `.id(…)` (iOS 18 Simulator, L48).
     pub(crate) positional: bool,
+    /// What a picker or a `TabView` takes for the tag of a row that has none.
+    pub(crate) tag: Value,
 }
 
 /// A view a scroll view can stop at, in the coordinates of its content.

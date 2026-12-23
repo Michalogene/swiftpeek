@@ -394,7 +394,7 @@ returned to every client. A screenshot is always of a settled generation.
 ### 4.11 Diagnostics
 ```json
 { "code": "import.unsupported", "severity": "warning", "category": "semantic",
-  "message": "Module 'MapKit' is not supported; Map renders as a placeholder.",
+  "message": "Module 'WebKit' is not supported; web content is not rendered.",
   "file": "Sources/App/StoreView.swift",
   "range": { "start": { "line": 3, "column": 1 }, "end": { "line": 3, "column": 14 } },
   "element": "e14", "hint": "Keep the import; SwiftPeek previews the rest of the screen." }

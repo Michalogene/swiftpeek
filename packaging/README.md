@@ -20,6 +20,11 @@ After installing through Scoop, `swiftpeek setup <agent>` writes the `current` p
 winget portable packages already live in a version-independent folder. `--exe <path>` overrides
 the path in every case.
 
+## Icon
+`assets/icon/swiftpeek.svg` is the drawing (original work, no Apple asset); `cargo xtask icon` writes its PNG
+copies for the VS Code extension and the agent plugin. `galleryBanner` in the extension's manifest uses its
+dark blue.
+
 ## Code signing
 Unsigned executables trigger SmartScreen warnings. The plan (ARCHITECTURE §7) is SignPath
 Foundation, free for open-source projects: apply with the public repository, then set the

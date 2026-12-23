@@ -47,6 +47,13 @@ data now (the binary budget allows it; noted as debt).
 `ios26` theme can be added without touching layout or semantics (ARCHITECTURE §4.4).
 
 ### 3. Controls are ordinary view nodes, plus four drawing primitives
+*Update (Stage 20b)*: the options of a picker and the pages of a `TabView` that come from a `ForEach` carry the
+identity of their element as their tag, unless they have a `.tag`. In a `ForEach` over a range without `id:`,
+the tag is the **position**: `ForEach(2..<9)` with the selection 2 shows 4. Both were read from the iOS 18.6
+Simulator (`conformance/probes/ProbeTags.swift`, `ProbePages.swift`). One case differs: with an optional
+selection iOS shows no value (the types are not the same), and SwiftPeek shows the option, because the
+interpreter does not keep that a value is optional.
+
 Pickers (menu, segmented, inline, wheel, navigation link), steppers, toggles (switch and button
 styles), labels, text fields (plain and rounded border), date and color pickers, links, menus,
 `ShareLink`, `EditButton`, `ContentUnavailableView`, `TextEditor`, `DisclosureGroup`, `GroupBox`
