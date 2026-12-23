@@ -19,7 +19,8 @@ Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 ## Quickstart (60 seconds)
 1. **Install** — download `swiftpeek-0.4.0-x86_64-pc-windows-msvc.zip` from the Releases page,
    extract it to a folder of your choice (for example `C:\Tools\SwiftPeek`) and add that folder
-   to your `PATH`. (Scoop and winget packages follow the first release.)
+   to your `PATH`. Or with Scoop:
+   `scoop bucket add swiftpeek https://github.com/Michalogene/scoop-swiftpeek`, then `scoop install swiftpeek`.
 2. **Preview** — open a SwiftUI file that has a `#Preview` (or a `PreviewProvider`):
    ```text
    swiftpeek ContentView.swift

@@ -94,6 +94,9 @@ reset of a `@State` whose initial value changes (W18) was checked by a script on
 `docs/release.md` §1 ran on the final code: 27 293 inputs in 600 s, 0 failures.
 
 ## Left to the maintainer
+**Update (2026-12-23)**: 0.4.0 is tagged and published on GitHub, with the Scoop bucket
+`Michalogene/scoop-swiftpeek`. Nothing in the code changed since `1a6fb76`.
+
 1. ~~The manual rows, on the 0.4.0 window.~~ Done (above).
 2. Set the date of `[0.4.0]` in `CHANGELOG.md` to the day of the tag, then `docs/release.md` §2: tag `v0.4.0`, check
    the draft release, publish it.
