@@ -222,7 +222,9 @@ pub(crate) type CustomLayout = (
 );
 
 /// Lays out `t` at `width`; when the paragraph is taller than `height`, keeps the lines that
-/// fit (at least one) and truncates the rest with "…", like `Text` does in a short frame.
+/// fit (at least one) and truncates the rest with "…", like `Text` does in a short frame. A text
+/// with a `minimumScaleFactor` first gets the largest font that needs no truncation, by steps of
+/// one hundredth.
 pub(crate) fn fit_text(
     text: &mut TextSystem,
     t: &TextDraw,
@@ -230,12 +232,53 @@ pub(crate) fn fit_text(
     height: Option<f32>,
     scale: f32,
 ) -> Arc<TextLayout> {
+    let full = fit_font(text, t, &t.font, (width, height), scale);
+    if !full.truncated || t.min_scale >= 1.0 {
+        return full;
+    }
+    let mut at = |hundredths: u16| {
+        let by = f32::from(hundredths) / 100.0;
+        let mut font = t.font;
+        font.size *= by;
+        font.tracking *= by;
+        font.line_spacing *= by;
+        font.line_height = font.line_height.map(|h| h * by);
+        fit_font(text, t, &font, (width, height), scale)
+    };
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let mut lo = (t.min_scale * 100.0).round().clamp(1.0, 100.0) as u16;
+    let mut best = at(lo);
+    if best.truncated {
+        return best;
+    }
+    // Invariant: `lo` fits, `hi` does not.
+    let mut hi = 100;
+    while hi > lo + 1 {
+        let mid = lo.midpoint(hi);
+        let l = at(mid);
+        if l.truncated {
+            hi = mid;
+        } else {
+            lo = mid;
+            best = l;
+        }
+    }
+    best
+}
+
+fn fit_font(
+    text: &mut TextSystem,
+    t: &TextDraw,
+    font: &swiftpeek_text::FontSpec,
+    (width, height): (Option<f32>, Option<f32>),
+    scale: f32,
+) -> Arc<TextLayout> {
     let options = |line_limit| TextOptions {
         max_width: width,
         line_limit,
         align: t.align,
     };
-    let l = text.layout(&t.text, &t.font, options(t.line_limit));
+    let l = text.layout(&t.text, font, options(t.line_limit));
     let slack = 1.0 / scale.max(1.0);
     if let Some(h) = height.filter(|h| h.is_finite())
         && l.lines > 1
@@ -248,7 +291,7 @@ pub(crate) fn fit_text(
             .floor()
             .max(1.0) as usize;
         if fit < l.lines {
-            return text.layout(&t.text, &t.font, options(Some(fit)));
+            return text.layout(&t.text, font, options(Some(fit)));
         }
     }
     l

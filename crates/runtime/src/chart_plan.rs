@@ -421,6 +421,7 @@ impl Plan {
                 fill: Fill::Color(c.label),
                 align: TextAlign::Leading,
                 line_limit: Some(1),
+                min_scale: 1.0,
                 underline: false,
                 strikethrough: false,
                 line_fills: [None, None],

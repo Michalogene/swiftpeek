@@ -687,3 +687,67 @@ fn a_button_toggle_is_filled_when_on() {
     assert_ne!(at("on"), WHITE);
     assert_eq!(at("off"), WHITE);
 }
+
+#[test]
+fn a_text_shrinks_before_it_is_truncated() {
+    let r = render(
+        r#"
+#Preview {
+    VStack {
+        Text("1,250,000").accessibilityIdentifier("ideal")
+        Text("1,250,000").lineLimit(1).minimumScaleFactor(0.5)
+            .accessibilityIdentifier("roomy")
+        Text("1,250,000").lineLimit(1).minimumScaleFactor(0.5)
+            .accessibilityIdentifier("shrunk").frame(width: 50)
+        Text("1,250,000").lineLimit(1).minimumScaleFactor(0.9)
+            .accessibilityIdentifier("least").frame(width: 50)
+    }
+}
+"#,
+    );
+    let height = |id: &str| frame(&r, id).height;
+    assert!((height("roomy") - height("ideal")).abs() < 0.01);
+    // As large as the room lets it.
+    let shrunk = frame(&r, "shrunk");
+    assert!(shrunk.width > 48.0 && shrunk.width <= 50.34, "{shrunk:?}");
+    let by = height("shrunk") / height("ideal");
+    let room = 50.0 / frame(&r, "ideal").width;
+    assert!((by - room).abs() < 0.05, "{by} {room}");
+    // Too long even at its smallest: truncated at that size.
+    assert!((height("least") / height("ideal") - 0.9).abs() < 0.03);
+}
+
+#[test]
+fn private_statics_of_another_file_are_not_seen() {
+    let height = |other: &str| {
+        let other = format!("import SwiftUI\n{other}");
+        swiftpeek_interp::on_large_stack(move || {
+            let mut index = ProjectIndex::new("in-memory");
+            index.set_file("Fonts.swift", &other);
+            index.set_file(
+                "V.swift",
+                r#"import SwiftUI
+extension Color { private static let ink = Color.red }
+extension Color { static var mine: Color { ink } }
+#Preview { Text("a").font(.footnote).background(Color.mine).accessibilityIdentifier("a") }
+"#,
+            );
+            let options = RenderOptions::default();
+            let mut s = Session::open(&index, "V.swift", 0, options, Assets::empty()).unwrap();
+            let r = s.render();
+            let f = frame(&r, "a");
+            assert!(r.diagnostics.is_empty(), "{:?}", r.diagnostics);
+            (f.height, pixel(&r, f.x + 0.5, f.y + 0.5))
+        })
+        .unwrap()
+    };
+    let plain = height("");
+    assert!(plain.1[0] > 200 && plain.1[1] < 100, "{plain:?}");
+    for other in [
+        "extension Font { private static let footnote = 40.0 }",
+        "private extension Font { static var footnote: Double { 40 } }",
+        "extension Color { private static let ink = Color.blue\n static var b: Color { ink } }",
+    ] {
+        assert_eq!(height(other), plain, "{other}");
+    }
+}

@@ -93,6 +93,19 @@ whole screens on an iPhone 16 Pro with iOS 18.6; the rules below come from them,
   `ProbeParagraphs`: the paragraph has two lines (longer ones keep the lone word), the last word has at most 9 characters (11 is too long; 10 is not known), both words fit, and their line is not much wider than
   what stays above it (1.7 times is, 1.9 is not; 1.8 is our threshold). The width of the text
   then counts the space at the end of the line.
+- **Shrinking texts.** `minimumScaleFactor` was accepted and ignored. A text that would be truncated now
+  gets the largest font, by hundredths and not under the factor, that needs no "…". The steps of iOS are
+  not known.
+
+### 11. What the last look at the survey added
+Reading every file that got greyer, however little, showed three causes older than this stage:
+- **A closure in a condition.** `if names.filter { … }.count == 0 {` is valid Swift; the grammar reads the
+  closure as the body of the `if`. The pass that runs before the parser tells one from the other as Swift does,
+  by what follows the `}`, and puts parentheses on the blanks around the last clause (`if`, `while`).
+- **Private statics.** `private static let footnote` in an `extension Font` replaced `Font.footnote` in the whole
+  project. The private statics of an extension of a system type are now seen by their file only, and two
+  files may each have one of the same name.
+- **`minimumScaleFactor`** (above), which a text narrower than its word made visible.
 
 ## Consequences
 - The outcome of the two measures is in `docs/real-code.md`; the rules iOS alone can settle are read from

@@ -298,6 +298,8 @@ pub struct TextDraw {
     pub align: TextAlign,
     /// `lineLimit`.
     pub line_limit: Option<usize>,
+    /// `minimumScaleFactor`: how small the font may get before the text is truncated.
+    pub min_scale: f32,
     /// Underline.
     pub underline: bool,
     /// Strikethrough.

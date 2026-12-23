@@ -277,6 +277,19 @@ pub enum Member {
     StaticVar(Rc<StaticVarDef>),
 }
 
+impl Member {
+    /// The file that declares the member.
+    #[must_use]
+    pub fn file(&self) -> FileId {
+        match self {
+            Self::Computed(c) => c.file,
+            Self::Method(f) => f.file,
+            Self::Subscript(s) => s.file,
+            Self::StaticVar(v) => v.file,
+        }
+    }
+}
+
 /// A global variable (lazily initialized, like Swift globals).
 #[derive(Debug)]
 pub struct GlobalVar {
@@ -400,6 +413,9 @@ pub struct Program {
     locals: BTreeMap<(FileId, u32), Str>,
     /// Names only a scope resolves: local types and generic parameters.
     pub(crate) scoped_names: BTreeSet<Str>,
+    /// Private statics of extensions, by type, name and file: other files do not see them
+    /// (`private static let footnote` in an `extension Font` leaves `Font.footnote` alone).
+    private_statics: BTreeSet<(Str, Str, FileId)>,
 }
 
 /// The types declared in a body, with the block each one stands in, and the other names
@@ -582,6 +598,13 @@ struct TypeBuilder {
 }
 
 impl Program {
+    /// `true` when the static `name` that `file` declares in an extension of `owner` is
+    /// private to that file.
+    pub(crate) fn is_private_static(&self, owner: &Str, name: &Str, file: FileId) -> bool {
+        self.private_statics
+            .contains(&(Rc::clone(owner), Rc::clone(name), file))
+    }
+
     /// A program made of one file.
     #[must_use]
     pub fn from_source(key: &str, source: &str) -> Self {
@@ -723,6 +746,7 @@ impl Program {
             homonyms: Homonyms::default(),
             locals: BTreeMap::new(),
             scoped_names: BTreeSet::new(),
+            private_statics: BTreeSet::new(),
             alias_files: BTreeMap::new(),
             compositions: BTreeMap::new(),
             files,
@@ -754,6 +778,7 @@ impl Program {
             homonyms: b.homonyms,
             locals: b.locals,
             scoped_names: b.scoped_names,
+            private_statics: b.private_statics,
         }
     }
 }
@@ -943,6 +968,7 @@ struct Build {
     homonyms: Homonyms,
     locals: BTreeMap<(FileId, u32), Str>,
     scoped_names: BTreeSet<Str>,
+    private_statics: BTreeSet<(Str, Str, FileId)>,
     alias_files: BTreeMap<Str, (FileId, bool)>,
     /// Protocols of the aliases of a composition (`typealias StoryView = Story & View`).
     compositions: BTreeMap<Str, Vec<Str>>,
@@ -1168,6 +1194,17 @@ impl Build {
             }
         }
         let is_protocol = builder.kind == TypeDeclKind::Protocol;
+        for m in &t.members {
+            if let DeclKind::Var(v) = &m.kind
+                && (is_private(m) || is_private(decl))
+                && (m.has_modifier("static") || m.has_modifier("class"))
+            {
+                for name in v.bindings.iter().filter_map(|b| b.pattern.binding_name()) {
+                    self.private_statics
+                        .insert((Rc::clone(&target), Rc::from(name), file));
+                }
+            }
+        }
         self.members(file, &target, &t.members, is_protocol, false);
     }
 

@@ -4,7 +4,9 @@
 //! text.
 //!
 //! The same pass joins a labeled trailing closure to the closure before it: Swift lets its
-//! label start a line (`}` then `label: {`), the grammar does not.
+//! label start a line (`}` then `label: {`), the grammar does not. And it puts parentheses
+//! around a condition that contains a trailing closure (`if a.filter { … }.count == 0 {`): the
+//! grammar reads that closure as the body of the `if`.
 
 /// Deepest nesting of string interpolations that is looked at.
 const MAX_NESTING: usize = 32;
@@ -15,9 +17,9 @@ const KEYWORDS: &[&str] = &[
     "switch", "consume", "copy",
 ];
 
-/// `source` with the content of its regex literals replaced and its labeled trailing closures
-/// joined, or `None` when there is none. The
-/// result has the same length.
+/// `source` with the content of its regex literals replaced, its labeled trailing closures
+/// joined and its conditions with a trailing closure parenthesized, or `None` when there is
+/// none. The result has the same length.
 pub(crate) fn resolve(source: &str) -> Option<String> {
     let b = source.as_bytes();
     let mut spans = Vec::new();
@@ -58,12 +60,23 @@ pub(crate) fn resolve(source: &str) -> Option<String> {
                 }
                 None => i + 1,
             },
+            (b'i' | b'w', _) => match keyword_end(b, i) {
+                Some(end) => {
+                    if let Some((open, close)) = closure_condition(b, end) {
+                        spans.push((open..open + 1, '('));
+                        spans.push((close..close + 1, ')'));
+                    }
+                    end
+                }
+                None => i + 1,
+            },
             _ => i + 1,
         };
     }
     if spans.is_empty() {
         return None;
     }
+    spans.sort_by_key(|(r, _)| r.start);
     let mut out = String::with_capacity(source.len());
     let mut at = 0;
     for (r, c) in spans {
@@ -73,6 +86,119 @@ pub(crate) fn resolve(source: &str) -> Option<String> {
     }
     out.push_str(source.get(at..)?);
     Some(out)
+}
+
+fn is_blank(c: Option<&u8>) -> bool {
+    matches!(c, Some(b' ' | b'\t'))
+}
+
+/// The end of the `if` or `while` that starts at `i`, when it is a keyword before a condition.
+fn keyword_end(b: &[u8], i: usize) -> Option<usize> {
+    let end = [&b"if"[..], b"while"]
+        .iter()
+        .find(|k| b.get(i..i + k.len()) == Some(**k))
+        .map(|k| i + k.len())?;
+    let before = i.checked_sub(1).and_then(|p| b.get(p));
+    let word = before.is_some_and(|c| {
+        c.is_ascii_alphanumeric() || matches!(c, b'_' | b'.' | b'#' | b'`') || !c.is_ascii()
+    });
+    (!word && is_blank(b.get(end))).then_some(end)
+}
+
+/// The blanks to replace by parentheses around the last clause of the condition that starts at
+/// `from`, when that clause contains a trailing closure. A closure is told from the body the way
+/// Swift does it: by what follows its `}`.
+fn closure_condition(b: &[u8], from: usize) -> Option<(usize, usize)> {
+    let mut open = 0usize;
+    let mut start = from;
+    let mut closure = false;
+    let mut i = from;
+    loop {
+        match (*b.get(i)?, b.get(i + 1)) {
+            (b'/', Some(b'/')) => i = line_end(b, i),
+            (b'/', Some(b'*')) => i = comment_end(b, i),
+            (b'"', _) => i = string_end(b, i, 0, 0),
+            (b'{', _) => {
+                let end = block_end(b, i)?;
+                if open > 0 {
+                    i = end;
+                } else if continues(b, end) {
+                    closure = true;
+                    i = end;
+                } else {
+                    let close = i.checked_sub(1)?;
+                    let blanks = is_blank(b.get(start)) && is_blank(b.get(close));
+                    return (closure && blanks && start < close).then_some((start, close));
+                }
+            }
+            (b'}' | b';', _) => return None,
+            (b'(' | b'[', _) => {
+                open += 1;
+                i += 1;
+            }
+            (b')' | b']', _) => {
+                open = open.checked_sub(1)?;
+                i += 1;
+            }
+            (b',', _) if open == 0 => {
+                start = last_blank(b, i + 1);
+                closure = false;
+                i = start;
+            }
+            // `let x = value`: only the value is an expression.
+            (b' ', Some(b'=')) if open == 0 && is_blank(b.get(i + 2)) => {
+                start = i + 2;
+                i += 2;
+            }
+            _ => i += 1,
+        }
+    }
+}
+
+/// The last blank of the white space at `from`, or `from`.
+fn last_blank(b: &[u8], from: usize) -> usize {
+    let blanks = (b.iter().skip(from))
+        .take_while(|c| c.is_ascii_whitespace())
+        .count();
+    from + blanks.saturating_sub(1)
+}
+
+/// The end of the block whose `{` is at `from`.
+fn block_end(b: &[u8], from: usize) -> Option<usize> {
+    let mut open = 0usize;
+    let mut i = from;
+    loop {
+        match (*b.get(i)?, b.get(i + 1)) {
+            (b'/', Some(b'/')) => i = line_end(b, i),
+            (b'/', Some(b'*')) => i = comment_end(b, i),
+            (b'"', _) => i = string_end(b, i, 0, 0),
+            (b'{', _) => {
+                open += 1;
+                i += 1;
+            }
+            (b'}', _) => {
+                open -= 1;
+                i += 1;
+                if open == 0 {
+                    return Some(i);
+                }
+            }
+            _ => i += 1,
+        }
+    }
+}
+
+/// `true` when the condition goes on after the `}` that ends at `end`, on the same line.
+fn continues(b: &[u8], end: usize) -> bool {
+    let i = end + b.iter().skip(end).take_while(|c| is_blank(Some(c))).count();
+    let word = |w: &[u8]| {
+        b.get(i..i + w.len()) == Some(w) && b.get(i + w.len()).is_some_and(u8::is_ascii_whitespace)
+    };
+    match (b.get(i), b.get(i + 1)) {
+        (Some(b'/'), Some(b'/' | b'*')) => false,
+        (Some(c), _) => b"{,.([?!:=<>&|+-*/%".contains(c) || word(b"is") || word(b"as"),
+        _ => false,
+    }
 }
 
 /// The start of a trailing closure label on a later line than `from`, the end of a closure:
@@ -295,6 +421,44 @@ mod tests {
             "switch x { case 1: f { }\ndefault: { }() }",
             "f { a } label: { b }",
             "let s = \"}\nlabel: {\"",
+        ] {
+            assert_eq!(resolve(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn conditions_with_a_closure_get_parentheses() {
+        for (source, expected) in [
+            (
+                "if a.filter{ $0 }.count == 0 {",
+                "if(a.filter{ $0 }.count == 0){",
+            ),
+            ("} else if a.b { $0 } { c }", "} else if(a.b { $0 }){ c }"),
+            ("if let x = a.b { $0 } { c }", "if let x =(a.b { $0 }){ c }"),
+            ("if a, b { \"}\" } { c }", "if a,(b { \"}\" }){ c }"),
+            ("if a,\n   b { { 1 } } { c }", "if a,\n  (b { { 1 } }){ c }"),
+            ("while a { $0 } > 0 { b }", "while(a { $0 } > 0){ b }"),
+            (
+                "if a { if b { 1 } { 2 } } { c }",
+                "if(a { if(b { 1 }){ 2 } }){ c }",
+            ),
+        ] {
+            let source = format!("{source} }}");
+            let expected = format!("{expected} }}");
+            assert_eq!(resolve(&source).as_deref(), Some(&*expected));
+        }
+        for other in [
+            "if a { b }",
+            "if a { b } else { c }",
+            "if a { b }\n.c()",
+            "if a(b { c }) { d }",
+            "if a { b } // {",
+            "x.if { a } { b }",
+            "#if a { b } { c }",
+            "if a { b",
+            "if a { b }{ c",
+            "if",
+            "while ",
         ] {
             assert_eq!(resolve(other), None, "{other}");
         }

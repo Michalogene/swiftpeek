@@ -219,4 +219,15 @@ extension Bundle {
 extension Calendar { static var days: Int { Calendar.current.weekdaySymbols.count } }
 print(Bundle.root == Bundle.main.bundlePath, Bundle.zone == TimeZone.current.identifier, Calendar.days)
 "# => "true true 7";
+
+    a_closure_inside_a_condition: r#"
+let f = [1, 2, 3]
+if f.filter{ $0 > 1 }.count == 2 { print("a") }
+if f.contains { $0 > 2 } { print("b") } else { print("no") }
+if let x = f.first { $0 > 1 } { print("c", x) }
+if f.count == 3, f.contains { $0 > 5 } { print("no") } else if f.allSatisfy { $0 > 0 } { print("d") }
+var n = 0
+while f.contains { $0 > n } { n += 1 }
+print(n)
+"# => "a\nb\nc 2\nd\n3";
 }

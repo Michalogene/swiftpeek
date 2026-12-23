@@ -499,7 +499,7 @@ impl Interp {
                 let mut v = self
                     .user_static(ty, name, span, ctx)?
                     .unwrap_or(Value::Void);
-                let key = (Rc::clone(&def.owner), Rc::clone(name));
+                let key = self.static_key(&def);
                 self.statics.remove(&key);
                 let r = self.modify_at(&mut v, path, span, ctx, f);
                 self.statics.insert(key, v);

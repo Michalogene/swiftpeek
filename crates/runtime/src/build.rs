@@ -222,6 +222,8 @@ pub(crate) struct Env {
     pub(crate) tint: Option<Color>,
     pub(crate) disabled: bool,
     pub(crate) line_limit: Option<usize>,
+    /// `minimumScaleFactor`.
+    pub(crate) min_scale: f32,
     /// Lines whose room is kept even when unused (`lineLimit(3...6)`, `reservesSpace: true`).
     pub(crate) line_min: usize,
     pub(crate) text_align: TextAlign,
@@ -320,6 +322,7 @@ impl Env {
             tint: None,
             disabled: false,
             line_limit: None,
+            min_scale: 1.0,
             line_min: 1,
             text_align: TextAlign::Leading,
             uppercase: None,
@@ -1378,6 +1381,7 @@ impl<'a> Builder<'a> {
                 fill: env.foreground_fill(),
                 align: env.resolved_text_align(),
                 line_limit: env.line_limit,
+                min_scale: env.min_scale,
                 underline: env.underline,
                 strikethrough: env.strikethrough,
                 line_fills: env.line_fills.clone(),
@@ -1681,6 +1685,11 @@ impl<'a> Builder<'a> {
                     _ => 1,
                 }
                 .clamp(1, 1000);
+                true
+            }
+            "minimumScaleFactor" => {
+                let factor = first.as_ref().and_then(number);
+                e.min_scale = factor.unwrap_or(1.0).clamp(0.01, 1.0);
                 true
             }
             "multilineTextAlignment" => {
@@ -3410,7 +3419,6 @@ fn is_semantic_modifier(m: &str) -> bool {
                 | "sensoryFeedback"
                 | "privacySensitive"
                 | "redacted"
-                | "minimumScaleFactor"
                 | "truncationMode"
                 | "allowsTightening"
                 | "interactiveDismissDisabled"

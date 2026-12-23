@@ -790,12 +790,23 @@ impl Interp {
                 env: None,
             }))));
         }
-        let Some(member) = self.find_static_member(def, name) else {
+        // An extension of a system type: the private statics of other files do not count.
+        let member = match def.statics.get(name) {
+            Some(all) if !def.declared => {
+                let seen: Vec<Member> = (all.iter())
+                    .filter(|m| m.file() == ctx.file || !self.is_private_member(def, name, m))
+                    .cloned()
+                    .collect();
+                value_first(&seen).cloned()
+            }
+            _ => self.find_static_member(def, name),
+        };
+        let Some(member) = member else {
             return Ok(None);
         };
         match member {
             Member::StaticVar(v) => {
-                let key = (Rc::clone(&v.owner), Rc::clone(&v.name));
+                let key = self.static_key(&v);
                 if let Some(cached) = self.statics.get(&key) {
                     return Ok(Some(cached.clone()));
                 }
@@ -878,6 +889,25 @@ impl Interp {
             }
             other => Ok(other),
         }
+    }
+
+    fn is_private_member(&self, def: &TypeDef, name: &str, m: &Member) -> bool {
+        self.prog
+            .is_private_static(&def.name, &Rc::from(name), m.file())
+    }
+
+    /// Where the value of a static is kept. Two files may each have a private one of the same
+    /// name on the same system type.
+    pub(crate) fn static_key(
+        &self,
+        v: &crate::program::StaticVarDef,
+    ) -> (crate::value::Str, crate::value::Str) {
+        let name = if self.prog.is_private_static(&v.owner, &v.name, v.file) {
+            Rc::from(format!("{}\u{1}{}", v.name, v.file))
+        } else {
+            Rc::clone(&v.name)
+        };
+        (Rc::clone(&v.owner), name)
     }
 
     /// The static member `name` of `def` or of a protocol it conforms to.
