@@ -1,50 +1,57 @@
 import SwiftUI
 
-/// When does the word before a lone last word go down with it? Each text has the width of its
-/// first line in the box above it, so that the last word is always alone without that rule.
+/// When does the word before a lone last word go down with it? Every text is exactly as wide as
+/// its words without the last one, so that the last word is alone unless that rule moves another.
+/// The dark appearance shows other first words.
 struct ProbeOrphans: View {
-    private struct Case: Identifiable {
-        let head: String
-        let word: String
-        let last: String
-        var id: String { head + word + last }
-    }
+    @Environment(\.colorScheme) private var scheme
 
-    private let cases: [Case] = [
-        "a", "to", "one", "DNG", "WWW", "red", "door", "with", "green", "narrow", "beautiful",
-    ].map { Case(head: "Some words go", word: $0, last: "adjustments") }
-    private let ends: [Case] = ["x", "tap", "tape", "paper", "column.", "Fieldmark"]
-        .flatMap { last in
-            ["to", "door", "narrow"].map { Case(head: "Some words go", word: $0, last: last) }
-        }
+    private let words = ["to", "one", "DNG", "door", "green", "narrow", "beautiful"]
+    private let lasts = ["x", "tap", "paper", "column.", "Fieldmark", "adjustments", "congratulations"]
+    private let heads = ["Go", "Welcome", "Some more words that go"]
 
     var body: some View {
-        ScrollView {
-            HStack(alignment: .top, spacing: 6) {
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(cases) { sample($0) }
+        HStack(alignment: .top, spacing: 6) {
+            if scheme == .dark {
+                ForEach(heads, id: \.self) { head in
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(["to", "DNG", "narrow", "beautiful"], id: \.self) { word in
+                            ForEach(["x", "tap", "column.", "adjustments"], id: \.self) { last in
+                                sample("\(head) \(word)", last)
+                            }
+                        }
+                    }
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(ends.prefix(11)) { sample($0) }
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(ends.dropFirst(11)) { sample($0) }
+            } else {
+                ForEach([0, 1, 2], id: \.self) { column in
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(Array(words.enumerated()), id: \.offset) { i, word in
+                            ForEach(Array(lasts.enumerated()), id: \.offset) { j, last in
+                                if (i * lasts.count + j) / 17 == column {
+                                    sample("Some words go \(word)", last)
+                                }
+                            }
+                        }
+                    }
                 }
             }
-            .font(.system(size: 10))
         }
+        .font(.system(size: 10))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
-    private func sample(_ c: Case) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Color.clear.frame(height: 1)
-            Text("\(c.head) \(c.word) \(c.last)")
-                .fixedSize(horizontal: false, vertical: true)
-                .background(.yellow.opacity(0.4))
-        }
-        .frame(width: 61 + CGFloat(c.word.count) * 6.6 + 4, alignment: .leading)
-        .border(.gray.opacity(0.4))
-        .frame(height: 50, alignment: .top)
+    private func sample(_ first: String, _ last: String) -> some View {
+        Text(first)
+            .fixedSize()
+            .hidden()
+            .padding(.trailing, 1)
+            .frame(height: 37, alignment: .top)
+            .overlay(alignment: .topLeading) {
+                Text("\(first) \(last)")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .background(.orange.opacity(0.4))
+            }
+            .border(.gray.opacity(0.5))
     }
 }
 

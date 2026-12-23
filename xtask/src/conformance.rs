@@ -378,9 +378,11 @@ fn screens_cmd(root: &Path, args: &[&str]) -> Result<(), String> {
         tool("xcrun", &["simctl", "bootstatus", &udid, "-b"], None)?;
         let clock = ["simctl", "status_bar", &udid, "override", "--time", "9:41"];
         tool("xcrun", &clock, None)?;
+        let mut warm_up = true;
         for (name, swift) in &apps {
             if let Err(e) = shoot_screen(
                 &udid,
+                &mut warm_up,
                 name,
                 swift,
                 (sdk.trim(), sdk_version.trim()),
@@ -406,6 +408,7 @@ fn screens_cmd(root: &Path, args: &[&str]) -> Result<(), String> {
 /// Compiles one screen, launches it in light then dark and takes a screenshot of each.
 fn shoot_screen(
     udid: &str,
+    warm_up: &mut bool,
     name: &str,
     swift: &Path,
     (sdk, sdk_version): (&str, &str),
@@ -491,6 +494,21 @@ fn shoot_screen(
             None,
         )?;
         std::thread::sleep(Duration::from_secs(5));
+        // The first application of a simulator that has just started can take much longer; one
+        // that crashed never shows. Either way the home screen would be taken for the screen.
+        let running = (0..12).any(|i| {
+            if i > 0 {
+                std::thread::sleep(Duration::from_secs(5));
+            }
+            tool("xcrun", &["simctl", "spawn", udid, "launchctl", "list"], None)
+                .is_ok_and(|list| list.contains(&id))
+        });
+        if !running {
+            return Err(format!("{name} is not running: it crashed or did not start"));
+        }
+        if std::mem::take(warm_up) {
+            std::thread::sleep(Duration::from_secs(30));
+        }
         let png = out.join(format!("{name}-{appearance}.png"));
         tool(
             "xcrun",
