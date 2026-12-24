@@ -207,12 +207,24 @@ fn screenshots_and_environment() {
         assert_eq!(env["layoutDirection"], "leftToRight");
         let env = c.call("set_environment", json!({ "locale": "en_US" }));
         assert_eq!(env["layoutDirection"], "leftToRight");
+        for (asked, got) in [("zh-Hant", "zh_TW"), ("zh", "zh_CN"), ("ko", "ko_KR")] {
+            let env = c.call("set_environment", json!({ "locale": asked }));
+            assert_eq!(env["locale"], got);
+        }
+        let env = c.call("set_environment", json!({ "locale": "en_US" }));
+        assert_eq!(env["layoutDirection"], "leftToRight");
         let bad = c.try_call("set_environment", json!({ "locale": "tlh" }));
         assert_eq!(bad.data["error"]["code"], "environment.unknown-locale");
         assert!(parse_request("set_environment", &json!({ "layout_direction": "up" })).is_err());
         let caps = c.call("capabilities", json!({}));
-        assert_eq!(caps["locales"].as_array().unwrap().len(), 10);
-        assert_eq!(caps["locales"][8]["rightToLeft"], true);
+        let locales = caps["locales"].as_array().unwrap();
+        assert_eq!(locales.len(), 13);
+        let rtl: Vec<_> = locales
+            .iter()
+            .filter(|l| l["rightToLeft"] == true)
+            .map(|l| &l["id"])
+            .collect();
+        assert_eq!(rtl, ["ar", "he_IL"]);
         assert_eq!(caps["orientations"], json!(["portrait", "landscape"]));
         assert_eq!(caps["dynamicType"].as_array().unwrap().len(), 12);
         assert_eq!(caps["devices"].as_array().unwrap().len(), 6);

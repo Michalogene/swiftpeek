@@ -148,6 +148,7 @@ fn run(args: &[String]) -> ExitCode {
     if matches!(args.first(), Some(&("eval" | "render" | "mcp" | "app"))) {
         swiftpeek_interp::warm_up();
     }
+    swiftpeek_shell_win::use_system_fonts();
     // `swiftpeek <command> --help` (a file named `-h` is not a Swift file).
     if args.iter().skip(1).any(|a| matches!(*a, "--help" | "-h")) {
         outln!("{USAGE}");

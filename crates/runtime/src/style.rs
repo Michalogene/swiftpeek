@@ -941,6 +941,7 @@ impl FontDesc {
                     line_spacing: 0.0,
                     monospaced_digits: false,
                     face: None,
+                    language: swiftpeek_text::Language::Other,
                 }
             }
             None => style_spec_at(TextStyle::Body, dt),

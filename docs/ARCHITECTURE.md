@@ -265,12 +265,14 @@ returned to every client. A screenshot is always of a settled generation.
 - Bundled OFL fonts, subset (Latin, Latin-Ext, Greek, Cyrillic), compressed, decoded lazily:
   **Inter 4** (variable `wght` + `opsz`, closest free match for SF Pro Text/Display),
   **Source Serif 4** (`.serif`), **JetBrains Mono** (`.monospaced`), **Nunito** (`.rounded`).
-- Emoji and CJK through system font fallback (Segoe UI Emoji, …), disabled in deterministic CI mode: planned, **not
-  built**. Today they are drawn as Inter's "no glyph" box, without a diagnostic.
+- Emoji, Chinese, Japanese, Korean and rare symbols come from the fonts installed with Windows (ADR-0036). The engine
+  asks for a font through the `FallbackFonts` trait when a text needs it; `shell-win` maps its file. Their picture
+  depends on the version of Windows; `SWIFTPEEK_SYSTEM_FONTS=0` turns them off, and tests use `fixtures/fonts`.
+  A character that no font has is drawn as Inter's "no glyph" box and reported (`font.missing-glyph`).
 - iOS Dynamic Type table (size, weight, leading, tracking per text style and size category) as data.
 - SF Pro is **never** bundled (Apple license). Users who own it may opt in with `--font-dir`.
 - **Status (Stage 4)**: Inter 4.1 variable is bundled uncompressed (880 KB, embedded); the other
-  faces, subsetting/compression and system fallback come later; `.rounded`/`.serif`/`.monospaced`
+  faces and subsetting/compression come later; `.rounded`/`.serif`/`.monospaced`
   fall back to Inter.
 - **Status (Stage 13a, ADR-0020)**: the Dynamic Type table covers the twelve sizes
   (`DynamicTypeSize`, `style_spec_at`, `scaled_value`); custom fonts scale relative to a text
@@ -333,6 +335,7 @@ returned to every client. A screenshot is always of a settled generation.
   `TextField` (WM_CHAR + IME composition, selection, clipboard), `Esc` = back/dismiss.
 - File watching via `ReadDirectoryChangesW` (own small wrapper, no `notify` crate), ~25 ms
   debounce, atomic-save patterns of common editors handled.
+- `fonts.rs` maps the fonts of Windows (read only, on demand, once per process) for the text engine (ADR-0036).
 - Idle = blocked in `GetMessage`; the only timer takes a short message away, once.
 - Single instance: named mutex + named pipe `\\.\pipe\swiftpeek-<user SID>` restricted to the
   current user.

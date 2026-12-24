@@ -1,0 +1,12 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 2394  lines: 49
+nodes: 688 (450 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import Charts
+     2  import SwiftUI
+     5  struct LanguagesView
+    47  #Preview
+diagnostics: none

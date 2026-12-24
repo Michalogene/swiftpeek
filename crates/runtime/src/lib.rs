@@ -54,6 +54,8 @@ mod direction_tests;
 #[cfg(test)]
 mod environment_tests;
 #[cfg(test)]
+mod languages_tests;
+#[cfg(test)]
 mod project_tests;
 #[cfg(test)]
 mod target_tests;
@@ -65,6 +67,7 @@ mod theme_tests;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use swiftpeek_devices::DeviceProfile;
 use swiftpeek_index::{Diagnostic, PreviewSource, ProjectIndex};
@@ -74,7 +77,7 @@ use swiftpeek_interp::{Config, HostRequest, Interp, Program, Value};
 use swiftpeek_layout::{Kind, Point, Rect, Screen, Size};
 use swiftpeek_render::{Color, DisplayList, Frame};
 pub use swiftpeek_text::DynamicTypeSize;
-use swiftpeek_text::TextSystem;
+use swiftpeek_text::{FallbackFonts, Language, TextSystem};
 
 use crate::interact::{
     Action, Dest, Field, Momentum, NavEntry, Registered, Scope, ScreenSource, Transition,
@@ -494,6 +497,7 @@ impl Session {
         interp.set_style_reader(style::style_reader(assets.clone(), options.ios_major()));
         let mut text = TextSystem::new();
         text.set_project_fonts(assets.fonts());
+        text.set_language(Language::of_locale(options.locale.id));
         let root = interp.eval_preview(file, &preview);
         let root = screens::pick(&mut interp, &preview, root, view);
         Some(Self {
@@ -571,7 +575,17 @@ impl Session {
     pub fn set_locale(&mut self, locale: &'static Locale, right_to_left: bool) {
         self.options.locale = locale;
         self.options.right_to_left = right_to_left;
+        self.text.set_language(Language::of_locale(locale.id));
         sync_environment(&mut self.interp, &self.options);
+    }
+
+    /// Takes the characters the bundled fonts do not have from `fonts`, instead of the fonts the
+    /// program installed for the whole process (tests: fonts made for them).
+    pub fn set_fallback_fonts(&mut self, fonts: Arc<dyn FallbackFonts>) {
+        let mut text = TextSystem::with_fallback(fonts);
+        text.set_project_fonts(self.assets.fonts());
+        text.set_language(Language::of_locale(self.options.locale.id));
+        self.text = text;
     }
 
     /// Switches the iOS look (`None`: the device's, ADR-0022); state is kept.
@@ -742,6 +756,7 @@ impl Session {
     /// [`Self::build_once`]; `first`: a `preferredColorScheme` that is not the window's yet
     /// changes it, and the screen is built again.
     fn build_in_scheme(&mut self, screen: &Screen, first: bool) -> Build {
+        self.text.take_missing();
         let scheme = self.window_scheme();
         // A running transition: its eased progress, or its end.
         let now = self.clock_ms();
@@ -1094,6 +1109,7 @@ impl Session {
                 hint: Some("See docs/symbols.md for the mapped names.".to_owned()),
             });
         }
+        all.extend(missing_glyphs(&tree, &self.text.take_missing()));
         for (name, used) in approximated {
             let (file, range) = symbol_site(&name);
             all.push(Diagnostic {
@@ -1922,6 +1938,54 @@ impl Session {
         }
     }
 }
+
+/// The characters no font has, one diagnostic per place of the program that shows some.
+fn missing_glyphs(tree: &ViewTree, missing: &BTreeSet<char>) -> Vec<Diagnostic> {
+    let mut places: Vec<(Option<&SourceLoc>, Vec<char>)> = Vec::new();
+    for &c in missing {
+        let shows = |n: &&ViewNode| matches!(&n.draw, Draw::Text(t) if t.text.contains(c));
+        let place = tree
+            .nodes
+            .iter()
+            .find(shows)
+            .and_then(|n| n.source.as_ref());
+        match places.iter_mut().find(|(p, _)| *p == place) {
+            Some((_, chars)) => chars.push(c),
+            None => places.push((place, vec![c])),
+        }
+    }
+    places
+        .into_iter()
+        .map(|(place, chars)| {
+            let mut names: Vec<String> = chars
+                .iter()
+                .take(MISSING_LISTED)
+                .map(|c| format!("`{c}` (U+{:04X})", u32::from(*c)))
+                .collect();
+            if chars.len() > MISSING_LISTED {
+                names.push(format!("{} more", chars.len() - MISSING_LISTED));
+            }
+            Diagnostic {
+                code: "font.missing-glyph",
+                severity: swiftpeek_index::Severity::Warning,
+                category: swiftpeek_index::Category::Asset,
+                message: format!(
+                    "No available font has {}; a \"no glyph\" box is drawn.",
+                    names.join(", ")
+                ),
+                file: place.map_or_else(String::new, |s| s.file.clone()),
+                range: place.map(|s| s.range),
+                hint: Some(
+                    "Emoji, Chinese, Japanese and Korean come from the fonts installed with Windows; iOS may have this character."
+                        .to_owned(),
+                ),
+            }
+        })
+        .collect()
+}
+
+/// Characters a `font.missing-glyph` diagnostic names.
+const MISSING_LISTED: usize = 8;
 
 fn laid_out(
     tree: &ViewTree,

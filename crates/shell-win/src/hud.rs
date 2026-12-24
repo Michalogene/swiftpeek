@@ -236,6 +236,7 @@ fn line(s: &'static str) -> Line {
                     size: r.size,
                     coords: r.coords.clone(),
                     skew: r.skew,
+                    color: r.color,
                     glyphs: r
                         .glyphs
                         .iter()

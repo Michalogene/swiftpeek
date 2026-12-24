@@ -658,14 +658,21 @@ impl Builder<'_> {
         prompt_color: Fill,
         path: &str,
     ) -> NodeId {
+        // One dot per character, whatever it is made of.
+        let dots = |s: &str| swiftpeek_interp::chars::graphemes(s).len().min(64);
         let shown: String = if secure {
-            "•".repeat(value.chars().count().min(64))
+            "•".repeat(dots(value))
         } else {
             value.to_owned()
         };
-        let len = shown.chars().count();
+        let len = value.chars().count();
         let caret_at = if focused {
-            Some(self.ui.carets.get(id).copied().unwrap_or(len).min(len))
+            let at = self.ui.carets.get(id).copied().unwrap_or(len).min(len);
+            Some(if secure {
+                dots(&value.chars().take(at).collect::<String>())
+            } else {
+                at
+            })
         } else {
             None
         };
@@ -803,7 +810,7 @@ impl Builder<'_> {
             w = self.overlaid(w, border, Alignment::CENTER);
         }
         let shown = if secure {
-            "•".repeat(value.chars().count().min(64))
+            "•".repeat(swiftpeek_interp::chars::graphemes(&value).len().min(64))
         } else {
             value.clone()
         };

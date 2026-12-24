@@ -10,6 +10,8 @@
 //! [`TextSystem::layout`] returns a [`TextLayout`]: the size of the text, its baselines and
 //! positioned glyph runs ready for the rasterizer.
 //!
+//! Emoji, Chinese, Japanese and Korean are not in the bundled fonts: see [`fallback`](FallbackFonts).
+//!
 //! Vertical metrics follow SF Pro, not Inter, because SwiftUI's frames depend on them
 //! (measured in the iOS Simulator, Stage 11b): a line is [`SF_LINE_HEIGHT`] × size high with
 //! its baseline [`SF_ASCENT`] × size below its top; lines are [`FontSpec::line_height`] apart
@@ -20,21 +22,26 @@
 #![forbid(unsafe_code)]
 
 mod dynamic_type;
+mod fallback;
 mod project;
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use parley::fontique::{Blob, Collection, CollectionOptions, SourceCache};
 use parley::layout::BreakReason;
 use parley::{
     FontContext, FontFamily, FontFeatures, FontStyle, FontVariations, FontWeight, Layout,
-    LayoutContext, LineHeight, OverflowWrap, PositionedLayoutItem, StyleProperty,
+    LayoutContext, LineHeight, OverflowWrap, PositionedLayoutItem, StyleProperty, WordBreak,
 };
 
 pub use crate::dynamic_type::{
     DynamicTypeSize, TextStyle, inter_tracking, scaled_value, style_spec, style_spec_at,
     tracking_for_size,
+};
+use crate::fallback::{Fallback, Letters, Mark, Segment};
+pub use crate::fallback::{
+    FallbackFile, FallbackFont, FallbackFonts, FontBytes, Language, install_fallback_fonts,
 };
 pub use crate::project::{FaceId, FontTable, MAX_FACES, MAX_FONT_BYTES, ProjectFace};
 pub use parley::FontData;
@@ -128,6 +135,9 @@ pub struct FontSpec {
     /// its family replaces the bundled one (which stays the fallback), with no SF
     /// calibration and the face's own line metrics. `None`: the bundled faces.
     pub face: Option<FaceId>,
+    /// The language of the text, which decides between the Chinese, Japanese and Korean forms of
+    /// a character. [`Language::Other`]: the one of the text system ([`TextSystem::set_language`]).
+    pub language: Language,
 }
 
 impl Default for FontSpec {
@@ -137,7 +147,7 @@ impl Default for FontSpec {
 }
 
 impl FontSpec {
-    fn key(&self) -> [u32; 8] {
+    fn key(&self) -> [u32; 9] {
         [
             self.size.to_bits(),
             self.weight.to_bits(),
@@ -147,6 +157,7 @@ impl FontSpec {
             self.design as u32,
             u32::from(self.italic) | (u32::from(self.monospaced_digits) << 1),
             self.face.map_or(u32::MAX, |f| u32::from(f.0)),
+            self.language as u32,
         ]
     }
 }
@@ -196,8 +207,31 @@ pub struct GlyphRun {
     pub coords: Vec<i16>,
     /// Horizontal skew in degrees for a synthesized italic.
     pub skew: Option<f32>,
+    /// Glyphs with their own colors (emoji): only the opacity of the text applies to them.
+    pub color: bool,
     /// Glyphs.
     pub glyphs: Vec<Glyph>,
+}
+
+/// The rounded plate of a flag drawn as the letters of its country, relative to the top-left corner
+/// of the text. It is filled with the color of the text at [`Badge::OPACITY`], under the glyph runs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Badge {
+    /// Left edge, in points.
+    pub x: f32,
+    /// Top edge.
+    pub y: f32,
+    /// Width.
+    pub width: f32,
+    /// Height.
+    pub height: f32,
+    /// Corner radius.
+    pub radius: f32,
+}
+
+impl Badge {
+    /// Opacity of the plate relative to the text.
+    pub const OPACITY: f32 = 0.16;
 }
 
 /// A laid-out paragraph.
@@ -223,17 +257,25 @@ pub struct TextLayout {
     pub truncated: bool,
     /// Glyph runs.
     pub runs: Vec<GlyphRun>,
+    /// Plates of the flags drawn as letters.
+    pub badges: Vec<Badge>,
+    /// Characters that no font has, drawn as a "no glyph" box (each once).
+    pub missing: Vec<char>,
 }
 
-type CacheKey = (String, [u32; 8], u32, u32, u8);
+type CacheKey = (String, [u32; 9], u32, u32, u8);
 
 /// Fonts and caches for laying out text.
 pub struct TextSystem {
     fcx: FontContext,
-    lcx: LayoutContext<()>,
+    lcx: LayoutContext<Mark>,
     cache: HashMap<CacheKey, Arc<TextLayout>>,
     /// The project's fonts and, per face, the family the shaper registered it under.
     project: Option<(Arc<FontTable>, Vec<String>)>,
+    fallback: Fallback,
+    language: Language,
+    /// Characters without a glyph since [`Self::take_missing`].
+    missing: BTreeSet<char>,
 }
 
 impl std::fmt::Debug for TextSystem {
@@ -254,7 +296,8 @@ impl Default for TextSystem {
 const CACHE_LIMIT: usize = 4096;
 
 impl TextSystem {
-    /// A text system with the bundled fonts (no system font is ever used).
+    /// A text system with the bundled fonts, and the fallback fonts the program installed if any
+    /// ([`install_fallback_fonts`]: `swiftpeek.exe` does, tests do not).
     #[must_use]
     pub fn new() -> Self {
         let mut fcx = FontContext {
@@ -273,7 +316,31 @@ impl TextSystem {
             lcx: LayoutContext::new(),
             cache: HashMap::new(),
             project: None,
+            fallback: Fallback::new(fallback::installed()),
+            language: Language::Other,
+            missing: BTreeSet::new(),
         }
+    }
+
+    /// A text system that asks `fonts` for the characters the bundled fonts do not have.
+    #[must_use]
+    pub fn with_fallback(fonts: Arc<dyn FallbackFonts>) -> Self {
+        let mut this = Self::new();
+        this.fallback = Fallback::new(Some(fonts));
+        this
+    }
+
+    /// The language of the texts whose [`FontSpec::language`] tells nothing.
+    pub fn set_language(&mut self, language: Language) {
+        if self.language != language {
+            self.language = language;
+            self.cache.clear();
+        }
+    }
+
+    /// The characters without a glyph in the texts laid out since the last call.
+    pub fn take_missing(&mut self) -> BTreeSet<char> {
+        std::mem::take(&mut self.missing)
     }
 
     /// Registers the project's fonts (`Font.custom`); a [`FontSpec::face`] indexes `table`.
@@ -320,6 +387,14 @@ impl TextSystem {
         (!family.is_empty()).then_some((face, family.as_str()))
     }
 
+    /// The file and index of the project face of `spec`.
+    fn project_font(&self, spec: &FontSpec) -> Option<(Arc<Vec<u8>>, u32)> {
+        let (face, _) = self.project_face(spec)?;
+        let (table, _) = self.project.as_ref()?;
+        let (_, bytes) = table.files().get(face.file)?;
+        Some((Arc::clone(bytes), face.index))
+    }
+
     /// Lays out `text` (cached).
     pub fn layout(&mut self, text: &str, spec: &FontSpec, options: TextOptions) -> Arc<TextLayout> {
         let width_key = options
@@ -336,9 +411,11 @@ impl TextSystem {
             options.align as u8,
         );
         if let Some(l) = self.cache.get(&key) {
+            self.missing.extend(&l.missing);
             return Arc::clone(l);
         }
         let l = Arc::new(self.layout_uncached(text, spec, options));
+        self.missing.extend(&l.missing);
         if self.cache.len() >= CACHE_LIMIT {
             self.cache.clear();
         }
@@ -348,10 +425,32 @@ impl TextSystem {
 
     fn layout_uncached(&mut self, text: &str, spec: &FontSpec, options: TextOptions) -> TextLayout {
         let text = cut(text, MAX_TEXT_BYTES);
+        // Decided once, on the whole text: a truncated one keeps its fonts.
+        let language = match spec.language {
+            Language::Other => self.language,
+            own => own,
+        };
+        let spec = &FontSpec {
+            language: language.or_of(text),
+            ..*spec
+        };
         let max_width = options
             .max_width
             .filter(|w| w.is_finite())
             .map(|w| w.max(0.0));
+        let (_, missing) = self.segments(text, spec);
+        let mut out = self.paragraph(text, spec, options, max_width);
+        out.missing = missing;
+        out
+    }
+
+    fn paragraph(
+        &mut self,
+        text: &str,
+        spec: &FontSpec,
+        options: TextOptions,
+        max_width: Option<f32>,
+    ) -> TextLayout {
         let mut full = self.build(text, spec, max_width);
         // A short last word alone on its line takes the word before it with it
         // (`NSParagraphStyle.LineBreakStrategy.pushOut`, which SwiftUI texts use: iOS 18.6
@@ -431,7 +530,8 @@ impl TextSystem {
         }
     }
 
-    fn build(&mut self, text: &str, spec: &FontSpec, max_width: Option<f32>) -> Layout<()> {
+    fn build(&mut self, text: &str, spec: &FontSpec, max_width: Option<f32>) -> Layout<Mark> {
+        let (segments, _) = self.segments(text, spec);
         let size = sane(spec.size, 17.0).clamp(1.0, 1000.0);
         let weight = sane(spec.weight, 400.0).clamp(100.0, 900.0);
         let opsz = size.clamp(14.0, 32.0);
@@ -451,6 +551,13 @@ impl TextSystem {
         } else {
             ""
         };
+        let flags: Vec<Option<f32>> = segments
+            .iter()
+            .map(|s| match s.mark {
+                Mark::Flag(letters, _) => Some(self.flag_size(text, s, letters)),
+                _ => None,
+            })
+            .collect();
         let mut b = self.lcx.ranged_builder(&mut self.fcx, text, 1.0, false);
         b.push_default(StyleProperty::FontFamily(FontFamily::from(
             families.as_str(),
@@ -481,15 +588,136 @@ impl TextSystem {
         b.push_default(StyleProperty::LineHeight(LineHeight::MetricsRelative(1.0)));
         // A word wider than the text goes on on the next line (iOS 18.6 Simulator: "$3,040.0|0").
         b.push_default(StyleProperty::OverflowWrap(OverflowWrap::BreakWord));
-        let mut layout: Layout<()> = b.build(text);
+        for (s, flag) in segments.iter().zip(flags) {
+            let range = s.range.clone();
+            b.push(StyleProperty::Brush(s.mark), range.clone());
+            if let Some(family) = &s.family {
+                let families = format!("\"{family}\", {families}");
+                b.push(
+                    StyleProperty::FontFamily(FontFamily::from(families.as_str())),
+                    range.clone(),
+                );
+            }
+            // SF's tracking and its calibration are not for these fonts; what the program adds is.
+            // An emoji made of several has none: letter spacing would take it apart.
+            let own = match s.mark {
+                Mark::Fallback if custom.is_none() => spec.tracking - tracking_for_size(size),
+                Mark::Fallback => spec.tracking,
+                _ => 0.0,
+            };
+            let own = sane(own, 0.0).clamp(-size, size);
+            let own = if own.abs() < 0.01 { 0.0 } else { own };
+            b.push(StyleProperty::LetterSpacing(own), range.clone());
+            // iOS slants neither emoji nor the East Asian fonts, which have no italic.
+            b.push(StyleProperty::FontStyle(FontStyle::Normal), range.clone());
+            if s.keep_words {
+                b.push(StyleProperty::WordBreak(WordBreak::KeepAll), range.clone());
+            }
+            if let Some(flag) = flag {
+                b.push(
+                    StyleProperty::FontVariations(FontVariations::from(FLAG_VARIATIONS)),
+                    range.clone(),
+                );
+                b.push(StyleProperty::FontSize(flag * size), range);
+            }
+        }
+        let mut layout: Layout<Mark> = b.build(text);
         layout.break_all_lines(max_width);
         layout
     }
 
+    /// The glyphs of `text` set in `family`; 0 for what neither it nor the bundled fonts have.
+    fn glyphs_in(&mut self, text: &str, family: &str) -> Vec<u32> {
+        let family = format!("\"{family}\", {FAMILIES}");
+        let mut b = self.lcx.ranged_builder(&mut self.fcx, text, 1.0, false);
+        b.push_default(StyleProperty::FontFamily(FontFamily::from(family.as_str())));
+        let mut layout: Layout<Mark> = b.build(text);
+        layout.break_all_lines(None);
+        layout
+            .lines()
+            .flat_map(|line| line.items().collect::<Vec<_>>())
+            .flat_map(|item| match item {
+                PositionedLayoutItem::GlyphRun(run) => {
+                    run.positioned_glyphs().map(|g| g.id).collect()
+                }
+                PositionedLayoutItem::InlineBox(_) => Vec::new(),
+            })
+            .collect()
+    }
+
+    /// The size, relative to the text, at which the "no glyph" boxes of the flag `s` are as wide as
+    /// an emoji: [`Self::extract`] draws its letters in their place.
+    fn flag_size(&mut self, text: &str, s: &Segment, letters: Letters) -> f32 {
+        if let Some(size) = self.fallback.flag_sizes.get(&letters) {
+            return *size;
+        }
+        let flag = text.get(s.range.clone()).unwrap_or("");
+        let mut b = self.lcx.ranged_builder(&mut self.fcx, flag, 1.0, false);
+        b.push_default(StyleProperty::FontFamily(FontFamily::from(FAMILIES)));
+        b.push_default(StyleProperty::FontSize(1.0));
+        b.push_default(StyleProperty::FontVariations(FontVariations::from(
+            FLAG_VARIATIONS,
+        )));
+        let mut layout: Layout<Mark> = b.build(flag);
+        layout.break_all_lines(None);
+        let width = finite(layout.width());
+        let size = if width > 0.1 {
+            FLAG_ADVANCE / width
+        } else {
+            1.0
+        };
+        self.fallback.flag_sizes.insert(letters, size);
+        size
+    }
+
+    /// Puts the letters of the flags of a paragraph on their plates.
+    fn draw_flags(&mut self, out: &mut TextLayout, flags: &[(Letters, f32, f32)], size: f32) {
+        for &(letters, x, baseline) in flags {
+            let text: String = letters
+                .iter()
+                .filter(|l| **l != 0)
+                .map(|l| char::from(*l))
+                .collect();
+            let spec = FontSpec {
+                size: size * if text.len() > 2 { 0.42 } else { 0.54 },
+                weight: 700.0,
+                design: Design::Default,
+                italic: false,
+                tracking: 0.0,
+                line_height: None,
+                line_spacing: 0.0,
+                monospaced_digits: false,
+                face: None,
+                language: Language::Other,
+            };
+            let l = self.layout(&text, &spec, TextOptions::default());
+            let (width, height) = (FLAG_WIDTH * size, FLAG_HEIGHT * size);
+            let left = x + (FLAG_ADVANCE * size - width) / 2.0;
+            // Centred on the capital letters of the line, like an emoji.
+            let middle = baseline - CAP_HEIGHT * size / 2.0;
+            out.badges.push(Badge {
+                x: left,
+                y: middle - height / 2.0,
+                width,
+                height,
+                radius: 0.2 * size,
+            });
+            let dx = left + (width - l.width) / 2.0;
+            let dy = middle + CAP_HEIGHT * spec.size / 2.0 - l.first_baseline;
+            out.runs.extend(l.runs.iter().cloned().map(|mut run| {
+                for g in &mut run.glyphs {
+                    g.x += dx;
+                    g.y += dy;
+                }
+                run
+            }));
+        }
+    }
+
     /// The lines of `layout`, aligned in `width`.
     fn extract(
-        &self,
-        layout: &Layout<()>,
+        &mut self,
+        layout: &Layout<Mark>,
         spec: &FontSpec,
         align: TextAlign,
         width: f32,
@@ -514,6 +742,8 @@ impl TextSystem {
             line_height,
             ..TextLayout::default()
         };
+        let mut flags = Vec::new();
+        let mut last = Mark::Text;
         for (i, line) in layout.lines().enumerate() {
             let m = line.metrics();
             #[allow(clippy::cast_precision_loss)]
@@ -537,6 +767,15 @@ impl TextSystem {
                 let PositionedLayoutItem::GlyphRun(run) = item else {
                     continue;
                 };
+                let mark = run.style().brush;
+                let previous = std::mem::replace(&mut last, mark);
+                if let Mark::Flag(letters, _) = mark {
+                    // Its boxes may come in several runs.
+                    if previous != mark {
+                        flags.push((letters, run.offset() + shift, baseline));
+                    }
+                    continue;
+                }
                 let r = run.run();
                 let glyphs: Vec<Glyph> = run
                     .positioned_glyphs()
@@ -554,6 +793,7 @@ impl TextSystem {
                     size: r.font_size(),
                     coords: r.normalized_coords().iter().map(|c| c.to_bits()).collect(),
                     skew: r.synthesis().skew(),
+                    color: mark == Mark::Emoji,
                     glyphs,
                 });
             }
@@ -563,9 +803,23 @@ impl TextSystem {
             let gaps = (out.lines - 1) as f32;
             out.height = finite(gaps * line_pitch + line_height);
         }
+        self.draw_flags(&mut out, &flags, size);
         out
     }
 }
+
+/// Width a flag takes in a line per point of size: the one of an emoji of Windows.
+const FLAG_ADVANCE: f32 = 1.37;
+
+/// Width and height of the plate of a flag drawn as letters, per point of size.
+const FLAG_WIDTH: f32 = 1.25;
+const FLAG_HEIGHT: f32 = 0.92;
+
+/// Height of Inter's capital letters per point of size.
+const CAP_HEIGHT: f32 = 0.727;
+
+/// Axes of the boxes measured in the place of a flag (their width depends on them).
+const FLAG_VARIATIONS: &str = "\"wght\" 400, \"opsz\" 14";
 
 /// A last word longer than this stays alone (iOS: 9 characters take a word along, 11 do not).
 const LONE_WORD: usize = 9;
@@ -585,7 +839,7 @@ struct LoneWord {
 
 /// The paragraphs of two lines that end on a short word alone, under two words at least. Longer
 /// paragraphs keep it (`conformance/probes/ProbeParagraphs.swift`, `L07_FixedSize`).
-fn lone_words(text: &str, layout: &Layout<()>) -> Vec<LoneWord> {
+fn lone_words(text: &str, layout: &Layout<Mark>) -> Vec<LoneWord> {
     let mut out = Vec::new();
     let mut above: Option<std::ops::Range<usize>> = None;
     let mut first = true;

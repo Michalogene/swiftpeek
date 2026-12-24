@@ -1163,7 +1163,15 @@ fn draw_glyphs(ctx: &mut RenderContext, resources: &mut Resources, run: &GlyphRu
     if !run.size.is_finite() || run.size <= 0.0 || run.glyphs.is_empty() {
         return;
     }
+    // Color glyphs ignore the paint: a layer gives them its opacity, like on iOS.
+    let opacity = match paint {
+        Paint::Solid(c) if run.color && c.a < 1.0 => Some(finite(c.a)),
+        _ => None,
+    };
     set_paint(ctx, paint);
+    if let Some(opacity) = opacity {
+        ctx.push_opacity_layer(opacity);
+    }
     let glyphs: Vec<VGlyph> = run
         .glyphs
         .iter()
@@ -1186,6 +1194,9 @@ fn draw_glyphs(ctx: &mut RenderContext, resources: &mut Resources, run: &GlyphRu
     }
     // A font the glyph cache cannot read draws nothing: the text is simply missing.
     let _ = b.fill_glyphs(glyphs.into_iter());
+    if opacity.is_some() {
+        ctx.pop_layer();
+    }
 }
 
 /// The outline of a shape as path elements (what [`crate::Item::Fill`] fills).

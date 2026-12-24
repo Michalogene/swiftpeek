@@ -6,9 +6,17 @@ All notable changes to SwiftPeek are listed here. The format follows
 
 ## [0.4.1] — unreleased
 
-The window: what SwiftUI code gives is the same as in 0.4.0.
+Emoji, Chinese, Japanese and Korean, and a new look of the window. A screen without these characters is drawn as in
+0.4.0.
 
 ### Added
+- Emoji in color, with skin tones, families and the other sequences, and Chinese, Japanese and Korean text, in place of
+  "no glyph" boxes (ADR-0036). They use the fonts installed with Windows, opened only when a screen needs them: emoji
+  have Microsoft's drawing and not the one of iOS, country flags are shown as letters, and the picture can change with
+  the version of Windows. `SWIFTPEEK_SYSTEM_FONTS=0` turns them off.
+- Chinese characters take the form of the locale of the view (Japanese, simplified or traditional Chinese, Korean).
+- Locales `zh_CN`, `zh_TW` and `ko_KR`.
+- Diagnostic `font.missing-glyph` for a character that no font has.
 - Toolbar buttons say their name and shortcut when the mouse is on them.
 - Copying a screenshot is confirmed under the toolbar (also with Ctrl+C), or says why it failed.
 - A discreet disc follows the cursor while the button is held on the screen: it shows that the screen is
@@ -23,6 +31,7 @@ The window: what SwiftUI code gives is the same as in 0.4.0.
 - The frame is drawn once and reused: 2 ms of each picture of the window instead of 31.
 
 ### Fixed
+- Backspace, Delete and the arrows treat an emoji made of several characters as one; a secure field shows one dot for it.
 - A window moved to a smaller screen is zoomed out to fit it, and gets its size back on the larger one.
 - A press that another window interrupts (Alt+Tab, a menu) ends there instead of staying held.
 - At a scale such as 125 %, a light line no longer shows between the right or bottom edge of the screen and the frame.

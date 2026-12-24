@@ -70,7 +70,7 @@ More: [using it with agents](docs/agents.md), [MCP server](docs/mcp.md) and
   fixed, and there is no network: a request fails like on a phone that is offline.
 - **Six iPhones**, portrait and landscape: 16 Pro, 16e and SE with the iOS 18 look; 17 Pro,
   17 Pro Max and Air with the iOS 26 (Liquid Glass) look. Light and dark, the twelve Dynamic Type
-  sizes, ten locales, right to left.
+  sizes, thirteen locales, right to left.
 - **Your project**: the SwiftPM or Xcode target of the file, its asset catalogs (PNG, JPEG, SVG,
   PDF), its resources and its fonts.
 - **Checks**: touch targets, contrast, safe areas, truncated text and overlaps, with the element and
@@ -107,8 +107,9 @@ differences are listed there. Expect these:
   `.xcstrings` file), or that a build script generates.
 - **Markdown in texts is not interpreted**: `Text("**bold**")` shows the asterisks, where iOS shows bold text. The
   same goes for italics, links and code. No diagnostic reports it.
-- **No emoji, no Chinese, Japanese or Korean text**: their characters are drawn as a "no glyph" box. No diagnostic
-  reports it.
+- **Emoji, Chinese, Japanese and Korean use the fonts of your Windows**: emoji have Microsoft's drawing, not Apple's,
+  and are a little wider; country flags are shown as letters (`FR`). The picture can change with the version of
+  Windows. Other scripts such as Thai or Hindi are boxes, with a diagnostic.
 - **Fonts and icons**: no Apple font is shipped. Text is set in Inter, so widths differ by a percent or
   two, and serif, rounded and monospaced designs are drawn with Inter too. SF Symbols are drawn with
   open equivalents.

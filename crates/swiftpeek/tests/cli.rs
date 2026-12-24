@@ -11,7 +11,10 @@
 use std::process::Command;
 
 fn swiftpeek() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_swiftpeek"))
+    let mut c = Command::new(env!("CARGO_BIN_EXE_swiftpeek"));
+    // Same output on every machine (ADR-0036).
+    c.env("SWIFTPEEK_SYSTEM_FONTS", "0");
+    c
 }
 
 fn fixture(rel: &str) -> std::path::PathBuf {

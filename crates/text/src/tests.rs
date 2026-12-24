@@ -539,3 +539,278 @@ fn a_word_wider_than_its_text_breaks() {
     assert_eq!(one.lines, 1);
     assert!(one.width <= 60.0 && one.truncated);
 }
+
+/// The fonts of `fixtures/fonts` in the place of the ones of Windows, and what was asked for.
+#[derive(Default)]
+struct TestFonts(std::sync::Mutex<Vec<(FallbackFont, bool)>>);
+
+impl FallbackFonts for TestFonts {
+    fn font(&self, font: FallbackFont, bold: bool) -> Option<FallbackFile> {
+        self.0.lock().unwrap().push((font, bold));
+        let name = match (font, bold) {
+            (FallbackFont::Emoji, _) => "TestEmoji",
+            (FallbackFont::Japanese, false) => "TestJapanese",
+            (FallbackFont::Japanese, true) => "TestJapanese-Bold",
+            (FallbackFont::SimplifiedChinese, false) => "TestSimplified",
+            (FallbackFont::TraditionalChinese, false) => "TestTraditional",
+            (FallbackFont::Korean, false) => "TestKorean",
+            _ => return None,
+        };
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/fonts");
+        let bytes = std::fs::read(format!("{folder}/{name}.ttf")).unwrap();
+        Some(FallbackFile::new(Arc::new(bytes), 0))
+    }
+}
+
+fn with_fonts() -> (Arc<TestFonts>, TextSystem) {
+    let fonts = Arc::new(TestFonts::default());
+    (Arc::clone(&fonts), TextSystem::with_fallback(fonts))
+}
+
+fn asked(fonts: &TestFonts) -> Vec<(FallbackFont, bool)> {
+    fonts.0.lock().unwrap().clone()
+}
+
+/// The fonts a text is drawn with, in order (`Inter` for the bundled ones).
+fn families(l: &TextLayout) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for run in &l.runs {
+        let font = read_fonts::FontRef::from_index(run.font.data.as_ref(), run.font.index).unwrap();
+        let name = read_fonts::TableProvider::name(&font).unwrap();
+        let family = name
+            .name_record()
+            .iter()
+            .find(|r| r.name_id() == read_fonts::types::NameId::FAMILY_NAME)
+            .unwrap()
+            .string(name.string_data())
+            .unwrap()
+            .to_string();
+        let family = family.replace("SwiftPeek Test ", "");
+        let family = family.replace(" Variable", "");
+        if out.last() != Some(&family) {
+            out.push(family);
+        }
+    }
+    out
+}
+
+/// The lines of `text` at `width` points of 10 points: how many characters of one em each has.
+fn ems(ts: &mut TextSystem, text: &str, width: f32) -> Vec<usize> {
+    let spec = FontSpec {
+        size: 10.0,
+        tracking: tracking_for_size(10.0),
+        ..body()
+    };
+    let options = TextOptions {
+        max_width: Some(width * 10.0 + 0.1),
+        ..TextOptions::default()
+    };
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    ts.layout(text, &spec, options)
+        .extents
+        .iter()
+        .map(|(_, w)| (w / 10.0).round() as usize)
+        .collect()
+}
+
+#[test]
+fn a_text_the_bundled_fonts_have_opens_no_other_font() {
+    let (fonts, mut ts) = with_fonts();
+    let text = "Café — “ça va”, Ωμέγα, привет, שלום, مرحبا → ❤ ✓ © \u{200B}\u{FEFF}";
+    let l = ts.layout(text, &body(), TextOptions::default());
+    assert_eq!(asked(&fonts), []);
+    assert!(l.missing.is_empty(), "{:?}", l.missing);
+    let plain = TextSystem::new().layout(text, &body(), TextOptions::default());
+    assert_eq!((l.width, l.height), (plain.width, plain.height));
+    assert_eq!(l.runs.len(), plain.runs.len());
+    for (a, b) in l.runs.iter().zip(&plain.runs) {
+        assert_eq!(a.glyphs, b.glyphs);
+        assert!(!a.color);
+    }
+}
+
+#[test]
+fn an_emoji_sequence_is_one_glyph_in_color() {
+    let (fonts, mut ts) = with_fonts();
+    for text in ["😀", "❤️", "👍🏿", "👨‍👩", "1️⃣", "1⃣", "🇫🇷", "⬜", "✅"]
+    {
+        let l = ts.layout(text, &body(), TextOptions::default());
+        assert_eq!(families(&l), ["Emoji"], "{text}");
+        assert_eq!(l.runs[0].glyphs.len(), 1, "{text}");
+        assert!(l.runs[0].color, "{text}");
+        assert!((l.width - 1.2 * 17.0).abs() < 0.01, "{text} {}", l.width);
+        assert_eq!(l.height, 17.0 * SF_LINE_HEIGHT);
+        assert!(l.missing.is_empty(), "{text} {:?}", l.missing);
+    }
+    // Opened once, and nothing else with it.
+    assert_eq!(asked(&fonts), [(FallbackFont::Emoji, false)]);
+    // Without asking for an emoji, or asking for a text: Inter's own heart, and plain digits.
+    for text in ["❤", "❤\u{FE0E}", "1", "#1 *"] {
+        let l = ts.layout(text, &body(), TextOptions::default());
+        assert_eq!(families(&l), ["Inter"], "{text}");
+    }
+    // Neither the slant nor the tracking of the text takes an emoji apart.
+    let spec = FontSpec {
+        italic: true,
+        tracking: 4.0,
+        ..body()
+    };
+    let l = ts.layout("a👨‍👩b", &spec, TextOptions::default());
+    let skews: Vec<bool> = l.runs.iter().map(|r| r.skew.is_some()).collect();
+    assert_eq!(skews, [true, false, true]);
+    assert_eq!(l.runs[1].glyphs.len(), 1);
+}
+
+#[test]
+fn a_flag_the_emoji_font_does_not_have_is_its_letters_on_a_plate() {
+    let (_, mut ts) = with_fonts();
+    let size = 17.0;
+    // Germany, Germany again and Scotland; France is in the font.
+    let scotland = "🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}";
+    let text = format!("🇩🇪🇩🇪🇫🇷{scotland}");
+    let l = ts.layout(&text, &body(), TextOptions::default());
+    assert_eq!(l.badges.len(), 3);
+    assert!(l.missing.is_empty(), "{:?}", l.missing);
+    let letters: usize = l
+        .runs
+        .iter()
+        .filter(|r| !r.color)
+        .map(|r| r.glyphs.len())
+        .sum();
+    assert_eq!(letters, 2 + 2 + 3);
+    let advance = (3.0 * FLAG_ADVANCE + 1.2) * size;
+    assert!((l.width - advance).abs() < 0.2, "{} {advance}", l.width);
+    for b in &l.badges {
+        assert!(b.x >= 0.0 && b.x + b.width <= l.width + 0.1, "{b:?}");
+        assert!(b.y >= 0.0 && b.y + b.height <= l.height, "{b:?}");
+    }
+    assert!(l.badges[1].x >= l.badges[0].x + l.badges[0].width);
+    // The font has one of its two letters, which is not a flag either.
+    let l = ts.layout("🇰🇷", &body(), TextOptions::default());
+    assert_eq!((l.badges.len(), l.missing.len()), (1, 0));
+    // The same on a machine without any emoji font.
+    let alone = TextSystem::new().layout("🇩🇪", &body(), TextOptions::default());
+    assert_eq!((alone.badges.len(), alone.missing.len()), (1, 0));
+    // Half a flag is not one.
+    let half = TextSystem::new().layout("🇩", &body(), TextOptions::default());
+    assert_eq!((half.badges.len(), half.missing.len()), (0, 1));
+}
+
+#[test]
+fn han_characters_follow_the_language() {
+    let (_, mut ts) = with_fonts();
+    let mut font = |text: &str, language: Language| {
+        let spec = FontSpec { language, ..body() };
+        families(&ts.layout(text, &spec, TextOptions::default()))
+    };
+    assert_eq!(font("直", Language::Japanese), ["Japanese"]);
+    assert_eq!(font("直", Language::SimplifiedChinese), ["Simplified"]);
+    assert_eq!(font("直", Language::TraditionalChinese), ["Traditional"]);
+    assert_eq!(font("直", Language::Korean), ["Korean"]);
+    // Another language: the text tells.
+    assert_eq!(font("直", Language::Other), ["Simplified"]);
+    assert_eq!(font("日本のかな。", Language::Other), ["Japanese"]);
+    assert_eq!(font("漢한국", Language::Other), ["Korean"]);
+    assert_eq!(font("漢ㄅ", Language::Other), ["Traditional"]);
+    // A character the font of the language does not have comes from another one.
+    assert_eq!(font("漢汉", Language::Japanese), ["Japanese", "Simplified"]);
+    // The language of the text system, unless the text has its own.
+    ts.set_language(Language::TraditionalChinese);
+    let l = ts.layout("直", &body(), TextOptions::default());
+    assert_eq!(families(&l), ["Traditional"]);
+    for (id, language) in [
+        ("ja_JP", Language::Japanese),
+        ("zh_CN", Language::SimplifiedChinese),
+        ("zh", Language::SimplifiedChinese),
+        ("zh-Hant-HK", Language::TraditionalChinese),
+        ("zh_TW", Language::TraditionalChinese),
+        ("zh-Hans-HK", Language::SimplifiedChinese),
+        ("ko", Language::Korean),
+        ("en_US", Language::Other),
+    ] {
+        assert_eq!(Language::of_locale(id), language, "{id}");
+    }
+}
+
+#[test]
+fn east_asian_text_takes_the_weight_and_the_spacing_asked_for() {
+    let (fonts, mut ts) = with_fonts();
+    let width = |ts: &mut TextSystem, spec: &FontSpec| {
+        ts.layout("日本", spec, TextOptions::default()).width
+    };
+    // One em each: SF's tracking is not for these fonts, the program's is.
+    assert!((width(&mut ts, &body()) - 34.0).abs() < 0.01);
+    let spaced = FontSpec {
+        tracking: body().tracking + 3.0,
+        ..body()
+    };
+    assert!((width(&mut ts, &spaced) - 40.0).abs() < 0.05);
+    let bold = FontSpec {
+        weight: 700.0,
+        ..body()
+    };
+    ts.layout("かな", &bold, TextOptions::default());
+    assert!(asked(&fonts).contains(&(FallbackFont::Japanese, true)));
+    // No bold file: the regular one.
+    let l = ts.layout("한국", &bold, TextOptions::default());
+    assert_eq!(families(&l), ["Korean"]);
+}
+
+#[test]
+fn lines_break_where_east_asian_text_allows_it() {
+    let (_, mut ts) = with_fonts();
+    // Between any two characters, but a line does not start with 。 nor 、.
+    assert_eq!(ems(&mut ts, "日本語日本語日本", 3.0), [3, 3, 2]);
+    assert_eq!(ems(&mut ts, "日本語。日本語", 3.0), [2, 3, 2]);
+    assert_eq!(ems(&mut ts, "中文字、中文字", 3.0), [2, 3, 2]);
+    // Korean breaks between words, unless one is longer than the line.
+    let words = ems(&mut ts, "한국어 미리보기", 6.0);
+    assert_eq!(words.len(), 2);
+    assert_eq!(words[1], 4);
+    assert_eq!(ems(&mut ts, "가나다라마바사", 3.0), [3, 3, 1]);
+}
+
+#[test]
+fn a_truncated_text_keeps_its_fonts() {
+    let (_, mut ts) = with_fonts();
+    // Only the end of the text tells that it is Japanese.
+    let options = TextOptions {
+        max_width: Some(60.0),
+        line_limit: Some(1),
+        ..TextOptions::default()
+    };
+    let l = ts.layout("日本東京直かな", &body(), options);
+    assert!(l.truncated);
+    assert_eq!(families(&l), ["Japanese", "Inter"]);
+}
+
+#[test]
+fn characters_no_font_has_are_listed() {
+    let (_, mut ts) = with_fonts();
+    // Thai, a private character (an SF Symbol pasted in a text), an emoji the font lacks.
+    let text = "ก a \u{100248} 😀 🦄 ก\n\t\u{200B}";
+    let l = ts.layout(text, &body(), TextOptions::default());
+    assert_eq!(l.missing, ['ก', '\u{100248}', '🦄']);
+    let mut plain = TextSystem::new();
+    let l = plain.layout("1️⃣ ❤️‍🔥 👍🏿 日", &body(), TextOptions::default());
+    assert_eq!(l.missing, ['\u{20E3}', '🔥', '👍', '日']);
+    // Also from a layout made before.
+    plain.take_missing();
+    plain.layout("1️⃣ ❤️‍🔥 👍🏿 日", &body(), TextOptions::default());
+    assert_eq!(plain.take_missing().len(), 4);
+    assert!(plain.take_missing().is_empty());
+}
+
+#[test]
+fn a_font_that_is_not_one_is_left_out() {
+    struct Broken;
+    impl FallbackFonts for Broken {
+        fn font(&self, _: FallbackFont, _: bool) -> Option<FallbackFile> {
+            Some(FallbackFile::new(Arc::new(vec![0u8; 64]), 3))
+        }
+    }
+    let mut ts = TextSystem::with_fallback(Arc::new(Broken));
+    let l = ts.layout("日本 😀 🇩🇪", &body(), TextOptions::default());
+    assert_eq!(l.missing, ['日', '本', '😀']);
+    assert_eq!(l.badges.len(), 1);
+}

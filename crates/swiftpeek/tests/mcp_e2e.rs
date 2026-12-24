@@ -35,6 +35,7 @@ impl Client {
     fn start() -> Self {
         let mut child = Command::new(env!("CARGO_BIN_EXE_swiftpeek"))
             .args(["mcp", "--headless"])
+            .env("SWIFTPEEK_SYSTEM_FONTS", "0")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::inherit())

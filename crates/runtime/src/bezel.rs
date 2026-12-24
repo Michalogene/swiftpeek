@@ -597,6 +597,7 @@ pub fn push_text(
     color: Color,
 ) -> Size {
     let l = text.layout(s, spec, options);
+    items.extend(crate::paint::badges(&l, origin, &Paint::Solid(color)));
     for run in &l.runs {
         items.push(Item::Glyphs {
             run: GlyphRun {
@@ -604,6 +605,7 @@ pub fn push_text(
                 size: run.size,
                 coords: run.coords.clone(),
                 skew: run.skew,
+                color: run.color,
                 glyphs: run
                     .glyphs
                     .iter()

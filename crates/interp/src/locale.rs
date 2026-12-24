@@ -41,7 +41,8 @@ pub struct Locale {
     patterns: [&'static str; 4],
     /// 24-hour time.
     h24: bool,
-    /// AM / PM symbols and the separator before them.
+    /// AM / PM symbols, and what separates them from the time (they come before it in Chinese and
+    /// Korean).
     ampm: (&'static str, &'static str, &'static str),
     /// Between a date and a time: after a numeric date, after the other styles.
     joiners: (&'static str, &'static str),
@@ -371,6 +372,85 @@ const JA_JP: Locale = Locale {
     ..EN_US
 };
 
+const ZH_CN: Locale = Locale {
+    id: "zh_CN",
+    name: "Chinese, Simplified (China)",
+    months: [
+        "一月",
+        "二月",
+        "三月",
+        "四月",
+        "五月",
+        "六月",
+        "七月",
+        "八月",
+        "九月",
+        "十月",
+        "十一月",
+        "十二月",
+    ],
+    months_abbr: JA_JP.months_abbr,
+    weekdays: [
+        "星期日",
+        "星期一",
+        "星期二",
+        "星期三",
+        "星期四",
+        "星期五",
+        "星期六",
+    ],
+    weekdays_abbr: ["周日", "周一", "周二", "周三", "周四", "周五", "周六"],
+    patterns: [
+        "{y}/{M}/{d}",
+        "{y}年{M}月{d}日",
+        "{y}年{M}月{d}日",
+        "{y}年{M}月{d}日 {EEEE}",
+    ],
+    h24: true,
+    ampm: ("上午", "下午", ""),
+    joiners: (" ", " "),
+    ..EN_US
+};
+
+const ZH_TW: Locale = Locale {
+    id: "zh_TW",
+    name: "Chinese, Traditional (Taiwan)",
+    months: JA_JP.months,
+    weekdays_abbr: ["週日", "週一", "週二", "週三", "週四", "週五", "週六"],
+    h24: false,
+    ..ZH_CN
+};
+
+const KO_KR: Locale = Locale {
+    id: "ko_KR",
+    name: "Korean (South Korea)",
+    months: [
+        "1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월",
+    ],
+    months_abbr: [
+        "1월", "2월", "3월", "4월", "5월", "6월", "7월", "8월", "9월", "10월", "11월", "12월",
+    ],
+    weekdays: [
+        "일요일",
+        "월요일",
+        "화요일",
+        "수요일",
+        "목요일",
+        "금요일",
+        "토요일",
+    ],
+    weekdays_abbr: ["일", "월", "화", "수", "목", "금", "토"],
+    patterns: [
+        "{y}. {M}. {d}.",
+        "{y}년 {M}월 {d}일",
+        "{y}년 {M}월 {d}일",
+        "{y}년 {M}월 {d}일 {EEEE}",
+    ],
+    ampm: ("오전", "오후", " "),
+    joiners: (" ", " "),
+    ..EN_US
+};
+
 const AR: Locale = Locale {
     id: "ar",
     name: "Arabic",
@@ -508,12 +588,13 @@ const HE_IL: Locale = Locale {
 };
 
 /// Every supported locale, `en_US` first.
-pub const ALL: [&Locale; 10] = [
-    &EN_US, &EN_GB, &FR_FR, &DE_DE, &ES_ES, &IT_IT, &PT_BR, &JA_JP, &AR, &HE_IL,
+pub const ALL: [&Locale; 13] = [
+    &EN_US, &EN_GB, &FR_FR, &DE_DE, &ES_ES, &IT_IT, &PT_BR, &JA_JP, &ZH_CN, &ZH_TW, &KO_KR, &AR,
+    &HE_IL,
 ];
 
 /// The locale of an identifier: exact (`fr_FR`, `fr-FR`), else by language (`fr`, `fr_CA`,
-/// `ar_SA`, `iw`); `None` for an unknown language.
+/// `ar_SA`, `iw`; `zh_Hant`, `zh_HK`: traditional Chinese); `None` for an unknown language.
 #[must_use]
 pub fn by_id(id: &str) -> Option<&'static Locale> {
     let norm = id.trim().replace('-', "_");
@@ -523,6 +604,14 @@ pub fn by_id(id: &str) -> Option<&'static Locale> {
     let lang = norm.split('_').next().unwrap_or("").to_ascii_lowercase();
     let lang = match lang.as_str() {
         "iw" => "he",
+        "zh" => {
+            // The script, else the one of the region.
+            let next = norm.split('_').nth(1).unwrap_or("");
+            let traditional = ["Hant", "HK", "MO"]
+                .iter()
+                .any(|t| next.eq_ignore_ascii_case(t));
+            return Some(if traditional { &ZH_TW } else { &ZH_CN });
+        }
         "en" if norm.len() > 2 && !norm.eq_ignore_ascii_case("en_US") => {
             // English outside the US: the British conventions (day first, 24 h).
             return Some(&EN_GB);
@@ -684,10 +773,16 @@ impl Locale {
                 self.ampm.1
             };
             let sep = self.ampm.2;
-            if seconds {
-                format!("{h}:{:02}:{:02}{sep}{ampm}", p.minute, p.second)
+            let time = if seconds {
+                format!("{h}:{:02}:{:02}", p.minute, p.second)
             } else {
-                format!("{h}:{:02}{sep}{ampm}", p.minute)
+                format!("{h}:{:02}", p.minute)
+            };
+            // `上午9:41`, `오전 9:41`.
+            if matches!(self.language(), "zh" | "ko") {
+                format!("{ampm}{sep}{time}")
+            } else {
+                format!("{time}{sep}{ampm}")
             }
         };
         self.digits(&s)
@@ -760,6 +855,18 @@ mod tests {
         assert_eq!(by_id("en").map(|l| l.id), Some("en_US"));
         assert_eq!(by_id("xx_YY"), None);
         assert!(by_id("he").is_some_and(|l| l.rtl));
+        for (id, expected) in [
+            ("zh", "zh_CN"),
+            ("zh-Hans", "zh_CN"),
+            ("zh_Hans_HK", "zh_CN"),
+            ("zh_SG", "zh_CN"),
+            ("zh-Hant", "zh_TW"),
+            ("zh_TW", "zh_TW"),
+            ("zh_HK", "zh_TW"),
+            ("ko", "ko_KR"),
+        ] {
+            assert_eq!(by_id(id).map(|l| l.id), Some(expected), "{id}");
+        }
     }
 
     #[test]
@@ -796,6 +903,16 @@ mod tests {
             "16 de diciembre de 2026"
         );
         assert_eq!(JA_JP.date(&P, Some("long"), None), "2026年12月16日");
+        assert_eq!(
+            ZH_CN.date(&P, Some("complete"), Some("shortened")),
+            "2026年12月16日 星期三 17:16"
+        );
+        assert_eq!(ZH_CN.date(&P, Some("numeric"), None), "2026/12/16");
+        assert_eq!(ZH_TW.date(&P, None, Some("shortened")), "下午5:16");
+        assert_eq!(
+            KO_KR.date(&P, Some("long"), Some("standard")),
+            "2026년 12월 16일 오후 5:16:05"
+        );
         assert_eq!(AR.date(&P, Some("numeric"), None), "١٦/١٢/٢٠٢٦");
         assert_eq!(HE_IL.date(&P, Some("long"), None), "16 בדצמבר 2026");
         assert_eq!(EN_GB.date(&P, None, Some("standard")), "17:16:05");

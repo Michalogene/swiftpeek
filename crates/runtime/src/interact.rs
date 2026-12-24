@@ -595,23 +595,31 @@ pub(crate) fn ease(t: f64) -> f32 {
     e
 }
 
-/// Edits `text` for `key` at `caret` (characters); returns the new text and caret.
+/// Edits `text` for `key` at `caret` (Unicode scalars, like every caret here); returns the new text
+/// and caret. The keys step over whole Swift `Character`s: an emoji made of several scalars is one.
 pub(crate) fn edit(text: &str, caret: usize, key: Key) -> (String, usize) {
     let chars: Vec<char> = text.chars().collect();
     let caret = caret.min(chars.len());
+    let mut stops = vec![0];
+    for character in swiftpeek_interp::chars::graphemes(text) {
+        stops.push(stops.last().copied().unwrap_or(0) + character.chars().count());
+    }
+    let before = stops.iter().rev().find(|s| **s < caret).copied();
+    let after = stops.iter().find(|s| **s > caret).copied();
+    let (before, after) = (before.unwrap_or(0), after.unwrap_or(chars.len()));
     match key {
         Key::Backspace if caret > 0 => {
             let mut c = chars;
-            c.remove(caret - 1);
-            (c.into_iter().collect(), caret - 1)
+            c.drain(before..caret);
+            (c.into_iter().collect(), before)
         }
         Key::Delete if caret < chars.len() => {
             let mut c = chars;
-            c.remove(caret);
+            c.drain(caret..after);
             (c.into_iter().collect(), caret)
         }
-        Key::Left => (text.to_owned(), caret.saturating_sub(1)),
-        Key::Right => (text.to_owned(), (caret + 1).min(chars.len())),
+        Key::Left => (text.to_owned(), before),
+        Key::Right => (text.to_owned(), after),
         Key::Home => (text.to_owned(), 0),
         Key::End => (text.to_owned(), chars.len()),
         _ => (text.to_owned(), caret),
@@ -644,6 +652,23 @@ mod tests {
         assert_eq!(edit("abc", 3, Key::Right).1, 3);
         assert_eq!(edit("abc", 2, Key::Home).1, 0);
         assert_eq!(edit("abc", 0, Key::End).1, 3);
+    }
+
+    #[test]
+    fn keys_step_over_whole_emoji() {
+        // A thumb with a skin tone (2 scalars), a family (7), a flag (2), a keycap (3).
+        let text = "a👍🏽👨‍👩‍👧‍👦🇫🇷1️⃣";
+        assert_eq!(text.chars().count(), 15);
+        let mut left = vec![15];
+        while let Some(&at) = left.last().filter(|at| **at > 0) {
+            left.push(edit(text, at, Key::Left).1);
+        }
+        assert_eq!(left, [15, 12, 10, 3, 1, 0]);
+        assert_eq!(edit(text, 3, Key::Right).1, 10);
+        assert_eq!(edit(text, 10, Key::Backspace), ("a👍🏽🇫🇷1️⃣".to_owned(), 3));
+        assert_eq!(edit(text, 1, Key::Delete), ("a👨‍👩‍👧‍👦🇫🇷1️⃣".to_owned(), 1));
+        // A caret left inside a character by a change of the text.
+        assert_eq!(edit("👍🏽!", 1, Key::Right).1, 2);
     }
 
     #[test]

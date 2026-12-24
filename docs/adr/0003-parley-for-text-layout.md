@@ -46,7 +46,7 @@ differentiator.
 ## Decision
 Use **parley** (`default-features = false, features = ["std"]`: no system font backends) in
 `crates/text`, added in Stage 4. Fonts are always registered explicitly; emoji/CJK fallback to
-system fonts (ARCHITECTURE §4.6) is an opt-in collection added only outside deterministic mode.
+system fonts (ARCHITECTURE §4.6) is an opt-in collection added only outside deterministic mode (built in Stage 23, see ADR-0036).
 
 Reasons: Inter's optical-size axis is how we approximate SF Pro Text vs Display, and only parley
 exposes variation axes per span; it is ~1.6× faster on the workload; tracking is in points like

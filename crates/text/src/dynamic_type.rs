@@ -444,6 +444,7 @@ pub const fn style_spec(style: TextStyle) -> FontSpec {
         line_height: Some(leading),
         line_spacing: 0.0,
         monospaced_digits: false,
+        language: crate::Language::Other,
         face: None,
     }
 }

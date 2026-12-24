@@ -4,8 +4,8 @@
 - Inline title "Sam".
 - Four bubbles with 18 pt continuous corners: incoming on the left (secondary system background,
   primary text), outgoing on the right (blue, white text); each bubble leaves at least 60 pt on
-  the opposite side; long text wraps. The "🥨" emoji needs the system emoji fallback (disabled in
-  deterministic CI mode → `.notdef` box or a placeholder glyph).
+  the opposite side; long text wraps. The "🥨" emoji comes from the emoji font of Windows; the
+  golden image is made without system fonts (ADR-0036), so it has a "no glyph" box there.
 - Bottom input bar on the `.bar` material inside the safe area: a capsule-outlined multi-line
   text field "Message" and a disabled `arrow.up.circle.fill` send button.
 

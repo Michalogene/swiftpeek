@@ -266,6 +266,24 @@ pub(crate) fn fit_text(
     best
 }
 
+/// The plates of the flags that `l`, drawn at `origin` with `paint`, has as letters.
+pub(crate) fn badges(l: &TextLayout, origin: Point, paint: &Paint) -> Vec<Item> {
+    let mut out = Vec::new();
+    for b in &l.badges {
+        out.push(Item::PushOpacity(swiftpeek_text::Badge::OPACITY));
+        out.push(Item::Fill {
+            shape: Shape::RoundedRect {
+                rect: Rect::new(origin.x + b.x, origin.y + b.y, b.width, b.height),
+                radius: b.radius,
+                continuous: true,
+            },
+            paint: paint.clone(),
+        });
+        out.push(Item::Pop);
+    }
+    out
+}
+
 fn fit_font(
     text: &mut TextSystem,
     t: &TextDraw,
@@ -1072,6 +1090,8 @@ impl Painter<'_> {
             swiftpeek_text::TextAlign::Center => ((f.width - l.width) / 2.0).max(0.0),
             swiftpeek_text::TextAlign::Trailing => (f.width - l.width).max(0.0),
         };
+        self.items
+            .extend(badges(&l, Point::new(f.x + dx, f.y), &paint));
         for run in &l.runs {
             self.items.push(Item::Glyphs {
                 run: GlyphRun {
@@ -1079,6 +1099,7 @@ impl Painter<'_> {
                     size: run.size,
                     coords: run.coords.clone(),
                     skew: run.skew,
+                    color: run.color,
                     glyphs: run
                         .glyphs
                         .iter()
@@ -1434,6 +1455,8 @@ impl Painter<'_> {
                 },
                 paint: Paint::Solid(bg),
             });
+            self.items
+                .extend(badges(&l, Point::new(ox, oy), &Paint::Solid(line)));
             for run in &l.runs {
                 self.items.push(Item::Glyphs {
                     run: GlyphRun {
@@ -1441,6 +1464,7 @@ impl Painter<'_> {
                         size: run.size,
                         coords: run.coords.clone(),
                         skew: run.skew,
+                        color: run.color,
                         glyphs: run
                             .glyphs
                             .iter()

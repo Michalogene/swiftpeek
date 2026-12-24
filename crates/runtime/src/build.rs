@@ -420,6 +420,7 @@ impl Env {
         let mut spec = self.font.spec(self.dynamic_type);
         spec.tracking += self.tracking;
         spec.line_spacing = self.line_spacing;
+        spec.language = swiftpeek_text::Language::of_locale(self.locale.id);
         spec
     }
 }

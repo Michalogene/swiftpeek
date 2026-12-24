@@ -1,0 +1,71 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import Charts @1:1)
+(import SwiftUI @2:1)
+(struct LanguagesView @5:1
+  (: View)
+  (var @6:5 @State private name = "さくら 🌸")
+  (var @7:5 @State private likes = 3)
+  (var @9:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call ScrollView
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call VStack
+                            (alignment: .leading)
+                            (spacing: 14)
+                            (trailing
+                              (closure
+                                (call (. (call Text "Hello 👋 こんにちは 你好 안녕하세요") font) .headline)
+                                (call
+                                  (.
+                                    (call Text "👍🏽 👨\u{200d}👩\u{200d}👧\u{200d}👦 🏳\u{fe0f}\u{200d}🌈 ❤\u{fe0f}\u{200d}🔥 1\u{fe0f}\u{20e3} 🇫🇷 🇯🇵 🇰🇷 🏴\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f} ⭐\u{fe0f} ✅ ⚠\u{fe0f}")
+                                    font)
+                                  .title2)
+                                (call Text "日本語の文章は、単語の間に空白がありません。「かぎ括弧」や句読点は、行の先頭に来ません。")
+                                (call Text "中文的句子也没有空格，所以可以在任何两个字之间换行，但是标点不能放在行首。")
+                                (call
+                                  (.
+                                    (call Text "한국어는 낱말 사이에서만 줄을 바꿉니다. 미리보기도 그렇게 합니다.")
+                                    fontWeight)
+                                  .bold)
+                                (call
+                                  (.
+                                    (call HStack
+                                      (trailing
+                                        (closure
+                                          (call (. (call Text "直") environment) \.locale (call Locale (identifier: "ja")))
+                                          (call (. (call Text "直") environment) \.locale (call Locale (identifier: "zh-Hans")))
+                                          (call (. (call Text "直") environment) \.locale (call Locale (identifier: "zh-Hant")))
+                                          (call (. (call Text "直") environment) \.locale (call Locale (identifier: "ko")))
+                                          (call (. (call Text "😀 secondary") foregroundStyle) .secondary))))
+                                    font)
+                                  .title)
+                                (call (. (call TextField "名前" (text: $name)) textFieldStyle) .roundedBorder)
+                                (call
+                                  (.
+                                    (call Button (str "いいね ❤\u{fe0f} " (\ likes)) (trailing (closure (+= likes 1))))
+                                    buttonStyle)
+                                  .borderedProminent)
+                                (call
+                                  (.
+                                    (call Chart
+                                      (trailing
+                                        (closure
+                                          (call BarMark (x: (call .value "City" "東京 🗼")) (y: (call .value "Trips" 5)))
+                                          (call BarMark (x: (call .value "City" "北京")) (y: (call .value "Trips" 3)))
+                                          (call BarMark (x: (call .value "City" "서울")) (y: (call .value "Trips" 4))))))
+                                    frame)
+                                  (height: 130)))))
+                          padding)))))
+                navigationTitle)
+              "世界 🌏")))))))
+(#Preview (trailing (closure (call LanguagesView))))

@@ -309,6 +309,8 @@ pub struct GlyphRun {
     pub coords: Vec<i16>,
     /// Synthesized italic skew in degrees.
     pub skew: Option<f32>,
+    /// Glyphs with their own colors (emoji): of the paint, only the opacity applies.
+    pub color: bool,
     /// Glyphs.
     pub glyphs: Vec<Glyph>,
 }
@@ -324,6 +326,7 @@ impl PartialEq for GlyphRun {
             && self.size == other.size
             && self.coords == other.coords
             && self.skew == other.skew
+            && self.color == other.color
             && self.glyphs == other.glyphs
     }
 }

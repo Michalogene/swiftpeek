@@ -15,6 +15,8 @@ pub mod bridge;
 #[cfg(windows)]
 mod clipboard;
 #[cfg(windows)]
+mod fonts;
+#[cfg(windows)]
 mod hud;
 #[cfg(windows)]
 pub mod instance;
@@ -33,6 +35,19 @@ pub use crate::app::{AppOptions, run_app, timing};
 /// Startup milestones (`SWIFTPEEK_TIMING=1`) are a Windows app feature; a no-op elsewhere.
 #[cfg(not(windows))]
 pub fn timing(_event: &'static str) {}
+
+/// Lets the texts of this process use the fonts installed with Windows for emoji, Chinese, Japanese,
+/// Korean and symbols (ADR-0036). `SWIFTPEEK_SYSTEM_FONTS=0` leaves them out: the output is then the
+/// same on every machine. Opens no file: a font is mapped when a text needs it. Elsewhere than on
+/// Windows, does nothing.
+pub fn use_system_fonts() {
+    #[cfg(windows)]
+    if std::env::var_os("SWIFTPEEK_SYSTEM_FONTS").is_none_or(|v| v != "0")
+        && let Some(fonts) = fonts::SystemFonts::new()
+    {
+        swiftpeek_text::install_fallback_fonts(std::sync::Arc::new(fonts));
+    }
+}
 
 /// Name of this crate.
 pub const CRATE_NAME: &str = env!("CARGO_PKG_NAME");

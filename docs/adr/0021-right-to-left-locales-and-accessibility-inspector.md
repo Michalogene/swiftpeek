@@ -50,7 +50,7 @@ digits, symbols), so existing formatters keep one code path.
 
 Considered: `icu4x` — rejected for the size budget (data alone is several megabytes) and
 for determinism of bundled data across versions; ten locales cover the RTL scripts and the
-separator families. `.dateTime` field builders stay `en_US` (digits localized);
+separator families. (Stage 23 added `zh_CN`, `zh_TW` and `ko_KR`, ADR-0036.) `.dateTime` field builders stay `en_US` (digits localized);
 non-Gregorian calendars and string catalogs (`.xcstrings`, Stage 14) are out of scope.
 
 ### 3. Subtree environments

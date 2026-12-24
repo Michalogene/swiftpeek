@@ -13,7 +13,7 @@
 
 mod call;
 pub mod canvas;
-mod chars;
+pub mod chars;
 pub mod check;
 mod codable;
 mod data;

@@ -47,7 +47,7 @@ call("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
 frames = []  # (image, duration ms)
 tool("open_preview", path=fixture)
 frames.append((shot()[0], 1400))
-text = "Walk the dog"
+text = "Walk the dog 🐕"
 for i in range(1, len(text) + 1, 3):
     tool("type_text", target={"id": "titleField"}, text=text[:i], replace=True)
     frames.append((shot()[0], 90))
@@ -55,7 +55,7 @@ tool("type_text", target={"id": "titleField"}, text=text, replace=True)
 frames.append((shot()[0], 700))
 tool("tap", target={"id": "addButton"})
 frames.append((shot()[0], 1200))
-tool("tap", target={"text": "Walk the dog"})
+tool("tap", target={"text": text})
 frames.append((shot()[0], 1200))
 tool("tap", target={"id": "likeButton"})
 frames.append((shot()[0], 500))

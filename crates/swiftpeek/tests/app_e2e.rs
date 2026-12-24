@@ -29,7 +29,8 @@ fn fixture(rel: &str) -> String {
 fn swiftpeek(instance: &str) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_swiftpeek"));
     c.env("SWIFTPEEK_INSTANCE", instance)
-        .env("SWIFTPEEK_HIDDEN", "1");
+        .env("SWIFTPEEK_HIDDEN", "1")
+        .env("SWIFTPEEK_SYSTEM_FONTS", "0");
     c
 }
 

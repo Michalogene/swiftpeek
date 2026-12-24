@@ -3,7 +3,8 @@
 //! joiner sequences, regional-indicator pairs and CR LF form one character.
 
 /// The characters of `s`.
-pub(crate) fn graphemes(s: &str) -> Vec<&str> {
+#[must_use]
+pub fn graphemes(s: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut start = 0;
     let mut prev: Option<char> = None;

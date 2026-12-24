@@ -36,6 +36,7 @@ the same features: `crates/shell-win/src/tests.rs`, `crates/swiftpeek/tests/app_
 | W10 | Zoom | Ctrl+wheel over the device; then Ctrl+0 on a screen shorter than the device at 100 % (e.g. 1366×768) | The window zooms in / out around its top-right corner and stays inside the work area; Ctrl+0 fits the device to the work area instead of overflowing it |
 | W11 | Text | Click the text field, type `héllo wörld`, Backspace, ←/→, Home/End, Enter | Characters appear (accents included), editing keys work, Enter submits |
 | W12 | IME | Switch to an IME (e.g. Japanese or Pinyin), compose and commit a word in the text field | The composition text and the candidate list show at the caret (candidates below it, not over the field); the committed text appears in the field |
+| W12b | Languages | Open `fixtures/languages/Languages.swift`; type an emoji with Win+. in the field, then Backspace | Emoji in color, Chinese, Japanese and Korean everywhere, flags as letters, no box; one Backspace removes the whole emoji |
 | W13 | Clipboard | Ctrl+C in the window, paste into Paint / a chat app; copy text elsewhere and Ctrl+V in the focused text field | The pasted image is the screen at device resolution (white behind transparent pixels); the text is typed into the field |
 | W14 | Drop | Drag a `.swift` file from Explorer onto the device | The window opens that file's first preview |
 | W15 | Navigation | Tap a row that pushes a detail screen, then press Esc | Push transition result shown; Esc goes back |

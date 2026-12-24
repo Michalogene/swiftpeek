@@ -129,6 +129,7 @@ fn status_bar(device: &DeviceProfile, text: &mut TextSystem, items: &mut Vec<Ite
                 size: run.size,
                 coords: run.coords.clone(),
                 skew: run.skew,
+                color: run.color,
                 glyphs: run
                     .glyphs
                     .iter()
