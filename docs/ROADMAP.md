@@ -37,6 +37,7 @@ and the prompt of the next part.
 | 20a | Check on code never seen | v0.4 | ✅ done |
 | 20b | Release v0.4 | v0.4 | ✅ done (published on GitHub) |
 | 21 | 0.4.1: the look of the window | v0.4 | ✅ done (not published: awaiting OK) |
+| 22 | 0.4.1: a device frame of real metal | v0.4 | ✅ done, approved (not published: awaiting OK) |
 
 ## v0.1 acceptance criteria (the target of stages 1–9)
 
@@ -486,3 +487,11 @@ Before a demo video, the window only: no change to the SwiftUI engine, no other 
 - A realistic device frame: thin metal band with soft reflections, side buttons, clean island, soft shadow.
 
 **Done when**: tests pass, budgets met, no Apple asset; the maintainer has seen it on screen before any tag.
+
+## Stage 22 — 0.4.1: a device frame of real metal (v0.4)
+Asked for by the maintainer after trying 0.4.1, before the public launch on X and Reddit. The device frame looks like an
+object on the desk: metal with reflections and depth, credible side buttons, no Apple asset.
+
+**Done when**: tests pass, budgets met; the maintainer has seen it before anything is pushed, tagged or published.
+
+**Outcome (2026-12-24)**: approved.

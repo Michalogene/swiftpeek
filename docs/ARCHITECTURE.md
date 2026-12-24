@@ -265,7 +265,8 @@ returned to every client. A screenshot is always of a settled generation.
 - Bundled OFL fonts, subset (Latin, Latin-Ext, Greek, Cyrillic), compressed, decoded lazily:
   **Inter 4** (variable `wght` + `opsz`, closest free match for SF Pro Text/Display),
   **Source Serif 4** (`.serif`), **JetBrains Mono** (`.monospaced`), **Nunito** (`.rounded`).
-- Emoji and CJK through system font fallback (Segoe UI Emoji, …), disabled in deterministic CI mode.
+- Emoji and CJK through system font fallback (Segoe UI Emoji, …), disabled in deterministic CI mode: planned, **not
+  built**. Today they are drawn as Inter's "no glyph" box, without a diagnostic.
 - iOS Dynamic Type table (size, weight, leading, tracking per text style and size category) as data.
 - SF Pro is **never** bundled (Apple license). Users who own it may opt in with `--font-dir`.
 - **Status (Stage 4)**: Inter 4.1 variable is bundled uncompressed (880 KB, embedded); the other

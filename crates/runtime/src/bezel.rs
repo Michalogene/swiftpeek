@@ -1,11 +1,12 @@
 //! The device frame drawn around a screen (window chrome and `screenshot {frame: true}`), the
 //! last-good-render banner and the empty screen of the window (ARCHITECTURE §4.9, ADR-0012).
 //!
-//! SwiftPeek draws a generic phone silhouette from the public screen dimensions of the
-//! device profile — a brushed metal band, a thin black glass border, side buttons, the camera in
-//! the cutout and, on home-button devices, chins with a home button. Everything is a handful of
-//! gradients: no Apple artwork is used (ARCHITECTURE §8). A landscape device is the portrait
-//! frame turned a quarter counter-clockwise (the top of the phone on the left).
+//! SwiftPeek draws a generic phone from the public dimensions of the device profile: a satin
+//! metal band with side buttons and antenna lines, black glass, the camera in the cutout and, on
+//! home-button devices, chins with a home button. The metal and the glass are shaded by
+//! [`crate::chassis`]; no Apple artwork is used (ARCHITECTURE §8). A landscape device is the
+//! portrait one turned a quarter counter-clockwise (the top of the phone on the left), under the
+//! same light.
 
 use swiftpeek_devices::{DeviceProfile, HomeAffordance, TopCutout};
 use swiftpeek_layout::{Rect, Size};
@@ -14,12 +15,14 @@ use swiftpeek_render::{
 };
 use swiftpeek_text::{FontSpec, TextAlign, TextOptions, TextSystem};
 
+use crate::chassis::{self, Body, Button};
 use crate::style::Scheme;
 
 /// Room around the body for the shadow and the side buttons, in points.
 const MARGIN: f32 = 32.0;
-/// Width of the metal band, in points.
-const BAND: f32 = 5.0;
+/// Width of the metal seen from the front, in points. With the border it makes the 14.5 pt that
+/// the published width of an iPhone 16 Pro leaves on each side of its display.
+const BAND: f32 = 6.5;
 /// Black border around the screen of edge-to-edge devices, in points.
 const BORDER: f32 = 8.0;
 /// Side border and chins of home-button devices, in points.
@@ -59,11 +62,6 @@ pub fn geometry(device: &DeviceProfile) -> BezelGeometry {
 /// A rectangle of an upright image `width` points wide, turned with the phone.
 fn turn(r: Rect, width: f32) -> Rect {
     Rect::new(r.y, width - r.x - r.width, r.height, r.width)
-}
-
-/// [`turn`] undone: a rectangle of the turned image (whose height is the upright width).
-fn unturn(r: Rect, width: f32) -> Rect {
-    Rect::new(width - r.y - r.height, r.x, r.height, r.width)
 }
 
 fn turn_point(p: Point, width: f32) -> Point {
@@ -117,6 +115,13 @@ fn px(pt: f32, scale: f32) -> u32 {
     }
 }
 
+/// Pixels of an image `pt` points long, as the rasterizer counts them.
+fn px_up(pt: f32, scale: f32) -> u32 {
+    (pt * scale)
+        .ceil()
+        .clamp(1.0, swiftpeek_render::MAX_FRAME_SIDE as f32) as u32
+}
+
 /// `screen` (a frame of `device`'s screen rendered at `scale`) inside a drawn device frame,
 /// on a transparent background with a soft shadow.
 #[must_use]
@@ -133,13 +138,44 @@ pub struct Bezel {
     width: usize,
     /// Pixel offset of the screen.
     origin: (usize, usize),
-    /// For each row, the pixels the screen covers entirely (from, to): they are not in `around`.
-    covered: Vec<(usize, usize)>,
-    /// The other pixels, row after row, with how much of each the screen covers (0–255: the
-    /// smooth edge of its corners).
+    rows: Vec<Row>,
+    /// Opacity of the shadow, row after row: before the body, then after it.
+    shadow: Vec<u8>,
+    /// The pixels between the shadow and the screen, row after row, with how much of each the
+    /// screen covers (0–255: the smooth edge of its corners).
     around: Vec<([u8; 4], u8)>,
     /// The hardware in front of the display and the pixel of the screen where it goes.
     cutout: Option<(Frame, u32, u32)>,
+}
+
+/// Where the parts of a row of a [`Bezel`] end, from left to right: shadow, body, screen, body,
+/// shadow. A row that does not cross the screen has no second half.
+#[derive(Debug, Clone, Copy)]
+struct Row {
+    shadow: usize,
+    /// The pixels from here to `screen_end` are covered by the screen entirely.
+    screen: usize,
+    screen_end: usize,
+    shadow_again: usize,
+}
+
+impl Row {
+    fn of(body: &[[u8; 4]], mask: &[[u8; 4]]) -> Self {
+        let width = body.len();
+        // The rounded screen is one run of pixels in every row.
+        let full = |m: &[u8; 4]| m[3] == 255;
+        let screen = mask.iter().position(full).unwrap_or(width);
+        let screen_end = mask.iter().rposition(full).map_or(width, |i| i + 1);
+        let drawn = |(b, m): (&[u8; 4], &[u8; 4])| b[..3] != [0; 3] || m[3] > 0;
+        let shadow = body.iter().zip(mask).position(drawn).unwrap_or(width);
+        let last = body.iter().zip(mask).rposition(drawn);
+        Self {
+            shadow: shadow.min(screen),
+            screen,
+            screen_end,
+            shadow_again: last.map_or(width, |i| i + 1).max(screen_end),
+        }
+    }
 }
 
 impl Bezel {
@@ -162,20 +198,19 @@ impl Bezel {
             pixels(device.screen.width),
             pixels(device.screen.height),
         );
-        let mut body = if device.is_landscape() {
-            let upright = upright_geometry(device);
-            let width = upright.size.width;
-            let mut list = body_list(&upright, device, unturn(screen_rect, width));
-            list.size = g.size;
-            for item in &mut list.items {
-                turn_item(item, width);
-            }
-            list
-        } else {
-            body_list(&g, device, screen_rect)
+        let picture = |items: Vec<Item>| {
+            let list = DisplayList {
+                size: g.size,
+                background: Color::CLEAR,
+                items,
+            };
+            swiftpeek_render::rasterize(&list, scale)
         };
-        body.items.splice(0..0, shadows(&g));
-        let body = swiftpeek_render::rasterize(&body, scale);
+        let (width, height) = (px_up(g.size.width, scale), px_up(g.size.height, scale));
+        let mut body = chassis::draw(width, height, &phone(device), scale);
+        if matches!(device.home, HomeAffordance::HomeButton) {
+            overlay(&mut body, &picture(home_button_front(device)));
+        }
         // Coverage of the screen's rounded corners.
         let mask = swiftpeek_render::rasterize(
             &DisplayList {
@@ -189,31 +224,30 @@ impl Bezel {
             scale,
         );
         let width = body.width as usize;
-        let mut covered = Vec::with_capacity(body.height as usize);
-        let mut around = Vec::new();
-        let rows = body.rgba.chunks_exact((width * 4).max(1));
-        for (body, mask) in rows.zip(mask.rgba.chunks_exact((width * 4).max(1))) {
+        let mut rows = Vec::with_capacity(body.height as usize);
+        let (mut shadow, mut around) = (Vec::new(), Vec::new());
+        let lines = body.rgba.chunks_exact((width * 4).max(1));
+        for (body, mask) in lines.zip(mask.rgba.chunks_exact((width * 4).max(1))) {
             let (body, mask) = (body.as_chunks::<4>().0, mask.as_chunks::<4>().0);
-            // The rounded screen is one run of pixels in every row.
-            let full = |m: &[u8; 4]| m[3] == 255;
-            let from = mask.iter().position(full).unwrap_or(width);
-            let to = mask.iter().rposition(full).map_or(width, |i| i + 1);
-            covered.push((from, to));
-            around.extend(
-                body.iter()
-                    .zip(mask)
-                    .enumerate()
-                    .filter(|(x, _)| *x < from || *x >= to)
-                    .map(|(_, (b, m))| (*b, m[3])),
-            );
+            let row = Row::of(body, mask);
+            for (x, (b, m)) in body.iter().zip(mask).enumerate() {
+                if x < row.shadow || x >= row.shadow_again {
+                    shadow.push(b[3]);
+                } else if x < row.screen || x >= row.screen_end {
+                    around.push((*b, m[3]));
+                }
+            }
+            rows.push(row);
         }
+        shadow.shrink_to_fit();
         around.shrink_to_fit();
         Self {
             device,
             scale: asked,
             width,
             origin: (ox as usize, oy as usize),
-            covered,
+            rows,
+            shadow,
             around,
             cutout: cutout(device, scale),
         }
@@ -232,9 +266,10 @@ impl Bezel {
     pub fn around(&self, screen: &Frame) -> Frame {
         let (width, (ox, oy)) = (self.width, self.origin);
         let screen_row = (screen.width as usize * 4).max(1);
-        let mut rgba = Vec::with_capacity(width * self.covered.len() * 4);
+        let mut rgba = Vec::with_capacity(width * self.rows.len() * 4);
         let mut around = self.around.iter();
-        for (y, &(from, to)) in self.covered.iter().enumerate() {
+        let mut shadow = self.shadow.iter();
+        for (y, row) in self.rows.iter().enumerate() {
             let source = y
                 .checked_sub(oy)
                 .and_then(|y| screen.rgba.chunks_exact(screen_row).nth(y))
@@ -250,8 +285,12 @@ impl Bezel {
                     rgba.extend_from_slice(&p);
                 }
             };
-            edge(0..from, &mut rgba);
-            for x in from..to {
+            let mut shade = |n: usize, rgba: &mut Vec<u8>| {
+                rgba.extend(shadow.by_ref().take(n).flat_map(|a| [0, 0, 0, *a]));
+            };
+            shade(row.shadow, &mut rgba);
+            edge(row.shadow..row.screen, &mut rgba);
+            for x in row.screen..row.screen_end {
                 let mut p = GLASS;
                 if let Some(s) = pixel(x) {
                     if s[3] == 255 {
@@ -262,11 +301,12 @@ impl Bezel {
                 }
                 rgba.extend_from_slice(&p);
             }
-            edge(to..width, &mut rgba);
+            edge(row.screen_end..row.shadow_again, &mut rgba);
+            shade(width - row.shadow_again, &mut rgba);
         }
         let mut frame = Frame {
             width: u32::try_from(width).unwrap_or(0),
-            height: u32::try_from(self.covered.len()).unwrap_or(0),
+            height: u32::try_from(self.rows.len()).unwrap_or(0),
             rgba,
         };
         if let Some((top, x, y)) = &self.cutout {
@@ -279,19 +319,6 @@ impl Bezel {
 
 /// The black glass around the screen (opaque).
 const GLASS: [u8; 4] = [3, 3, 4, 255];
-
-/// The shadow under the phone: a wide soft one, and a tight one that sets it on the desktop.
-/// Both have faded out at the edge of the image.
-fn shadows(g: &BezelGeometry) -> [Item; 2] {
-    let b = g.body;
-    let shadow = |drop: f32, blur: f32, alpha: f32| Item::Shadow {
-        rect: Rect::new(b.x, b.y + drop, b.width, b.height),
-        radius: g.body_radius,
-        blur,
-        color: Color::rgb8(0, 0, 0, alpha),
-    };
-    [shadow(7.0, 22.0, 0.38), shadow(2.0, 6.0, 0.28)]
-}
 
 /// The hardware in front of the display, the island or notch and its camera, with the pixel of
 /// the screen where it goes.
@@ -367,85 +394,16 @@ fn screen_shape(device: &DeviceProfile, r: Rect) -> Shape {
     }
 }
 
-/// Brushed titanium lit from the top left: a sheen on two opposite corners, darker sides.
-fn titanium(b: Rect) -> Paint {
-    Paint::Linear {
-        start: Point::new(b.x, b.y),
-        end: Point::new(b.max_x(), b.max_y()),
-        stops: vec![
-            stop(0.0, 0xa3, 0xa0, 0x9a, 1.0),
-            stop(0.07, 0xc9, 0xc6, 0xbf, 1.0),
-            stop(0.2, 0x8c, 0x89, 0x83, 1.0),
-            stop(0.5, 0x79, 0x76, 0x71, 1.0),
-            stop(0.8, 0x8a, 0x87, 0x81, 1.0),
-            stop(0.93, 0xbb, 0xb8, 0xb1, 1.0),
-            stop(1.0, 0x74, 0x71, 0x6c, 1.0),
-        ],
-    }
-}
-
-/// White reflections along the diagonal of `b`, of these opacities at both ends and between.
-fn reflection(b: Rect, near: f32, middle: f32, far: f32) -> Paint {
-    Paint::Linear {
-        start: Point::new(b.x, b.y),
-        end: Point::new(b.max_x(), b.max_y()),
-        stops: vec![
-            stop(0.0, 0xff, 0xff, 0xff, near),
-            stop(0.35, 0xff, 0xff, 0xff, middle),
-            stop(0.7, 0xff, 0xff, 0xff, middle),
-            stop(1.0, 0xff, 0xff, 0xff, far),
-        ],
-    }
-}
-
 /// How far the side buttons stand out of the body, in points.
-const BUTTON: f32 = 2.4;
+const BUTTON: f32 = 2.9;
 
-/// A side button from `y`, `len` points long, on the left or right side of `b`. The body covers
-/// its inner half.
-fn side_button(items: &mut Vec<Item>, b: Rect, left: bool, y: f32, len: f32) {
-    let (outer, inner) = if left {
-        (b.x - BUTTON, b.x)
-    } else {
-        (b.max_x() + BUTTON, b.max_x())
-    };
-    let pill = |d: f32| Shape::RoundedRect {
-        rect: inset(
-            Rect::new(
-                outer.min(inner) - if left { 0.0 } else { 4.0 },
-                y,
-                BUTTON + 4.0,
-                len,
-            ),
-            d,
-        ),
-        radius: 1.8 - d,
-        continuous: false,
-    };
-    items.push(Item::Fill {
-        shape: pill(0.0),
-        paint: Paint::Solid(Color::rgb8(0x45, 0x43, 0x40, 1.0)),
-    });
-    items.push(Item::Fill {
-        shape: pill(0.4),
-        paint: Paint::Linear {
-            start: Point::new(outer, y),
-            end: Point::new(inner, y),
-            stops: vec![
-                stop(0.0, 0x77, 0x74, 0x6f, 1.0),
-                stop(0.45, 0xb4, 0xb1, 0xaa, 1.0),
-                stop(1.0, 0x5c, 0x5a, 0x56, 1.0),
-            ],
-        },
-    });
-}
-
-/// The body, border and buttons (the screen area is black).
-fn body_list(g: &BezelGeometry, device: &DeviceProfile, screen: Rect) -> DisplayList {
-    let b = g.body;
-    let mut items = Vec::new();
-    // Side buttons, behind the body: action + volume on the left, side button on the right.
-    let buttons: [(bool, f32, f32); 4] = match device.home {
+/// The metal and glass of `device`, in points of the image.
+fn phone(device: &DeviceProfile) -> Body {
+    let upright = upright_geometry(device);
+    let b = upright.body;
+    // Down the body, as parts of its height: action and volume on the left, side button on the
+    // right. Position (left side or not, top, length).
+    let places: [(bool, f32, f32); 4] = match device.home {
         HomeAffordance::HomeButton => [
             (true, 0.16, 0.045),
             (true, 0.25, 0.08),
@@ -453,117 +411,132 @@ fn body_list(g: &BezelGeometry, device: &DeviceProfile, screen: Rect) -> Display
             (false, 0.25, 0.08),
         ],
         HomeAffordance::HomeIndicator { .. } => [
-            (true, 0.17, 0.04),
-            (true, 0.25, 0.075),
-            (true, 0.345, 0.075),
-            (false, 0.28, 0.11),
+            (true, 0.176, 0.042),
+            (true, 0.252, 0.072),
+            (true, 0.342, 0.072),
+            (false, 0.278, 0.112),
         ],
     };
-    for (left, y, len) in buttons {
-        side_button(&mut items, b, left, b.y + y * b.height, len * b.height);
-    }
-    let outline = |d: f32| Shape::RoundedRect {
-        rect: inset(b, d),
-        radius: (g.body_radius - d).max(0.0),
-        continuous: true,
-    };
-    // The band is rounded: dark at the silhouette, a bright ridge, dark again at the glass.
-    items.push(Item::Fill {
-        shape: outline(0.0),
-        paint: titanium(b),
-    });
-    // Antenna lines across it.
-    let antenna = g.body_radius * 1.4;
-    for y in [b.y + antenna, b.max_y() - antenna] {
-        for x in [b.x, b.max_x() - BAND] {
-            items.push(Item::Fill {
-                shape: Shape::Rect(Rect::new(x, y - 1.0, BAND, 2.0)),
-                paint: Paint::Solid(Color::rgb8(0x4e, 0x4c, 0x49, 0.55)),
-            });
+    let mut buttons: Vec<Button> = places
+        .iter()
+        .map(|&(left, y, len)| Button {
+            rect: Rect::new(
+                if left { b.x - BUTTON } else { b.max_x() },
+                b.y + y * b.height,
+                BUTTON,
+                len * b.height,
+            ),
+            out: Point::new(if left { -1.0 } else { 1.0 }, 0.0),
+        })
+        .collect();
+    // The antenna lines are on both sides near the ends, and across the top and the bottom.
+    let end = upright.body_radius * 1.42;
+    let mut antennas = vec![
+        Point::new(b.x, b.y + end),
+        Point::new(b.max_x(), b.y + end),
+        Point::new(b.x, b.max_y() - end),
+        Point::new(b.max_x(), b.max_y() - end),
+        Point::new(b.max_x() - end, b.y),
+        Point::new(b.x + end, b.max_y()),
+    ];
+    if device.is_landscape() {
+        let width = upright.size.width;
+        for button in &mut buttons {
+            button.rect = turn(button.rect, width);
+            // A direction turns like a point, without the shift.
+            button.out = Point::new(button.out.y, -button.out.x);
+        }
+        for at in &mut antennas {
+            *at = turn_point(*at, width);
         }
     }
-    let mut ring = |d: f32, width: f32, paint: Paint| {
-        items.push(Item::Stroke {
-            shape: outline(d),
-            paint,
-            width,
-        });
+    let g = geometry(device);
+    let (outline, radius, offset) = match device.home {
+        HomeAffordance::HomeButton => (inset(g.body, BAND), g.body_radius - BAND, BAND),
+        HomeAffordance::HomeIndicator { .. } => {
+            (g.screen, device.display_corner_radius, BORDER + BAND)
+        }
     };
-    let shade = |alpha: f32| Paint::Solid(Color::rgb8(0x12, 0x11, 0x10, alpha));
-    ring(0.4, 0.8, shade(0.5));
-    ring(1.6, 1.1, reflection(b, 0.6, 0.16, 0.42));
-    ring(3.6, 1.2, shade(0.22));
-    ring(4.5, 1.0, shade(0.6));
-    // The glass, with a thin reflection on its edge.
-    items.push(Item::Fill {
-        shape: outline(BAND),
-        paint: Paint::Solid(Color::rgb8(GLASS[0], GLASS[1], GLASS[2], 1.0)),
-    });
-    items.push(Item::Stroke {
-        shape: outline(BAND + 0.5),
-        paint: reflection(b, 0.3, 0.07, 0.2),
-        width: 0.7,
-    });
-    if matches!(device.home, HomeAffordance::HomeButton) {
-        let cx = b.x + b.width / 2.0;
-        // Earpiece and front camera above the screen.
-        let speaker_y = (b.y + screen.y) / 2.0;
-        items.push(Item::Fill {
-            shape: Shape::RoundedRect {
-                rect: Rect::new(cx - 24.0, speaker_y - 3.0, 48.0, 6.0),
-                radius: 3.0,
-                continuous: false,
-            },
-            paint: Paint::Solid(Color::rgb8(0x2c, 0x2c, 0x2e, 1.0)),
-        });
-        items.push(Item::Fill {
-            shape: Shape::Ellipse(Rect::new(cx - 44.0, speaker_y - 4.0, 8.0, 8.0)),
-            paint: Paint::Solid(Color::rgb8(0x1f, 0x22, 0x2e, 1.0)),
-        });
-        // Home button.
-        let hy = (screen.max_y() + b.max_y()) / 2.0;
-        let r = 24.0;
-        items.push(Item::Stroke {
-            shape: Shape::Ellipse(Rect::new(cx - r, hy - r, 2.0 * r, 2.0 * r)),
-            paint: reflection(
-                Rect::new(cx - r, hy - r, 2.0 * r, 2.0 * r),
-                0.45,
-                0.18,
-                0.32,
-            ),
-            width: 1.6,
-        });
-    }
-    DisplayList {
-        size: g.size,
-        background: Color::rgb8(0, 0, 0, 0.0),
-        items,
+    Body {
+        outline,
+        radius,
+        offset,
+        band: BAND,
+        buttons,
+        antennas,
     }
 }
 
-/// Turns an item of the body.
-fn turn_item(item: &mut Item, width: f32) {
-    let turn_shape = |shape: &mut Shape| match shape {
-        Shape::Rect(r) | Shape::Ellipse(r) | Shape::RoundedRect { rect: r, .. } => {
-            *r = turn(*r, width);
-        }
-        Shape::Path(_) | Shape::EvenOdd(_) => {}
-    };
-    let turn_paint = |paint: &mut Paint| {
-        if let Paint::Linear { start, end, .. } = paint {
-            *start = turn_point(*start, width);
-            *end = turn_point(*end, width);
-        } else if let Paint::Radial { center, .. } = paint {
-            *center = turn_point(*center, width);
+/// The earpiece, the front camera and the home button of the devices that have chins.
+fn home_button_front(device: &DeviceProfile) -> Vec<Item> {
+    let g = upright_geometry(device);
+    let (b, screen) = (g.body, g.screen);
+    let place = |r: Rect| {
+        if device.is_landscape() {
+            turn(r, g.size.width)
+        } else {
+            r
         }
     };
-    match item {
-        Item::Fill { shape, paint } | Item::Stroke { shape, paint, .. } => {
-            turn_shape(shape);
-            turn_paint(paint);
-        }
-        _ => {}
-    }
+    let cx = b.x + b.width / 2.0;
+    let speaker_y = (b.y + screen.y) / 2.0;
+    let speaker = place(Rect::new(cx - 24.0, speaker_y - 3.0, 48.0, 6.0));
+    let camera = place(Rect::new(cx - 44.0, speaker_y - 4.0, 8.0, 8.0));
+    let (hy, r) = ((screen.max_y() + b.max_y()) / 2.0, 24.0);
+    let home = place(Rect::new(cx - r, hy - r, 2.0 * r, 2.0 * r));
+    // A polished ring around a shallow dish: lit from the top left like the rest.
+    let ring = |near: f32, middle: f32, far: f32| Paint::Linear {
+        start: Point::new(home.x, home.y),
+        end: Point::new(home.max_x(), home.max_y()),
+        stops: vec![
+            stop(0.0, 0xd9, 0xd4, 0xcb, near),
+            stop(0.45, 0xb0, 0xab, 0xa3, middle),
+            stop(1.0, 0xe4, 0xdf, 0xd6, far),
+        ],
+    };
+    vec![
+        Item::Fill {
+            shape: Shape::RoundedRect {
+                rect: speaker,
+                radius: 3.0,
+                continuous: false,
+            },
+            paint: Paint::Linear {
+                start: Point::new(speaker.x, speaker.y),
+                end: Point::new(speaker.x, speaker.max_y()),
+                stops: vec![
+                    stop(0.0, 0x05, 0x05, 0x06, 1.0),
+                    stop(0.7, 0x24, 0x24, 0x26, 1.0),
+                    stop(1.0, 0x3a, 0x3a, 0x3c, 1.0),
+                ],
+            },
+        },
+        Item::Fill {
+            shape: Shape::Ellipse(camera),
+            paint: Paint::Solid(Color::rgb8(0x16, 0x1a, 0x28, 1.0)),
+        },
+        Item::Fill {
+            shape: Shape::Ellipse(home),
+            paint: Paint::Linear {
+                start: Point::new(home.x, home.y),
+                end: Point::new(home.max_x(), home.max_y()),
+                stops: vec![
+                    stop(0.0, 0x04, 0x04, 0x05, 1.0),
+                    stop(1.0, 0x1b, 0x1b, 0x1d, 1.0),
+                ],
+            },
+        },
+        Item::Stroke {
+            shape: Shape::Ellipse(home),
+            paint: ring(0.42, 0.62, 0.95),
+            width: 2.0,
+        },
+        Item::Stroke {
+            shape: Shape::Ellipse(inset(home, 1.3)),
+            paint: Paint::Solid(Color::rgb8(0, 0, 0, 0.55)),
+            width: 0.8,
+        },
+    ]
 }
 
 fn inset(r: Rect, d: f32) -> Rect {
@@ -571,7 +544,7 @@ fn inset(r: Rect, d: f32) -> Rect {
 }
 
 /// `src` (straight alpha) with extra coverage `m` (0–255) over `dst` (straight alpha).
-fn over(dst: &mut [u8], src: [u8; 4], m: u32) {
+pub(crate) fn over(dst: &mut [u8], src: [u8; 4], m: u32) {
     let sa = u32::from(src[3]) * m / 255;
     let da = u32::from(dst.get(3).copied().unwrap_or(0));
     let out_a = sa + da * (255 - sa) / 255;

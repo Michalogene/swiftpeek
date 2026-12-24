@@ -21,6 +21,7 @@ mod build;
 mod canvas;
 mod chart;
 mod chart_plan;
+mod chassis;
 pub mod check;
 mod chrome;
 mod compose;

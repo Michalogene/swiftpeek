@@ -58,8 +58,15 @@ window keeps the last good render with a banner (`stale`) instead of switching t
 ### 4. Device frame drawn from public dimensions
 `runtime::bezel` draws the device body, side buttons and screen mask procedurally from the
 `devices` profile (screen size, corner radius, home button vs Dynamic Island); the screen
-image is pasted pixel-aligned with an anti-aliased rounded mask. No Apple artwork. The metal
-is gradients and strokes on nested outlines, lit from the top left. `Bezel` draws a frame once
+image is pasted pixel-aligned with an anti-aliased rounded mask. No Apple artwork.
+
+The body is shaded pixel by pixel (`runtime::chassis`, 0.4.1): the distance to the outline and its
+direction give the slope of the metal, which reflects a small studio of five soft lights (top left,
+also in landscape) through a rough brushed surface, a polished edge and a joint before the glass.
+Buttons stand in their slots, and the shadow has three layers computed from the same distance, without blurred
+images. Only `+ − × ÷ √` on `f32`: the same pixels on every machine.
+
+`Bezel` draws a frame once
 for a device and a scale and keeps only the pixels around the screen (a few hundred kilobytes):
 putting it around a new picture takes 2 ms instead of 31. It serves
 `screenshot { frame: true }` and the window; the stale banner and the "open a file" / "no

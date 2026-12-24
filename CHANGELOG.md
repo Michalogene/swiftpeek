@@ -6,7 +6,7 @@ All notable changes to SwiftPeek are listed here. The format follows
 
 ## [0.4.1] — unreleased
 
-The window only: what SwiftUI code gives is the same as in 0.4.0.
+The window: what SwiftUI code gives is the same as in 0.4.0.
 
 ### Added
 - Toolbar buttons say their name and shortcut when the mouse is on them.
@@ -15,15 +15,17 @@ The window only: what SwiftUI code gives is the same as in 0.4.0.
   dragged like with a finger. Screenshots never contain it.
 
 ### Changed
-- The device frame is redrawn: a thin titanium band with soft reflections, side buttons, antenna lines, a
-  thinner black border, the camera in the Dynamic Island or notch, and a shadow that fades out instead of
-  being cut at the edge of the window. Still drawn from the public dimensions, without any Apple artwork.
-  `screenshot {frame: true}` has it too, and its size changes a little (492 × 964 points for the iPhone 16 Pro).
+- The device frame looks like metal: a rounded titanium band that reflects soft lights, with a polished edge, brushed
+  grain, side buttons in their slots, antenna lines and a joint before the glass. The black border is thinner, the
+  camera is in the Dynamic Island or notch, and the shadow fades out instead of being cut at the edge of the window.
+  Still drawn from the public dimensions, without any Apple artwork. `screenshot {frame: true}` has it too, and
+  its size changes a little (495 × 967 points for the iPhone 16 Pro).
 - The frame is drawn once and reused: 2 ms of each picture of the window instead of 31.
 
 ### Fixed
 - A window moved to a smaller screen is zoomed out to fit it, and gets its size back on the larger one.
 - A press that another window interrupts (Alt+Tab, a menu) ends there instead of staying held.
+- At a scale such as 125 %, a light line no longer shows between the right or bottom edge of the screen and the frame.
 
 ## [0.4.0] — 2026-12-23
 

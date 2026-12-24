@@ -478,3 +478,32 @@ fn continuous_corners_ease_only_where_there_is_room() {
     assert!((leaves([10.0, 40.0, 0.0, 0.0], 200.0) - 15.29).abs() < 0.1);
     assert!(leaves([0.0, 40.0, 0.0, 0.0], 200.0) < 0.01);
 }
+
+/// The last pixel of a side that ends between two pixels has the color of the drawing, not a mix
+/// with the background: around a screen at 125 %, that mix was a light line.
+#[test]
+fn a_side_that_ends_between_two_pixels_keeps_the_color_of_the_drawing() {
+    let mut l = list(vec![Item::Fill {
+        shape: Shape::Rect(Rect::new(0.0, 0.0, 10.0, 6.0)),
+        paint: red(),
+    }]);
+    l.size = Size::new(10.0, 6.0);
+    let f = rasterize(&l, 1.25);
+    assert_eq!((f.width, f.height), (13, 8));
+    assert!(
+        f.rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|p| *p == [255, 0, 0, 255])
+    );
+    // Whole pixels are left as they are drawn.
+    let mut half = l.clone();
+    half.items = vec![Item::Fill {
+        shape: Shape::Rect(Rect::new(0.0, 0.0, 9.0, 6.0)),
+        paint: red(),
+    }];
+    let f = rasterize(&half, 1.0);
+    assert_eq!(px(&f, 9, 0), [255, 255, 255, 255]);
+    assert_eq!(px(&f, 8, 5), [255, 0, 0, 255]);
+}

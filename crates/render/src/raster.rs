@@ -73,15 +73,18 @@ pub fn rasterize(list: &DisplayList, scale: f32) -> Frame {
     } else {
         1.0
     };
+    // Pixels of a side, and whether the drawing covers only a part of the last one.
     let side = |pt: f32| {
-        let px = (f64::from(pt.max(0.0)) * f64::from(scale)).ceil();
+        let exact = f64::from(pt.max(0.0)) * f64::from(scale);
+        let px = exact.ceil();
         if px.is_finite() {
-            (px as u32).clamp(1, MAX_FRAME_SIDE)
+            let px = (px as u32).clamp(1, MAX_FRAME_SIDE);
+            (px, f64::from(px) - exact > 1e-3)
         } else {
-            1
+            (1, false)
         }
     };
-    let (w, h) = (side(list.size.width), side(list.size.height));
+    let ((w, cut_right), (h, cut_bottom)) = (side(list.size.width), side(list.size.height));
     let region = Region {
         x0: 0,
         y0: 0,
@@ -112,10 +115,30 @@ pub fn rasterize(list: &DisplayList, scale: f32) -> Frame {
             rgba: Vec::new(),
         };
     };
-    Frame {
+    let mut frame = Frame {
         width: w,
         height: h,
         rgba: pixmap.take_rgba8(vello_cpu::peniko::ImageAlphaType::Alpha),
+    };
+    complete_edges(&mut frame, cut_right, cut_bottom);
+    frame
+}
+
+/// At 1.25 pixels per point a screen of 402 points is 502.5 pixels wide: its last column is half
+/// screen, half background, a light line against the frame of the device. It repeats the column
+/// before it instead; the last row does the same.
+fn complete_edges(frame: &mut Frame, right: bool, bottom: bool) {
+    let row = frame.width as usize * 4;
+    if right && frame.width > 1 {
+        for line in frame.rgba.chunks_exact_mut(row) {
+            line.copy_within(row - 8..row - 4, row - 4);
+        }
+    }
+    if bottom && frame.height > 1 {
+        let last = frame.rgba.len().saturating_sub(row);
+        if let Some(before) = last.checked_sub(row) {
+            frame.rgba.copy_within(before..last, last);
+        }
     }
 }
 
