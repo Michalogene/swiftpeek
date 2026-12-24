@@ -38,6 +38,7 @@ and the prompt of the next part.
 | 20b | Release v0.4 | v0.4 | ✅ done (published on GitHub) |
 | 21 | 0.4.1: the look of the window | v0.4 | ✅ done (not published: awaiting OK) |
 | 22 | 0.4.1: a device frame of real metal | v0.4 | ✅ done, approved (not published: awaiting OK) |
+| 23 | 0.4.1: emoji and CJK text, release preparation | v0.4 | 🚧 in progress |
 
 ## v0.1 acceptance criteria (the target of stages 1–9)
 
@@ -495,3 +496,21 @@ object on the desk: metal with reflections and depth, credible side buttons, no 
 **Done when**: tests pass, budgets met; the maintainer has seen it before anything is pushed, tagged or published.
 
 **Outcome (2026-12-24)**: approved.
+
+## Stage 23 — 0.4.1: emoji and CJK text, release preparation (v0.4)
+The launch on X and Reddit sends people to the README, and code written by agents is full of emoji: they must be drawn.
+- Emoji in color, Chinese, Japanese and Korean, with the fonts installed with Windows: never copied, opened only when a
+  character needs them, and read by the Windows side for engine crates that stay portable and without `unsafe` (ADR-0036).
+- Sequences (skin tones, families, variation selectors, keycaps, flags), line breaks, and the Chinese, Japanese or Korean
+  form of a character after the language of the preview.
+- A diagnostic for a character that no font has.
+- A demo GIF with the current device frame, and a README that can be understood in a few seconds.
+- The checks of `docs/release.md` §1, the survey of real code, drafts of the release notes and of the launch posts.
+
+**Done when**
+- One screen with emoji, Chinese, Japanese and Korean is drawn without a "no glyph" box, the same in the window,
+  `swiftpeek render` and MCP (with and without the window), in texts, fields, buttons, bars and charts.
+- Tests and goldens read no system font: they use small fonts made for them. No golden without these characters changes.
+- Budgets met in release with and without these characters on screen: 20 MiB, 300 ms, 50 MiB, 0 % idle.
+- The survey of real code has no file in a worse class; every check of `docs/release.md` §1 is run or reported as not run.
+- Nothing is pushed, tagged or published before the maintainer's explicit OK, asked separately for each step.
