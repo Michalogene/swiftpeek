@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>SwiftPeek — Preview SwiftUI on Windows. No Mac.</title>
+  <meta name="description" content="Save a SwiftUI file on Windows and watch a floating iPhone update. Claude Code, Cursor and Codex can see and tap the same screen.">
+  <link rel="canonical" href="https://michalogene.github.io/swiftpeek/">
+  <meta property="og:url" content="https://michalogene.github.io/swiftpeek/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="SwiftPeek — Preview SwiftUI on Windows. No Mac.">
+  <meta property="og:description" content="Drag the iPhone across real Swift code to see what SwiftPeek draws.">
+  <meta property="og:image" content="https://michalogene.github.io/swiftpeek/social.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="An iPhone reveals a red metro line through a wall of Swift code. Preview SwiftUI on Windows. No Mac.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#007875">
+  <link rel="icon" href="favicon.svg">
+  <link rel="preload" href="recursive.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="landing.css">
+  <script defer src="screens.js"></script>
+  <script defer src="landing.js"></script>
+</head>
+<body>
+<a class="skip" href="#demo">Skip to interactive example</a>
+<main>
+<section class="hero" aria-labelledby="headline">
+  <div class="wall" aria-hidden="true"><pre id="fallback"><!-- swift -->var body: some View {
+	NavigationStack {
+		ScrollView {
+			VStack(alignment: .leading, spacing: 16) {
+				linePicker
+				directionHeader
+				if let alert = line.alert {
+					Label(alert, systemImage: "exclamationmark.triangle.fill")
+						.font(.subheadline)
+						.padding(12)
+						.frame(maxWidth: .infinity, alignment: .leading)
+						.background(.yellow.opacity(0.2), in: RoundedRectangle(cornerRadius: 12))
+				}
+				TimelineView(.everyMinute) { context in
+					VStack(spacing: 0) {
+						ForEach(Array(orderedStops.enumerated()), id: \.element.id) { index, stop in
+							StopRow(
+								stop: stop,
+								lineColor: line.color,
+								isFirst: index == 0,
+								isLast: index == orderedStops.count - 1,
+								isFavorite: favorites.contains(stop.id),
+								nextArrival: line.nextArrivals(at: stop, now: context.date, reversed: reversed).first ?? 0
+							)
+							.contentShape(Rectangle())
+							.onTapGesture { selectedStop = stop }
+							.accessibilityAddTraits(.isButton)
+						}
+					}
+				}
+			}
+			.padding()
+		}
+		.navigationTitle("Lines")
+		.sheet(item: $selectedStop) { stop in
+			StopDetailSheet(line: line, stop: stop, reversed: reversed, isFavorite: Binding(
+				get: { favorites.contains(stop.id) },
+				set: { if $0 { favorites.insert(stop.id) } else { favorites.remove(stop.id) } }
+			))
+			.presentationDetents([.medium])
+		}
+		.sensoryFeedback(.selection, trigger: lineID)
+	}
+}<!-- /swift --></pre></div>
+  <header>
+    <div class="brand"><img src="favicon.svg" width="44" height="44" alt="">SwiftPeek</div>
+    <a class="github" href="https://github.com/Michalogene/swiftpeek">GitHub <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></a>
+  </header>
+  <div class="intro">
+    <h1 id="headline">Preview SwiftUI <br>on Windows. <br><span>No Mac.</span></h1>
+    <p>Save your .swift file and the iPhone updates. Your AI agent can see and tap the same screen.</p>
+    <div class="command quick"><a href="#install" title="Scoop bucket and installation instructions"><code>scoop install swiftpeek</code></a></div>
+  </div>
+  <div class="stage" role="group" aria-label="Swift code and its SwiftPeek rendering">
+    <div class="lens">
+      <button class="prev arrow" aria-label="Previous screen" hidden>←</button>
+      <div class="phone" id="phone" aria-describedby="hint">
+        <div class="glass"><div class="strip"><img src="MetroLineGuide.webp" alt="Harbor Line stops and arrival times along a red line to Northgate." draggable="false"></div></div>
+      </div>
+      <button class="next arrow" aria-label="Next screen" hidden>→</button>
+    </div>
+    <div class="tools">
+      <a id="source" href="https://github.com/Michalogene/swiftpeek/blob/main/fixtures/held-out/MetroLineGuide/MetroLineGuide.swift#L73">MetroLineGuide.swift</a>
+      <button id="share" aria-label="Copy link to this screen" title="Copy link to this screen" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 15l6-6m-5-1 3-3a4.25 4.25 0 0 1 6 6l-3 3m-2 2-3 3a4.25 4.25 0 0 1-6-6l3-3"/></svg>
+      </button>
+    </div>
+    <span class="sr" id="hint">The background shows excerpts of Swift code. Drag the phone or use left and right arrows to reveal the screen rendered from each Swift file. Follow the filename for the source.</span>
+  </div>
+  <p id="map" role="status" hidden>Maps aren't drawn. You get a labelled grey box, and the rest of the screen still works.</p>
+</section>
+<section id="demo">
+  <div class="wrap">
+    <h2>One phone, two hands.</h2>
+    <p class="lead">Tap Like. Let your agent tap it too. Then change the button style to <code>.bordered</code> and save.</p>
+    <div class="workbench">
+      <div class="editor">
+        <div class="bar"><a href="https://github.com/Michalogene/swiftpeek/blob/main/fixtures/acceptance/01_two_screen_app/DetailView.swift">DetailView.swift</a><button id="save" hidden>Save</button></div>
+        <pre tabindex="0"><code>HStack(spacing: 12) {
+    Button("Like") {
+        likes += 1
+    }
+    .buttonStyle(<select id="style" aria-label="Button style" disabled><option>.borderedProminent</option><option>.bordered</option></select>)
+    .accessibilityIdentifier("likeButton")
+
+    Text(likes == 1 ? "1 like" : "\(likes) likes")
+        .accessibilityIdentifier("likesLabel")
+}</code></pre>
+        <div class="actions"><button id="agent" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3l16 9-7 1-4 7Z"/></svg>Let the agent tap</button><span id="saved" role="status"></span></div>
+      </div>
+      <div class="phone detail">
+        <div class="glass">
+          <div class="clock">9:41</div>
+          <div class="title">Detail</div>
+          <strong>Buy milk</strong>
+          <label>Done <input type="checkbox" role="switch" id="done" disabled></label>
+          <span id="progress">In progress</span>
+          <div class="likes"><button id="like" disabled>Like</button><span id="count" aria-live="polite">0 likes</span>
+            <svg id="cursor" viewBox="0 0 24 24" hidden aria-hidden="true"><path d="M4 3l16 9-7 1-4 7Z"/></svg>
+          </div>
+        </div>
+      </div>
+      <div class="log">
+        <a href="mcp.html">MCP</a>
+        <pre>&gt; get_ui_tree {"include":["frames"]}
+{"ref":"e7","role":"button","id":"likeButton","label":"Like","frame":[16,268.33,54.67,34.33]}</pre>
+        <pre id="exchange" aria-live="polite"></pre>
+      </div>
+    </div>
+    <p>This one is recreated in HTML so you can play with it. The other phone screens on this page are real SwiftPeek renders.</p>
+    <noscript><p>In the interactive example, the first tap shows “1 like”. The agent taps the same button for “2 likes”. Saving .bordered changes the button and preserves both likes.</p></noscript>
+    <p>Claude Code, Cursor and Codex use the <a href="tools.html">same MCP tools</a> to inspect the screen, take screenshots and try changes.</p>
+  </div>
+</section>
+<section class="survey wrap" aria-labelledby="files">
+  <h2 id="files">417 files.</h2>
+  <p class="lead">The first preview in each recent file, from 10 open-source projects. One rectangle per file, sorted by result.</p>
+  <div class="report">
+    <div>
+      <div class="versions" role="group" aria-label="SwiftPeek version" hidden>
+        <button aria-pressed="false">0.3.0</button><button aria-pressed="true">0.4.0</button>
+      </div>
+      <table>
+        <thead><tr><th>Result</th><th>0.3.0</th><th>0.4.0</th></tr></thead>
+        <tbody>
+          <tr><th>Clean</th><td>40</td><td>174</td></tr>
+          <tr><th>Drawn, with warnings</th><td>130</td><td>151</td></tr>
+          <tr><th>Partly grey</th><td>72</td><td>40</td></tr>
+          <tr><th>Mostly grey</th><td>152</td><td>48</td></tr>
+          <tr><th>No preview found</th><td>23</td><td>4</td></tr>
+        </tbody>
+      </table>
+      <p>Clean means at most 5% grey and no warning or error. Mostly grey means over 80% grey.</p>
+    </div>
+    <div id="chart" aria-hidden="true"></div>
+  </div>
+  <p>From 0.3.0 to 0.4.0, mostly grey fell from 36% to 11.5%. Clean rose from 10% to 41.7%.</p>
+  <h3>Clean doesn't mean right. A screen can be wrong without a warning.</h3>
+  <p>We also tried twelve screens written by an agent that knew nothing about SwiftPeek. On the first try, 2 looked right by eye. After fixes, 11 did. We made those fixes with the screens in front of us. That score can't predict the next twelve.</p>
+  <a href="https://github.com/Michalogene/swiftpeek/blob/main/docs/real-code.md">Read the method and results ↗</a>
+</section>
+<section class="limits">
+  <div class="wrap">
+    <h2>What stays grey?</h2>
+    <p class="lead">SwiftPeek interprets Swift instead of compiling it. An unknown view gets a placeholder. The rest can still render.</p>
+    <div class="blocks"><span>Map</span><span>UIKit views</span><span>Web content</span><span>Video players</span><span>Remote package views</span></div>
+    <noscript><p>Maps aren't drawn. You get a labelled grey box, and the rest of the screen still works.</p></noscript>
+    <div class="notes">
+      <h3>It's an approximation of iOS, not a simulator. Test on a real iPhone before you ship.</h3>
+      <div>
+        <p>Text generated from a <code>.xcstrings</code> catalog shows up as “…” instead. <code>Text("**bold**")</code> prints the asterisks without a diagnostic.</p>
+        <p>SwiftPeek uses Inter for text. Widths differ by a percent or two. Icons are <a href="symbols.html">open alternatives</a>.</p>
+        <p>Liquid Glass is flat translucent paint. Many animations show only their final state.</p>
+        <p>There's no network. Requests fail as they would on an offline phone.</p>
+        <a href="compatibility.html">Check compatibility</a>
+      </div>
+    </div>
+  </div>
+</section>
+<section class="install wrap" id="install">
+  <h2>Install SwiftPeek.</h2>
+  <p class="lead">One portable 19 MB executable for Windows. No WSL, cloud or Swift tools required.</p>
+  <h3>With Scoop</h3>
+  <div class="command"><code>scoop bucket add swiftpeek https://github.com/Michalogene/scoop-swiftpeek</code></div>
+  <div class="command"><code>scoop install swiftpeek</code></div>
+  <p>Without Scoop, <a href="https://github.com/Michalogene/swiftpeek/releases/download/v0.4.0/swiftpeek-0.4.0-x86_64-pc-windows-msvc.zip">download the 0.4.0 zip (6.8 MB)</a>, extract it and add the folder to your PATH.</p>
+  <p>The executable is unsigned. Windows SmartScreen may warn you on first launch.</p>
+  <h3>Open a file and connect your agent</h3>
+  <div class="command"><code>swiftpeek ContentView.swift</code></div>
+  <div class="command"><code>swiftpeek setup claude</code></div>
+  <div class="command"><code>swiftpeek doctor</code></div>
+  <p>Replace <code>claude</code> with <code>cursor</code> or <code>codex</code> for those agents. Restart your agent after setup.</p>
+  <h3>Prefer the Claude Code plugin?</h3>
+  <p>Use this instead of <code>swiftpeek setup claude</code>. Never use both. Make sure <code>swiftpeek</code> is on your PATH.</p>
+  <div class="command"><code>/plugin marketplace add Michalogene/swiftpeek</code></div>
+  <div class="command"><code>/plugin install swiftpeek@swiftpeek</code></div>
+  <p>The <a href="vscode.html">VS Code extension</a> is a .vsix file attached to the <a href="https://github.com/Michalogene/swiftpeek/releases/latest">release</a>. It isn't on the Marketplace.</p>
+</section>
+</main>
+<footer>
+  <div class="wrap">
+    <div class="brand"><img src="favicon.svg" width="44" height="44" alt="">SwiftPeek</div>
+    <nav aria-label="Documentation">
+      <a href="agents.html">Agents</a><a href="devices.html">Devices</a><a href="diagnostics.html">Diagnostics</a><a href="changelog.html">Changelog</a><a href="contributing.html">Contributing</a><a href="https://github.com/Michalogene/swiftpeek/issues">Issues</a><a href="https://github.com/Michalogene/swiftpeek">GitHub</a>
+    </nav>
+    <p>Written in Rust. MIT or Apache-2.0. Recursive by the Recursive Project Authors (<a href="OFL.txt">OFL</a>).</p>
+    <p>SwiftPeek is not affiliated with or endorsed by Apple Inc. Swift, SwiftUI, iPhone and SF Symbols are trademarks of Apple Inc.</p>
+    <p>The clock is fixed at June 9, 2025 for reproducible renders.</p>
+    <strong>It's always 9:41 in here.</strong>
+  </div>
+</footer>
+<div id="feedback" role="status"></div>
+</body>
+</html>

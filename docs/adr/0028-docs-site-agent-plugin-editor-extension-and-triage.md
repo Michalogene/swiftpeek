@@ -23,7 +23,7 @@ readers, the site and the triage script use them without building anything.
 
 ### 2. `cargo xtask site`: static HTML from our own generator
 The generator (`xtask/src/site.rs`) renders the listed pages and every ADR to plain HTML with one
-stylesheet: no script, no web font, no external request, reproducible bytes. Links between
+stylesheet, no script on documentation pages and reproducible bytes. Links between
 pages become relative; links to other repository files go to GitHub. A link to a missing file **or
 heading** is an error, checked for *every* Markdown file by `cargo test`, not only those on the site.
 
@@ -31,6 +31,11 @@ Markdown is parsed by `pulldown-cmark` (MIT; adds `pulldown-cmark-escape` and `u
 `xtask` only: the product binary does not link it. mdBook or a JavaScript generator would need
 another tool to install, a table of contents file to maintain and a client-side script, and would not
 check anchors the way GitHub builds them.
+
+After generation, copy the contents of `landing/` over `target/site/` to replace the home page.
+The landing page uses local scripts and shares a self-hosted Recursive subset (OFL) with the docs.
+Run `python3 landing/prepare-assets.py` from the root with Pillow to refresh the committed WebP
+renders, Swift excerpts and social image. Serving the site requires no asset build or external requests.
 
 Deployment to GitHub Pages is a workflow run by hand (`site.yml`), never on push.
 

@@ -1,73 +1,74 @@
-/* The documentation site (cargo xtask site, ADR-0028): system fonts, light and dark, no script. */
+@font-face {
+  font-family: Recursive;
+  src: url(recursive.ttf) format("truetype");
+  font-weight: 400 900;
+  font-display: swap;
+}
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#ffffff, #16181b);
-  --fg: light-dark(#1d2126, #e3e6ea);
-  --muted: light-dark(#59616b, #9ba4af);
-  --line: light-dark(#dfe3e8, #30353c);
-  --soft: light-dark(#f4f6f8, #1f2328);
-  --accent: light-dark(#b23c17, #ff9a70);
-}
-* { box-sizing: border-box; }
-html { scroll-padding-top: 1rem; }
-body {
-  margin: 0;
+  --bg: #fff;
+  --fg: #132d30;
+  --accent: #006963;
+  --muted: #465e60;
+  --panel: #eff6f5;
+  --rule: #c9dada;
+  font: 430 17px/1.72 Recursive, sans-serif;
   background: var(--bg);
   color: var(--fg);
-  font: 1rem/1.6 system-ui, "Segoe UI", sans-serif;
 }
-a { color: var(--accent); text-underline-offset: 0.15em; }
-a:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.skip { position: absolute; left: -100vw; }
-.skip:focus { left: 1rem; top: 0.5rem; background: var(--bg); padding: 0.25rem 0.5rem; }
-header {
-  display: flex;
-  justify-content: space-between;
-  padding: 0.75rem 1.5rem;
-  border-bottom: 1px solid var(--line);
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101c20;
+    --fg: #e3eded;
+    --accent: #84e2cf;
+    --muted: #b6c8c8;
+    --panel: #1d2c31;
+    --rule: #40545a;
+  }
 }
-.brand { font-weight: 700; color: var(--fg); text-decoration: none; }
-.page {
-  display: grid;
-  grid-template-columns: 15rem minmax(0, 48rem) 13rem;
-  gap: 2.5rem;
-  max-width: 84rem;
-  margin: 0 auto;
-  padding: 1.5rem;
+* { box-sizing: border-box }
+body { margin: auto; max-width: 1580px; padding: 0 4vw }
+a { color: var(--accent); text-underline-offset: .2em }
+a:hover { text-decoration-thickness: 2px }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px }
+.skip:not(:focus) { position: absolute; clip-path: inset(50%) }
+header { display: flex; justify-content: space-between; align-items: center; padding: 1.1em 0; border-bottom: 1px solid var(--rule) }
+.brand { display: flex; align-items: center; gap: .35em; font-weight: 820; font-size: 1.4rem; letter-spacing: -.05em; text-decoration: none }
+.brand::before { content: ""; width: 1.6em; height: 1.6em; background: url(favicon.svg) center/contain no-repeat }
+.page { display: grid; grid-template-columns: minmax(180px,1fr) minmax(0,76ch) minmax(165px,1fr); gap: 4vw; align-items: start; padding: 2.5rem 0 5rem }
+nav { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; padding: 5px; font-size: .83rem; line-height: 1.45 }
+nav p,summary { font-weight: 720; margin: 0; padding-block: .6em }
+summary { cursor: pointer }
+nav ul { margin: 0 0 1em; list-style: none; padding: 0 }
+nav a { display: block; padding: .56em .7em; color: var(--muted); text-decoration: none; overflow-wrap: anywhere }
+nav a:hover { text-decoration: underline }
+nav [aria-current] { color: var(--accent); background: var(--panel); border-left: 3px solid; font-weight: 700 }
+main { overflow-wrap: anywhere; min-width: 0 }
+h1,h2,h3,h4 { line-height: 1.2; letter-spacing: -.04em; scroll-margin-top: 1em; margin: 1.9em 0 .65em; text-wrap: balance }
+h1 { margin-top: 0; font-size: clamp(2rem,4vw,3rem) }
+h2 { font-size: 1.65rem; border-top: 1px solid var(--rule); padding-top: 1em }
+main li+li { margin-top: .5em }
+main ul,main ol { padding-left: 1.5em }
+blockquote { border-left: 3px solid var(--accent); margin: 1em 0; padding-left: 1em; color: var(--muted) }
+img { max-width: 100%; height: auto }
+code,pre { font-family: inherit; font-variation-settings: "MONO" 1; background: var(--panel); border-radius: .24rem }
+code { padding: .1em .25em; font-size: .9em }
+pre,.table { max-width: 100%; overflow: auto; margin: 1.5em 0 }
+pre { padding: 1.1em; line-height: 1.5; tab-size: 4 }
+pre code { padding: 0 }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; line-height: 1.5; overflow-wrap: normal }
+td,th { text-align: left; vertical-align: top; border-bottom: 1px solid var(--rule); padding: .7em }
+th { background: var(--panel) }
+.source { margin-top: 4em; border-top: 1px solid var(--rule); padding-top: 1em; font-size: .9rem }
+@media (max-width: 1120px) {
+  .page { grid-template-columns: 215px minmax(0,1fr) }
+  .toc { grid-column: 2; position: static; max-height: none }
 }
-.menu, .toc { font-size: 0.9rem; }
-.menu summary { font-weight: 600; cursor: pointer; padding: 0.25rem 0; }
-.menu ul, .toc ul { list-style: none; margin: 0 0 1rem; padding: 0; }
-.menu li a, .toc li a { display: block; padding: 0.2rem 0; color: var(--muted); text-decoration: none; }
-.menu li a:hover, .toc li a:hover { color: var(--fg); text-decoration: underline; }
-.menu li a[aria-current] { color: var(--accent); font-weight: 600; }
-.toc { position: sticky; top: 1.5rem; align-self: start; max-height: calc(100vh - 3rem); overflow-y: auto; }
-.toc p { font-weight: 600; margin: 0 0 0.25rem; }
-main { min-width: 0; overflow-wrap: break-word; }
-h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 1rem; }
-h2 { font-size: 1.4rem; line-height: 1.3; margin: 2.5rem 0 0.75rem; }
-h3 { font-size: 1.1rem; margin: 2rem 0 0.5rem; }
-img { max-width: 100%; height: auto; }
-code { font: 0.875em/1.5 ui-monospace, "Cascadia Code", Consolas, monospace; }
-:not(pre) > code { background: var(--soft); padding: 0.1em 0.3em; border-radius: 4px; }
-pre {
-  background: var(--soft);
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  padding: 0.9rem 1rem;
-  overflow-x: auto;
-}
-.table { overflow-x: auto; margin: 1rem 0; }
-table { border-collapse: collapse; font-size: 0.9rem; min-width: 100%; }
-th, td { text-align: left; vertical-align: top; padding: 0.4rem 0.7rem; border-bottom: 1px solid var(--line); }
-th { white-space: nowrap; }
-td:first-child code { white-space: nowrap; }
-.source { margin-top: 3rem; font-size: 0.85rem; }
-@media (max-width: 72rem) {
-  .page { grid-template-columns: 14rem minmax(0, 1fr); }
-  .toc { display: none; }
-}
-@media (max-width: 48rem) {
-  .page { grid-template-columns: minmax(0, 1fr); gap: 1rem; padding: 1rem; }
-  .menu { order: 2; border-top: 1px solid var(--line); padding-top: 1rem; }
+@media (max-width: 800px) {
+  :root { font-size: 16px }
+  .page { display: flex; flex-direction: column; padding-top: 1.75rem; gap: 2rem }
+  main,nav { width: 100% }
+  nav { position: static; max-height: none; font-size: .95rem }
+  .menu { order: 2; border-top: 1px solid var(--rule) }
+  nav a,summary { min-height: 44px }
 }
