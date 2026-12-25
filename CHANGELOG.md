@@ -4,7 +4,7 @@ All notable changes to SwiftPeek are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [0.4.1] — unreleased
+## [0.4.1] — 2026-12-25
 
 Emoji, Chinese, Japanese and Korean, and a new look of the window. A screen without these characters is drawn as in
 0.4.0.
