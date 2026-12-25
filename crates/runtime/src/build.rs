@@ -24,7 +24,7 @@ use crate::style::{
     self, FontDesc, Scheme, StyleCtx, StyleIssue, native, number, system_color_for,
 };
 use crate::theme::{IOS18, Theme};
-use crate::tree::{Draw, Fill, NodeId, ShapeKind, SourceLoc, ViewNode, ViewTree, num};
+use crate::tree::{Draw, Fill, LinePattern, NodeId, ShapeKind, SourceLoc, ViewNode, ViewTree, num};
 
 /// The environment value of `imageScale(.large)`: measured symbols use the recorded large
 /// factor (`crates/symbols`, ADR-0019); unmeasured ones multiply their square by it (fitted
@@ -254,6 +254,7 @@ pub(crate) struct Env {
     pub(crate) on_material: bool,
     /// The colors of the two lines above, when not the text's.
     pub(crate) line_fills: [Option<Fill>; 2],
+    pub(crate) line_patterns: [LinePattern; 2],
     pub(crate) button_style: ButtonStyle,
     pub(crate) button_border: ButtonBorder,
     pub(crate) image_scale: f32,
@@ -347,6 +348,7 @@ impl Env {
             underline: false,
             strikethrough: false,
             line_fills: [None, None],
+            line_patterns: [LinePattern::Solid; 2],
             prominent_headers: false,
             bar_side: BarSide::Middle,
             on_material: false,
@@ -1593,11 +1595,13 @@ impl<'a> Builder<'a> {
             "underline" => {
                 e.underline = !matches!(first, Some(Value::Bool(false)));
                 e.line_fills[0] = n.arg("color").and_then(|c| self.fill_of(c, env));
+                e.line_patterns[0] = line_pattern(n.arg("pattern"));
                 true
             }
             "strikethrough" => {
                 e.strikethrough = !matches!(first, Some(Value::Bool(false)));
                 e.line_fills[1] = n.arg("color").and_then(|c| self.fill_of(c, env));
+                e.line_patterns[1] = line_pattern(n.arg("pattern"));
                 true
             }
             "foregroundStyle" | "foregroundColor" => {
@@ -3660,5 +3664,16 @@ pub(crate) fn struct_field<'a>(v: &'a Value, name: &str) -> Option<&'a Value> {
     match v {
         Value::Struct(s) => s.fields.get(s.ty.field_index(name)?),
         _ => None,
+    }
+}
+
+/// `underline(pattern: .dot)`.
+fn line_pattern(v: Option<&Value>) -> LinePattern {
+    match member_name(v).as_deref() {
+        Some("dot") => LinePattern::Dot,
+        Some("dash") => LinePattern::Dash,
+        Some("dashDot") => LinePattern::DashDot,
+        Some("dashDotDot") => LinePattern::DashDotDot,
+        _ => LinePattern::Solid,
     }
 }

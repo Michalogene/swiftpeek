@@ -1182,6 +1182,7 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
         underline: false,
         strikethrough: false,
         line_fills: [None, None],
+        line_patterns: Default::default(),
         runs: Vec::new(),
     };
     // Legend at the bottom.
@@ -1566,6 +1567,7 @@ fn legend(
             underline: false,
             strikethrough: false,
             line_fills: [None, None],
+            line_patterns: Default::default(),
             runs: Vec::new(),
         };
         let l = fit_text(text, &t, None, None, scale);

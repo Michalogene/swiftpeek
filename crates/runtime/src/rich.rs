@@ -32,6 +32,7 @@ impl Part {
             underline: self.env.underline,
             strikethrough: self.env.strikethrough,
             line_fills: self.env.line_fills.clone(),
+            line_patterns: self.env.line_patterns,
             background: self.background.clone(),
         }
     }
@@ -187,12 +188,13 @@ impl Builder<'_> {
             let Some(v) = attribute(field) else {
                 continue;
             };
-            let color = match &v {
-                Value::Native(style) => style.arg("color").cloned(),
+            let part = |name: &str| match &v {
+                Value::Native(style) => style.arg(name).cloned(),
                 _ => None,
             };
+            let named = ["color", "pattern"].map(|name| (Rc::from(name), part(name)));
             let mut args = vec![(Rc::from("_"), v)];
-            args.extend(color.map(|c| (Rc::from("color"), c)));
+            args.extend(named.into_iter().filter_map(|(l, v)| Some((l, v?))));
             let n = NativeValue {
                 ty: Rc::from("Text"),
                 member: Rc::from(modifier),
@@ -283,6 +285,7 @@ impl Builder<'_> {
                 underline: whole.underline,
                 strikethrough: whole.strikethrough,
                 line_fills: whole.line_fills.clone(),
+                line_patterns: whole.line_patterns,
                 runs: runs.clone(),
             }),
         );

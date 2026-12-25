@@ -1154,26 +1154,50 @@ impl Painter<'_> {
             return l.truncated;
         }
         let thickness = (t.font.size / 17.0).max(1.0 / self.scale);
-        for (on, fill, dy) in [
-            (t.underline, &t.line_fills[0], 2.0),
-            (t.strikethrough, &t.line_fills[1], -t.font.size * 0.3),
+        for (i, on, dy) in [
+            (0, t.underline, 2.0),
+            (1, t.strikethrough, -t.font.size * 0.3),
         ] {
             if !on {
                 continue;
             }
-            let paint = fill
+            let paint = t.line_fills[i]
                 .as_ref()
                 .map_or_else(|| paint.clone(), |c| paint_of(c, f));
             let mut y = f.y + l.first_baseline + dy;
             for (x, width) in &l.extents {
-                self.items.push(Item::Fill {
-                    shape: Shape::Rect(Rect::new(f.x + dx + x, y, *width, thickness)),
-                    paint: paint.clone(),
-                });
+                let line = Rect::new(f.x + dx + x, y, *width, thickness);
+                self.text_line(line, t.line_patterns[i], &paint);
                 y += l.line_pitch;
             }
         }
         l.truncated
+    }
+
+    /// An underline or a strikethrough: whole, or cut into dots and dashes.
+    fn text_line(&mut self, line: Rect, pattern: crate::tree::LinePattern, paint: &Paint) {
+        let end = line.x + line.width;
+        let mut mark = |x: f32, width: f32| {
+            self.items.push(Item::Fill {
+                shape: Shape::Rect(Rect::new(x, line.y, width, line.height)),
+                paint: paint.clone(),
+            });
+        };
+        if pattern.lengths().is_empty() {
+            return mark(line.x, line.width);
+        }
+        let mut x = line.x;
+        // A line of text is never that long; the bound keeps odd sizes harmless.
+        for (i, length) in pattern.lengths().iter().cycle().take(4096).enumerate() {
+            let length = length * line.height;
+            if x >= end || length <= 0.0 {
+                break;
+            }
+            if i % 2 == 0 {
+                mark(x, length.min(end - x));
+            }
+            x += length;
+        }
     }
 
     /// The underlines and strikethroughs of the parts of a paragraph drawn at `origin`.
@@ -1190,18 +1214,17 @@ impl Painter<'_> {
                 continue;
             };
             let thickness = (r.font.size / 17.0).max(1.0 / self.scale);
-            for (on, fill, dy) in [
-                (r.underline, &r.line_fills[0], 2.0),
-                (r.strikethrough, &r.line_fills[1], -r.font.size * 0.3),
+            for (i, on, dy) in [
+                (0, r.underline, 2.0),
+                (1, r.strikethrough, -r.font.size * 0.3),
             ] {
                 if on {
                     let y = origin.y + s.baseline + dy;
-                    self.items.push(Item::Fill {
-                        shape: Shape::Rect(Rect::new(origin.x + s.x, y, s.width, thickness)),
-                        paint: fill
-                            .as_ref()
-                            .map_or_else(|| paint.clone(), |c| paint_of(c, f)),
-                    });
+                    let paint = r.line_fills[i]
+                        .as_ref()
+                        .map_or_else(|| paint.clone(), |c| paint_of(c, f));
+                    let line = Rect::new(origin.x + s.x, y, s.width, thickness);
+                    self.text_line(line, r.line_patterns[i], &paint);
                 }
             }
         }

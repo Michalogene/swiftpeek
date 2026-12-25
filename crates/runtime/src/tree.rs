@@ -328,9 +328,40 @@ pub struct TextDraw {
     pub strikethrough: bool,
     /// `underline(color:)`, `strikethrough(color:)`: other colors than the text's.
     pub line_fills: [Option<Fill>; 2],
+    /// `underline(pattern:)`, `strikethrough(pattern:)`.
+    pub line_patterns: [LinePattern; 2],
     /// The parts with a style of their own (Markdown, `Text + Text`, `AttributedString`), from
     /// the start to the end of the string. Empty: the whole text has the style above.
     pub runs: Vec<TextRun>,
+}
+
+/// `Text.LineStyle.Pattern`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LinePattern {
+    /// One line.
+    #[default]
+    Solid,
+    /// `.dot`.
+    Dot,
+    /// `.dash`.
+    Dash,
+    /// `.dashDot`.
+    DashDot,
+    /// `.dashDotDot`.
+    DashDotDot,
+}
+
+impl LinePattern {
+    /// Lengths of its marks and gaps, alternately, in thicknesses of the line.
+    pub(crate) fn lengths(self) -> &'static [f32] {
+        match self {
+            Self::Solid => &[],
+            Self::Dot => &[3.0, 3.0],
+            Self::Dash => &[10.0, 5.0],
+            Self::DashDot => &[10.0, 3.0, 3.0, 3.0],
+            Self::DashDotDot => &[10.0, 3.0, 3.0, 3.0, 3.0, 3.0],
+        }
+    }
 }
 
 /// A part of a paragraph with its own style.
@@ -348,6 +379,8 @@ pub struct TextRun {
     pub strikethrough: bool,
     /// See [`TextDraw::line_fills`].
     pub line_fills: [Option<Fill>; 2],
+    /// `underline(pattern:)`, `strikethrough(pattern:)`.
+    pub line_patterns: [LinePattern; 2],
     /// `AttributedString.backgroundColor`.
     pub background: Option<Fill>,
 }

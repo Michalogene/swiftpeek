@@ -22,6 +22,7 @@ screens were written before the work (`fixtures/app-screens/`) and are now drawn
   `Gradient`.
 - `buttonBorderShape(.circle)` and `.roundedRectangle(radius:)`; `Tab` with a role or a `label:`; `TextField` with a prompt
   and an axis; `DatePicker` and `DisclosureGroup` with a `label:`; the `#URL` macro.
+- `underline(pattern:)` and `strikethrough(pattern:)`: dots and dashes.
 - Swift Charts: `RectangleMark` over a range of one axis, `clipShape` on a mark, gradients on `AreaMark`.
 - About ninety more SF Symbol names, and the seconds inside `gobackward.15` and `goforward.30`.
 - Language and Foundation: static members in `extension [Model]`, labels of tuples from their type, compact currencies
