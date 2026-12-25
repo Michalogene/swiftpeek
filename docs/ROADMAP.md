@@ -36,9 +36,10 @@ and the prompt of the next part.
 | 19b | Real code: interaction, first causes of the survey | v0.4 | ✅ done |
 | 20a | Check on code never seen | v0.4 | ✅ done |
 | 20b | Release v0.4 | v0.4 | ✅ done (published on GitHub) |
-| 21 | 0.4.1: the look of the window | v0.4 | ✅ done (not published: awaiting OK) |
-| 22 | 0.4.1: a device frame of real metal | v0.4 | ✅ done, approved (not published: awaiting OK) |
-| 23 | 0.4.1: emoji and CJK text, release preparation | v0.4 | ✅ done (not published: awaiting OK) |
+| 21 | 0.4.1: the look of the window | v0.4 | ✅ done (published on GitHub and Scoop) |
+| 22 | 0.4.1: a device frame of real metal | v0.4 | ✅ done (published on GitHub and Scoop) |
+| 23 | 0.4.1: emoji and CJK text, release preparation | v0.4 | ✅ done (published on GitHub and Scoop) |
+| 24 | 0.4.2: fewer errors and grey areas on modern screens | v0.4 | 🚧 in progress |
 
 ## v0.1 acceptance criteria (the target of stages 1–9)
 
@@ -514,3 +515,16 @@ The launch on X and Reddit sends people to the README, and code written by agent
 - Budgets met in release with and without these characters on screen: 20 MiB, 300 ms, 50 MiB, 0 % idle.
 - The survey of real code has no file in a worse class; every check of `docs/release.md` §1 is run or reported as not run.
 - Nothing is pushed, tagged or published before the maintainer's explicit OK, asked separately for each step.
+
+## Stage 24 — 0.4.2: fewer errors and grey areas on modern screens (v0.4)
+Pure SwiftUI only, as agents (Claude, Cursor, Codex) write it: no UIKit, `Map`, web view or external library.
+- The five to ten most frequent causes of errors and warnings in the surveyed code with the best ratio of impact to
+  complexity, basic Markdown in `Text` among them.
+- About fifteen realistic and varied app screens (`fixtures/app-screens/`), committed before any render or fix, then the
+  visible defects they show.
+- The same measures before (0.4.1) and after, on the survey, the earlier agent screens and the new ones.
+
+**Done when**
+- Tests pass; no surveyed file is in a worse class without an explanation; every new screen is read by eye before and after.
+- Budgets met in release: 20 MiB, 300 ms, 50 MiB, 0 % idle.
+- Nothing is pushed, tagged or published.
