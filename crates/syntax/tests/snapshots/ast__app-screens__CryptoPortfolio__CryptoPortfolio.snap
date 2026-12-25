@@ -1,0 +1,397 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import Charts @1:1)
+(import SwiftUI @2:1)
+(struct PricePoint @4:1
+  (: Identifiable)
+  (let @5:5 date : Date)
+  (let @6:5 price : Double)
+  (var @7:5 id : Date (get date)))
+(struct Coin @10:1
+  (: Identifiable)
+  (let @11:5 id : String)
+  (let @12:5 name : String)
+  (let @13:5 symbol : String)
+  (let @14:5 color : Color)
+  (let @15:5 holdings : Double)
+  (let @16:5 history : [Double])
+  (var @18:5 price : Double (get (?? (. history last) 0)))
+  (var @19:5 change : Double (get (/ (- price (subscript history 0)) (subscript history 0))))
+  (var @20:5 value : Double (get (* holdings price))))
+(enum TimeRange @23:1
+  (: String CaseIterable)
+  (case @24:5 (day = "1D") (week = "1W") (month = "1M") (year = "1Y") (all = "All")))
+(struct CryptoPortfolioView @27:1
+  (: View)
+  (var @28:5 @State private range : TimeRange = .week)
+  (var @29:5 @State private selectedDate : Date?)
+  (let @31:5 private coins : [Coin] =
+    (array
+      (call Coin
+        (id: "btc")
+        (name: "Bitcoin")
+        (symbol: "bitcoinsign")
+        (color: .orange)
+        (holdings: 0.42)
+        (history: (array 61_200 61_900 60_400 62_800 63_500 63_100 64_870)))
+      (call Coin
+        (id: "eth")
+        (name: "Ethereum")
+        (symbol: "diamond.fill")
+        (color: .indigo)
+        (holdings: 3.8)
+        (history: (array 3_310 3_290 3_350 3_240 3_180 3_205 3_122)))
+      (call Coin
+        (id: "sol")
+        (name: "Solana")
+        (symbol: "sun.horizon.fill")
+        (color: .purple)
+        (holdings: 25)
+        (history: (array 138 142 149 151 147 158 163.4)))))
+  (var @37:5 private total : Double
+    (get (call (. coins reduce) 0 (trailing (closure (+ $0 (. $1 value)))))))
+  (var @39:5 private points : [PricePoint]
+    (get
+      (let @40:9 start = (call Date (timeIntervalSinceReferenceDate: 770_000_000)))
+      (return
+        (call
+          (. (..< 0 60) map)
+          (trailing
+            (closure
+              (params (i))
+              (let @42:13 t = (call Double i))
+              (let @43:13 price =
+                (+ (+ (+ 38_000 (* 90 t)) (* 1_800 (call sin (/ t 6)))) (* 700 (call cos (/ t 2.3)))))
+              (return
+                (call PricePoint (date: (call (. start addingTimeInterval) (* (* t 3_600) 3))) (price: price)))))))))
+  (var @48:5 body : some View
+    (get
+      (call
+        (.
+          (call NavigationStack
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call ScrollView
+                              (trailing
+                                (closure
+                                  (call
+                                    (.
+                                      (call VStack
+                                        (alignment: .leading)
+                                        (spacing: 24)
+                                        (trailing (closure summary chart rangePicker holdings)))
+                                      padding)
+                                    .horizontal
+                                    20))))
+                            navigationTitle)
+                          "Portfolio")
+                        navigationBarTitleDisplayMode)
+                      .inline)
+                    background)
+                  .black))))
+          preferredColorScheme)
+        .dark)))
+  (var @66:5 private summary : some View
+    (get
+      (call VStack
+        (alignment: .leading)
+        (spacing: 6)
+        (trailing
+          (closure
+            (call (. (call (. (call Text "Total balance") font) .subheadline) foregroundStyle) .secondary)
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call Text total
+                          (format: (call (. (call .currency (code: "USD")) precision) (call .fractionLength 2))))
+                        font)
+                      (call .system (size: 40) (weight: .bold) (design: .rounded)))
+                    minimumScaleFactor)
+                  0.6)
+                lineLimit)
+              1)
+            (call
+              (.
+                (call
+                  (.
+                    (call HStack
+                      (spacing: 6)
+                      (trailing
+                        (closure
+                          (call Image (systemName: "arrow.up.right"))
+                          (call Text 0.0482
+                            (format:
+                              (call (. (call (. .percent precision) (call .fractionLength 2)) sign) (strategy: (call .always)))))
+                          (call Text (str "(" (\ (call (. 1_842.17 formatted) (call .currency (code: "USD")))) ")"))
+                          (call (. (call Text "this week") foregroundStyle) .secondary))))
+                    font)
+                  (call (. .subheadline weight) .medium))
+                foregroundStyle)
+              .green))))))
+  (var @84:5 private chart : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call Chart
+                            (trailing
+                              (closure
+                                (call ForEach points
+                                  (trailing
+                                    (closure
+                                      (params (point))
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call AreaMark
+                                                (x: (call .value "Date" (. point date)))
+                                                (yStart: (call .value "Min" 36_000))
+                                                (yEnd: (call .value "Price" (. point price))))
+                                              foregroundStyle)
+                                            (call .linearGradient
+                                              (colors: (array (call (. .green opacity) 0.4) .clear))
+                                              (startPoint: .top)
+                                              (endPoint: .bottom)))
+                                          interpolationMethod)
+                                        .catmullRom)
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call LineMark (x: (call .value "Date" (. point date))) (y: (call .value "Price" (. point price))))
+                                                  foregroundStyle)
+                                                .green)
+                                              lineStyle)
+                                            (call StrokeStyle (lineWidth: 2.5) (lineCap: .round)))
+                                          interpolationMethod)
+                                        .catmullRom))))
+                                (if @97:13
+                                  (cond (let? last = (. points last)))
+                                  (then
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call
+                                              (.
+                                                (call PointMark (x: (call .value "Date" (. last date))) (y: (call .value "Price" (. last price))))
+                                                foregroundStyle)
+                                              .green)
+                                            symbolSize)
+                                          80)
+                                        annotation)
+                                      (position: .topLeading)
+                                      (spacing: 6)
+                                      (trailing
+                                        (closure
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call
+                                                    (.
+                                                      (call Text (. last price) (format: (call (. (call .currency (code: "USD")) notation) .compactName)))
+                                                      font)
+                                                    (call (. .caption bold)))
+                                                  padding)
+                                                6)
+                                              background)
+                                            (call (. .green opacity) 0.2)
+                                            (in: (call .rect (cornerRadius: 6))))))))))))
+                          chartYScale)
+                        (domain: (... 36_000 46_000)))
+                      chartXAxis)
+                    .hidden)
+                  chartYAxis)
+                (trailing
+                  (closure
+                    (call AxisMarks
+                      (position: .trailing)
+                      (values: (call .automatic (desiredCount: 4)))
+                      (trailing
+                        (closure
+                          (params (_))
+                          (call AxisGridLine (stroke: (call StrokeStyle (lineWidth: 0.5) (dash: (array 3)))))
+                          (call AxisValueLabel (format: (call (. (call .currency (code: "USD")) notation) .compactName)))))))))
+              chartXSelection)
+            (value: $selectedDate))
+          frame)
+        (height: 220))))
+  (var @121:5 private rangePicker : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call HStack
+                (trailing
+                  (closure
+                    (call ForEach
+                      (. TimeRange allCases)
+                      (id: \.self)
+                      (trailing
+                        (closure
+                          (params (item))
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call (. (call Text (. item rawValue)) font) (call (. .footnote weight) .semibold))
+                                                  foregroundStyle)
+                                                (?: (== item range) .black .secondary))
+                                              padding)
+                                            .vertical
+                                            8)
+                                          frame)
+                                        (maxWidth: .infinity))
+                                      background)
+                                    (?: (== item range) .green .clear)
+                                    (in: .capsule))
+                                  contentShape)
+                                .capsule)
+                              onTapGesture)
+                            (trailing (closure (call withAnimation (trailing (closure (= range item)))))))))))))
+              padding)
+            4)
+          background)
+        (call (. .white opacity) 0.08)
+        (in: .capsule))))
+  (var @138:5 private holdings : some View
+    (get
+      (call VStack
+        (alignment: .leading)
+        (spacing: 16)
+        (trailing
+          (closure
+            (call (. (call Text "Holdings") font) (call (. .title3 bold)))
+            (call ForEach coins
+              (trailing
+                (closure
+                  (params (coin))
+                  (call HStack
+                    (spacing: 12)
+                    (trailing
+                      (closure
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (. (call (. (call Image (systemName: (. coin symbol))) font) .headline) foregroundStyle)
+                                  .white)
+                                frame)
+                              (width: 42)
+                              (height: 42))
+                            background)
+                          (. (. coin color) gradient)
+                          (in: .circle))
+                        (call VStack
+                          (alignment: .leading)
+                          (spacing: 2)
+                          (trailing
+                            (closure
+                              (call (. (call Text (. coin name)) font) .headline)
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call Text
+                                        (str (\ (call (. (. coin holdings) formatted))) " " (\ (call (. (. coin id) uppercased)))))
+                                      font)
+                                    .caption)
+                                  foregroundStyle)
+                                .secondary))))
+                        (call Spacer)
+                        (call
+                          (.
+                            (call
+                              (. (call Sparkline (values: (. coin history))) stroke)
+                              (?: (>= (. coin change) 0) .green .red)
+                              (style: (call StrokeStyle (lineWidth: 1.5) (lineJoin: .round))))
+                            frame)
+                          (width: 60)
+                          (height: 26))
+                        (call
+                          (.
+                            (call VStack
+                              (alignment: .trailing)
+                              (spacing: 2)
+                              (trailing
+                                (closure
+                                  (call
+                                    (.
+                                      (call Text
+                                        (. coin value)
+                                        (format: (call (. (call .currency (code: "USD")) precision) (call .fractionLength 0))))
+                                      font)
+                                    .headline)
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call Text
+                                            (. coin change)
+                                            (format:
+                                              (call (. (call (. .percent precision) (call .fractionLength 1)) sign) (strategy: (call .always)))))
+                                          font)
+                                        .caption)
+                                      foregroundStyle)
+                                    (?: (>= (. coin change) 0) .green .red)))))
+                            frame)
+                          (width: 84)
+                          (alignment: .trailing))))))))))))))
+(struct Sparkline @171:1
+  (: Shape)
+  (var @172:5 values : [Double])
+  (func path @174:5
+    (params (in rect : CGRect))
+    ->
+    Path
+    (body
+      (guard @175:9
+        (cond (let? low = (call (. values min))) (let? high = (call (. values max))) (> high low))
+        (else (return (call Path))))
+      (return
+        (call Path
+          (trailing
+            (closure
+              (params (path))
+              (for @177:13
+                (tuple index value)
+                (in (call (. values enumerated)))
+                (do
+                  (let @178:17 point =
+                    (call CGPoint
+                      (x:
+                        (+ (. rect minX) (/ (* (. rect width) (call CGFloat index)) (call CGFloat (- (. values count) 1)))))
+                      (y: (- (. rect maxY) (* (. rect height) (call CGFloat (/ (- value low) (- high low))))))))
+                  (?: (== index 0) (call (. path move) (to: point)) (call (. path addLine) (to: point))))))))))))
+(#Preview (trailing (closure (call CryptoPortfolioView))))

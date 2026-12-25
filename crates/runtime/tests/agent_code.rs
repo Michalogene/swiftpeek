@@ -44,12 +44,20 @@ fn held_out_screens_render_with_known_diagnostics() {
     insta::assert_snapshot!(report("held-out"));
 }
 
+#[test]
+fn app_screens_render_with_known_diagnostics() {
+    insta::assert_snapshot!(report("app-screens"));
+}
+
 /// What the screens of `fixtures` report.
 fn report(fixtures: &'static str) -> String {
     swiftpeek_interp::on_large_stack(move || {
         let mut report = String::new();
         let screens = screens(fixtures);
-        assert_eq!(screens.len(), 12);
+        assert_eq!(
+            screens.len(),
+            if fixtures == "app-screens" { 15 } else { 12 }
+        );
         for (name, index) in &screens {
             let file = format!("{name}.swift");
             let assets = Assets::scan(index.root());

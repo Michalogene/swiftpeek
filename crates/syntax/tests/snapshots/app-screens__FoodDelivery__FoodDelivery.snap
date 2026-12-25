@@ -1,0 +1,14 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 8878  lines: 227
+nodes: 3266 (2172 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  struct Restaurant
+    15  struct FoodCategory
+    21  struct FoodDeliveryView
+   181  struct RestaurantCard
+   225  #Preview
+diagnostics: none

@@ -784,6 +784,23 @@ impl Program {
     }
 }
 
+/// The element of the arrays an extension is about: `extension [Mail]`,
+/// `extension Array where Element == Mail`.
+fn array_element(written: &str, t: &ast::TypeDecl) -> Option<String> {
+    if let Some(inner) = written.strip_prefix('[').and_then(|w| w.strip_suffix(']')) {
+        return (!inner.contains([':', '['])).then(|| inner.trim().to_owned());
+    }
+    if written != "Array" {
+        return None;
+    }
+    t.requirements.iter().find_map(|r| match &r.kind {
+        ast::RequirementKind::SameType(ty) if r.subject.last_name() == Some("Element") => {
+            ty.dotted_name()
+        }
+        _ => None,
+    })
+}
+
 /// The interpreter prelude: several files, so that they are parsed in parallel.
 const PRELUDE: [(&str, &str); 21] = [
     ("<prelude>/coredata", include_str!("prelude/coredata.swift")),
@@ -1173,6 +1190,9 @@ impl Build {
 
     fn extension(&mut self, file: FileId, decl: &Decl, t: &ast::TypeDecl) {
         let written = crate::eval::strip_module(t.name.name.as_str());
+        // `extension [Mail]`, `extension Array where Element == Mail`.
+        let element = array_element(written, t);
+        let written = if element.is_some() { "Array" } else { written };
         // `extension NSNotification.Name`: an alias stands for the type it names.
         let target = match written.split_once('.') {
             Some((head, rest)) => self.alias_target(head).map(|t| format!("{t}.{rest}")),
@@ -1220,7 +1240,21 @@ impl Build {
                 }
             }
         }
-        self.members(file, &target, &t.members, is_protocol, false);
+        let Some(element) = element else {
+            self.members(file, &target, &t.members, is_protocol, false);
+            return;
+        };
+        // `static var samples` of `[Mail]` and of `[User]` are not the same.
+        let arrays: Str = Rc::from(format!("[{element}]"));
+        for m in &t.members {
+            let of_type = m.has_modifier("static") || m.has_modifier("class");
+            if of_type {
+                (self.types.entry(Rc::clone(&arrays)))
+                    .or_insert_with(|| TypeBuilder::new(file, decl.span));
+            }
+            let owner = if of_type { &arrays } else { &target };
+            self.member(file, owner, m, false, false);
+        }
     }
 
     /// The type the alias `name` stands for, unless a type has that name.

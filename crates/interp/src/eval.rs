@@ -13,6 +13,32 @@ use crate::interp::{Ctx, Flow, Interp, R};
 use crate::program::TypeDef;
 use crate::value::{ClosureFn, Func, KeyPathValue, List, PathComp, RangeValue, TypeRef, Value};
 
+/// `LocalizedStringKey`, `LocalizedStringResource`.
+pub(crate) fn is_localized(ty: &Ty) -> bool {
+    matches!(
+        ty.unwrap_optional().name(),
+        Some("LocalizedStringKey" | "LocalizedStringResource")
+    )
+}
+
+/// Whether the text of a view written `e` is a localized one: a string literal, `.init(title)`,
+/// or a choice between two of them. A `String` variable is shown as it is.
+pub(crate) fn is_localized_text(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Str(_) => true,
+        ExprKind::Tuple(elems) => {
+            matches!(&elems[..], [TupleElem { label: None, value }] if is_localized_text(value))
+        }
+        ExprKind::Ternary {
+            then, otherwise, ..
+        } => is_localized_text(then) && is_localized_text(otherwise),
+        ExprKind::Call(c) => {
+            matches!(&c.callee.kind, ExprKind::ImplicitMember(name) if name.as_str() == "init")
+        }
+        _ => false,
+    }
+}
+
 /// `true` for expressions that are links of a postfix chain (`a?.b(c)[d]!`).
 fn is_chain(kind: &ExprKind) -> bool {
     matches!(
@@ -217,7 +243,7 @@ impl Interp {
             ExprKind::Float(text) => Ok(Value::Double(parse_float(text).unwrap_or(f64::NAN))),
             ExprKind::Bool(b) => Ok(Value::Bool(*b)),
             ExprKind::Nil => Ok(Value::Nil),
-            ExprKind::Str(lit) => self.eval_string(lit, span, ctx),
+            ExprKind::Str(lit) => self.eval_string(lit, span, ctx, exp.is_some_and(is_localized)),
             ExprKind::Regex(source) => self.regex_literal(source, span, ctx),
             // Objective-C selectors name a method; nothing calls it here.
             ExprKind::MagicLiteral(name) if name.starts_with("#selector") => {
@@ -237,9 +263,12 @@ impl Interp {
                 };
                 let mut out = Vec::with_capacity(elems.len());
                 for (i, el) in elems.iter().enumerate() {
-                    let et = tys.and_then(|t| t.get(i)).map(|(_, t)| t);
-                    let v = self.eval(&el.value, ctx, et)?;
-                    out.push((el.label.as_ref().map(|l| Rc::from(l.as_str())), v));
+                    let expected = tys.and_then(|t| t.get(i));
+                    let v = self.eval(&el.value, ctx, expected.map(|(_, t)| t))?;
+                    // `(symbol, color)` returned as `(symbol: String, color: Color)`.
+                    let label = (el.label.as_ref().map(|l| l.as_str()))
+                        .or_else(|| expected.and_then(|(l, _)| l.as_deref()));
+                    out.push((label.map(Rc::from), v));
                 }
                 Ok(if out.is_empty() {
                     Value::Void
@@ -448,51 +477,134 @@ impl Interp {
         }
     }
 
-    fn eval_string(&mut self, lit: &ast::StringLit, span: Span, ctx: &Ctx) -> R<Value> {
+    /// A string literal. A `localized` one (`LocalizedStringKey`) is read as Markdown, writes its
+    /// numbers for the reader (`12,345`) and keeps the texts it holds (`\(Text("4").bold())`).
+    fn eval_string(
+        &mut self,
+        lit: &ast::StringLit,
+        span: Span,
+        ctx: &Ctx,
+        localized: bool,
+    ) -> R<Value> {
+        let mut values: Vec<String> = Vec::new();
         let mut out = String::new();
         for seg in &lit.segments {
             match seg {
                 StringSegment::Text(t) => out.push_str(t),
+                StringSegment::Interpolation(args) if localized => {
+                    let mut value = String::new();
+                    if !self.localized_value(args, span, ctx, &mut value)? {
+                        self.interpolate(args, span, ctx, &mut value)?;
+                    }
+                    self.check_str(out.len() + value.len(), ctx.file, span)?;
+                    match crate::markdown::value_mark(values.len()) {
+                        Some(mark) => {
+                            out.push(mark);
+                            values.push(value);
+                        }
+                        None => out.push_str(&value),
+                    }
+                }
                 StringSegment::Interpolation(args) => {
-                    let Some(first) = args.first() else {
-                        continue;
-                    };
-                    let v = self.eval(&first.value, ctx, None)?;
-                    if v.is_opaque() {
-                        // The rest of the text is still worth showing.
-                        out.push_str(crate::describe::UNKNOWN_TEXT);
-                        continue;
-                    }
-                    if let Some(c) = self.inline_image(&v) {
-                        out.push(c);
-                        continue;
-                    }
-                    let spec = args
-                        .iter()
-                        .skip(1)
-                        .find(|a| a.label.as_ref().is_some_and(|l| l.name == "specifier"));
-                    if let Some(spec) = spec {
-                        let fmt = self.eval(&spec.value, ctx, None)?;
-                        let fmt = match &fmt {
-                            Value::Str(s) => s.to_string(),
-                            _ => "%@".to_owned(),
-                        };
-                        out.push_str(&crate::format::sprintf(&fmt, &[v]));
-                    } else if let Some(fmt) = args
-                        .iter()
-                        .skip(1)
-                        .find(|a| a.label.as_ref().is_some_and(|l| l.name == "format"))
-                    {
-                        let style = self.eval(&fmt.value, ctx, Some(&Ty::named("FormatStyle")))?;
-                        out.push_str(&self.format_with_style(&v, &style));
-                    } else {
-                        out.push_str(&self.describe(&v, ctx, span)?);
-                    }
+                    self.interpolate(args, span, ctx, &mut out)?;
                     self.check_str(out.len(), ctx.file, span)?;
                 }
             }
         }
+        if localized {
+            out = crate::markdown::localized(&out, &values);
+            self.check_str(out.len(), ctx.file, span)?;
+        }
         Ok(Value::str(&out))
+    }
+
+    /// An interpolation of a localized text that is not written as in a `String`: numbers, and
+    /// what a `Text` shows by itself. `false`: it is written the same.
+    fn localized_value(
+        &mut self,
+        args: &[ast::Arg],
+        span: Span,
+        ctx: &Ctx,
+        out: &mut String,
+    ) -> R<bool> {
+        let label = |i: usize| {
+            args.get(i)
+                .and_then(|a| a.label.as_ref())
+                .map(|l| l.name.as_str())
+        };
+        // `\(date, style: .relative)`, `\(timerInterval: start...end)`: `Text` has the same.
+        if label(0) == Some("timerInterval") || label(1) == Some("style") {
+            let args = args.iter().map(crate::call::CallArg::expr).collect();
+            let text = self.native_call("Text", "init", None, args, span, ctx, None)?;
+            match self.inline_text(&text) {
+                Some(c) => out.push(c),
+                None => out.push_str(crate::describe::UNKNOWN_TEXT),
+            }
+            return Ok(true);
+        }
+        if args.len() != 1 {
+            return Ok(false);
+        }
+        let Some(first) = args.first() else {
+            return Ok(false);
+        };
+        let v = self.eval(&first.value, ctx, None)?;
+        if let Some(c) = self.inline_image(&v).or_else(|| self.inline_text(&v)) {
+            out.push(c);
+            return Ok(true);
+        }
+        match &v {
+            Value::Opaque(_) => out.push_str(crate::describe::UNKNOWN_TEXT),
+            Value::Int(_) => {
+                out.push_str(&crate::foundation::format_number_default(self.locale(), &v))
+            }
+            // `%lf`.
+            Value::Double(d) => {
+                let d = crate::foundation::decimal(*d, 6, 6, true);
+                out.push_str(&self.locale().number(&d));
+            }
+            _ => out.push_str(&self.describe(&v, ctx, span)?),
+        }
+        Ok(true)
+    }
+
+    /// An interpolation of a string literal.
+    fn interpolate(&mut self, args: &[ast::Arg], span: Span, ctx: &Ctx, out: &mut String) -> R<()> {
+        let Some(first) = args.first() else {
+            return Ok(());
+        };
+        let v = self.eval(&first.value, ctx, None)?;
+        if v.is_opaque() {
+            // The rest of the text is still worth showing.
+            out.push_str(crate::describe::UNKNOWN_TEXT);
+            return Ok(());
+        }
+        if let Some(c) = self.inline_image(&v) {
+            out.push(c);
+            return Ok(());
+        }
+        let spec = args
+            .iter()
+            .skip(1)
+            .find(|a| a.label.as_ref().is_some_and(|l| l.name == "specifier"));
+        if let Some(spec) = spec {
+            let fmt = self.eval(&spec.value, ctx, None)?;
+            let fmt = match &fmt {
+                Value::Str(s) => s.to_string(),
+                _ => "%@".to_owned(),
+            };
+            out.push_str(&crate::format::sprintf(&fmt, &[v]));
+        } else if let Some(fmt) = args
+            .iter()
+            .skip(1)
+            .find(|a| a.label.as_ref().is_some_and(|l| l.name == "format"))
+        {
+            let style = self.eval(&fmt.value, ctx, Some(&Ty::named("FormatStyle")))?;
+            out.push_str(&self.format_with_style(&v, &style));
+        } else {
+            out.push_str(&self.describe(&v, ctx, span)?);
+        }
+        Ok(())
     }
 
     /// The textual description of `v`, honouring a user `description` property.
@@ -709,6 +821,15 @@ impl Interp {
             }
             "Preview" => Ok(Value::Void),
             "warning" | "error" => Ok(Value::Void),
+            // Foundation's checked literal: the URL itself, not an optional.
+            "URL" => {
+                let Some(arg) = m.args.first() else {
+                    return Ok(Value::Nil);
+                };
+                let text = self.eval(&arg.value, ctx, Some(&Ty::named("String")))?;
+                let args = vec![crate::call::CallArg::labeled("string", text, span)];
+                self.construct_named_system("URL", args, span, ctx)
+            }
             "Predicate" | "Expression" => {
                 let Some(body) = m.trailing.first() else {
                     return Ok(Value::Nil);
@@ -828,7 +949,13 @@ impl Interp {
                     Value::Enum(e) => self.type_matches(&e.ty, name, ctx),
                     Value::Native(n) => &*n.ty == name || self.api.conforms_to(&n.ty, name),
                     Value::Binding(_) => name == "Binding",
-                    Value::Func(_) => false,
+                    Value::Range(r) => match (&r.lower, &r.upper) {
+                        (Some(_), None) => name == "PartialRangeFrom",
+                        (None, _) if r.closed => name == "PartialRangeThrough",
+                        (None, _) => name == "PartialRangeUpTo",
+                        _ if r.closed => name == "ClosedRange",
+                        _ => name == "Range",
+                    },
                     _ => false,
                 }
             }
@@ -1320,8 +1447,20 @@ impl Interp {
     }
 
     fn implicit_in(&mut self, ty: &Ty, name: &str, span: Span, ctx: &Ctx) -> R<Option<Value>> {
-        let Ty::Named { name: written, .. } = ty else {
-            return Ok(None);
+        let written = match ty {
+            Ty::Named { name, .. } => name,
+            // `let mails: [Mail] = .samples`.
+            Ty::Array(_) => {
+                let of_elements = self.prog.types.get(ty.to_string().as_str()).cloned();
+                let of_all = self.prog.types.get("Array").cloned();
+                for def in of_elements.into_iter().chain(of_all) {
+                    if let Some(v) = self.user_static(&def, name, span, ctx)? {
+                        return Ok(Some(v));
+                    }
+                }
+                return Ok(None);
+            }
+            _ => return Ok(None),
         };
         let tn = strip_module(written);
         // `SwiftUI.Font` is never the project's own nested `Font`.

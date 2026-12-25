@@ -1,0 +1,16 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 7130  lines: 176
+nodes: 2395 (1583 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  struct Mail
+    15  enum MailLabel
+    27  enum MailFilter
+    34  struct MailInboxView
+   114  struct MailRow
+   163  extension [Mail]
+   174  #Preview
+diagnostics: none

@@ -15,15 +15,16 @@ use swiftpeek_render::Color;
 use swiftpeek_text::{SF_LINE_HEIGHT, TextStyle};
 
 use crate::build::{
-    Builder, ButtonStyle, Env, LabelStyle, PickerStyle, ProgressStyle, ToggleStyle, is_function,
-    member_name, quote, text_content, text_of_value,
+    Builder, ButtonBorder, ButtonStyle, Env, LabelStyle, PickerStyle, ProgressStyle, ToggleStyle,
+    is_function, member_name, quote,
 };
 use crate::interact::{Action, Field};
+use crate::rich::{text_content, text_of_value};
 use crate::style::{self, FontBase, FontDesc, Scheme, native, number};
 use crate::tree::{Draw, Fill, NodeId, ShapeKind, ViewNode, num};
 
 /// A `Double` from a number value.
-fn f64_of(v: &Value) -> Option<f64> {
+pub(crate) fn f64_of(v: &Value) -> Option<f64> {
     match v {
         Value::Int(i) => Some(*i as f64),
         Value::Double(d) if d.is_finite() => Some(*d),
@@ -32,7 +33,7 @@ fn f64_of(v: &Value) -> Option<f64> {
 }
 
 /// Bounds of a range value (`12...28`), default `0...1`.
-fn bounds(v: Option<&Value>) -> (f64, f64) {
+pub(crate) fn bounds(v: Option<&Value>) -> (f64, f64) {
     match v {
         Some(Value::Range(r)) => {
             let lo = r.lower.as_ref().and_then(f64_of).unwrap_or(0.0);
@@ -51,6 +52,22 @@ fn fraction(value: f64, lo: f64, hi: f64) -> f32 {
         f
     } else {
         0.0
+    }
+}
+
+/// The background of a bordered button: `.buttonBorderShape`, else what the system draws.
+fn border_shape(border: ButtonBorder, capsule: bool, radius: Option<f32>) -> ShapeKind {
+    match border {
+        ButtonBorder::Capsule | ButtonBorder::Circle => ShapeKind::Capsule,
+        ButtonBorder::Automatic if capsule => ShapeKind::Capsule,
+        ButtonBorder::Automatic => ShapeKind::RoundedRect {
+            radius: radius.unwrap_or(8.0),
+            continuous: true,
+        },
+        ButtonBorder::Rounded(own) => ShapeKind::RoundedRect {
+            radius: own.or(radius).unwrap_or(8.0),
+            continuous: true,
+        },
     }
 }
 
@@ -236,15 +253,21 @@ impl Builder<'_> {
                     None => env.color(m.bordered_fill),
                 }),
             };
-            let shape = if env.capsule_buttons || m.capsule {
-                ShapeKind::Capsule
-            } else {
-                ShapeKind::RoundedRect {
-                    radius: m.radius.get(size).copied().unwrap_or(8.0),
-                    continuous: true,
+            let mut insets = m.insets.get(size).copied().unwrap_or_default();
+            let shape = match env.button_border {
+                ButtonBorder::Circle => {
+                    // As wide as it is high around a symbol.
+                    if let Some(side) = self.symbol_side(root) {
+                        root = self.sized(root, Some(side), Some(side));
+                        insets.leading = insets.top;
+                        insets.trailing = insets.bottom;
+                        ShapeKind::Circle
+                    } else {
+                        ShapeKind::Capsule
+                    }
                 }
+                border => border_shape(border, m.capsule, m.radius.get(size).copied()),
             };
-            let insets = m.insets.get(size).copied().unwrap_or_default();
             let padded = self.padded(root, insets);
             root = self.behind(padded, shape, fill, "ButtonBackground");
         } else if matches!(style, ButtonStyle::Glass | ButtonStyle::GlassProminent) {
@@ -423,14 +446,7 @@ impl Builder<'_> {
             let padded = self.padded(label, if bar { BAR_TOGGLE } else { insets });
             let radius = m.radius.get(size).copied().unwrap_or(8.0);
             let radius = if bar { 4.0 } else { radius };
-            let shape = if env.capsule_buttons || m.capsule {
-                ShapeKind::Capsule
-            } else {
-                ShapeKind::RoundedRect {
-                    radius,
-                    continuous: true,
-                }
-            };
+            let shape = border_shape(env.button_border, m.capsule, Some(radius));
             if on {
                 let fill = if full {
                     tint
@@ -446,7 +462,10 @@ impl Builder<'_> {
             // iOS 26: in a list row the toggle is as high as its label, the switch centred
             // on it (a 20.33 pt frame around a 28 pt switch in the iOS 26.2 Simulator).
             let overflow = env.in_list && self.theme.control.list_row_compact && !row.is_empty();
-            row.push(self.spacer(p));
+            // Without its label, the control is only as wide as the switch.
+            if !env.labels_hidden {
+                row.push(self.spacer(p));
+            }
             let tint = env.tint.unwrap_or_else(|| env.color("green"));
             let off = env.color("secondarySystemFill");
             let switch = self.fixed_leaf(
@@ -742,7 +761,11 @@ impl Builder<'_> {
         };
         let focused = binding.is_some() && self.field_focused(p, env);
         let multiline = member_name(n.arg("axis")).as_deref() == Some("vertical");
-        let placeholder = Fill::Color(env.color("placeholderText"));
+        let placeholder = n
+            .arg("prompt")
+            .cloned()
+            .and_then(|p| self.prompt_fill(p, env))
+            .unwrap_or_else(|| Fill::Color(env.color("placeholderText")));
         // Out of the focus, a line too long for its field is cut short.
         let mut line = env.clone();
         if !multiline && !focused {
@@ -1515,6 +1538,7 @@ impl Builder<'_> {
                     tint,
                     track: tint.with_opacity(0.3),
                     width: c.gauge_line,
+                    open: env.gauge_open,
                 },
             );
             let mut kids = vec![ring];
@@ -1527,14 +1551,19 @@ impl Builder<'_> {
                 };
                 kids.extend(self.build_arg(&cv, &e, &format!("{p}/current")));
             }
-            self.container(
+            let ring = self.container(
                 &format!("{p}/stack"),
                 "ZStack",
                 Kind::ZStack {
                     alignment: Alignment::CENTER,
                 },
                 kids,
-            )
+            );
+            if env.gauge_open {
+                self.gauge_labels(ring, n, env, p)
+            } else {
+                ring
+            }
         } else {
             let bar = self.bar_leaf(
                 &format!("{p}/bar"),
@@ -1573,6 +1602,63 @@ impl Builder<'_> {
         node.children.push(content);
         node.props.push(("value".to_owned(), num(f)));
         self.push(node)
+    }
+
+    /// The color of a prompt that has its own: `Text("Name").foregroundStyle(.white)`.
+    fn prompt_fill(&mut self, prompt: Value, env: &Env) -> Option<Fill> {
+        let mut cur = prompt;
+        for _ in 0..32 {
+            let Value::Native(n) = &cur else { return None };
+            if matches!(&*n.member, "foregroundStyle" | "foregroundColor") {
+                let (_, style) = n.args.first()?;
+                return self.fill_of(&style.clone(), env);
+            }
+            let next = n.recv.clone()?;
+            cur = next;
+        }
+        None
+    }
+
+    /// What an open ring has in its opening: its bounds, or its label.
+    fn gauge_labels(&mut self, ring: NodeId, n: &NativeValue, env: &Env, p: &str) -> NodeId {
+        let mut e = env.clone();
+        e.font = FontDesc {
+            base: Some(FontBase::Size(11.0)),
+            weight: Some(500.0),
+            ..FontDesc::default()
+        };
+        e.line_limit = Some(1);
+        let mut row = Vec::new();
+        for (key, name) in [("minimumValueLabel", "min"), ("maximumValueLabel", "max")] {
+            if let Some(v) = n.arg(key).cloned() {
+                row.extend(self.build_arg(&v, &e, &format!("{p}/{name}")));
+            }
+        }
+        if row.is_empty()
+            && let Some(l) = n.arg("label").cloned()
+        {
+            row.extend(self.build_arg(&l, &e, &format!("{p}/label")));
+        }
+        if row.is_empty() {
+            return ring;
+        }
+        let row = self.hstack(&format!("{p}/bounds"), row, Some(6.0), VAlign::Center);
+        self.overlaid(ring, row, Alignment::new(HAlign::Center, VAlign::Bottom))
+    }
+
+    /// The side of the square around a label that is only a symbol.
+    fn symbol_side(&self, mut id: NodeId) -> Option<f32> {
+        for _ in 0..32 {
+            let n = self.tree.nodes.get(id)?;
+            if matches!(n.draw, Draw::Symbol { .. }) {
+                return n.intrinsic.map(|s| s.width.max(s.height));
+            }
+            let [only] = n.children.as_slice() else {
+                return None;
+            };
+            id = *only;
+        }
+        None
     }
 
     /// `DatePicker` (compact): the label and gray pills with the date and the time.

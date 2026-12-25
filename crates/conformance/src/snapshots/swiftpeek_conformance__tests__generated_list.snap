@@ -88,6 +88,9 @@ extension ConformanceFixtures {
         fixture_layout_L49_RowFill_0,
         fixture_layout_L49_RowFill_1,
         fixture_layout_L49_RowFill_2,
+        fixture_layout_L50_RichText_0,
+        fixture_layout_L51_ControlStyles_0,
+        fixture_layout_L52_AgentHabits_0,
     ]
 }
 

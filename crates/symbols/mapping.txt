@@ -733,3 +733,99 @@ text.badge.checkmark                ph list-checks
 questionmark.diamond                lu badge-question-mark
 list.bullet.rectangle.portrait      ph list-bullets
 robotic.vacuum                      ph robot
+
+# --- Closest glyphs for names seen in app screens (0.4.2) ---------------------------------
+sun.horizon                         lu sunset
+sun.horizon.fill                    lu sunset
+figure.strengthtraining.traditional ph barbell
+figure.strengthtraining.functional  ph barbell
+figure.highintensity.intervaltraining ph barbell
+figure.yoga                         ph person-arms-spread
+figure.mind.and.body                ph person-arms-spread
+figure.flexibility                  ph person-arms-spread
+figure.cooldown                     ph person-arms-spread
+figure.dance                        ph person-arms-spread
+figure.walk.motion                  ph person-simple-walk
+figure.run.circle                   ph person-simple-circle
+figure.run.circle.fill              ph person-simple-circle fill
+figure.indoor.cycle                 ph person-simple-bike
+figure.core.training                ph barbell
+figure.2.and.child.holdinghands     ph users-three
+blinds.horizontal.closed            ph rows
+blinds.horizontal.open              ph rows
+curtains.closed                     ph columns
+lock.square.stack                   ph lock
+lock.square.stack.fill              ph lock fill
+lightbulb.max                       ph lightbulb
+lightbulb.max.fill                  ph lightbulb fill
+lightbulb.min                       ph lightbulb
+lightbulb.min.fill                  ph lightbulb fill
+lightbulb.2                         ph lightbulb
+lightbulb.2.fill                    ph lightbulb fill
+light.max                           ph sun
+light.min                           ph sun-dim
+light.beacon.max                    ph alarm
+light.beacon.max.fill               ph alarm fill
+fan.fill                            ph fan fill
+dial.low                            ph gauge
+dial.low.fill                       ph gauge fill
+dial.medium                         ph gauge
+dial.high                           ph gauge
+questionmark.folder                 ph folder
+character.bubble                    ph chat-centered-text
+character.bubble.fill               ph chat-centered-text fill
+circle.hexagongrid                  ph hexagon
+circle.hexagongrid.fill             ph hexagon fill
+circle.hexagonpath                  ph hexagon
+circle.hexagonpath.fill             ph hexagon fill
+circle.grid.3x3                     ph grid-nine
+circle.grid.3x3.fill                ph grid-nine fill
+circle.grid.cross                   ph circles-four
+circle.grid.cross.fill              ph circles-four fill
+waveform.path                       ph waveform
+chart.dots.scatter                  ph chart-line
+text.quote                          ph quotes
+wallet.bifold                       ph wallet
+wallet.bifold.fill                  ph wallet fill
+rectangle.3.group                   ph squares-four
+rectangle.3.group.fill              ph squares-four fill
+rectangle.3.offgrid                 ph squares-four
+rectangle.3.offgrid.fill            ph squares-four fill
+circle.dotted                       ph circle-dashed
+photo.on.rectangle.angled           ph images
+rectangle.stack.badge.plus          ph stack
+sparkles.rectangle.stack            ph sparkle
+sparkles.rectangle.stack.fill       ph sparkle fill
+plus.rectangle.on.rectangle         ph copy
+minus.forwardslash.plus             ph plus-minus
+slider.horizontal.below.rectangle   ph sliders
+person.badge.key                    ph key
+person.badge.key.fill               ph key fill
+envelope.badge                      ph envelope-simple
+envelope.badge.fill                 ph envelope-simple fill
+square.and.arrow.up.on.square       ph export
+square.and.arrow.up.on.square.fill  ph export fill
+square.and.arrow.up.trianglebadge.exclamationmark ph export
+arrow.up.trash                      ph trash
+drop.halffull                       ph drop-half
+drop.triangle                       ph drop
+drop.triangle.fill                  ph drop fill
+cylinder.split.1x2                  ph hard-drives
+cylinder.split.1x2.fill             ph hard-drives fill
+chevron.left.forwardslash.chevron.right ph code
+iphone.radiowaves.left.and.right    ph broadcast
+rectangle.portrait.on.rectangle.portrait.angled ph copy
+rectangle.expand.vertical           ph arrows-vertical
+rectangle.compress.vertical         ph arrows-in-simple
+lock.trianglebadge.exclamationmark  ph lock
+lock.trianglebadge.exclamationmark.fill ph lock fill
+bed.double.circle                   ph bed
+bed.double.circle.fill              ph bed fill
+bell.badge.fill                     ph bell-ringing fill
+burst                               ph seal
+burst.fill                          ph seal fill
+point.3.connected.trianglepath.dotted ph share-fat
+text.word.spacing                   ph arrows-horizontal
+swirl.circle.righthalf.filled       ph circle-half
+terminal                            ph code
+terminal.fill                       ph code fill

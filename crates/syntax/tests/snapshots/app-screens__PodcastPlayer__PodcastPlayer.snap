@@ -1,0 +1,15 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 6409  lines: 184
+nodes: 2418 (1631 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  struct Chapter
+     9  class PlayerModel
+    30  struct PodcastPlayerView
+   151  struct Waveform
+   170  extension Color
+   182  #Preview
+diagnostics: none

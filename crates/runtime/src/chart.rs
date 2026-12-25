@@ -35,7 +35,7 @@ use crate::paint::{Painter, arc_to, fit_text, on_circle, paint_of};
 use crate::style::number;
 use crate::tree::{
     ChartDraw, ChartMark, ChartTick, ChartValue, Curve, Draw, Fill, MarkKind, MarkSize, NodeId,
-    NumAxis, NumTick, TextDraw, TickPick, ViewNode,
+    NumAxis, NumTick, ShapeKind, TextDraw, TickPick, ViewNode,
 };
 
 /// Most marks drawn in one chart.
@@ -432,7 +432,7 @@ impl Builder<'_> {
             }
             "chartXAxisLabel" | "chartYAxisLabel" => {
                 let title = match (n.arg("label").cloned(), n.arg("content").cloned()) {
-                    (Some(l), _) => Some(crate::build::text_of_value(self.interp, &l)),
+                    (Some(l), _) => Some(crate::rich::text_of_value(self.interp, &l)),
                     (None, Some(c)) => {
                         let c = self.content_value(&c);
                         Some(self.joined_text(&c))
@@ -661,7 +661,7 @@ impl Builder<'_> {
         self.flatten(content, "label", &mut parts);
         let texts: Vec<String> = parts
             .iter()
-            .map(|(v, _)| crate::build::text_of_value(self.interp, v))
+            .map(|(v, _)| crate::rich::text_of_value(self.interp, v))
             .collect();
         texts.join(" ")
     }
@@ -898,6 +898,13 @@ impl Builder<'_> {
                 }
                 "cornerRadius" => {
                     m.corner = Some(md.arg("radius").and_then(number).unwrap_or(0.0).max(0.0));
+                }
+                "clipShape" => {
+                    m.corner = match md.arg("shape").and_then(|s| self.shape_of(s, env)) {
+                        Some(ShapeKind::RoundedRect { radius, .. }) => Some(radius.max(0.0)),
+                        Some(ShapeKind::Capsule | ShapeKind::Circle) => Some(f32::MAX),
+                        _ => m.corner,
+                    };
                 }
                 "opacity" => {
                     raw.opacity *= md.arg("opacity").and_then(number).unwrap_or(1.0);
@@ -1175,6 +1182,7 @@ pub(crate) fn paint_chart(p: &mut Painter<'_>, c: &ChartDraw, f: Rect) {
         underline: false,
         strikethrough: false,
         line_fills: [None, None],
+        runs: Vec::new(),
     };
     // Legend at the bottom.
     let area = above_legend(p.text, c, f, p.scale);
@@ -1558,6 +1566,7 @@ fn legend(
             underline: false,
             strikethrough: false,
             line_fills: [None, None],
+            runs: Vec::new(),
         };
         let l = fit_text(text, &t, None, None, scale);
         let lh = l.height.max(1.0);

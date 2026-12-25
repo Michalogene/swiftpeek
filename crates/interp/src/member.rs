@@ -674,6 +674,16 @@ impl Interp {
         if matches!(name, "self" | "Type" | "init") {
             return Ok(Some(Value::Type(t.clone())));
         }
+        // `[Mail].samples`.
+        if let (TypeRef::Named(base), [element]) = (t.base(), t.args())
+            && &**base == "Array"
+            && let Some(def) = (self.prog.types)
+                .get(format!("[{}]", element.name()).as_str())
+                .cloned()
+            && let Some(v) = self.user_static(&def, name, span, ctx)?
+        {
+            return Ok(Some(v));
+        }
         match t.base() {
             TypeRef::User(def) => {
                 if let Some(v) = self.user_static(def, name, span, ctx)? {

@@ -4,6 +4,41 @@ All notable changes to SwiftPeek are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.2] — unreleased
+
+Texts with several styles, custom control styles, and the forms of modern SwiftUI that agents write most. Fifteen new app
+screens were written before the work (`fixtures/app-screens/`) and are now drawn without a warning
+([before and after](docs/real-code.md)).
+
+### Added
+- Markdown in localized texts, as on iOS: bold, italics, strikethrough, links, code, and `^[…](inflect: true)`. It is
+  read in literals and `LocalizedStringKey`, not in `String` variables or `verbatim:` (ADR-0037).
+- Texts made of texts keep their styles: `Text("\(Text("54").bold()) bpm")`, `Text("a") + Text("b").bold()`.
+- `AttributedString` with parts: `a[range].foregroundColor`, `append`, `runs`, `AttributedString(markdown:)`.
+- Styles of the project for `Toggle`, `Label`, `ProgressView`, `Gauge`, `GroupBox`, `LabeledContent`,
+  `DisclosureGroup` and `TextField` (`makeBody(configuration:)`), as for `Button` before.
+- `Gauge` with `.accessoryCircular`: an open ring with a dot at the value, its label or bounds in the opening.
+- `MeshGradient` fills a shape; `.linearGradient(…)`, `.radialGradient(…)` and `.angularGradient(…)` with colors, stops or a
+  `Gradient`.
+- `buttonBorderShape(.circle)` and `.roundedRectangle(radius:)`; `Tab` with a role or a `label:`; `TextField` with a prompt
+  and an axis; `DatePicker` and `DisclosureGroup` with a `label:`; the `#URL` macro.
+- Swift Charts: `RectangleMark` over a range of one axis, `clipShape` on a mark, gradients on `AreaMark`.
+- About ninety more SF Symbol names, and the seconds inside `gobackward.15` and `goforward.30`.
+- Language and Foundation: static members in `extension [Model]`, labels of tuples from their type, compact currencies
+  (`$1.2M`), `Duration` patterns with padding, `.rounded(increment:)`.
+
+### Changed
+- In a localized text, an interpolated `Int` is grouped (`12,345`) and an interpolated `Double` has six decimals, as
+  on iOS: `Text("\(3.5) km")` shows `3.500000 km`.
+
+### Fixed
+- `Divider().frame(height: 20)` in an `HStack` was horizontal.
+- A gradient on a trimmed circle did not turn with `rotationEffect(.degrees(-90))`.
+- `ForEach(names, id: \.self, content: Text.init)` had no rows.
+- A `Toggle` with `labelsHidden()` took more width than its switch and could push its row out of its column.
+- `.background.secondary` was almost invisible; the prompt of a `TextField` ignored its own color.
+- `$1` in a closure inside another closure changed what the outer one received.
+
 ## [0.4.1] — 2026-12-25
 
 Emoji, Chinese, Japanese and Korean, and a new look of the window. A screen without these characters is drawn as in

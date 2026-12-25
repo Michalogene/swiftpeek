@@ -526,6 +526,26 @@ pub fn layout_detailed(
     }
 }
 
+/// The `Divider` that `id` is, seen through modifiers.
+fn divider_in(tree: &Tree, mut id: NodeId) -> Option<NodeId> {
+    for _ in 0..MAX_DEPTH {
+        let n = tree.nodes.get(id)?;
+        match n.kind {
+            Kind::Divider => return Some(id),
+            Kind::Passthrough
+            | Kind::Margin(_)
+            | Kind::Padding(_)
+            | Kind::Frame { .. }
+            | Kind::FlexFrame(_)
+                if n.children.len() == 1 => {}
+            Kind::Background { .. } | Kind::Overlay { .. } | Kind::Offset { .. } => {}
+            _ => return None,
+        }
+        id = *n.children.first()?;
+    }
+    None
+}
+
 /// The size `node` answers for `proposal` (for hosts that need a single measurement).
 pub fn size_that_fits(
     tree: &Tree,
@@ -718,6 +738,12 @@ impl<'a> Engine<'a> {
                     // Through transparent wrappers (a user view whose body is a `Spacer`).
                     let mut cur = Some(c);
                     let mut steps = 0;
+                    // `Divider().frame(height: 20)`: still across the stack.
+                    if let Some(line) = divider_in(tree, c)
+                        && let Some(slot) = stack_axis.get_mut(line)
+                    {
+                        *slot = Some(axis);
+                    }
                     while let Some(id) = cur
                         && steps < MAX_DEPTH
                     {

@@ -8,7 +8,7 @@ use swiftpeek_render::{
     Affine, Color, Effect, Glyph, GlyphRun, Item, Paint, PathEl, Point, Shape, Stop, shape_outline,
     stroke_outline,
 };
-use swiftpeek_text::{TextLayout, TextOptions, TextSystem};
+use swiftpeek_text::{FontSpec, TextLayout, TextOptions, TextSpan, TextSystem};
 
 use crate::tree::{Draw, Fill, NodeId, ShapeKind, TextDraw, ViewTree};
 
@@ -232,18 +232,13 @@ pub(crate) fn fit_text(
     height: Option<f32>,
     scale: f32,
 ) -> Arc<TextLayout> {
-    let full = fit_font(text, t, &t.font, (width, height), scale);
+    let full = fit_font(text, t, 1.0, (width, height), scale);
     if !full.truncated || t.min_scale >= 1.0 {
         return full;
     }
     let mut at = |hundredths: u16| {
         let by = f32::from(hundredths) / 100.0;
-        let mut font = t.font;
-        font.size *= by;
-        font.tracking *= by;
-        font.line_spacing *= by;
-        font.line_height = font.line_height.map(|h| h * by);
-        fit_font(text, t, &font, (width, height), scale)
+        fit_font(text, t, by, (width, height), scale)
     };
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let mut lo = (t.min_scale * 100.0).round().clamp(1.0, 100.0) as u16;
@@ -287,7 +282,7 @@ pub(crate) fn badges(l: &TextLayout, origin: Point, paint: &Paint) -> Vec<Item> 
 fn fit_font(
     text: &mut TextSystem,
     t: &TextDraw,
-    font: &swiftpeek_text::FontSpec,
+    by: f32,
     (width, height): (Option<f32>, Option<f32>),
     scale: f32,
 ) -> Arc<TextLayout> {
@@ -296,7 +291,24 @@ fn fit_font(
         line_limit,
         align: t.align,
     };
-    let l = text.layout(&t.text, font, options(t.line_limit));
+    let scaled = |font: &FontSpec| {
+        let mut font = *font;
+        if by < 1.0 {
+            font.size *= by;
+            font.tracking *= by;
+            font.line_spacing *= by;
+            font.line_height = font.line_height.map(|h| h * by);
+        }
+        font
+    };
+    let font = scaled(&t.font);
+    let spans: Vec<TextSpan> = (t.runs.iter())
+        .map(|r| TextSpan {
+            end: r.end,
+            font: scaled(&r.font),
+        })
+        .collect();
+    let l = text.layout_spans(&t.text, &font, &spans, options(t.line_limit));
     let slack = 1.0 / scale.max(1.0);
     if let Some(h) = height.filter(|h| h.is_finite())
         && l.lines > 1
@@ -305,11 +317,14 @@ fn fit_font(
     {
         // (fit − 1) × pitch + line height ≤ h.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let fit = ((h + slack - l.line_height) / l.line_pitch + 1.0)
-            .floor()
-            .max(1.0) as usize;
+        let fit = if spans.is_empty() {
+            ((h + slack - l.line_height) / l.line_pitch + 1.0).floor() as usize
+        } else {
+            l.bottoms.iter().take_while(|b| **b <= h + slack).count()
+        }
+        .max(1);
         if fit < l.lines {
-            return text.layout(&t.text, font, options(Some(fit)));
+            return text.layout_spans(&t.text, &font, &spans, options(Some(fit)));
         }
     }
     l
@@ -988,7 +1003,14 @@ impl Painter<'_> {
                 tint,
                 track,
                 width,
-            } => self.ring(*fraction, *tint, *track, *width, f),
+                open,
+            } => {
+                if *open {
+                    self.open_ring(*fraction, *tint, *width, f);
+                } else {
+                    self.ring(*fraction, *tint, *track, *width, f);
+                }
+            }
             Draw::Placeholder { label, dark } => self.placeholder(label, *dark, f),
             Draw::Chart(c) => crate::chart::paint_chart(self, c, f),
             Draw::Canvas(i) => {
@@ -1090,9 +1112,23 @@ impl Painter<'_> {
             swiftpeek_text::TextAlign::Center => ((f.width - l.width) / 2.0).max(0.0),
             swiftpeek_text::TextAlign::Trailing => (f.width - l.width).max(0.0),
         };
+        let paints: Vec<Paint> = t.runs.iter().map(|r| paint_of(&r.fill, f)).collect();
+        for s in &l.spans {
+            if let Some(r) = t.runs.get(s.span)
+                && let Some(fill) = &r.background
+            {
+                let top = f.y + s.baseline - r.font.size * swiftpeek_text::SF_ASCENT;
+                let height = r.font.size * swiftpeek_text::SF_LINE_HEIGHT;
+                self.items.push(Item::Fill {
+                    shape: Shape::Rect(Rect::new(f.x + dx + s.x, top, s.width, height)),
+                    paint: paint_of(fill, f),
+                });
+            }
+        }
         self.items
             .extend(badges(&l, Point::new(f.x + dx, f.y), &paint));
         for run in &l.runs {
+            let paint = paints.get(run.span).unwrap_or(&paint);
             self.items.push(Item::Glyphs {
                 run: GlyphRun {
                     font: run.font.clone(),
@@ -1112,6 +1148,10 @@ impl Painter<'_> {
                 },
                 paint: paint.clone(),
             });
+        }
+        if !t.runs.is_empty() {
+            self.run_lines(t, &l, &paints, Point::new(f.x + dx, f.y), f);
+            return l.truncated;
         }
         let thickness = (t.font.size / 17.0).max(1.0 / self.scale);
         for (on, fill, dy) in [
@@ -1134,6 +1174,37 @@ impl Painter<'_> {
             }
         }
         l.truncated
+    }
+
+    /// The underlines and strikethroughs of the parts of a paragraph drawn at `origin`.
+    fn run_lines(
+        &mut self,
+        t: &TextDraw,
+        l: &TextLayout,
+        paints: &[Paint],
+        origin: Point,
+        f: Rect,
+    ) {
+        for s in &l.spans {
+            let (Some(r), Some(paint)) = (t.runs.get(s.span), paints.get(s.span)) else {
+                continue;
+            };
+            let thickness = (r.font.size / 17.0).max(1.0 / self.scale);
+            for (on, fill, dy) in [
+                (r.underline, &r.line_fills[0], 2.0),
+                (r.strikethrough, &r.line_fills[1], -r.font.size * 0.3),
+            ] {
+                if on {
+                    let y = origin.y + s.baseline + dy;
+                    self.items.push(Item::Fill {
+                        shape: Shape::Rect(Rect::new(origin.x + s.x, y, s.width, thickness)),
+                        paint: fill
+                            .as_ref()
+                            .map_or_else(|| paint.clone(), |c| paint_of(c, f)),
+                    });
+                }
+            }
+        }
     }
 
     /// An SF Symbol: the mapped open-source glyph (`crates/symbols`) scaled into the frame,
@@ -1359,6 +1430,55 @@ impl Painter<'_> {
 
     /// A circular gauge: the track ring and the filled arc (clockwise from the top) with round
     /// ends, filled as closed paths built from deterministic Béziers.
+    /// A ring open over a quarter turn at the bottom, cut around a dot at `fraction`.
+    fn open_ring(&mut self, fraction: f32, tint: Color, width: f32, f: Rect) {
+        let s = f.width.min(f.height);
+        let w = width.min(s / 2.0).max(0.0);
+        if s <= 0.0 || w <= 0.0 {
+            return;
+        }
+        let center = Point::new(f.x + f.width / 2.0, f.y + f.height / 2.0);
+        let r = (s - w) / 2.0;
+        // In turns, clockwise from the top.
+        let (start, turn) = (0.625, 0.75);
+        let value = start + turn * clamp_unit(fraction);
+        let round = |turns: f32| on_circle(center, r, turns).0;
+        // The room of the dot, and of the round ends around it.
+        let gap = w * 1.4 / (std::f32::consts::TAU * r.max(1.0));
+        for (from, to) in [(start, value - gap), (value + gap, start + turn)] {
+            if to <= from {
+                continue;
+            }
+            let steps = 48_u8;
+            let path: Vec<PathEl> = (0..=steps)
+                .map(|i| {
+                    let a = from + (to - from) * f32::from(i) / f32::from(steps);
+                    let p = round(a);
+                    if i == 0 {
+                        PathEl::MoveTo(p)
+                    } else {
+                        PathEl::LineTo(p)
+                    }
+                })
+                .collect();
+            let style = swiftpeek_render::StrokeStyle {
+                cap: swiftpeek_render::Cap::Round,
+                join: swiftpeek_render::Join::Round,
+                ..swiftpeek_render::StrokeStyle::new(w)
+            };
+            self.items.push(Item::Fill {
+                shape: Shape::Path(stroke_outline(&path, &style)),
+                paint: Paint::Solid(tint),
+            });
+        }
+        let dot = round(value);
+        let d = w * 0.62;
+        self.items.push(Item::Fill {
+            shape: Shape::Ellipse(Rect::new(dot.x - d, dot.y - d, 2.0 * d, 2.0 * d)),
+            paint: Paint::Solid(tint),
+        });
+    }
+
     fn ring(&mut self, fraction: f32, tint: Color, track: Color, width: f32, f: Rect) {
         let s = f.width.min(f.height);
         let w = width.min(s / 2.0).max(0.0);

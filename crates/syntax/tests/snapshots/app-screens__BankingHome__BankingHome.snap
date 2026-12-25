@@ -1,0 +1,15 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 7985  lines: 214
+nodes: 2912 (1929 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  struct BankTransaction
+    36  class AccountStore
+    64  struct BankingHomeView
+   144  struct BankCard
+   183  struct TransactionRow
+   212  #Preview
+diagnostics: none

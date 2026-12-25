@@ -170,6 +170,9 @@ pub struct Interp {
     /// Compiled regular expressions, by pattern and flags.
     /// Images inside strings, with their description ([`Self::inline_image`]).
     pub(crate) inline_images: Vec<(String, Value)>,
+    /// The `Text`s inside strings, and where they are by their description.
+    pub(crate) inline_texts: Vec<Value>,
+    pub(crate) inline_text_index: std::collections::HashMap<String, u32>,
     pub(crate) live_preview: Option<crate::LivePreview>,
     pub(crate) regexes: BTreeMap<(Str, Str), Rc<Result<crate::regex::Regex, String>>>,
     pub(crate) next_ticks: i64,
@@ -291,6 +294,8 @@ impl Interp {
             jobs: Vec::new(),
             ticks: Vec::new(),
             inline_images: Vec::new(),
+            inline_texts: Vec::new(),
+            inline_text_index: std::collections::HashMap::new(),
             live_preview: None,
             regexes: BTreeMap::new(),
             next_ticks: 0,

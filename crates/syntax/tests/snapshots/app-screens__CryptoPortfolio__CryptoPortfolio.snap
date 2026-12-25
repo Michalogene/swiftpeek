@@ -1,0 +1,16 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 7698  lines: 190
+nodes: 3081 (2059 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import Charts
+     2  import SwiftUI
+     4  struct PricePoint
+    10  struct Coin
+    23  enum TimeRange
+    27  struct CryptoPortfolioView
+   171  struct Sparkline
+   188  #Preview
+diagnostics: none

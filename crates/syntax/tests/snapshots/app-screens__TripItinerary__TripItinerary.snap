@@ -1,0 +1,16 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 7078  lines: 199
+nodes: 2588 (1694 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  struct TripStop
+    14  struct TripDay
+    20  extension TripStop.Kind
+    31  extension TripDay
+    45  struct TripItineraryView
+   156  struct StopRow
+   197  #Preview
+diagnostics: none

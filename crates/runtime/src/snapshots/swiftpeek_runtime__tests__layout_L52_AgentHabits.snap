@@ -1,0 +1,70 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+AgentHabits @ 0 138 375×411
+  .padding(16) @ 0 138 375×411
+    VStack(spacing: 8) @ 16 154 343×379
+      TextField(text: "Ask anything") @ 16 154 343×20.5
+        .frame @ 16 154 343×20.5
+          Text("Ask anything") @ 16 154 98×20.5
+      Picker(style: segmented) @ 16 182.5 343×31
+        .background @ 16 182.5 343×31
+          .padding @ 16 182.5 343×31
+            HStack @ 18 184.5 339×27
+              SegmentButton @ 18 184.5 113×27
+                Segment @ 18 184.5 113×27
+                  .padding @ 64.5 190 20.5×16
+                    Text("S") @ 70.5 190 8.5×16
+              SegmentButton @ 131 184.5 113×27
+                .background @ 131 184.5 113×27
+                  Segment @ 131 184.5 113×27
+                    .padding @ 175.5 190 24.5×16
+                      Text("M") @ 181.5 190 12.5×16
+                  .shadow @ 131 184.5 113×27
+                    SelectedSegment(cornerRadius: 7) @ 131 184.5 113×27
+              SegmentButton @ 244 184.5 113×27
+                Segment @ 244 184.5 113×27
+                  .padding @ 291 190 19.5×16
+                    Text("L") @ 297 190 7.5×16
+          SegmentedBackground(cornerRadius: 9) @ 16 182.5 343×31
+      DatePicker @ 16 221.5 343×32.5
+        HStack @ 16 221.5 343×32.5
+          Label("Due") @ 16 227.5 58×20.5
+            Image(systemName: "calendar") @ 16 229 21×18
+            Text("Due") @ 43 227.5 31×20.5
+          Spacer @ 82 238 151×0
+          HStack @ 241 221.5 118×32.5
+            .background @ 241 221.5 118×32.5
+              .padding @ 241 221.5 118×32.5
+                Text("Jun 15, 2025") @ 252 227.5 96×20.5
+              DatePill(cornerRadius: 6) @ 241 221.5 118×32.5
+      Link @ 173.5 262 28.5×20.5
+        Text("Site") @ 173.5 262 28.5×20.5
+      .fixedSize @ 60.5 290.5 254.5×36.5
+        HStack @ 60.5 290.5 254.5×36.5
+          .background @ 60.5 290.5 44.5×36.5
+            .padding(8) @ 60.5 290.5 44.5×36.5
+              Text("one") @ 68.5 298.5 28.5×20.5
+            Fill(cornerRadius: 8) @ 60.5 290.5 44.5×36.5
+          .frame(height: 24) @ 113 297 0.5×24
+            Divider @ 113 297 0.5×24
+          .background @ 121.5 290.5 44×36.5
+            .padding(8) @ 121.5 290.5 44×36.5
+              Text("two") @ 129.5 298.5 28×20.5
+            Fill(cornerRadius: 8) @ 121.5 290.5 44×36.5
+          .padding(4, 0, 4, 0) @ 173.5 290.5 0.5×36.5
+            Divider @ 173.5 294.5 0.5×28.5
+          Toggle(isOn: true) @ 182 293.5 51×31
+            HStack @ 182 293.5 51×31
+              Switch @ 182 293.5 51×31
+          .overlay @ 241 291.5 33×35
+            Image(systemName: "gobackward.15") @ 241 291.5 33×35
+            Text("15") @ 251.5 302.5 12×13
+          .overlay @ 282 291.5 33×35
+            Image(systemName: "goforward.30") @ 282 291.5 33×35
+            Text("30") @ 291 302.5 15×13
+      .frame(height: 100) @ 16 335 343×100
+        Chart(marks: 4) @ 16 335 343×100
+      .frame(height: 90) @ 16 443 343×90
+        Chart(marks: 2) @ 16 443 343×90

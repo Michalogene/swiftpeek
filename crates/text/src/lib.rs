@@ -185,6 +185,30 @@ pub struct TextOptions {
     pub align: TextAlign,
 }
 
+/// The end of a part of a paragraph with its own font. Parts follow each other from the start of
+/// the text; what comes after the last one has its font.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TextSpan {
+    /// Byte offset of the end of the part.
+    pub end: usize,
+    /// Its font. The space between lines and the language are the ones of the paragraph.
+    pub font: FontSpec,
+}
+
+/// Where a part of a paragraph is on a line, relative to the top-left corner of the text: a part
+/// that goes on over several lines has several of them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SpanBox {
+    /// Index of the part.
+    pub span: usize,
+    /// Left edge.
+    pub x: f32,
+    /// Width.
+    pub width: f32,
+    /// Baseline.
+    pub baseline: f32,
+}
+
 /// A glyph positioned relative to the top-left corner of the text.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Glyph {
@@ -209,6 +233,8 @@ pub struct GlyphRun {
     pub skew: Option<f32>,
     /// Glyphs with their own colors (emoji): only the opacity of the text applies to them.
     pub color: bool,
+    /// The part of the paragraph the glyphs belong to ([`TextSpan`]; 0 without parts).
+    pub span: usize,
     /// Glyphs.
     pub glyphs: Vec<Glyph>,
 }
@@ -253,6 +279,10 @@ pub struct TextLayout {
     pub lines: usize,
     /// Start and width of every line.
     pub extents: Vec<(f32, f32)>,
+    /// Bottom of every line, from the top.
+    pub bottoms: Vec<f32>,
+    /// Where the parts are (empty for a paragraph without parts).
+    pub spans: Vec<SpanBox>,
     /// `true` when the text was cut to respect the line limit.
     pub truncated: bool,
     /// Glyph runs.
@@ -263,12 +293,65 @@ pub struct TextLayout {
     pub missing: Vec<char>,
 }
 
-type CacheKey = (String, [u32; 9], u32, u32, u8);
+type SpanKey = Vec<(usize, [u32; 9])>;
+type CacheKey = (String, [u32; 9], SpanKey, u32, u32, u8);
+
+/// What a glyph run is made of: the brush of the shaper.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+struct Ink {
+    mark: Mark,
+    span: usize,
+}
+
+/// The shaper's settings for a [`FontSpec`].
+struct Face {
+    size: f32,
+    weight: f32,
+    families: String,
+    variations: String,
+    features: &'static str,
+    italic: bool,
+    /// Letter spacing: what the program asks, plus the calibration of the bundled font.
+    tracking: f32,
+    /// Letter spacing in a fallback font.
+    fallback_tracking: f32,
+}
+
+/// The ranges of `spans` in a text of `len` bytes, with their index.
+fn ranges(
+    spans: &[TextSpan],
+    len: usize,
+) -> impl Iterator<Item = (usize, std::ops::Range<usize>, &TextSpan)> {
+    let mut from = 0;
+    let last = spans.len().saturating_sub(1);
+    spans.iter().enumerate().filter_map(move |(i, s)| {
+        let start = from;
+        let end = if i == last { len } else { s.end.min(len) };
+        from = end.max(start);
+        (end > start).then_some((i, start..end, s))
+    })
+}
+
+/// The parts of `range` of a text with `spans`, relative to its start.
+fn sub_spans(spans: &[TextSpan], range: &std::ops::Range<usize>) -> Vec<TextSpan> {
+    let first = spans.iter().position(|s| s.end > range.start);
+    let first = first.unwrap_or(spans.len().saturating_sub(1));
+    spans
+        .iter()
+        .skip(first)
+        .take_while(|s| s.end <= range.end)
+        .chain(spans.iter().skip(first).find(|s| s.end > range.end))
+        .map(|s| TextSpan {
+            end: s.end.min(range.end).saturating_sub(range.start),
+            font: s.font,
+        })
+        .collect()
+}
 
 /// Fonts and caches for laying out text.
 pub struct TextSystem {
     fcx: FontContext,
-    lcx: LayoutContext<Mark>,
+    lcx: LayoutContext<Ink>,
     cache: HashMap<CacheKey, Arc<TextLayout>>,
     /// The project's fonts and, per face, the family the shaper registered it under.
     project: Option<(Arc<FontTable>, Vec<String>)>,
@@ -397,6 +480,18 @@ impl TextSystem {
 
     /// Lays out `text` (cached).
     pub fn layout(&mut self, text: &str, spec: &FontSpec, options: TextOptions) -> Arc<TextLayout> {
+        self.layout_spans(text, spec, &[], options)
+    }
+
+    /// Lays out a paragraph whose parts have their own fonts (cached). A line is as high as its
+    /// tallest part.
+    pub fn layout_spans(
+        &mut self,
+        text: &str,
+        spec: &FontSpec,
+        spans: &[TextSpan],
+        options: TextOptions,
+    ) -> Arc<TextLayout> {
         let width_key = options
             .max_width
             .filter(|w| w.is_finite())
@@ -404,6 +499,7 @@ impl TextSystem {
         let key: CacheKey = (
             text.to_owned(),
             spec.key(),
+            spans.iter().map(|s| (s.end, s.font.key())).collect(),
             width_key,
             options
                 .line_limit
@@ -414,7 +510,7 @@ impl TextSystem {
             self.missing.extend(&l.missing);
             return Arc::clone(l);
         }
-        let l = Arc::new(self.layout_uncached(text, spec, options));
+        let l = Arc::new(self.layout_uncached(text, spec, spans, options));
         self.missing.extend(&l.missing);
         if self.cache.len() >= CACHE_LIMIT {
             self.cache.clear();
@@ -423,7 +519,13 @@ impl TextSystem {
         l
     }
 
-    fn layout_uncached(&mut self, text: &str, spec: &FontSpec, options: TextOptions) -> TextLayout {
+    fn layout_uncached(
+        &mut self,
+        text: &str,
+        spec: &FontSpec,
+        spans: &[TextSpan],
+        options: TextOptions,
+    ) -> TextLayout {
         let text = cut(text, MAX_TEXT_BYTES);
         // Decided once, on the whole text: a truncated one keeps its fonts.
         let language = match spec.language {
@@ -439,7 +541,7 @@ impl TextSystem {
             .filter(|w| w.is_finite())
             .map(|w| w.max(0.0));
         let (_, missing) = self.segments(text, spec);
-        let mut out = self.paragraph(text, spec, options, max_width);
+        let mut out = self.paragraph(text, spec, spans, options, max_width);
         out.missing = missing;
         out
     }
@@ -448,10 +550,12 @@ impl TextSystem {
         &mut self,
         text: &str,
         spec: &FontSpec,
+        spans: &[TextSpan],
         options: TextOptions,
         max_width: Option<f32>,
     ) -> TextLayout {
-        let mut full = self.build(text, spec, max_width);
+        let mut full = self.build(text, spec, spans, max_width);
+        let mut moved = Vec::new();
         // A short last word alone on its line takes the word before it with it
         // (`NSParagraphStyle.LineBreakStrategy.pushOut`, which SwiftUI texts use: iOS 18.6
         // Simulator, `conformance/probes/ProbeOrphans.swift`). Its width then counts the
@@ -462,15 +566,25 @@ impl TextSystem {
             ties.retain(|t| {
                 let mut width = |range: &std::ops::Range<usize>| {
                     let words = text.get(range.clone()).unwrap_or("").trim_end();
-                    self.build(words, spec, None).width()
+                    self.build(words, spec, &sub_spans(spans, range), None)
+                        .width()
                 };
                 let pair = width(&t.pair);
                 pair <= room && pair <= width(&t.rest) * PUSHED_RATIO
             });
             if let Some(tied) = tied(text, &ties) {
-                let pushed = self.build(&tied, spec, max_width);
+                // The no-break space takes one more byte than the space it replaces.
+                let longer: Vec<TextSpan> = spans
+                    .iter()
+                    .map(|s| TextSpan {
+                        end: s.end + ties.iter().filter(|t| t.space < s.end).count(),
+                        font: s.font,
+                    })
+                    .collect();
+                let pushed = self.build(&tied, spec, &longer, max_width);
                 if pushed.len() == full.len() {
                     full = pushed;
+                    moved = longer;
                     width = finite(full.full_width()).min(room);
                 }
             }
@@ -492,9 +606,11 @@ impl TextSystem {
                     .collect();
                 let at = |i: usize| bounds.get(i).copied().unwrap_or(0);
                 let fits = |this: &mut Self, end: usize| {
-                    let candidate = format!("{}…", cut(text, end).trim_end());
-                    let l = this.build(&candidate, spec, max_width);
-                    (l.len() <= limit).then_some(l)
+                    let kept = cut(text, end).trim_end();
+                    let candidate = format!("{kept}…");
+                    let spans = sub_spans(spans, &(0..kept.len()));
+                    let l = this.build(&candidate, spec, &spans, max_width);
+                    (l.len() <= limit).then_some((l, spans))
                 };
                 // Invariant: bounds[lo] fits (or lo == 0), bounds[hi] does not.
                 let mut lo = 0usize;
@@ -518,20 +634,27 @@ impl TextSystem {
                         hi = mid;
                     }
                 }
-                let l = match fits(self, at(lo)) {
+                let (l, kept) = match fits(self, at(lo)) {
                     Some(l) => l,
-                    None => self.build("…", spec, max_width),
+                    None => {
+                        let first: Vec<TextSpan> = spans.iter().take(1).copied().collect();
+                        (self.build("…", spec, &first, max_width), first)
+                    }
                 };
-                let mut out = self.extract(&l, spec, options.align, finite(l.width()));
+                let mut out = self.extract(&l, spec, &kept, options.align, finite(l.width()));
                 out.truncated = true;
                 out
             }
-            _ => self.extract(&full, spec, options.align, width.max(finite(full.width()))),
+            _ => {
+                let spans = if moved.is_empty() { spans } else { &moved };
+                let width = width.max(finite(full.width()));
+                self.extract(&full, spec, spans, options.align, width)
+            }
         }
     }
 
-    fn build(&mut self, text: &str, spec: &FontSpec, max_width: Option<f32>) -> Layout<Mark> {
-        let (segments, _) = self.segments(text, spec);
+    /// The shaper's settings for `spec`.
+    fn face_of(&self, spec: &FontSpec) -> Face {
         let size = sane(spec.size, 17.0).clamp(1.0, 1000.0);
         let weight = sane(spec.weight, 400.0).clamp(100.0, 900.0);
         let opsz = size.clamp(14.0, 32.0);
@@ -551,6 +674,51 @@ impl TextSystem {
         } else {
             ""
         };
+        // Inter stands in for SF Pro: its advance widths are corrected towards SF's
+        // (`inter_tracking`); the other designs and the project's fonts are not calibrated.
+        let calibration = if spec.design == Design::Default && custom.is_none() {
+            inter_tracking(size, weight)
+        } else {
+            0.0
+        };
+        // SF's tracking and its calibration are not for the fallback fonts; what the program
+        // adds is.
+        let own = if custom.is_none() {
+            spec.tracking - tracking_for_size(size)
+        } else {
+            spec.tracking
+        };
+        let own = sane(own, 0.0).clamp(-size, size);
+        Face {
+            size,
+            weight,
+            families,
+            variations,
+            features,
+            italic: spec.italic,
+            tracking: (sane(spec.tracking, 0.0) + calibration).clamp(-size, size),
+            fallback_tracking: if own.abs() < 0.01 { 0.0 } else { own },
+        }
+    }
+
+    fn build(
+        &mut self,
+        text: &str,
+        spec: &FontSpec,
+        spans: &[TextSpan],
+        max_width: Option<f32>,
+    ) -> Layout<Ink> {
+        let (segments, _) = self.segments(text, spec);
+        let base = self.face_of(spec);
+        let parts: Vec<(usize, std::ops::Range<usize>, Face)> = ranges(spans, text.len())
+            .map(|(i, range, s)| (i, range, self.face_of(&s.font)))
+            .collect();
+        let face_at = |at: usize| {
+            parts
+                .iter()
+                .find(|(_, range, _)| range.contains(&at))
+                .map_or(&base, |(_, _, face)| face)
+        };
         let flags: Vec<Option<f32>> = segments
             .iter()
             .map(|s| match s.mark {
@@ -560,53 +728,74 @@ impl TextSystem {
             .collect();
         let mut b = self.lcx.ranged_builder(&mut self.fcx, text, 1.0, false);
         b.push_default(StyleProperty::FontFamily(FontFamily::from(
-            families.as_str(),
+            base.families.as_str(),
         )));
-        b.push_default(StyleProperty::FontSize(size));
-        b.push_default(StyleProperty::FontWeight(FontWeight::new(weight)));
+        b.push_default(StyleProperty::FontSize(base.size));
+        b.push_default(StyleProperty::FontWeight(FontWeight::new(base.weight)));
         b.push_default(StyleProperty::FontVariations(FontVariations::from(
-            variations.as_str(),
+            base.variations.as_str(),
         )));
-        if !features.is_empty() {
-            b.push_default(StyleProperty::FontFeatures(FontFeatures::from(features)));
+        if !base.features.is_empty() {
+            b.push_default(StyleProperty::FontFeatures(FontFeatures::from(
+                base.features,
+            )));
         }
-        if spec.italic {
+        if base.italic {
             b.push_default(StyleProperty::FontStyle(FontStyle::Italic));
         }
-        // Inter stands in for SF Pro: its advance widths are corrected towards SF's
-        // (`inter_tracking`); the other designs and the project's fonts are not calibrated.
-        let calibration = if spec.design == Design::Default && custom.is_none() {
-            inter_tracking(size, weight)
-        } else {
-            0.0
-        };
-        let tracking = (sane(spec.tracking, 0.0) + calibration).clamp(-size, size);
-        if tracking != 0.0 {
-            b.push_default(StyleProperty::LetterSpacing(tracking));
+        if base.tracking != 0.0 {
+            b.push_default(StyleProperty::LetterSpacing(base.tracking));
         }
         // Lines are re-positioned with SF metrics in `extract`; only the breaking matters here.
         b.push_default(StyleProperty::LineHeight(LineHeight::MetricsRelative(1.0)));
         // A word wider than the text goes on on the next line (iOS 18.6 Simulator: "$3,040.0|0").
         b.push_default(StyleProperty::OverflowWrap(OverflowWrap::BreakWord));
+        for (i, range, f) in &parts {
+            let style = if f.italic {
+                FontStyle::Italic
+            } else {
+                FontStyle::Normal
+            };
+            let ink = Ink {
+                mark: Mark::Text,
+                span: *i,
+            };
+            for property in [
+                StyleProperty::Brush(ink),
+                StyleProperty::FontFamily(FontFamily::from(f.families.as_str())),
+                StyleProperty::FontSize(f.size),
+                StyleProperty::FontWeight(FontWeight::new(f.weight)),
+                StyleProperty::FontVariations(FontVariations::from(f.variations.as_str())),
+                StyleProperty::FontFeatures(FontFeatures::from(f.features)),
+                StyleProperty::FontStyle(style),
+                StyleProperty::LetterSpacing(f.tracking),
+            ] {
+                b.push(property, range.clone());
+            }
+        }
         for (s, flag) in segments.iter().zip(flags) {
             let range = s.range.clone();
-            b.push(StyleProperty::Brush(s.mark), range.clone());
+            let face = face_at(range.start);
+            let ink = |span| StyleProperty::Brush(Ink { mark: s.mark, span });
+            b.push(ink(0), range.clone());
+            for (i, part, _) in &parts {
+                let both = part.start.max(range.start)..part.end.min(range.end);
+                if !both.is_empty() {
+                    b.push(ink(*i), both);
+                }
+            }
             if let Some(family) = &s.family {
-                let families = format!("\"{family}\", {families}");
+                let families = format!("\"{family}\", {}", face.families);
                 b.push(
                     StyleProperty::FontFamily(FontFamily::from(families.as_str())),
                     range.clone(),
                 );
             }
-            // SF's tracking and its calibration are not for these fonts; what the program adds is.
             // An emoji made of several has none: letter spacing would take it apart.
             let own = match s.mark {
-                Mark::Fallback if custom.is_none() => spec.tracking - tracking_for_size(size),
-                Mark::Fallback => spec.tracking,
+                Mark::Fallback => face.fallback_tracking,
                 _ => 0.0,
             };
-            let own = sane(own, 0.0).clamp(-size, size);
-            let own = if own.abs() < 0.01 { 0.0 } else { own };
             b.push(StyleProperty::LetterSpacing(own), range.clone());
             // iOS slants neither emoji nor the East Asian fonts, which have no italic.
             b.push(StyleProperty::FontStyle(FontStyle::Normal), range.clone());
@@ -618,10 +807,10 @@ impl TextSystem {
                     StyleProperty::FontVariations(FontVariations::from(FLAG_VARIATIONS)),
                     range.clone(),
                 );
-                b.push(StyleProperty::FontSize(flag * size), range);
+                b.push(StyleProperty::FontSize(flag * face.size), range);
             }
         }
-        let mut layout: Layout<Mark> = b.build(text);
+        let mut layout: Layout<Ink> = b.build(text);
         layout.break_all_lines(max_width);
         layout
     }
@@ -631,7 +820,7 @@ impl TextSystem {
         let family = format!("\"{family}\", {FAMILIES}");
         let mut b = self.lcx.ranged_builder(&mut self.fcx, text, 1.0, false);
         b.push_default(StyleProperty::FontFamily(FontFamily::from(family.as_str())));
-        let mut layout: Layout<Mark> = b.build(text);
+        let mut layout: Layout<Ink> = b.build(text);
         layout.break_all_lines(None);
         layout
             .lines()
@@ -658,7 +847,7 @@ impl TextSystem {
         b.push_default(StyleProperty::FontVariations(FontVariations::from(
             FLAG_VARIATIONS,
         )));
-        let mut layout: Layout<Mark> = b.build(flag);
+        let mut layout: Layout<Ink> = b.build(flag);
         layout.break_all_lines(None);
         let width = finite(layout.width());
         let size = if width > 0.1 {
@@ -671,8 +860,8 @@ impl TextSystem {
     }
 
     /// Puts the letters of the flags of a paragraph on their plates.
-    fn draw_flags(&mut self, out: &mut TextLayout, flags: &[(Letters, f32, f32)], size: f32) {
-        for &(letters, x, baseline) in flags {
+    fn draw_flags(&mut self, out: &mut TextLayout, flags: &[(Letters, f32, f32, usize, f32)]) {
+        for &(letters, x, baseline, span, size) in flags {
             let text: String = letters
                 .iter()
                 .filter(|l| **l != 0)
@@ -709,45 +898,78 @@ impl TextSystem {
                     g.x += dx;
                     g.y += dy;
                 }
+                run.span = span;
                 run
             }));
+        }
+    }
+
+    /// Height of a line set in `spec`, distance to the next one, and ascent, in points: SF Pro's
+    /// metrics, or a project font's own (`UIFont.lineHeight`, ascender).
+    fn line_metrics(&self, spec: &FontSpec) -> LineMetrics {
+        let size = sane(spec.size, 17.0).clamp(1.0, 1000.0);
+        let (line_per_em, ascent_per_em) = self
+            .project_face(spec)
+            .map_or((SF_LINE_HEIGHT, SF_ASCENT), |(face, _)| {
+                (face.line_height(), face.ascent)
+            });
+        let height = size * line_per_em;
+        LineMetrics {
+            height,
+            pitch: spec
+                .line_height
+                .filter(|h| h.is_finite() && *h > 0.0)
+                .unwrap_or(height)
+                + sane(spec.line_spacing, 0.0).clamp(0.0, 1000.0),
+            ascent: size * ascent_per_em,
         }
     }
 
     /// The lines of `layout`, aligned in `width`.
     fn extract(
         &mut self,
-        layout: &Layout<Mark>,
+        layout: &Layout<Ink>,
         spec: &FontSpec,
+        spans: &[TextSpan],
         align: TextAlign,
         width: f32,
     ) -> TextLayout {
-        let size = sane(spec.size, 17.0).clamp(1.0, 1000.0);
-        // SF Pro's metrics, or a project font's own (`UIFont.lineHeight`, ascender).
-        let (line_per_em, ascent_per_em) = self
-            .project_face(spec)
-            .map_or((SF_LINE_HEIGHT, SF_ASCENT), |(face, _)| {
-                (face.line_height(), face.ascent)
-            });
-        let line_height = size * line_per_em;
-        let line_pitch = spec
-            .line_height
-            .filter(|h| h.is_finite() && *h > 0.0)
-            .unwrap_or(line_height)
-            + sane(spec.line_spacing, 0.0).clamp(0.0, 1000.0);
-        let ascent = size * ascent_per_em;
+        let base = self.line_metrics(spec);
+        let own: Vec<LineMetrics> = spans.iter().map(|s| self.line_metrics(&s.font)).collect();
+        let size_of = |span: usize| {
+            let size = spans.get(span).map_or(spec.size, |s| s.font.size);
+            sane(size, 17.0).clamp(1.0, 1000.0)
+        };
         let mut out = TextLayout {
             width,
-            line_pitch,
-            line_height,
+            line_pitch: base.pitch,
+            line_height: base.height,
             ..TextLayout::default()
         };
         let mut flags = Vec::new();
-        let mut last = Mark::Text;
+        let mut last = Ink::default();
+        // Top of the line, when lines have different heights.
+        let mut top = 0.0;
+        let end = layout.lines().last().map_or(0, |l| l.text_range().end);
         for (i, line) in layout.lines().enumerate() {
             let m = line.metrics();
             #[allow(clippy::cast_precision_loss)]
-            let baseline = i as f32 * line_pitch + ascent;
+            let (baseline, bottom) = if spans.is_empty() {
+                let above = i as f32 * base.pitch;
+                (above + base.ascent, above + base.height)
+            } else {
+                let text = line.text_range();
+                let tallest = ranges(spans, end)
+                    .filter(|(_, r, _)| {
+                        r.start < text.end && r.end > text.start || r.contains(&text.start)
+                    })
+                    .filter_map(|(i, ..)| own.get(i).copied())
+                    .reduce(LineMetrics::with)
+                    .unwrap_or(base);
+                let line = (top + tallest.ascent, top + tallest.height);
+                top += tallest.pitch;
+                line
+            };
             // Parley places the baseline with Inter's metrics; move every glyph of the line to
             // the SF baseline.
             let dy = baseline - finite(m.baseline);
@@ -756,6 +978,8 @@ impl TextSystem {
             }
             out.last_baseline = baseline;
             out.lines += 1;
+            out.height = finite(bottom);
+            out.bottoms.push(bottom);
             let line_width = finite(m.advance - m.hanging_advance);
             let shift = match align {
                 TextAlign::Leading => 0.0,
@@ -767,12 +991,31 @@ impl TextSystem {
                 let PositionedLayoutItem::GlyphRun(run) = item else {
                     continue;
                 };
-                let mark = run.style().brush;
-                let previous = std::mem::replace(&mut last, mark);
-                if let Mark::Flag(letters, _) = mark {
+                let ink = run.style().brush;
+                let previous = std::mem::replace(&mut last, ink);
+                if !spans.is_empty() {
+                    let (x, width) = (run.offset() + shift, finite(run.advance()));
+                    match out.spans.last_mut() {
+                        Some(s)
+                            if s.span == ink.span
+                                && (s.baseline - baseline).abs() < 0.01
+                                && (s.x + s.width - x).abs() < 0.01 =>
+                        {
+                            s.width += width;
+                        }
+                        _ => out.spans.push(SpanBox {
+                            span: ink.span,
+                            x,
+                            width,
+                            baseline,
+                        }),
+                    }
+                }
+                if let Mark::Flag(letters, _) = ink.mark {
                     // Its boxes may come in several runs.
-                    if previous != mark {
-                        flags.push((letters, run.offset() + shift, baseline));
+                    if previous != ink {
+                        let x = run.offset() + shift;
+                        flags.push((letters, x, baseline, ink.span, size_of(ink.span)));
                     }
                     continue;
                 }
@@ -793,18 +1036,37 @@ impl TextSystem {
                     size: r.font_size(),
                     coords: r.normalized_coords().iter().map(|c| c.to_bits()).collect(),
                     skew: r.synthesis().skew(),
-                    color: mark == Mark::Emoji,
+                    color: ink.mark == Mark::Emoji,
+                    span: ink.span,
                     glyphs,
                 });
             }
         }
-        if out.lines > 0 {
-            #[allow(clippy::cast_precision_loss)]
-            let gaps = (out.lines - 1) as f32;
-            out.height = finite(gaps * line_pitch + line_height);
-        }
-        self.draw_flags(&mut out, &flags, size);
+        self.draw_flags(&mut out, &flags);
         out
+    }
+}
+
+/// Vertical metrics of a line, in points.
+#[derive(Debug, Clone, Copy)]
+struct LineMetrics {
+    height: f32,
+    /// Distance to the next line.
+    pitch: f32,
+    ascent: f32,
+}
+
+impl LineMetrics {
+    /// The metrics of a line with both on it, on one baseline.
+    fn with(self, other: Self) -> Self {
+        let below = |m: Self| m.height - m.ascent;
+        let ascent = self.ascent.max(other.ascent);
+        let height = ascent + below(self).max(below(other));
+        Self {
+            height,
+            pitch: height + (self.pitch - self.height).max(other.pitch - other.height),
+            ascent,
+        }
     }
 }
 
@@ -839,7 +1101,7 @@ struct LoneWord {
 
 /// The paragraphs of two lines that end on a short word alone, under two words at least. Longer
 /// paragraphs keep it (`conformance/probes/ProbeParagraphs.swift`, `L07_FixedSize`).
-fn lone_words(text: &str, layout: &Layout<Mark>) -> Vec<LoneWord> {
+fn lone_words(text: &str, layout: &Layout<Ink>) -> Vec<LoneWord> {
     let mut out = Vec::new();
     let mut above: Option<std::ops::Range<usize>> = None;
     let mut first = true;

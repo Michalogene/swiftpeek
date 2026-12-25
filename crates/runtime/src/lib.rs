@@ -38,11 +38,13 @@ mod mesh;
 mod paint;
 mod preferences;
 mod present;
+mod rich;
 mod screens;
 mod scrolling;
 mod shadows;
 mod shapes;
 mod style;
+mod styles;
 mod theme;
 mod tree;
 mod views;
@@ -92,7 +94,7 @@ pub use crate::screens::{Screen as PreviewScreen, screens};
 pub use crate::style::{Scheme, system_color, system_color_for};
 pub use crate::tree::{
     ChartDraw, ChartMark, ChartValue, Draw, Fill, ImageDraw, MarkKind, MarkSize, NodeId, PathShape,
-    ShapeKind, SourceLoc, TextDraw, UnitPoint, ViewNode, ViewTree, num,
+    ShapeKind, SourceLoc, TextDraw, TextRun, UnitPoint, ViewNode, ViewTree, num,
 };
 
 /// Name of this crate, used by `swiftpeek --version --verbose` and diagnostics.

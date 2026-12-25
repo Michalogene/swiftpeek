@@ -1,0 +1,318 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct FlowLayout @3:1
+  (: Layout)
+  (var @4:5 spacing : CGFloat = 10)
+  (func sizeThatFits @6:5
+    (params (proposal : ProposedViewSize) (subviews : Subviews) (cache inout : ()))
+    ->
+    CGSize
+    (body
+      (let @7:9 rows = (call arrange (proposal: proposal) (subviews: subviews)))
+      (let @8:9 height =
+        (?? (call (. (. rows last) map) (trailing (closure (+ (. $0 y) (. $0 height))))) 0))
+      (return
+        (call CGSize
+          (width: (?? (. proposal width) (?? (call (. (call (. rows map) \.width) max)) 0)))
+          (height: height)))))
+  (func placeSubviews @12:5
+    (params (in bounds : CGRect) (proposal : ProposedViewSize) (subviews : Subviews) (cache inout : ()))
+    (body
+      (for @13:9 row
+        (in (call arrange (proposal: proposal) (subviews: subviews)))
+        (do
+          (var @14:13 x = (+ (. bounds minX) (/ (- (. bounds width) (. row width)) 2)))
+          (for @15:13 index
+            (in (. row indices))
+            (do
+              (let @16:17 size = (call (. (subscript subviews index) sizeThatFits) .unspecified))
+              (call
+                (. (subscript subviews index) place)
+                (at: (call CGPoint (x: x) (y: (+ (. bounds minY) (. row y)))))
+                (anchor: .topLeading)
+                (proposal: (call ProposedViewSize size)))
+              (+= x (+ (. size width) spacing))))))))
+  (struct Row @23:5 private
+    (var @24:9 indices : [Int] = (array))
+    (var @25:9 y : CGFloat = 0)
+    (var @26:9 width : CGFloat = 0)
+    (var @27:9 height : CGFloat = 0))
+  (func arrange @30:5 private
+    (params (proposal : ProposedViewSize) (subviews : Subviews))
+    ->
+    [Row]
+    (body
+      (let @31:9 maxWidth = (?? (. proposal width) .infinity))
+      (var @32:9 rows : [Row] = (array (call Row)))
+      (for @33:9 index
+        (in (. subviews indices))
+        (do
+          (let @34:13 size = (call (. (subscript subviews index) sizeThatFits) .unspecified))
+          (if @35:13
+            (cond
+              (prefix! (. (. (subscript rows (- (. rows endIndex) 1)) indices) isEmpty))
+              (> (+ (+ (. (subscript rows (- (. rows endIndex) 1)) width) spacing) (. size width)) maxWidth))
+            (then
+              (let @37:17 previous = (subscript rows (- (. rows endIndex) 1)))
+              (call (. rows append) (call Row (y: (+ (+ (. previous y) (. previous height)) spacing))))))
+          (let @40:13 isFirst = (. (. (subscript rows (- (. rows endIndex) 1)) indices) isEmpty))
+          (call (. (. (subscript rows (- (. rows endIndex) 1)) indices) append) index)
+          (+= (. (subscript rows (- (. rows endIndex) 1)) width) (+ (. size width) (?: isFirst 0 spacing)))
+          (=
+            (. (subscript rows (- (. rows endIndex) 1)) height)
+            (call max (. (subscript rows (- (. rows endIndex) 1)) height) (. size height)))))
+      (return rows))))
+(struct ChunkyButtonStyle @49:1
+  (: ButtonStyle)
+  (var @50:5 color : Color = .green)
+  (var @51:5 (@Environment \.isEnabled) private isEnabled)
+  (func makeBody @53:5
+    (params (configuration : Configuration))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call
+                        (. (call (. (call (. (. configuration label) font) .headline) textCase) .uppercase) foregroundStyle)
+                        (?: isEnabled .white .secondary))
+                      frame)
+                    (maxWidth: .infinity))
+                  padding)
+                .vertical
+                15)
+              background)
+            (trailing
+              (closure
+                (call ZStack
+                  (trailing
+                    (closure
+                      (call
+                        (.
+                          (call
+                            (. (call RoundedRectangle (cornerRadius: 16)) fill)
+                            (?: isEnabled (call (. color mix) (with: .black) (by: 0.25)) (call Color .systemGray4)))
+                          offset)
+                        (y: (?: (. configuration isPressed) 0 4)))
+                      (call
+                        (. (call RoundedRectangle (cornerRadius: 16)) fill)
+                        (?: isEnabled color (call Color .systemGray5)))))))))
+          offset)
+        (y: (?: (. configuration isPressed) 4 0))))))
+(extension ButtonStyle @73:1
+  (where Self == ChunkyButtonStyle)
+  (var @74:5 static chunky : ChunkyButtonStyle (get (call .init)))
+  (func chunky @75:5 static
+    (params (_ color : Color))
+    ->
+    ChunkyButtonStyle
+    (body (call .init (color: color)))))
+(struct LanguageLessonView @78:1
+  (: View)
+  (struct Word @79:5 (: Identifiable Hashable) (let @80:9 id : Int) (let @81:9 text : String))
+  (var @84:5 @State private bank =
+    (call
+      (. (call (. (array "le" "mange" "Une" "fille" "pomme" "garçon" "une") enumerated)) map)
+      (trailing (closure (call Word (id: (. $0 offset)) (text: (. $0 element)))))))
+  (var @85:5 @State private answer : [Word] =
+    (array (call Word (id: 10) (text: "La")) (call Word (id: 11) (text: "petite"))))
+  (var @86:5 @State private hearts = 4)
+  (var @87:5 (@AppStorage "streak") private streak = 12)
+  (var @89:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (alignment: .leading)
+            (spacing: 24)
+            (trailing
+              (closure topBar
+                (call (. (call Text "Translate this sentence") font) (call (. .title bold)))
+                prompt
+                answerArea
+                (call FlowLayout
+                  (spacing: 10)
+                  (trailing
+                    (closure
+                      (call ForEach bank
+                        (trailing
+                          (closure
+                            (params (word))
+                            (call WordChip
+                              (word: (. word text))
+                              (trailing
+                                (closure
+                                  (call withAnimation .snappy
+                                    (trailing
+                                      (closure (call (. bank removeAll) (trailing (closure (== $0 word)))) (call (. answer append) word)))))))))))))
+                (call Spacer)
+                (call
+                  (. (call (. (call Button "Check" (trailing (closure))) buttonStyle) .chunky) disabled)
+                  (. answer isEmpty))
+                (call
+                  (.
+                    (call
+                      (.
+                        (call (. (call Button "Can't listen now" (trailing (closure))) frame) (maxWidth: .infinity))
+                        font)
+                      (call (. .subheadline weight) .semibold))
+                    foregroundStyle)
+                  .secondary))))
+          padding)
+        20)))
+  (var @118:5 private topBar : some View
+    (get
+      (call HStack
+        (spacing: 14)
+        (trailing
+          (closure
+            (call
+              (. (call (. (call Image (systemName: "xmark")) font) (call (. .title3 bold))) foregroundStyle)
+              .secondary)
+            (call (. (call ProgressView (value: 0.45)) progressViewStyle) (call ChunkyProgressStyle))
+            (call
+              (.
+                (call (. (call Label (str (\ hearts)) (systemImage: "heart.fill")) font) .headline)
+                foregroundStyle)
+              .red)
+            (call (. (call (. (call Text (str "🔥 " (\ streak))) font) .headline) foregroundStyle) .orange))))))
+  (var @130:5 private prompt : some View
+    (get
+      (call HStack
+        (alignment: .bottom)
+        (spacing: 12)
+        (trailing
+          (closure
+            (call (. (call Text "🦉") font) (call .system (size: 76)))
+            (call
+              (.
+                (call
+                  (.
+                    (call HStack
+                      (trailing
+                        (closure
+                          (call (. (call Image (systemName: "speaker.wave.2.fill")) foregroundStyle) .blue)
+                          (call (. (call Text "The little girl eats an apple") underline) (pattern: .dot) (color: .secondary)))))
+                    padding)
+                  14)
+                overlay)
+              (trailing
+                (closure
+                  (call
+                    (.
+                      (call UnevenRoundedRectangle
+                        (topLeadingRadius: 16)
+                        (bottomLeadingRadius: 2)
+                        (bottomTrailingRadius: 16)
+                        (topTrailingRadius: 16))
+                      strokeBorder)
+                    (call Color .systemGray4)
+                    (lineWidth: 2))))))))))
+  (var @146:5 private answerArea : some View
+    (get
+      (call VStack
+        (spacing: 0)
+        (trailing
+          (closure
+            (call
+              (.
+                (call HStack
+                  (trailing
+                    (closure
+                      (call ForEach answer
+                        (trailing
+                          (closure
+                            (params (word))
+                            (call WordChip
+                              (word: (. word text))
+                              (trailing
+                                (closure
+                                  (call (. answer removeAll) (trailing (closure (== (. $0 id) (. word id)))))
+                                  (call (. bank append) word)))))))
+                      (call Spacer))))
+                frame)
+              (minHeight: 60))
+            (call Divider)
+            (call (. (. Color clear) frame) (height: 60))
+            (call Divider)))))))
+(struct WordChip @165:1
+  (: View)
+  (let @166:5 word : String)
+  (var @167:5 action : () -> Void)
+  (var @169:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (. (call (. (call Button word (action: action)) buttonStyle) .plain) font)
+                    (call (. .body weight) .medium))
+                  padding)
+                .horizontal
+                14)
+              padding)
+            .vertical
+            10)
+          background)
+        (call
+          (.
+            (call
+              (. (call (. (call RoundedRectangle (cornerRadius: 12)) fill) .background) stroke)
+              (call Color .systemGray4)
+              (lineWidth: 1.5))
+            shadow)
+          (color: (call Color .systemGray4))
+          (radius: 0)
+          (y: 2))))))
+(struct ChunkyProgressStyle @184:1
+  (: ProgressViewStyle)
+  (func makeBody @185:5
+    (params (configuration : Configuration))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call GeometryReader
+            (trailing
+              (closure
+                (params (geometry))
+                (call ZStack
+                  (alignment: .leading)
+                  (trailing
+                    (closure
+                      (call (. (call Capsule) fill) (call Color .systemGray5))
+                      (call
+                        (.
+                          (call
+                            (. (call (. (call Capsule) fill) .green) frame)
+                            (width: (* (. (. geometry size) width) (?? (. configuration fractionCompleted) 0))))
+                          overlay)
+                        (alignment: .top)
+                        (trailing
+                          (closure
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call (. (call (. (call Capsule) fill) (call (. .white opacity) 0.3)) frame) (height: 4))
+                                    padding)
+                                  .horizontal
+                                  8)
+                                padding)
+                              .top
+                              4))))))))))
+          frame)
+        (height: 16)))))
+(#Preview (trailing (closure (call LanguageLessonView))))

@@ -1,0 +1,57 @@
+//! Language and Foundation forms found in the fifteen app screens of 0.4.2 (`docs/real-code.md`,
+//! Stage 24), reduced to a few lines.
+
+super::script_tests! {
+    extensions_of_an_array_of_one_type_have_static_members: r#"
+struct Mail { static let samples = [Mail(id: 1)]; var id: Int }
+extension [Mail] { static var demo: [Mail] { [Mail(id: 1), Mail(id: 2)] } }
+extension Array where Element == Mail { static var other: [Mail] { [Mail(id: 3)] } }
+let a: [Mail] = .demo
+let b: [Mail] = .other
+print(a.count, b[0].id)
+"# => "2 3";
+
+    closures_inside_a_closure_keep_their_arguments: r#"
+struct Entry { let day: Int; let v: Int }
+let items = [Entry(day: 1, v: 1), Entry(day: 1, v: 2), Entry(day: 2, v: 3)]
+let days = Dictionary(grouping: items, by: { $0.day })
+    .map { (day: $0.key, items: $0.value.sorted { $0.v > $1.v }) }
+    .sorted { $0.day > $1.day }
+print(days.map { "\($0.day):\($0.items.map(\.v))" })
+"# => "[\"2:[3]\", \"1:[2, 1]\"]";
+
+    tuples_take_the_labels_of_their_type: r#"
+enum Kind { case a, b
+    var look: (symbol: String, color: Int) {
+        switch self {
+        case .a: ("x", 1)
+        case .b: return ("y", 2)
+        }
+    }
+}
+func bounds() -> (min: Int, max: Int) { (1, 2) }
+let pairs: [(name: String, v: Int)] = [("a", 1), ("b", 2)]
+print(Kind.a.look.symbol, Kind.b.look.color, bounds().max, pairs[1].name)
+"# => "x 2 2 b";
+
+    durations_and_compact_numbers_format_like_foundation: r#"
+let d = Duration.seconds(754)
+print(d.formatted(.time(pattern: .minuteSecond(padMinuteToLength: 2))), d.formatted(.time(pattern: .minuteSecond)))
+print(1234567.formatted(.currency(code: "USD").notation(.compactName)))
+print(0.4567.formatted(.percent.rounded(increment: 1)), 12.7.formatted(.number.rounded(increment: 5)))
+"# => "12:34 12:34\n$1.2M\n46% 15";
+
+    ranges_are_themselves: r#"
+func kind(_ v: Any) -> String { if let r = v as? Range<Int> { return "range \(r.lowerBound)" }; return "no" }
+print(kind(1..<4), kind("a"))
+"# => "range 1 no";
+
+    attributed_strings_have_parts: r#"
+var a = AttributedString("Read the terms")
+if let r = a.range(of: "terms") { a[r].kern = 3 }
+print(a.runs.count, String(a.characters))
+var b = AttributedString("Hello ")
+b.append(AttributedString("you"))
+print(String(b.characters), a.range(of: "nothing") == nil)
+"# => "2 Read the terms\nHello you true";
+}

@@ -14,7 +14,7 @@ use crate::value::{NativeValue, Str, Value};
 pub(crate) const BUILTINS: &[&str] = &[
     "_rgba",
     "_isDark",
-    "_plainMarkdown",
+    "_markdown",
     "_openURL",
     "_screenSize",
     "_screenScale",
@@ -45,10 +45,23 @@ impl Interp {
                 size_value(w, h)
             }
             "_screenScale" => Value::Double(self.config.screen_scale),
-            _ => match first {
-                Value::Str(s) => Value::str(&plain_markdown(s)),
-                other => other.clone(),
-            },
+            // `_markdown(text, blocks)`: its parts, as `(text, style, link)`.
+            _ => {
+                let pieces = match (first, args.get(1).map(|(_, v)| v)) {
+                    (Value::Str(s), Some(Value::Bool(true))) => crate::markdown::parse_blocks(s),
+                    (Value::Str(s), _) => crate::markdown::parse_inline(s),
+                    _ => Vec::new(),
+                };
+                let part = |p: crate::markdown::Piece| {
+                    let link = p.link.map_or(Value::Nil, |l| Value::str(&l));
+                    Value::tuple(vec![
+                        (None, Value::str(&p.text)),
+                        (None, Value::Int(i64::from(p.style))),
+                        (None, link),
+                    ])
+                };
+                Value::array(pieces.into_iter().map(part).collect())
+            }
         }
     }
 
@@ -87,78 +100,5 @@ impl Interp {
         }
         let (w, h) = self.styles.as_ref().and_then(|s| (s.image)(v))?;
         Some(size_value(w, h))
-    }
-}
-
-/// `s` without the marks of inline Markdown: `**bold**`, `_italic_`, `` `code` ``,
-/// `[text](url)`.
-fn plain_markdown(s: &str) -> String {
-    let chars: Vec<char> = s.chars().collect();
-    let mut out = String::with_capacity(s.len());
-    let mut i = 0;
-    while let Some(&c) = chars.get(i) {
-        let next = chars.get(i + 1).copied();
-        let before = i.checked_sub(1).and_then(|j| chars.get(j)).copied();
-        match c {
-            '\\' if next.is_some_and(|n| n.is_ascii_punctuation()) => {
-                out.extend(next);
-                i += 1;
-            }
-            '*' | '`' => {
-                // A mark touches a word; `2 * 3` keeps its star.
-                let lone =
-                    before.is_none_or(char::is_whitespace) && next.is_none_or(char::is_whitespace);
-                if lone {
-                    out.push(c);
-                }
-            }
-            '_' => {
-                let word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
-                if word(before) && word(next) {
-                    out.push(c);
-                }
-            }
-            '~' if next == Some('~') => i += 1,
-            '[' => {
-                let rest = chars.get(i + 1..).unwrap_or_default();
-                let close = rest.iter().position(|&c| c == ']');
-                let link = close.and_then(|end| {
-                    if rest.get(end + 1) != Some(&'(') {
-                        return None;
-                    }
-                    let tail = rest.get(end + 2..)?;
-                    let stop = tail.iter().position(|&c| c == ')')?;
-                    Some((end, end + 2 + stop))
-                });
-                match link {
-                    Some((end, stop)) => {
-                        let text: String = rest.iter().take(end).collect();
-                        out.push_str(&plain_markdown(&text));
-                        i += 1 + stop;
-                    }
-                    None => out.push(c),
-                }
-            }
-            _ => out.push(c),
-        }
-        i += 1;
-    }
-    out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::plain_markdown;
-
-    #[test]
-    fn markdown_marks_are_removed() {
-        assert_eq!(plain_markdown("**Bold** and _it_"), "Bold and it");
-        assert_eq!(plain_markdown("2 * 3 snake_case"), "2 * 3 snake_case");
-        assert_eq!(
-            plain_markdown("See [the *site*](https://a.b)!"),
-            "See the site!"
-        );
-        assert_eq!(plain_markdown("[x] `code` \\*"), "[x] code *");
-        assert_eq!(plain_markdown("[open](never"), "[open](never");
     }
 }

@@ -1,0 +1,14 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 7509  lines: 187
+nodes: 2398 (1572 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  enum TaskPriority
+    23  struct Subtask
+    29  struct TaskDraft
+    54  struct TaskEditorView
+   185  #Preview
+diagnostics: none

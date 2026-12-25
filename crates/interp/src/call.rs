@@ -69,18 +69,21 @@ pub(crate) struct Bound {
     pub(crate) generics: Vec<(Str, Value)>,
 }
 
-/// The arguments of a call expression.
-pub(crate) fn call_args(call: &ast::Call) -> Vec<CallArg<'_>> {
-    let mut out: Vec<CallArg<'_>> = call
-        .args
-        .iter()
-        .map(|a| CallArg {
+impl<'a> CallArg<'a> {
+    /// An argument as written.
+    pub(crate) fn expr(a: &'a ast::Arg) -> Self {
+        CallArg {
             label: a.label.as_ref().map(|l| Rc::from(l.as_str())),
             src: ArgSrc::Expr(&a.value),
             trailing: false,
             span: a.span,
-        })
-        .collect();
+        }
+    }
+}
+
+/// The arguments of a call expression.
+pub(crate) fn call_args(call: &ast::Call) -> Vec<CallArg<'_>> {
+    let mut out: Vec<CallArg<'_>> = call.args.iter().map(CallArg::expr).collect();
     for t in &call.trailing {
         out.push(CallArg {
             label: t.label.as_ref().map(|l| Rc::from(l.as_str())),
@@ -99,6 +102,51 @@ fn shapes<'a>(args: &'a [CallArg<'_>]) -> Vec<ArgShape<'a>> {
             trailing: a.trailing,
         })
         .collect()
+}
+
+/// Whether the closure written `code` names `$1` itself, not only in a closure inside
+/// (`{ $0.value.sorted { $0 > $1 } }`).
+fn takes_two(code: &str) -> bool {
+    if !code.contains("$1") {
+        return false;
+    }
+    // Per open brace: whether it opens a closure inside.
+    let mut open: Vec<bool> = Vec::new();
+    let mut from = 0;
+    for (i, c) in code.char_indices() {
+        match c {
+            '{' => {
+                let before = code.get(from..i).unwrap_or_default().trim();
+                let word = before
+                    .split(|c: char| !c.is_alphanumeric())
+                    .next()
+                    .unwrap_or_default();
+                let statement = matches!(
+                    word,
+                    "if" | "else"
+                        | "guard"
+                        | "for"
+                        | "while"
+                        | "switch"
+                        | "do"
+                        | "repeat"
+                        | "catch"
+                );
+                open.push(!open.is_empty() && !statement);
+                from = i + 1;
+            }
+            '}' => {
+                open.pop();
+                from = i + 1;
+            }
+            '\n' | ';' => from = i + 1,
+            '$' if !open.contains(&true) && code.get(i..).is_some_and(|s| s.starts_with("$1")) => {
+                return true;
+            }
+            _ => {}
+        }
+    }
+    false
 }
 
 /// `true` for an operator name (`==`, `<`, `+`).
@@ -1761,7 +1809,7 @@ impl Interp {
                     && self
                         .prog
                         .file(c.file)
-                        .is_some_and(|u| u.parsed.text(code.span).contains("$1"))
+                        .is_some_and(|u| takes_two(u.parsed.text(code.span)))
                 {
                     let t = Rc::clone(t);
                     args = t.0.iter().map(|(_, v)| v.clone()).collect();
@@ -1880,6 +1928,18 @@ impl Interp {
         Ok((fits || !system).then_some((i, slots)))
     }
 
+    /// `URL(string:)` and others, from the name of the type.
+    pub(crate) fn construct_named_system(
+        &mut self,
+        name: &str,
+        args: Vec<CallArg<'_>>,
+        span: Span,
+        ctx: &Ctx,
+    ) -> R<Value> {
+        let ty = self.type_value(&Ty::named(name), ctx);
+        self.call_value(&ty, args, span, ctx, None)
+    }
+
     /// A value of a standard or registry type.
     fn construct_system(
         &mut self,
@@ -1890,6 +1950,16 @@ impl Interp {
         exp: Option<&Ty>,
     ) -> R<Value> {
         if crate::stdlib::constructs(name) {
+            let mut args = args;
+            // `columns: Array(repeating: .init(.flexible()), count: 3)`.
+            if &**name == "Array"
+                && let Some(Ty::Array(element)) = exp.map(Ty::unwrap_optional)
+                && let Some(first) = args.first_mut()
+                && first.label.as_deref() == Some("repeating")
+                && let ArgSrc::Expr(e) = first.src
+            {
+                first.src = ArgSrc::Value(self.eval(e, ctx, Some(element))?);
+            }
             return crate::stdlib::construct(self, name, args, span, ctx);
         }
         if self.api.get(name).is_none() {
@@ -2727,4 +2797,22 @@ fn spread(f: &Value, args: &[Value]) -> Option<Vec<Value>> {
     };
     let takes = |n: usize| defs.iter().any(|d| d.params.len() == n);
     (!takes(1) && takes(t.0.len())).then(|| t.0.iter().map(|(_, v)| v.clone()).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::takes_two;
+
+    #[test]
+    fn a_closure_inside_keeps_its_arguments() {
+        for (code, two) in [
+            ("{ $0 + $1 }", true),
+            ("{ $0.value.sorted { $0 > $1 } }", false),
+            ("{ if $0 { return $1 } else { return 2 } }", true),
+            ("{ (a: $0.sorted { $0 < $1 }, b: $1) }", true),
+            ("{ $0.map { $0 } }", false),
+        ] {
+            assert_eq!(takes_two(code), two, "{code}");
+        }
+    }
 }

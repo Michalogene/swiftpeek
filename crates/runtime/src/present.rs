@@ -13,8 +13,9 @@ use swiftpeek_layout::{Alignment, Edges, FlexFrame, HAlign, Insets, Kind, VAlign
 use swiftpeek_render::Color;
 use swiftpeek_text::{TextAlign, TextStyle};
 
-use crate::build::{Builder, Env, is_function, member_name, text_content, text_of_value};
+use crate::build::{Builder, Env, is_function, member_name};
 use crate::interact::{Action, Scope, TransitionKind};
+use crate::rich::{text_content, text_of_value};
 use crate::style::{FontBase, FontDesc, native, number};
 use crate::tree::{Draw, Fill, NodeId, ShapeKind, ViewNode};
 

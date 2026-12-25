@@ -1,0 +1,14 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 6693  lines: 171
+nodes: 2678 (1764 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import Charts
+     2  import SwiftUI
+     4  enum SleepStage
+    20  struct SleepSegment
+    29  struct SleepReportView
+   169  #Preview
+diagnostics: none

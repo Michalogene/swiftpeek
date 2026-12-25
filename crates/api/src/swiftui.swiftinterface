@@ -34,6 +34,7 @@ protocol NavigationViewStyle {}
 protocol MenuStyle {}
 protocol DatePickerStyle {}
 protocol GroupBoxStyle {}
+protocol DisclosureGroupStyle {}
 protocol FormStyle {}
 protocol LabeledContentStyle {}
 protocol ControlGroupStyle {}
@@ -236,20 +237,30 @@ struct MeshGradient: View {
 
 struct RadialGradient: ShapeStyle, View {
     init(gradient: Gradient, center: UnitPoint, startRadius: CGFloat, endRadius: CGFloat) {}
+    init(stops: [Gradient.Stop], center: UnitPoint, startRadius: CGFloat, endRadius: CGFloat) {}
     init(colors: [Color], center: UnitPoint, startRadius: CGFloat, endRadius: CGFloat) {}
 }
 
 struct AngularGradient: ShapeStyle, View {
     init(gradient: Gradient, center: UnitPoint, startAngle: Angle = .zero, endAngle: Angle = .zero) {}
     init(colors: [Color], center: UnitPoint, startAngle: Angle = .zero, endAngle: Angle = .zero) {}
+    init(stops: [Gradient.Stop], center: UnitPoint, startAngle: Angle = .zero, endAngle: Angle = .zero) {}
     init(gradient: Gradient, center: UnitPoint, angle: Angle = .zero) {}
     init(colors: [Color], center: UnitPoint, angle: Angle = .zero) {}
+    init(stops: [Gradient.Stop], center: UnitPoint, angle: Angle = .zero) {}
 }
 
 extension ShapeStyle {
     static func linearGradient(_ gradient: Gradient, startPoint: UnitPoint, endPoint: UnitPoint) -> LinearGradient {}
     static func linearGradient(colors: [Color], startPoint: UnitPoint, endPoint: UnitPoint) -> LinearGradient {}
+    static func linearGradient(stops: [Gradient.Stop], startPoint: UnitPoint, endPoint: UnitPoint) -> LinearGradient {}
+    static func radialGradient(_ gradient: Gradient, center: UnitPoint = .center, startRadius: CGFloat = 0, endRadius: CGFloat) -> RadialGradient {}
     static func radialGradient(colors: [Color], center: UnitPoint, startRadius: CGFloat, endRadius: CGFloat) -> RadialGradient {}
+    static func radialGradient(stops: [Gradient.Stop], center: UnitPoint, startRadius: CGFloat, endRadius: CGFloat) -> RadialGradient {}
+    static func angularGradient(_ gradient: Gradient, center: UnitPoint = .center, startAngle: Angle, endAngle: Angle) -> AngularGradient {}
+    static func angularGradient(colors: [Color], center: UnitPoint, startAngle: Angle, endAngle: Angle) -> AngularGradient {}
+    static func angularGradient(stops: [Gradient.Stop], center: UnitPoint, startAngle: Angle, endAngle: Angle) -> AngularGradient {}
+    static func conicGradient(colors: [Color], center: UnitPoint, angle: Angle = .zero) -> AngularGradient {}
 }
 
 struct UnitPoint: Hashable {
@@ -336,8 +347,8 @@ struct Text: View, Hashable {
     func italic(_ isActive: Bool) -> Text {}
     func monospaced(_ isActive: Bool = true) -> Text {}
     func monospacedDigit() -> Text {}
-    func strikethrough(_ isActive: Bool = true, color: Color? = nil) -> Text {}
-    func underline(_ isActive: Bool = true, color: Color? = nil) -> Text {}
+    func strikethrough(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> Text {}
+    func underline(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> Text {}
     func kerning(_ kerning: CGFloat) -> Text {}
     func tracking(_ tracking: CGFloat) -> Text {}
     func baselineOffset(_ offset: CGFloat) -> Text {}
@@ -346,6 +357,11 @@ struct Text: View, Hashable {
     func textCase(_ textCase: Text.Case?) -> Text {}
     enum DateStyle: Hashable { case date, time, relative, offset, timer }
     enum Case: Hashable { case uppercase, lowercase }
+    struct LineStyle: Hashable {
+        init(pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) {}
+        static var single: Text.LineStyle
+        enum Pattern: Hashable { case solid, dot, dash, dashDot, dashDotDot }
+    }
     enum TruncationMode: Hashable { case head, middle, tail }
 }
 
@@ -941,14 +957,20 @@ struct GroupBox: View {
     init(@ViewBuilder content: () -> View) {}
     init(_ title: String, @ViewBuilder content: () -> View) {}
     init(@ViewBuilder content: () -> View, @ViewBuilder label: () -> View) {}
+    init(_ configuration: GroupBoxStyleConfiguration) {}
 }
 struct DisclosureGroup: View {
     init(_ title: String, @ViewBuilder content: () -> View) {}
     init(_ title: String, isExpanded: Binding<Bool>, @ViewBuilder content: () -> View) {}
     init(@ViewBuilder content: () -> View, @ViewBuilder label: () -> View) {}
+    init(isExpanded: Binding<Bool>, @ViewBuilder content: () -> View, @ViewBuilder label: () -> View) {}
+    init(_ configuration: DisclosureGroupStyleConfiguration) {}
 }
 struct ControlGroup: View {
     init(@ViewBuilder content: () -> View) {}
+    init(_ title: String, @ViewBuilder content: () -> View) {}
+    init(_ title: String, systemImage: String, @ViewBuilder content: () -> View) {}
+    init(@ViewBuilder content: () -> View, @ViewBuilder label: () -> View) {}
 }
 
 // MARK: - Navigation and presentation
@@ -984,7 +1006,15 @@ struct Tab: View {
     init(_ title: String, systemImage: String, @ViewBuilder content: () -> View) {}
     init(_ title: String, systemImage: String, value: Any, @ViewBuilder content: () -> View) {}
     init(_ title: String, image: String, @ViewBuilder content: () -> View) {}
+    init(_ title: String, image: String, value: Any, @ViewBuilder content: () -> View) {}
+    init(_ title: String, systemImage: String, role: TabRole?, @ViewBuilder content: () -> View) {}
+    init(_ title: String, systemImage: String, value: Any, role: TabRole?, @ViewBuilder content: () -> View) {}
+    init(role: TabRole?, @ViewBuilder content: () -> View) {}
     init(value: Any, role: TabRole?, @ViewBuilder content: () -> View) {}
+    init(@ViewBuilder content: () -> View, @ViewBuilder label: () -> View) {}
+    init(role: TabRole?, @ViewBuilder content: () -> View, @ViewBuilder label: () -> View) {}
+    init(value: Any, @ViewBuilder content: () -> View, @ViewBuilder label: () -> View) {}
+    init(value: Any, role: TabRole?, @ViewBuilder content: () -> View, @ViewBuilder label: () -> View) {}
 }
 enum TabRole: Hashable { case search }
 struct ToolbarItem: ToolbarContent {
@@ -1108,12 +1138,16 @@ struct Toggle: View {
     init(_ title: String, isOn: Binding<Bool>) {}
     init(_ title: String, systemImage: String, isOn: Binding<Bool>) {}
     init(isOn: Binding<Bool>, @ViewBuilder label: () -> View) {}
+    init(_ configuration: ToggleStyleConfiguration) {}
 }
 struct TextField: View {
     init(_ title: String, text: Binding<String>, prompt: Text? = nil) {}
-    init(_ title: String, text: Binding<String>, axis: Axis) {}
+    init(_ title: String, text: Binding<String>, prompt: Text? = nil, axis: Axis) {}
+    init(_ title: String, text: Binding<String>, onEditingChanged: (Bool) -> Void, onCommit: () -> Void = {}) {}
+    init(_ title: String, text: Binding<String>, onCommit: () -> Void) {}
     init(_ title: String, value: Binding<Any>, format: FormatStyle, prompt: Text? = nil) {}
     init(text: Binding<String>, prompt: Text? = nil, @ViewBuilder label: () -> View) {}
+    init(text: Binding<String>, prompt: Text? = nil, axis: Axis, @ViewBuilder label: () -> View) {}
 }
 struct SecureField: View {
     init(_ title: String, text: Binding<String>, prompt: Text? = nil) {}
@@ -1124,8 +1158,11 @@ struct TextEditor: View {
 struct Picker: View {
     init(_ title: String, selection: Binding<Any>, @ViewBuilder content: () -> View) {}
     init(selection: Binding<Any>, @ViewBuilder content: () -> View, @ViewBuilder label: () -> View) {}
+    init(selection: Binding<Any>, label: View, @ViewBuilder content: () -> View) {}
 }
 struct DatePicker: View {
+    init(selection: Binding<Date>, displayedComponents: DatePickerComponents = [.hourAndMinute, .date], @ViewBuilder label: () -> View) {}
+    init(selection: Binding<Date>, in range: Any, displayedComponents: DatePickerComponents = [.hourAndMinute, .date], @ViewBuilder label: () -> View) {}
     init(_ title: String, selection: Binding<Date>, displayedComponents: DatePickerComponents = [.hourAndMinute, .date]) {}
     init(_ title: String, selection: Binding<Date>, in range: Any, displayedComponents: DatePickerComponents = [.hourAndMinute, .date]) {}
 }
@@ -1156,8 +1193,10 @@ struct ProgressView: View {
     init(value: Double?, total: Double = 1.0, @ViewBuilder label: () -> View, @ViewBuilder currentValueLabel: () -> View) {}
     init(@ViewBuilder label: () -> View) {}
     init(timerInterval: ClosedRange<Date>, countsDown: Bool = true) {}
+    init(_ configuration: ProgressViewStyleConfiguration) {}
 }
 struct Gauge: View {
+    init(_ configuration: GaugeStyleConfiguration) {}
     init(value: Double, in bounds: ClosedRange<Double> = 0...1, @ViewBuilder label: () -> View) {}
     init(value: Double, in bounds: ClosedRange<Double> = 0...1, @ViewBuilder label: () -> View, @ViewBuilder currentValueLabel: () -> View) {}
     init(value: Double, in bounds: ClosedRange<Double> = 0...1, @ViewBuilder label: () -> View, @ViewBuilder currentValueLabel: () -> View, @ViewBuilder minimumValueLabel: () -> View, @ViewBuilder maximumValueLabel: () -> View) {}
@@ -1166,8 +1205,10 @@ struct Label: View {
     init(_ title: String, systemImage: String) {}
     init(_ title: String, image: String) {}
     init(@ViewBuilder title: () -> View, @ViewBuilder icon: () -> View) {}
+    init(_ configuration: LabelStyleConfiguration) {}
 }
 struct LabeledContent: View {
+    init(_ configuration: LabeledContentStyleConfiguration) {}
     init(_ title: String, value: String) {}
     init(_ title: String, value: Any, format: FormatStyle) {}
     init(_ title: String, @ViewBuilder content: () -> View) {}
@@ -1272,8 +1313,11 @@ struct ToolbarSpacer: ToolbarContent {
 enum SpacerSizing: Hashable {
     case flexible, fixed
 }
-enum ButtonBorderShape: Hashable {
-    case automatic, capsule, circle, roundedRectangle
+struct ButtonBorderShape: Hashable {
+    static var automatic: ButtonBorderShape
+    static var capsule: ButtonBorderShape
+    static var circle: ButtonBorderShape
+    static var roundedRectangle: ButtonBorderShape
     static func roundedRectangle(radius: CGFloat) -> ButtonBorderShape {}
 }
 struct ButtonStyleConfiguration {
@@ -1312,6 +1356,19 @@ extension PickerStyle {
     static var wheel: WheelPickerStyle
     static var navigationLink: NavigationLinkPickerStyle
     static var palette: PalettePickerStyle
+}
+
+struct DefaultGroupBoxStyle: GroupBoxStyle {}
+extension GroupBoxStyle {
+    static var automatic: DefaultGroupBoxStyle
+}
+struct AutomaticLabeledContentStyle: LabeledContentStyle {}
+extension LabeledContentStyle {
+    static var automatic: AutomaticLabeledContentStyle
+}
+struct AutomaticDisclosureGroupStyle: DisclosureGroupStyle {}
+extension DisclosureGroupStyle {
+    static var automatic: AutomaticDisclosureGroupStyle
 }
 
 struct RoundedBorderTextFieldStyle: TextFieldStyle {}
@@ -1656,8 +1713,10 @@ enum ListFormatWidth: Hashable { case standard, short, narrow }
 enum MeasurementWidth: Hashable { case wide, abbreviated, narrow }
 enum MeasurementUsage: Hashable { case general, asProvided, road, person, personHeight, personWeight, weather, food, workout, rainfall, snowfall, visibility, wind }
 enum DurationUnitsWidth: Hashable { case wide, abbreviated, condensedAbbreviated, narrow }
-enum DurationTimePattern: Hashable {
-    case hourMinute, hourMinuteSecond, minuteSecond
+struct DurationTimePattern: Hashable {
+    static var hourMinute: DurationTimePattern
+    static var hourMinuteSecond: DurationTimePattern
+    static var minuteSecond: DurationTimePattern
     static func hourMinute(padHourToLength: Int) -> DurationTimePattern {}
     static func hourMinuteSecond(padHourToLength: Int, fractionalSecondsLength: Int = 0) -> DurationTimePattern {}
     static func minuteSecond(padMinuteToLength: Int, fractionalSecondsLength: Int = 0) -> DurationTimePattern {}
@@ -1832,6 +1891,10 @@ struct RuleMark: ChartContent {
 struct RectangleMark: ChartContent {
     init(x: PlottableValue, y: PlottableValue, width: MarkDimension = .automatic, height: MarkDimension = .automatic) {}
     init(xStart: PlottableValue, xEnd: PlottableValue, yStart: PlottableValue, yEnd: PlottableValue) {}
+    init(xStart: PlottableValue, xEnd: PlottableValue, y: PlottableValue, height: MarkDimension = .automatic) {}
+    init(x: PlottableValue, yStart: PlottableValue, yEnd: PlottableValue, width: MarkDimension = .automatic) {}
+    init(xStart: PlottableValue, xEnd: PlottableValue) {}
+    init(yStart: PlottableValue, yEnd: PlottableValue) {}
 }
 struct SectorMark: ChartContent {
     init(angle: PlottableValue, innerRadius: MarkDimension = .automatic, outerRadius: MarkDimension = .automatic, angularInset: CGFloat = 0) {}
@@ -1849,6 +1912,8 @@ extension ChartContent {
     func interpolationMethod(_ method: InterpolationMethod) -> some ChartContent {}
     func cornerRadius(_ radius: CGFloat, style: RoundedCornerStyle = .continuous) -> some ChartContent {}
     func opacity(_ opacity: Double) -> some ChartContent {}
+    func clipShape(_ shape: Shape, style: FillStyle = FillStyle()) -> some ChartContent {}
+    func zIndex(_ value: Double) -> some ChartContent {}
     func position(by value: PlottableValue, axis: Axis? = nil, span: MarkDimension = .automatic) -> some ChartContent {}
     func offset(x: CGFloat = 0, y: CGFloat = 0) -> some ChartContent {}
     func annotation(position: AnnotationPosition = .automatic, alignment: Alignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> View) -> some ChartContent {}
@@ -2011,8 +2076,8 @@ extension View {
     func italic(_ isActive: Bool = true) -> some View {}
     func monospaced(_ isActive: Bool = true) -> some View {}
     func monospacedDigit() -> some View {}
-    func strikethrough(_ isActive: Bool = true, color: Color? = nil) -> some View {}
-    func underline(_ isActive: Bool = true, color: Color? = nil) -> some View {}
+    func strikethrough(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> some View {}
+    func underline(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid, color: Color? = nil) -> some View {}
     func kerning(_ kerning: CGFloat) -> some View {}
     func tracking(_ tracking: CGFloat) -> some View {}
     func lineLimit(_ number: Int?) -> some View {}
@@ -2058,6 +2123,9 @@ extension View {
     func datePickerStyle(_ style: DatePickerStyle) -> some View {}
     func formStyle(_ style: FormStyle) -> some View {}
     func menuStyle(_ style: MenuStyle) -> some View {}
+    func groupBoxStyle(_ style: GroupBoxStyle) -> some View {}
+    func labeledContentStyle(_ style: LabeledContentStyle) -> some View {}
+    func disclosureGroupStyle(_ style: DisclosureGroupStyle) -> some View {}
     func labelsHidden() -> some View {}
     func modifier(_ modifier: ViewModifier) -> some View {}
     func redacted(reason: RedactionReasons) -> some View {}
@@ -2110,6 +2178,7 @@ extension View {
     func toolbarBackground(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View {}
     func toolbarColorScheme(_ colorScheme: ColorScheme?, for bars: ToolbarPlacement...) -> some View {}
     func toolbarRole(_ role: ToolbarRole) -> some View {}
+    func toolbarTitleMenu(@ViewBuilder content: () -> View) -> some View {}
     func toolbarTitleDisplayMode(_ mode: ToolbarTitleDisplayMode) -> some View {}
     func glassEffect(_ glass: Glass = .regular, in shape: Shape = Capsule()) -> some View {}
     func glassEffectID(_ id: Any, in namespace: Any) -> some View {}

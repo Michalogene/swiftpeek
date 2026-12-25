@@ -1,0 +1,16 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 8099  lines: 222
+nodes: 2634 (1734 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  struct AssistantMessage
+    16  extension AssistantMessage
+    38  struct AssistantChatView
+   131  struct MessageView
+   161  struct BlockView
+   202  struct ThinkingIndicator
+   220  #Preview
+diagnostics: none

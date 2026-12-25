@@ -59,10 +59,9 @@ AnimatedSettingsView @ 0 62 402×778
                   HStack @ 16 385.33 370×31
                     Image(systemName: "arrow.triangle.2.circlepath") @ 16 391 20×19.67
                     Text("Up to date") @ 44 390.67 78.33×20.33
-                    Spacer @ 130.33 401 124×0
-                    Toggle(isOn: false) @ 262.33 385.33 123.67×31
-                      HStack @ 262.33 385.33 123.67×31
-                        Spacer @ 262.33 401 72.67×0
+                    Spacer @ 130.33 401 196.67×0
+                    Toggle(isOn: false) @ 335 385.33 51×31
+                      HStack @ 335 385.33 51×31
                         Switch @ 335 385.33 51×31
                   .background @ 16 440.33 45.67×22.33
                     .padding(4, 0, 4, 0) @ 16 440.33 45.67×22.33

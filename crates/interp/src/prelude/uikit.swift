@@ -382,8 +382,7 @@ struct UIEdgeInsets: Hashable {
     static let zero = UIEdgeInsets()
 }
 
-/// The attributes of a text. SwiftPeek draws a `Text` in one style: those of the whole string
-/// are drawn, those of a part are kept but not drawn.
+/// The attributes of a part of a text.
 struct AttributeContainer: Hashable {
     var foregroundColor: Color? = nil
     var backgroundColor: Color? = nil
@@ -407,6 +406,9 @@ struct AttributeContainer: Hashable {
         if let v = other.font { font = v }
         if let v = other.underlineStyle { underlineStyle = v }
         if let v = other.strikethroughStyle { strikethroughStyle = v }
+        if let v = other.kern { kern = v }
+        if let v = other.tracking { tracking = v }
+        if let v = other.baselineOffset { baselineOffset = v }
         if let v = other.link { link = v }
         if let v = other.inlinePresentationIntent { inlinePresentationIntent = v }
     }
@@ -421,7 +423,15 @@ struct InlinePresentationIntent: OptionSet {
     static let strikethrough = InlinePresentationIntent(rawValue: 32)
 }
 
-struct AttributedString: Hashable {
+/// A part of an attributed string: characters with the same attributes.
+struct _AttributedPart: Hashable {
+    var text: String
+    var attributes: AttributeContainer = AttributeContainer()
+}
+
+/// Positions in an attributed string are numbers of characters.
+struct AttributedString: Hashable, ExpressibleByStringLiteral {
+    typealias Index = Int
     struct MarkdownParsingOptions {
         enum InterpretedSyntax { case full, inlineOnly, inlineOnlyPreservingWhitespace }
         enum FailurePolicy { case throwError, returnPartiallyParsedIfPossible }
@@ -439,101 +449,173 @@ struct AttributedString: Hashable {
         var attributes: AttributeContainer
         var range: Range<Int>
         var link: URL? { attributes.link }
+        var foregroundColor: Color? { attributes.foregroundColor }
+        var font: Font? { attributes.font }
         var inlinePresentationIntent: InlinePresentationIntent? { attributes.inlinePresentationIntent }
     }
 
-    var _string: String = ""
-    var _attributes: AttributeContainer = AttributeContainer()
-    /// Whether a part of the string has attributes of its own.
-    var _partial: Bool = false
+    var _parts: [_AttributedPart] = []
 
     init() {}
     init(_ string: String, attributes: AttributeContainer = AttributeContainer()) {
-        _string = "\(string)"
-        _attributes = attributes
+        _parts = [_AttributedPart(text: "\(string)", attributes: attributes)]
     }
-    init(_ string: NSAttributedString) { _string = string.string }
-    init(stringLiteral value: String) { _string = value }
-    init(localized key: String, bundle: Any? = nil, comment: Any? = nil) { _string = "\(key)" }
+    init(_ string: NSAttributedString) { _parts = [_AttributedPart(text: string.string)] }
+    init(stringLiteral value: String) { _parts = [_AttributedPart(text: value)] }
+    init(localized key: String, bundle: Any? = nil, comment: Any? = nil) { _parse("\(key)", false) }
     init(markdown: String, options: MarkdownParsingOptions = MarkdownParsingOptions(), baseURL: URL? = nil) throws {
-        _string = _plainMarkdown(markdown)
-        _partial = _string != markdown
+        _parse(markdown, options.interpretedSyntax == MarkdownParsingOptions.InterpretedSyntax.full)
+    }
+
+    mutating func _parse(_ markdown: String, _ blocks: Bool) {
+        var parts: [_AttributedPart] = []
+        for piece in _markdown(markdown, blocks) {
+            var part = _AttributedPart(text: piece.0)
+            let style: Int = piece.1
+            var intent = 0
+            if style & 2 != 0 { intent += 1 }
+            if style & 1 != 0 { intent += 2 }
+            if style & 4 != 0 { intent += 4 }
+            if style & 8 != 0 { intent += 32 }
+            if intent != 0 { part.attributes.inlinePresentationIntent = InlinePresentationIntent(rawValue: intent) }
+            if let link = piece.2 { part.attributes.link = URL(string: link) }
+            parts.append(part)
+        }
+        _parts = parts
+    }
+
+    /// The attributes every part has.
+    var _common: AttributeContainer {
+        _parts.first?.attributes ?? AttributeContainer()
     }
 
     var foregroundColor: Color? {
-        get { _attributes.foregroundColor }
-        set { _attributes.foregroundColor = newValue }
+        get { _common.foregroundColor }
+        set { for i in _parts.indices { _parts[i].attributes.foregroundColor = newValue } }
     }
     var backgroundColor: Color? {
-        get { _attributes.backgroundColor }
-        set { _attributes.backgroundColor = newValue }
+        get { _common.backgroundColor }
+        set { for i in _parts.indices { _parts[i].attributes.backgroundColor = newValue } }
     }
     var font: Font? {
-        get { _attributes.font }
-        set { _attributes.font = newValue }
+        get { _common.font }
+        set { for i in _parts.indices { _parts[i].attributes.font = newValue } }
     }
     var underlineStyle: Text.LineStyle? {
-        get { _attributes.underlineStyle }
-        set { _attributes.underlineStyle = newValue }
+        get { _common.underlineStyle }
+        set { for i in _parts.indices { _parts[i].attributes.underlineStyle = newValue } }
     }
     var strikethroughStyle: Text.LineStyle? {
-        get { _attributes.strikethroughStyle }
-        set { _attributes.strikethroughStyle = newValue }
+        get { _common.strikethroughStyle }
+        set { for i in _parts.indices { _parts[i].attributes.strikethroughStyle = newValue } }
     }
     var kern: CGFloat? {
-        get { _attributes.kern }
-        set { _attributes.kern = newValue }
+        get { _common.kern }
+        set { for i in _parts.indices { _parts[i].attributes.kern = newValue } }
     }
     var tracking: CGFloat? {
-        get { _attributes.tracking }
-        set { _attributes.tracking = newValue }
+        get { _common.tracking }
+        set { for i in _parts.indices { _parts[i].attributes.tracking = newValue } }
     }
     var baselineOffset: CGFloat? {
-        get { _attributes.baselineOffset }
-        set { _attributes.baselineOffset = newValue }
+        get { _common.baselineOffset }
+        set { for i in _parts.indices { _parts[i].attributes.baselineOffset = newValue } }
     }
     var link: URL? {
-        get { _attributes.link }
-        set { _attributes.link = newValue }
+        get { _common.link }
+        set { for i in _parts.indices { _parts[i].attributes.link = newValue } }
     }
     var inlinePresentationIntent: InlinePresentationIntent? {
-        get { _attributes.inlinePresentationIntent }
-        set { _attributes.inlinePresentationIntent = newValue }
+        get { _common.inlinePresentationIntent }
+        set { for i in _parts.indices { _parts[i].attributes.inlinePresentationIntent = newValue } }
     }
     var paragraphStyle: Any? {
-        get { _attributes.paragraphStyle }
-        set { _attributes.paragraphStyle = newValue }
-    }
-    /// A part of the string.
-    subscript(range: Any) -> AttributedString {
-        get { self }
-        set { _partial = true }
+        get { _common.paragraphStyle }
+        set { for i in _parts.indices { _parts[i].attributes.paragraphStyle = newValue } }
     }
 
+    /// The part of the string between two positions.
+    subscript(range: Any) -> AttributedString {
+        get {
+            let r = _bounds(range)
+            return _slice(r.0, r.1)
+        }
+        set {
+            let r = _bounds(range)
+            _parts = _slice(0, r.0)._parts + newValue._parts + _slice(r.1, endIndex)._parts
+        }
+    }
+    func _bounds(_ range: Any) -> (Int, Int) {
+        if let r = range as? Range<Int> { return (r.lowerBound, r.upperBound) }
+        if let r = range as? ClosedRange<Int> { return (r.lowerBound, r.upperBound + 1) }
+        if let r = range as? PartialRangeFrom<Int> { return (r.lowerBound, endIndex) }
+        if let r = range as? PartialRangeUpTo<Int> { return (0, r.upperBound) }
+        return (0, endIndex)
+    }
+    func _slice(_ from: Int, _ to: Int) -> AttributedString {
+        var out = AttributedString()
+        var at = 0
+        for part in _parts {
+            let count = part.text.count
+            let low = max(from - at, 0)
+            let high = min(to - at, count)
+            if low < high {
+                out._parts.append(
+                    _AttributedPart(
+                        text: String(part.text.dropFirst(low).prefix(high - low)), attributes: part.attributes))
+            }
+            at += count
+        }
+        return out
+    }
+
+    var _string: String { _parts.map { $0.text }.joined() }
     var characters: String {
         get { _string }
-        set { _string = newValue }
+        set { _parts = [_AttributedPart(text: newValue, attributes: _common)] }
     }
+    var unicodeScalars: String { _string }
     var description: String { _string }
     var startIndex: Int { 0 }
     var endIndex: Int { _string.count }
-    var runs: [Run] { [Run(attributes: _attributes, range: 0..<_string.count)] }
-    func range(of text: String, options: Any? = nil, locale: Any? = nil) -> Range<Int>? {
-        _string.contains(text) ? 0..<text.count : nil
-    }
-    mutating func append(_ other: AttributedString) {
-        if _string.isEmpty {
-            self = other
-        } else {
-            if other._attributes != _attributes || other._partial { _partial = true }
-            _string += other._string
+    func index(_ i: Int, offsetByCharacters distance: Int) -> Int { min(max(i + distance, 0), endIndex) }
+    func index(afterCharacter i: Int) -> Int { min(i + 1, endIndex) }
+    func index(beforeCharacter i: Int) -> Int { max(i - 1, 0) }
+    var runs: [Run] {
+        var out: [Run] = []
+        var at = 0
+        for part in _parts {
+            let end = at + part.text.count
+            out.append(Run(attributes: part.attributes, range: at..<end))
+            at = end
         }
+        return out
     }
-    mutating func mergeAttributes(_ attributes: AttributeContainer) { _attributes.merge(attributes) }
-    mutating func setAttributes(_ attributes: AttributeContainer) { _attributes = attributes }
+    func range(of text: String, options: Any? = nil, locale: Any? = nil) -> Range<Int>? {
+        let string = _string
+        guard let found = options == nil ? string.range(of: text) : string.range(of: text, options: options)
+        else { return nil }
+        let start = string.distance(from: string.startIndex, to: found.lowerBound)
+        return start..<(start + string.distance(from: found.lowerBound, to: found.upperBound))
+    }
+    mutating func append(_ other: AttributedString) { _parts += other._parts }
+    mutating func insert(_ other: AttributedString, at i: Int) {
+        _parts = _slice(0, i)._parts + other._parts + _slice(i, endIndex)._parts
+    }
+    mutating func removeSubrange(_ range: Any) {
+        let r = _bounds(range)
+        _parts = _slice(0, r.0)._parts + _slice(r.1, endIndex)._parts
+    }
+    mutating func replaceSubrange(_ range: Any, with other: AttributedString) { self[range] = other }
+    mutating func mergeAttributes(_ attributes: AttributeContainer) {
+        for i in _parts.indices { _parts[i].attributes.merge(attributes) }
+    }
+    mutating func setAttributes(_ attributes: AttributeContainer) {
+        for i in _parts.indices { _parts[i].attributes = attributes }
+    }
     func mergingAttributes(_ attributes: AttributeContainer) -> AttributedString {
         var copy = self
-        copy._attributes.merge(attributes)
+        copy.mergeAttributes(attributes)
         return copy
     }
     static func + (lhs: AttributedString, rhs: AttributedString) -> AttributedString {

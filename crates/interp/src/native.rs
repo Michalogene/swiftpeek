@@ -41,6 +41,23 @@ fn is_shown_text(ty: &str, p: &ParamSpec) -> bool {
         )
 }
 
+/// Modifiers of `View` whose text is a localized one when it is a literal.
+fn shows_text(member: &str) -> bool {
+    matches!(
+        member,
+        "navigationTitle"
+            | "navigationSubtitle"
+            | "navigationBarTitle"
+            | "alert"
+            | "confirmationDialog"
+            | "badge"
+            | "help"
+            | "accessibilityLabel"
+            | "accessibilityHint"
+            | "accessibilityValue"
+    )
+}
+
 /// `houseFill` → `house.fill`, `_1Circle` → `1.circle` (the names of SFSafeSymbols).
 fn dotted_symbol(name: &str) -> String {
     let mut out = String::with_capacity(name.len() + 4);
@@ -254,7 +271,25 @@ impl Interp {
         let Some(spec) = specs.get(i) else {
             return Ok(Value::Void);
         };
-        let bound = self.bind_args(&spec.params, &slots, args, ctx, member == "init")?;
+        // `Text("**Hi** \(name)")`: a literal is a `LocalizedStringKey`, whatever the overload.
+        let shows = if member == "init" {
+            ty == "Tab" || is_view_ty(self, ty)
+        } else {
+            recv_is_view && shows_text(member)
+        };
+        let mut params = std::borrow::Cow::Borrowed(&spec.params);
+        for (i, (p, slot)) in spec.params.iter().zip(&slots).enumerate() {
+            let arg = slot.first().and_then(|&a| args.get(a));
+            if shows
+                && is_shown_text(ty, p)
+                && let Some(ArgSrc::Expr(e)) = arg.map(|a| &a.src)
+                && crate::eval::is_localized_text(e)
+                && let Some(p) = params.to_mut().get_mut(i)
+            {
+                p.ty = Ty::named("LocalizedStringKey");
+            }
+        }
+        let bound = self.bind_args(&params, &slots, args, ctx, member == "init")?;
         let mut out: Vec<(Str, Value)> = Vec::new();
         for (p, v) in spec.params.iter().zip(bound.values) {
             if let Some(v) = v {

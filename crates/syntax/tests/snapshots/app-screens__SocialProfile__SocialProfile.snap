@@ -1,0 +1,13 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 7195  lines: 211
+nodes: 2367 (1577 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  struct Post
+    11  struct ProfileStat
+    27  struct SocialProfileView
+   209  #Preview
+diagnostics: none

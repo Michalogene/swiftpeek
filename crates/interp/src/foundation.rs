@@ -1241,8 +1241,32 @@ struct NumberOptions {
     plus: bool,
 }
 
+/// `x` as `.rounded(rule: .down, increment: 5)` of a format style writes it.
+fn round_to(x: f64, args: &[(String, Value)]) -> f64 {
+    let step = (args.iter())
+        .find(|(k, _)| k == "increment")
+        .and_then(|(_, v)| as_f64(v))
+        .filter(|s| *s > 0.0);
+    let Some(step) = step else {
+        return x;
+    };
+    let rule = args.iter().find_map(|(k, v)| match v {
+        Value::Native(n) if k == "rule" => Some(n.member.to_string()),
+        _ => None,
+    });
+    let q = x / step;
+    step * match rule.as_deref() {
+        Some("up") => q.ceil(),
+        Some("down") => q.floor(),
+        Some("towardZero") => q.trunc(),
+        Some("awayFromZero") => q.abs().ceil().copysign(q),
+        Some("toNearestOrAwayFromZero") => q.round(),
+        _ => q.round_ties_even(),
+    }
+}
+
 /// `1.2K`, `34M`: the compact notation of `en_US`.
-fn compact(x: f64) -> Option<String> {
+fn compact(x: f64, max_frac: Option<usize>) -> Option<String> {
     let (unit, name) = match x.abs() {
         a if a >= 999_500_000_000.0 => (1e12, "T"),
         a if a >= 999_500_000.0 => (1e9, "B"),
@@ -1251,7 +1275,7 @@ fn compact(x: f64) -> Option<String> {
         _ => return None,
     };
     let v = x / unit;
-    let digits = usize::from(v.abs() < 9.95);
+    let digits = max_frac.unwrap_or(usize::from(v.abs() < 9.95));
     Some(format!("{}{name}", decimal(v, 0, digits, false)))
 }
 
@@ -1286,6 +1310,7 @@ impl Interp {
         };
         let mut opts = NumberOptions::default();
         let mut date_fields: Vec<(String, Option<String>)> = Vec::new();
+        let mut rounding: Option<Vec<(String, Value)>> = None;
         for (member, args) in &chain {
             match member.as_str() {
                 "precision" => {
@@ -1322,6 +1347,7 @@ impl Interp {
                         }
                     }
                 }
+                "rounded" => rounding = Some(args.clone()),
                 "grouping" => {
                     let never = args.first().is_some_and(
                         |(_, v)| matches!(v, Value::Native(n) if &*n.member == "never"),
@@ -1348,6 +1374,16 @@ impl Interp {
                 _ => {}
             }
         }
+        let rounded = rounding.and_then(|args| {
+            // The increment of a percentage counts percents.
+            let scale = if base == "percent" && !matches!(v, Value::Int(_)) {
+                100.0
+            } else {
+                1.0
+            };
+            as_f64(v).map(|x| Value::Double(round_to(x * scale, &args) / scale))
+        });
+        let v = rounded.as_ref().unwrap_or(v);
         let of_text = matches!(style, Value::Native(n) if &*n.ty == "DateStyle" || n.ty.ends_with(".DateStyle"));
         let x = as_f64(v);
         if let Some(s) = self.special_style(v, &base, &base_args, of_text) {
@@ -1359,9 +1395,16 @@ impl Interp {
             ""
         };
         if opts.compact
-            && base == "number"
-            && let Some(s) = x.and_then(compact)
+            && matches!(base.as_str(), "number" | "currency")
+            && let Some(s) = x.and_then(|x| compact(x, opts.max_frac))
         {
+            if base == "currency" {
+                let code = currency_code(&base_args);
+                let (symbol, _) = crate::formatters::currency_symbol(&code);
+                let body = s.strip_prefix('-');
+                let s = locale.currency(body.is_some(), symbol, body.unwrap_or(&s));
+                return format!("{plus}{s}");
+            }
             return format!("{plus}{}", locale.number(&s));
         }
         let text = match base.as_str() {
@@ -1391,17 +1434,7 @@ impl Interp {
                     opts.grouping.unwrap_or(true)
                 )
             )),
-            "currency" => {
-                let code = base_args
-                    .iter()
-                    .find(|(k, _)| k == "code")
-                    .and_then(|(_, v)| match v {
-                        Value::Str(s) => Some(s.to_string()),
-                        _ => None,
-                    })
-                    .unwrap_or_else(|| "USD".to_owned());
-                currency(locale, v, &code, &opts)
-            }
+            "currency" => currency(locale, v, &currency_code(&base_args), &opts),
             "dateTime" => match v {
                 Value::Date(t) if date_fields.is_empty() => {
                     let style = |label: &str| {
@@ -1437,6 +1470,15 @@ impl Interp {
         }
         format!("{plus}{text}")
     }
+}
+
+/// The `code:` of `.currency(code: "EUR")`.
+fn currency_code(args: &[(String, Value)]) -> String {
+    let code = args.iter().find_map(|(k, v)| match v {
+        Value::Str(s) if k == "code" => Some(s.to_string()),
+        _ => None,
+    });
+    code.unwrap_or_else(|| "USD".to_owned())
 }
 
 fn currency(locale: &Locale, v: &Value, code: &str, opts: &NumberOptions) -> String {

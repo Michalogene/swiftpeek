@@ -1,0 +1,13 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 5948  lines: 150
+nodes: 1977 (1323 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  struct Article
+    12  extension Article
+    34  struct ArticleReaderView
+   148  #Preview
+diagnostics: none

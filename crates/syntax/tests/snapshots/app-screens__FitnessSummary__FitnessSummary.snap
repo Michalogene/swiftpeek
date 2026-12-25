@@ -1,0 +1,18 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 7203  lines: 209
+nodes: 2637 (1762 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import Charts
+     2  import SwiftUI
+     4  struct RingProgress
+    14  struct ActivityRing
+    41  struct StepEntry
+    47  struct Workout
+    56  struct FitnessSummaryView
+   193  struct CardStyle
+   203  extension View
+   207  #Preview Summary
+diagnostics: none

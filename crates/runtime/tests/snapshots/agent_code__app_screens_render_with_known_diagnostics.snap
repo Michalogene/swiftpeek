@@ -1,0 +1,29 @@
+---
+source: crates/runtime/tests/agent_code.rs
+expression: "report(\"app-screens\")"
+---
+ArticleReader: clean
+AssistantChat: 
+  font.missing-glyph: No available font has `🙌` (U+1F64C); a "no glyph" box is drawn.
+BankingHome: clean
+CryptoPortfolio: clean
+FitnessSummary: clean
+FoodDelivery: 
+  font.missing-glyph: No available font has `☕` (U+2615), `🍔` (U+1F354), `🍕` (U+1F355), `🍣` (U+1F363), `🍰` (U+1F370), `🥗` (U+1F957); a "no glyph" box is drawn.
+  font.missing-glyph: No available font has `🍜` (U+1F35C); a "no glyph" box is drawn.
+  font.missing-glyph: No available font has `🛵` (U+1F6F5); a "no glyph" box is drawn.
+  view.async-image: `AsyncImage` does not load from the network in SwiftPeek; it shows its placeholder.
+LanguageLesson: 
+  font.missing-glyph: No available font has `🔥` (U+1F525); a "no glyph" box is drawn.
+  font.missing-glyph: No available font has `🦉` (U+1F989); a "no glyph" box is drawn.
+MailInbox: 
+  view.unsupported-modifier: Modifier `.alignmentGuide` does not affect rendering yet; it is ignored.
+MonthCalendar: clean
+PodcastPlayer: clean
+SleepReport: 
+  symbol.unmapped: SF Symbol `lungs.fill` has no open-source equivalent in SwiftPeek's mapping; a neutral glyph is drawn.
+SmartHome: clean
+SocialProfile: 
+  font.missing-glyph: No available font has `📷` (U+1F4F7); a "no glyph" box is drawn.
+TaskEditor: clean
+TripItinerary: clean

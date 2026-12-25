@@ -1,0 +1,276 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(enum TaskPriority @3:1
+  (: Int CaseIterable Identifiable CustomStringConvertible)
+  (case @4:5 (low = 1) (medium) (high))
+  (var @6:5 id : Int (get rawValue))
+  (var @7:5 description : String
+    (get
+      (switch @8:9 self
+        (case (.low) (do "Low"))
+        (case (.medium) (do "Medium"))
+        (case (.high) (do "High")))))
+  (var @14:5 color : Color
+    (get
+      (switch @15:9 self (case (.low) (do .gray)) (case (.medium) (do .yellow)) (case (.high) (do .red))))))
+(struct Subtask @23:1
+  (: Identifiable)
+  (let @24:5 id = (call UUID))
+  (var @25:5 title : String)
+  (var @26:5 isDone : Bool))
+(struct TaskDraft @29:1
+  (var @30:5 title = "Prepare the spring launch")
+  (var @31:5 notes = "")
+  (var @32:5 priority = (. TaskPriority high))
+  (var @33:5 hasDueDate = true)
+  (var @34:5 dueDate =
+    (?? (call (. (. Calendar current) date) (byAdding: .day) (value: 3) (to: .now)) .now))
+  (var @35:5 estimate = 4)
+  (var @36:5 repeats = "Never")
+  (var @37:5 assignees = (array "Ada" "Linus" "Grace"))
+  (var @38:5 tags : [String] = (array "launch" "marketing"))
+  (var @39:5 color = (. Color indigo))
+  (var @40:5 subtasks =
+    (array
+      (call Subtask (title: "Write the announcement") (isDone: true))
+      (call Subtask (title: "Record the demo") (isDone: false))
+      (call Subtask (title: "Schedule posts") (isDone: false))))
+  (var @46:5 progress : Double
+    (get
+      (guard @47:9 (cond (prefix! (. subtasks isEmpty))) (else (return 0)))
+      (return
+        (/ (call Double (. (call (. subtasks filter) \.isDone) count)) (call Double (. subtasks count))))))
+  (var @51:5 isValid : Bool
+    (get (prefix! (. (call (. title trimmingCharacters) (in: .whitespaces)) isEmpty)))))
+(struct TaskEditorView @54:1
+  (: View)
+  (enum Field @55:5 private (: Hashable) (case @55:36 (title) (notes) (subtask (UUID))))
+  (var @57:5 @State private draft = (call TaskDraft))
+  (var @58:5 @State private isAdvancedExpanded = true)
+  (var @59:5 @State private confirmDiscard = false)
+  (var @60:5 @FocusState private focus : Field?)
+  (var @61:5 (@Environment \.dismiss) private dismiss)
+  (var @63:5 body : some View
+    (get
+      (call
+        (.
+          (call NavigationStack
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call Form
+                                      (trailing
+                                        (closure
+                                          (call Section
+                                            (trailing
+                                              (closure
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call
+                                                          (. (call (. (call TextField "Title" (text: (. $draft title))) font) .headline) focused)
+                                                          $focus
+                                                          (equals: .title))
+                                                        submitLabel)
+                                                      .next)
+                                                    onSubmit)
+                                                  (trailing (closure (= focus .notes))))
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call TextField "Notes"
+                                                          (text: (. $draft notes))
+                                                          (prompt: (call Text "Add some context…"))
+                                                          (axis: .vertical))
+                                                        lineLimit)
+                                                      3
+                                                      (reservesSpace: true))
+                                                    focused)
+                                                  $focus
+                                                  (equals: .notes)))))
+                                          (call Section "Schedule"
+                                            (trailing
+                                              (closure
+                                                (call Toggle
+                                                  (isOn: (call (. (. $draft hasDueDate) animation)))
+                                                  (trailing (closure (call Label "Due date" (systemImage: "calendar")))))
+                                                (if @81:21
+                                                  (cond (. draft hasDueDate))
+                                                  (then
+                                                    (call DatePicker "Due"
+                                                      (selection: (. $draft dueDate))
+                                                      (in: (... (. Date now) _))
+                                                      (displayedComponents: (array .date .hourAndMinute)))))
+                                                (call Picker "Repeat"
+                                                  (selection: (. $draft repeats))
+                                                  (trailing
+                                                    (closure
+                                                      (call ForEach (array "Never" "Daily" "Weekly" "Monthly") (id: \.self) (content: (. Text init))))))
+                                                (call Stepper
+                                                  (value: (. $draft estimate))
+                                                  (in: (... 1 40))
+                                                  (trailing
+                                                    (closure
+                                                      (call LabeledContent "Estimate" (value: (str "^[" (\ (. draft estimate)) " hour](inflect: true)")))))))))
+                                          (call Section
+                                            (trailing
+                                              (closure
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call Picker "Priority"
+                                                          (selection: (. $draft priority))
+                                                          (trailing
+                                                            (closure
+                                                              (call ForEach
+                                                                (. TaskPriority allCases)
+                                                                (trailing
+                                                                  (closure (params (priority)) (call (. (call Text (. priority description)) tag) priority)))))))
+                                                        pickerStyle)
+                                                      .segmented)
+                                                    listRowSeparator)
+                                                  .hidden)
+                                                (call LabeledContent "Assignees"
+                                                  (trailing
+                                                    (closure
+                                                      (call HStack
+                                                        (spacing: (prefix- 10))
+                                                        (trailing
+                                                          (closure
+                                                            (call ForEach
+                                                              (. draft assignees)
+                                                              (id: \.self)
+                                                              (trailing
+                                                                (closure
+                                                                  (params (name))
+                                                                  (call
+                                                                    (.
+                                                                      (call
+                                                                        (.
+                                                                          (call
+                                                                            (.
+                                                                              (call
+                                                                                (. (call (. (call Text (call (. name prefix) 1)) font) (call (. .caption bold))) foregroundStyle)
+                                                                                .white)
+                                                                              frame)
+                                                                            (width: 30)
+                                                                            (height: 30))
+                                                                          background)
+                                                                        (. (. Color indigo) gradient)
+                                                                        (in: .circle))
+                                                                      overlay)
+                                                                    (call (. (call Circle) stroke) (call Color .secondarySystemGroupedBackground) (lineWidth: 2))))))))))))
+                                                (call ColorPicker "Color" (selection: (. $draft color)) (supportsOpacity: false))))
+                                            (trailing header: (closure (call Text "Details")))
+                                            (trailing footer:
+                                              (closure (call Text "High priority tasks send a reminder **one hour** before they are due."))))
+                                          (call Section
+                                            (trailing
+                                              (closure
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call ForEach
+                                                          (. $draft subtasks)
+                                                          (trailing
+                                                            (closure
+                                                              (params ($subtask))
+                                                              (call HStack
+                                                                (trailing
+                                                                  (closure
+                                                                    (call
+                                                                      (.
+                                                                        (call Button
+                                                                          (trailing (closure (call (. (. subtask isDone) toggle))))
+                                                                          (trailing label:
+                                                                            (closure
+                                                                              (call
+                                                                                (.
+                                                                                  (call
+                                                                                    (.
+                                                                                      (call Image (systemName: (?: (. subtask isDone) "checkmark.circle.fill" "circle")))
+                                                                                      foregroundStyle)
+                                                                                    (?: (. subtask isDone) (call AnyShapeStyle .tint) (call AnyShapeStyle .tertiary)))
+                                                                                  imageScale)
+                                                                                .large))))
+                                                                        buttonStyle)
+                                                                      .plain)
+                                                                    (call
+                                                                      (.
+                                                                        (call (. (call TextField "Subtask" (text: (. $subtask title))) strikethrough) (. subtask isDone))
+                                                                        foregroundStyle)
+                                                                      (?: (. subtask isDone) .secondary .primary))))))))
+                                                        onDelete)
+                                                      (trailing (closure (call (. (. draft subtasks) remove) (atOffsets: $0)))))
+                                                    onMove)
+                                                  (trailing (closure (call (. (. draft subtasks) move) (fromOffsets: $0) (toOffset: $1)))))
+                                                (call Button "Add subtask"
+                                                  (systemImage: "plus.circle.fill")
+                                                  (trailing (closure (call (. (. draft subtasks) append) (call Subtask (title: "") (isDone: false))))))))
+                                            (trailing header:
+                                              (closure
+                                                (call HStack
+                                                  (trailing
+                                                    (closure
+                                                      (call Text "Subtasks")
+                                                      (call Spacer)
+                                                      (call (. (call ProgressView (value: (. draft progress))) frame) (width: 80))
+                                                      (call Text (. draft progress) (format: (call (. .percent precision) (call .fractionLength 0))))))))))
+                                          (call DisclosureGroup "Advanced"
+                                            (isExpanded: $isAdvancedExpanded)
+                                            (trailing
+                                              (closure
+                                                (call LabeledContent "Created"
+                                                  (value: (. Date now))
+                                                  (format: (call (. (call (. (call (. (call (. .dateTime day)) month)) hour)) minute))))
+                                                (call LabeledContent "Tags" (value: (. draft tags)) (format: (call .list (type: .and)))))))
+                                          (call
+                                            (.
+                                              (call Button "Delete task" (role: .destructive) (trailing (closure (= confirmDiscard true))))
+                                              frame)
+                                            (maxWidth: .infinity)))))
+                                    navigationTitle)
+                                  "Edit Task")
+                                navigationBarTitleDisplayMode)
+                              .inline)
+                            toolbar)
+                          (trailing
+                            (closure
+                              (call ToolbarItem
+                                (placement: .cancellationAction)
+                                (trailing (closure (call Button "Cancel" (role: .cancel) (trailing (closure (call dismiss)))))))
+                              (call ToolbarItem
+                                (placement: .confirmationAction)
+                                (trailing
+                                  (closure
+                                    (call
+                                      (. (call Button "Save" (trailing (closure (call dismiss)))) disabled)
+                                      (prefix! (. draft isValid))))))
+                              (call ToolbarItemGroup
+                                (placement: .keyboard)
+                                (trailing (closure (call Spacer) (call Button "Done" (trailing (closure (= focus nil))))))))))
+                        confirmationDialog)
+                      "Delete this task?"
+                      (isPresented: $confirmDiscard)
+                      (titleVisibility: .visible)
+                      (trailing (closure (call Button "Delete" (role: .destructive) (trailing (closure (call dismiss))))))
+                      (trailing message: (closure (call Text "This cannot be undone."))))
+                    interactiveDismissDisabled)))))
+          tint)
+        (. draft color)))))
+(#Preview (trailing (closure (call TaskEditorView))))

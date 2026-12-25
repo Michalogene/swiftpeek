@@ -3024,6 +3024,10 @@ pub(crate) fn construct(
         "NSString" | "LocalizedStringResource" | "LocalizedStringKey" => {
             let v = labeled(&args, "defaultValue").unwrap_or(v);
             match &v {
+                // `LocalizedStringKey(answer)`, `Text(.init(answer))`: the Markdown of a string.
+                Value::Str(s) if name != "NSString" && !crate::markdown::is_marked(s) => {
+                    Value::str(&crate::markdown::localized(s, &[]))
+                }
                 Value::Str(_) => v,
                 Value::Void => Value::str(""),
                 other => Value::str(&interp.describe(other, ctx, span)?),
@@ -3069,7 +3073,8 @@ pub(crate) fn construct(
                 // The text of the key: no strings file is read.
                 (Some("localized"), _) => {
                     let v = labeled(&args, "defaultValue").unwrap_or(v);
-                    return Ok(Value::str(&interp.describe(&v, ctx, span)?));
+                    let text = interp.describe(&v, ctx, span)?;
+                    return Ok(Value::str(&crate::markdown::unmarked(&text)));
                 }
                 (Some("data" | "decoding" | "bytes" | "validatingUTF8" | "cString"), _) => {
                     let Some(bytes) = crate::data::bytes_of(&v) else {

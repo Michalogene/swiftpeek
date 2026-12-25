@@ -32,6 +32,7 @@ mod infer;
 mod interp;
 mod json;
 pub mod locale;
+pub mod markdown;
 mod matching;
 mod measure;
 mod member;

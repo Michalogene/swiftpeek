@@ -1,0 +1,320 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct Chapter @3:1
+  (: Identifiable)
+  (let @4:5 id = (call UUID))
+  (let @5:5 title : String)
+  (let @6:5 start : TimeInterval))
+(class PlayerModel @9:1 @Observable final
+  (var @11:5 isPlaying = true)
+  (var @12:5 position : TimeInterval = 754)
+  (let @13:5 duration : TimeInterval = 2_880)
+  (var @14:5 speed : Double = 1.25)
+  (var @15:5 sleepTimer : Int?)
+  (let @16:5 chapters =
+    (array
+      (call Chapter (title: "Cold open") (start: 0))
+      (call Chapter (title: "Why maps lie") (start: 312))
+      (call Chapter (title: "The island that wasn't there") (start: 698))
+      (call Chapter (title: "Listener mail") (start: 2_140))))
+  (var @23:5 currentChapter : Chapter?
+    (get (call (. chapters last) (trailing (closure (<= (. $0 start) position))))))
+  (func timeString @25:5
+    (params (_ interval : TimeInterval))
+    ->
+    String
+    (body
+      (call
+        (. (call (. Duration seconds) interval) formatted)
+        (call .time (pattern: (call .minuteSecond (padMinuteToLength: 2))))))))
+(struct PodcastPlayerView @30:1
+  (: View)
+  (var @31:5 @State private player = (call PlayerModel))
+  (var @32:5 @State private showChapters = true)
+  (var @34:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call VStack
+                        (spacing: 28)
+                        (trailing
+                          (closure
+                            (call
+                              (. (call (. (call (. (call Capsule) fill) .tertiary) frame) (width: 40) (height: 5)) padding)
+                              .top
+                              8)
+                            artwork
+                            (call VStack
+                              (spacing: 6)
+                              (trailing
+                                (closure
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call
+                                            (. (call Text (?? (. (? (. player currentChapter)) title) "—")) font)
+                                            (call (. .title2 bold)))
+                                          multilineTextAlignment)
+                                        .center)
+                                      contentTransition)
+                                    .opacity)
+                                  (call (. (call Text "Episode 118 · Phantom Islands") foregroundStyle) .secondary))))
+                            (call
+                              (. (call Waveform (progress: (/ (. player position) (. player duration)))) frame)
+                              (height: 54))
+                            (call VStack
+                              (spacing: 4)
+                              (trailing
+                                (closure
+                                  (call
+                                    (.
+                                      (call Slider (value: (. (call Bindable player) position)) (in: (... 0 (. player duration))))
+                                      tint)
+                                    .white)
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call HStack
+                                            (trailing
+                                              (closure
+                                                (call Text (call (. player timeString) (. player position)))
+                                                (call Spacer)
+                                                (call Text (+ "-" (call (. player timeString) (- (. player duration) (. player position))))))))
+                                          font)
+                                        (call (. .caption monospacedDigit)))
+                                      foregroundStyle)
+                                    .secondary))))
+                            controls
+                            footer)))
+                      padding)
+                    .horizontal
+                    28)
+                  frame)
+                (maxWidth: .infinity)
+                (maxHeight: .infinity)
+                (alignment: .top))
+              background)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (. (call (. (call Rectangle) fill) (. (call Color (hex: 0x1D3557)) gradient)) overlay)
+                      (call (. .black opacity) 0.25))
+                    ignoresSafeArea)))))
+          environment)
+        \.colorScheme
+        .dark)))
+  (var @81:5 private artwork : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (. (call RoundedRectangle (cornerRadius: 24) (style: .continuous)) fill)
+                                    (call RadialGradient
+                                      (colors: (array (call Color (hex: 0xA8DADC)) (call Color (hex: 0x457B9D))))
+                                      (center: .topLeading)
+                                      (startRadius: 10)
+                                      (endRadius: 380)))
+                                  aspectRatio)
+                                1
+                                (contentMode: .fit))
+                              overlay)
+                            (trailing
+                              (closure
+                                (call Canvas
+                                  (trailing
+                                    (closure
+                                      (params (context) (size))
+                                      (for @89:21 index
+                                        (in (..< 0 7))
+                                        (do
+                                          (let @90:25 inset = (+ (* (call CGFloat index) 18) 30))
+                                          (let @91:25 rect =
+                                            (call (. (call CGRect (origin: .zero) (size: size)) insetBy) (dx: inset) (dy: (* inset 1.2))))
+                                          (call
+                                            (. context stroke)
+                                            (call Path (ellipseIn: rect))
+                                            (with: (call .color (call (. .white opacity) (+ 0.15 (* (call Double index) 0.1)))))
+                                            (style: (call StrokeStyle (lineWidth: 2) (dash: (array (call CGFloat (+ 6 index)) 5)))))))))))))
+                          overlay)
+                        (alignment: .bottomLeading)
+                        (trailing
+                          (closure
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call
+                                      (. (call Text "ATLAS\nOF NOTHING") font)
+                                      (call .system (size: 30) (weight: .black) (design: .serif)))
+                                    foregroundStyle)
+                                  (call Color (hex: 0x1D3557)))
+                                padding)
+                              20))))
+                      shadow)
+                    (color: (call (. .black opacity) 0.4))
+                    (radius: 24)
+                    (x: 0)
+                    (y: 14))
+                  padding)
+                .horizontal
+                12)
+              scaleEffect)
+            (?: (. player isPlaying) 1 0.85))
+          animation)
+        (call .spring (response: 0.4) (dampingFraction: 0.6))
+        (value: (. player isPlaying)))))
+  (var @112:5 private controls : some View
+    (get
+      (call
+        (.
+          (call HStack
+            (spacing: 40)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call Button
+                      (trailing (closure (-= (. player position) 15)))
+                      (trailing label: (closure (call Image (systemName: "gobackward.15")))))
+                    font)
+                  .title)
+                (call Button
+                  (trailing (closure (call (. (. player isPlaying) toggle))))
+                  (trailing label:
+                    (closure
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (. (call Image (systemName: (?: (. player isPlaying) "pause.circle.fill" "play.circle.fill"))) font)
+                                (call .system (size: 72)))
+                              symbolRenderingMode)
+                            .palette)
+                          foregroundStyle)
+                        (call Color (hex: 0x1D3557))
+                        .white))))
+                (call
+                  (.
+                    (call Button
+                      (trailing (closure (+= (. player position) 30)))
+                      (trailing label: (closure (call Image (systemName: "goforward.30")))))
+                    font)
+                  .title))))
+          buttonStyle)
+        .plain)))
+  (var @130:5 private footer : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call HStack
+                    (trailing
+                      (closure
+                        (call
+                          (.
+                            (call Menu
+                              (str (\ (call (. (. player speed) formatted))) "×")
+                              (trailing
+                                (closure
+                                  (call ForEach
+                                    (array 1 1.25 1.5 2)
+                                    (id: \.self)
+                                    (trailing
+                                      (closure
+                                        (params (speed))
+                                        (call Button (str (\ speed (format: .number)) "×") (trailing (closure (= (. player speed) speed))))))))))
+                            font)
+                          .headline)
+                        (call Spacer)
+                        (call Button "Sleep" (systemImage: "moon.zzz") (trailing (closure (= (. player sleepTimer) 15))))
+                        (call Spacer)
+                        (call Button "Share" (systemImage: "square.and.arrow.up") (trailing (closure)))
+                        (call Spacer)
+                        (call Button "Chapters"
+                          (systemImage: "list.bullet")
+                          (trailing (closure (call (. showChapters toggle))))))))
+                  labelStyle)
+                .iconOnly)
+              imageScale)
+            .large)
+          foregroundStyle)
+        (call (. .white opacity) 0.8)))))
+(struct Waveform @151:1
+  (: View)
+  (let @152:5 progress : Double)
+  (let @153:5 private bars = 48)
+  (var @155:5 body : some View
+    (get
+      (call GeometryReader
+        (trailing
+          (closure
+            (params (proxy))
+            (call
+              (.
+                (call HStack
+                  (alignment: .center)
+                  (spacing: 3)
+                  (trailing
+                    (closure
+                      (call ForEach
+                        (..< 0 bars)
+                        (id: \.self)
+                        (trailing
+                          (closure
+                            (params (index))
+                            (let @159:21 height =
+                              (+ 0.25
+                                (* 0.75
+                                  (call abs (* (call sin (* (call Double index) 0.7)) (call cos (* (call Double index) 0.23)))))))
+                            (call
+                              (.
+                                (call
+                                  (. (call Capsule) fill)
+                                  (?:
+                                    (< (/ (call Double index) (call Double bars)) progress)
+                                    (call AnyShapeStyle .white)
+                                    (call AnyShapeStyle (call (. .white opacity) 0.25))))
+                                frame)
+                              (height: (* (. (. proxy size) height) height)))))))))
+                frame)
+              (maxHeight: .infinity))))))))
+(extension Color @170:1
+  (init @171:5
+    (params (hex : UInt32) (opacity : Double = 1))
+    (body
+      (call
+        (. self init)
+        .sRGB
+        (red: (/ (call Double (& (>> hex 16) 0xFF)) 255))
+        (green: (/ (call Double (& (>> hex 8) 0xFF)) 255))
+        (blue: (/ (call Double (& hex 0xFF)) 255))
+        (opacity: opacity)))))
+(#Preview (trailing (closure (call PodcastPlayerView))))

@@ -110,8 +110,7 @@ differences are listed there. Expect these:
   players, and the views of remote packages, whose sources are not read.
 - **"…" instead of texts that Xcode generates** from string catalogs (`Text(.app(.tags))` with a
   `.xcstrings` file), or that a build script generates.
-- **Markdown in texts is not interpreted**: `Text("**bold**")` shows the asterisks, where iOS shows bold text. The
-  same goes for italics, links and code. No diagnostic reports it.
+- **Links inside a text** (`Text("Read the [terms](https://…)")`) are drawn but cannot be tapped.
 - **Emoji, Chinese, Japanese and Korean use the fonts of your Windows**: emoji have Microsoft's drawing, not Apple's,
   and are a little wider; country flags are shown as letters (`FR`). The picture can change with the version of
   Windows. Other scripts such as Thai or Hindi are boxes, with a diagnostic.

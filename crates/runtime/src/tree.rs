@@ -123,6 +123,28 @@ impl Fill {
         }
     }
 
+    /// Turns a gradient with the square it fills, by quarter turns clockwise.
+    pub(crate) fn turn(&mut self, quarters: u8) {
+        for _ in 0..quarters % 4 {
+            let turned = |p: &mut UnitPoint| *p = UnitPoint::new(1.0 - p.y, p.x);
+            match self {
+                Self::Color(_) | Self::Material { .. } => {}
+                Self::Linear { start, end, .. } => {
+                    turned(start);
+                    turned(end);
+                }
+                Self::Radial { center, .. } => turned(center),
+                Self::Angular {
+                    center, start, end, ..
+                } => {
+                    turned(center);
+                    *start += 0.25;
+                    *end += 0.25;
+                }
+            }
+        }
+    }
+
     /// Short text for snapshots.
     #[must_use]
     pub fn describe(&self) -> String {
@@ -306,6 +328,28 @@ pub struct TextDraw {
     pub strikethrough: bool,
     /// `underline(color:)`, `strikethrough(color:)`: other colors than the text's.
     pub line_fills: [Option<Fill>; 2],
+    /// The parts with a style of their own (Markdown, `Text + Text`, `AttributedString`), from
+    /// the start to the end of the string. Empty: the whole text has the style above.
+    pub runs: Vec<TextRun>,
+}
+
+/// A part of a paragraph with its own style.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextRun {
+    /// Byte offset of its end in the string; it starts where the one before ends.
+    pub end: usize,
+    /// Font.
+    pub font: FontSpec,
+    /// Color or gradient.
+    pub fill: Fill,
+    /// Underline.
+    pub underline: bool,
+    /// Strikethrough.
+    pub strikethrough: bool,
+    /// See [`TextDraw::line_fills`].
+    pub line_fills: [Option<Fill>; 2],
+    /// `AttributedString.backgroundColor`.
+    pub background: Option<Fill>,
 }
 
 /// A value on a chart axis (`PlottableValue`).
@@ -596,6 +640,8 @@ pub enum Draw {
         track: Color,
         /// Line width.
         width: f32,
+        /// `.accessoryCircular`: a ring open at the bottom, with a dot at the value.
+        open: bool,
     },
     /// A Swift Charts chart.
     Chart(Box<ChartDraw>),

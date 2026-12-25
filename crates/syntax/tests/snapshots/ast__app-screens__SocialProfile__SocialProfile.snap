@@ -1,0 +1,343 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct Post @3:1
+  (: Identifiable)
+  (let @4:5 id : Int)
+  (let @5:5 hue : Double)
+  (let @6:5 symbol : String)
+  (let @7:5 isVideo : Bool)
+  (let @8:5 likes : Int))
+(struct ProfileStat @11:1
+  (: View)
+  (let @12:5 value : Int)
+  (let @13:5 label : LocalizedStringResource)
+  (var @15:5 body : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (spacing: 2)
+            (trailing
+              (closure
+                (call
+                  (. (call Text (call (. value formatted) (call (. .number notation) .compactName))) font)
+                  .headline)
+                (call (. (call (. (call Text label) font) .caption) foregroundStyle) .secondary))))
+          frame)
+        (maxWidth: .infinity)))))
+(struct SocialProfileView @27:1
+  (: View)
+  (enum Section @28:5
+    (: CaseIterable)
+    (case @29:9 (posts) (reels) (tagged))
+    (var @31:9 symbol : String
+      (get
+        (switch @32:13 self
+          (case (.posts) (do "square.grid.3x3"))
+          (case (.reels) (do "play.rectangle"))
+          (case (.tagged) (do "person.crop.square"))))))
+  (var @40:5 @State private section = (. Section posts))
+  (var @41:5 @State private isFollowing = false)
+  (var @42:5 @Namespace private underline)
+  (let @44:5 private posts : [Post] =
+    (call
+      (. (..< 0 15) map)
+      (trailing
+        (closure
+          (params (index))
+          (call Post
+            (id: index)
+            (hue: (/ (call Double index) 15))
+            (symbol:
+              (subscript
+                (array "leaf.fill" "camera.macro" "sailboat.fill" "building.2.fill" "pawprint.fill")
+                (% index 5)))
+            (isVideo: (call (. index isMultiple) (of: 4)))
+            (likes: (* 120 (+ index 3))))))))
+  (var @54:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call ScrollView
+                          (trailing
+                            (closure
+                              (call
+                                (.
+                                  (call VStack (alignment: .leading) (spacing: 16) (trailing (closure header bio actions highlights)))
+                                  padding)
+                                .horizontal)
+                              sectionTabs
+                              postGrid)))
+                        navigationTitle)
+                      "mila.shoots")
+                    navigationBarTitleDisplayMode)
+                  .inline)
+                toolbar)
+              (trailing
+                (closure
+                  (call ToolbarItem
+                    (placement: .topBarTrailing)
+                    (trailing
+                      (closure
+                        (call Menu "Options"
+                          (systemImage: "ellipsis")
+                          (trailing
+                            (closure
+                              (call Button "Share profile" (systemImage: "square.and.arrow.up") (trailing (closure)))
+                              (call Divider)
+                              (call Button "Block" (systemImage: "hand.raised") (role: .destructive) (trailing (closure)))))))))))))))))
+  (var @82:5 private header : some View
+    (get
+      (call HStack
+        (spacing: 20)
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call
+                                      (. (call (. (call (. (call Image (systemName: "person.fill")) resizable)) scaledToFit)) padding)
+                                      18)
+                                    foregroundStyle)
+                                  .white)
+                                frame)
+                              (width: 84)
+                              (height: 84))
+                            background)
+                          (. (. Color teal) gradient))
+                        clipShape)
+                      (call Circle))
+                    padding)
+                  4)
+                overlay)
+              (trailing
+                (closure
+                  (call
+                    (. (call Circle) strokeBorder)
+                    (call AngularGradient (colors: (array .pink .orange .yellow .pink)) (center: .center))
+                    (lineWidth: 3)))))
+            (call HStack
+              (trailing
+                (closure
+                  (call ProfileStat (value: 248) (label: "Posts"))
+                  (call ProfileStat (value: 18_420) (label: "Followers"))
+                  (call ProfileStat (value: 312) (label: "Following"))))))))))
+  (var @107:5 private bio : some View
+    (get
+      (call VStack
+        (alignment: .leading)
+        (spacing: 3)
+        (trailing
+          (closure
+            (call HStack
+              (spacing: 4)
+              (trailing
+                (closure
+                  (call (. (call Text "Mila Novák") font) (call (. .subheadline bold)))
+                  (call
+                    (. (call (. (call Image (systemName: "checkmark.seal.fill")) foregroundStyle) .blue) font)
+                    .footnote))))
+            (call
+              (.
+                (call Text "Photographer · Prague\n📷 Film only, *mostly* 35 mm\nPrints: [milanovak.example](https://milanovak.example)")
+                font)
+              .subheadline))))))
+  (var @118:5 private actions : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call HStack
+                (trailing
+                  (closure
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call Button
+                              (trailing (closure (call withAnimation (trailing (closure (call (. isFollowing toggle)))))))
+                              (trailing label:
+                                (closure (call (. (call Text (?: isFollowing "Following" "Follow")) frame) (maxWidth: .infinity)))))
+                            buttonStyle)
+                          .borderedProminent)
+                        tint)
+                      (?: isFollowing .gray .blue))
+                    (call
+                      (.
+                        (call Button
+                          (trailing (closure))
+                          (trailing label: (closure (call (. (call Text "Message") frame) (maxWidth: .infinity)))))
+                        buttonStyle)
+                      .bordered)
+                    (call
+                      (.
+                        (call
+                          (. (call Button "Suggested" (systemImage: "person.badge.plus") (trailing (closure))) labelStyle)
+                          .iconOnly)
+                        buttonStyle)
+                      .bordered))))
+              fontWeight)
+            .semibold)
+          controlSize)
+        .regular)))
+  (var @138:5 private highlights : some View
+    (get
+      (call
+        (.
+          (call ScrollView .horizontal
+            (trailing
+              (closure
+                (call HStack
+                  (spacing: 16)
+                  (trailing
+                    (closure
+                      (call ForEach
+                        (array "Lisbon" "Film" "Studio" "Cats" "Press")
+                        (id: \.self)
+                        (trailing
+                          (closure
+                            (params (name))
+                            (call VStack
+                              (spacing: 6)
+                              (trailing
+                                (closure
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call
+                                                (. (call (. (call Circle) fill) (call Color .systemGray5)) overlay)
+                                                (call (. (call (. (call Text (call (. name prefix) 1)) font) .title2) foregroundStyle) .secondary))
+                                              frame)
+                                            (width: 62)
+                                            (height: 62))
+                                          padding)
+                                        3)
+                                      overlay)
+                                    (call (. (call Circle) stroke) (call Color .systemGray4) (lineWidth: 1)))
+                                  (call (. (call Text name) font) .caption)))))))))))))
+          scrollIndicators)
+        .never)))
+  (var @157:5 private sectionTabs : some View
+    (get
+      (call
+        (.
+          (call HStack
+            (spacing: 0)
+            (trailing
+              (closure
+                (call ForEach
+                  (. Section allCases)
+                  (id: \.self)
+                  (trailing
+                    (closure
+                      (params (item))
+                      (call
+                        (.
+                          (call Button
+                            (trailing (closure (call withAnimation .smooth (trailing (closure (= section item))))))
+                            (trailing label:
+                              (closure
+                                (call VStack
+                                  (spacing: 10)
+                                  (trailing
+                                    (closure
+                                      (call
+                                        (. (call (. (call Image (systemName: (. item symbol))) font) .title3) foregroundStyle)
+                                        (?: (== section item) .primary .tertiary))
+                                      (call
+                                        (.
+                                          (call ZStack
+                                            (trailing
+                                              (closure
+                                                (. Color clear)
+                                                (if @169:29
+                                                  (cond (== section item))
+                                                  (then (call (. (. Color primary) matchedGeometryEffect) (id: "underline") (in: underline)))))))
+                                          frame)
+                                        (height: 1.5))))))))
+                          frame)
+                        (maxWidth: .infinity))))))))
+          padding)
+        .top
+        8)))
+  (var @182:5 private postGrid : some View
+    (get
+      (call LazyVGrid
+        (columns: (call .init (repeating: (call .init (call .flexible) (spacing: 2))) (count: 3)))
+        (spacing: 2)
+        (trailing
+          (closure
+            (call ForEach posts
+              (trailing
+                (closure
+                  (params (post))
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (. (call Rectangle) fill)
+                                    (. (call Color (hue: (. post hue)) (saturation: 0.45) (brightness: 0.85)) gradient))
+                                  aspectRatio)
+                                (/ 3 4)
+                                (contentMode: .fill))
+                              overlay)
+                            (trailing
+                              (closure
+                                (call
+                                  (. (call (. (call Image (systemName: (. post symbol))) font) .largeTitle) foregroundStyle)
+                                  (call (. .white opacity) 0.7)))))
+                          overlay)
+                        (alignment: .topTrailing)
+                        (trailing
+                          (closure
+                            (if @194:25
+                              (cond (. post isVideo))
+                              (then
+                                (call
+                                  (.
+                                    (call (. (call (. (call Image (systemName: "play.fill")) font) .caption) foregroundStyle) .white)
+                                    padding)
+                                  8))))))
+                      overlay)
+                    (alignment: .bottomLeading)
+                    (trailing
+                      (closure
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (. (call Label (str (\ (. post likes))) (systemImage: "heart.fill")) font)
+                                  (call (. .caption2 bold)))
+                                foregroundStyle)
+                              .white)
+                            padding)
+                          6)))))))))))))
+(#Preview (trailing (closure (call SocialProfileView))))

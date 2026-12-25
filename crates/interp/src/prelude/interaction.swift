@@ -231,3 +231,46 @@ struct AxisValue {
     var count: Int
     func `as`<T>(_ type: T.Type) -> T? { _value as? T }
 }
+
+// What the styles of controls receive (`makeBody(configuration:)`).
+
+struct ToggleStyleConfiguration {
+    var label: View?
+    @Binding var isOn: Bool
+    var isMixed: Bool = false
+}
+
+struct LabelStyleConfiguration {
+    var title: View?
+    var icon: View?
+}
+
+struct ProgressViewStyleConfiguration {
+    var fractionCompleted: Double?
+    var label: View?
+    var currentValueLabel: View?
+}
+
+struct GaugeStyleConfiguration {
+    var value: Double
+    var label: View?
+    var currentValueLabel: View?
+    var minimumValueLabel: View?
+    var maximumValueLabel: View?
+}
+
+struct GroupBoxStyleConfiguration {
+    var label: View?
+    var content: View?
+}
+
+struct LabeledContentStyleConfiguration {
+    var label: View?
+    var content: View?
+}
+
+struct DisclosureGroupStyleConfiguration {
+    var label: View?
+    var content: View?
+    @Binding var isExpanded: Bool
+}

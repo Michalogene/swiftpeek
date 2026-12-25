@@ -69,6 +69,25 @@ pub struct EnvReads {
 const INLINE_IMAGES: u32 = 0x10_0000;
 /// Most different images in the strings of a session.
 const MAX_INLINE_IMAGES: usize = 1000;
+/// The first character that stands for a `Text` in a string.
+const INLINE_TEXTS: u32 = 0x10_1000;
+/// Most different texts in the strings of a session.
+const MAX_INLINE_TEXTS: u32 = 0xC000;
+
+/// `Text("a").font(.title)`: modifiers of `View` over a `Text`.
+fn is_modified_text(v: &Value) -> bool {
+    let mut base = v;
+    for _ in 0..64 {
+        match base {
+            Value::Native(n) => match &n.recv {
+                Some(r) => base = r,
+                None => return &*n.ty == "Text",
+            },
+            _ => return false,
+        }
+    }
+    false
+}
 
 impl Interp {
     /// Queues `work` at virtual time `due`.
@@ -433,7 +452,14 @@ impl Interp {
         let file = closure_file(f);
         let ctx = self.file_ctx(file);
         let span = Span::default();
-        let r = self.call_func(f, args, span, &ctx);
+        let r = if matches!(f, Value::Type(_)) {
+            // `ForEach(names, id: \.self, content: Text.init)`.
+            let args = args.into_iter();
+            let args = args.map(|v| crate::call::CallArg::value(v, span)).collect();
+            self.call_value(f, args, span, &ctx, None)
+        } else {
+            self.call_func(f, args, span, &ctx)
+        };
         self.settle(r, file, span)
     }
 
@@ -720,6 +746,44 @@ impl Interp {
         None
     }
 
+    /// The character that stands for a `Text` or an `AttributedString` inside a localized text
+    /// (`Text("\(Text("4").bold()) km")`), that [`Self::text_in_text`] gives back.
+    pub(crate) fn inline_text(&mut self, v: &Value) -> Option<char> {
+        let v = match v {
+            Value::Native(n) if &*n.ty == "Text" || is_modified_text(v) => v.clone(),
+            Value::Struct(s) if &*s.ty.name == "AttributedString" => {
+                let args = vec![(Rc::from("attributed"), v.clone())];
+                Value::native("Text", "init", None, args)
+            }
+            _ => return None,
+        };
+        let text = self.value_text(&v, 0);
+        // A shortened description may be the one of another text.
+        let whole = !text.contains('…');
+        let i = match self.inline_text_index.get(&text) {
+            Some(i) if whole => *i,
+            _ => {
+                let i = u32::try_from(self.inline_texts.len()).ok()?;
+                if i >= MAX_INLINE_TEXTS {
+                    return None;
+                }
+                self.inline_texts.push(v);
+                if whole {
+                    self.inline_text_index.insert(text, i);
+                }
+                i
+            }
+        };
+        char::from_u32(INLINE_TEXTS + i)
+    }
+
+    /// The `Text` `c` stands for in a string.
+    #[must_use]
+    pub fn text_in_text(&self, c: char) -> Option<&Value> {
+        let i = u32::from(c).checked_sub(INLINE_TEXTS)?;
+        self.inline_texts.get(usize::try_from(i).ok()?)
+    }
+
     /// The image `c` stands for in a string.
     #[must_use]
     pub fn image_in_text(&self, c: char) -> Option<&Value> {
@@ -760,6 +824,19 @@ impl Interp {
             .collect();
         let r = self.call_on(None, recv.clone(), name, args, span, &ctx, None);
         self.settle(r, file, span)
+    }
+
+    /// A value of the prelude type `ty` with these properties.
+    pub fn construct_named(&mut self, ty: &str, fields: Vec<(&str, Value)>) -> Option<Value> {
+        let def = Rc::clone(self.prog.type_named(ty)?);
+        let span = Span::default();
+        let args = fields
+            .into_iter()
+            .map(|(label, v)| crate::call::CallArg::labeled(label, v, span))
+            .collect();
+        let ctx = self.file_ctx(def.file);
+        let r = self.construct_user(&def, args, span, &ctx);
+        Some(self.settle(r, def.file, span))
     }
 
     /// `true` if user value `v` has a method or property `name` (`makeBody` of a custom

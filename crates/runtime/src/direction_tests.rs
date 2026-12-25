@@ -300,13 +300,13 @@ struct V: View {
         let r = s.render();
         let width = s.options().device.screen.width;
         // The first item is at the right edge.
-        let first = text(&r, "Item 0");
+        let first = text(&r, "Item ٠");
         assert!(first.max_x() > width - 100.0, "{first:?}");
         // A finger moving right reveals the items further on (to the left).
         let y = first.y + 5.0;
         assert!(s.drag(Point::new(100.0, y), Point::new(250.0, y)));
         let r = s.render();
-        assert!(text(&r, "Item 0").x > first.x + 100.0);
+        assert!(text(&r, "Item ٠").x > first.x + 100.0);
         // Moving back left returns to the start; it cannot go past it.
         assert!(s.drag(Point::new(250.0, y), Point::new(100.0, y)));
         assert!(!s.drag(Point::new(250.0, y), Point::new(100.0, y)));

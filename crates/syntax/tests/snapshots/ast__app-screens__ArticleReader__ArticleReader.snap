@@ -1,0 +1,256 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct Article @3:1
+  (let @4:5 title : String)
+  (let @5:5 author : String)
+  (let @6:5 published : Date)
+  (let @7:5 paragraphs : [LocalizedStringKey])
+  (let @8:5 quote : AttributedString)
+  (let @9:5 markdown : String))
+(extension Article @12:1
+  (let @13:5 static sample =
+    (call Article
+      (title: "The Quiet Return of the Night Train")
+      (author: "Inès Carvalho")
+      (published: (call Date (timeIntervalSince1970: 1_748_600_000)))
+      (paragraphs:
+        (array "Ten years ago, sleeper trains were **a dying breed**. Today there are *more* of them than at any time since the 1990s, and the new ones are ***fully booked*** for months." "The numbers come from the [European Rail Agency](https://example.org/rail): 46 routes, ~~28~~ 31 operators, and one stubborn idea. The code `EN 40467` still runs from Vienna to Paris."))
+      (quote:
+        (call
+          (closure
+            (var @22:13 string =
+              (call AttributedString "You fall asleep in one language and wake up in another."))
+            (= (. string font) (call (. (call .system .title3 (design: .serif)) italic)))
+            (if @24:13
+              (cond (let? range = (call (. string range) (of: "wake up"))))
+              (then
+                (= (. (subscript string range) foregroundColor) .orange)
+                (= (. (subscript string range) underlineStyle) .single)))
+            (return string))))
+      (markdown: "**Tip:** book the *upper berth*. It is `12 cm` longer and nobody climbs over you."))))
+(struct ArticleReaderView @34:1
+  (: View)
+  (let @35:5 article = (. Article sample))
+  (var @36:5 @State private textSize : Double = 17)
+  (var @37:5 @State private isBookmarked = true)
+  (var @38:5 @State private showSettings = false)
+  (var @39:5 (@ScaledMetric (relativeTo: .body)) private lineSpacing = 6)
+  (var @41:5 private tip : AttributedString
+    (get
+      (??
+        (try? (call AttributedString (markdown: (. article markdown))))
+        (call AttributedString (. article markdown)))))
+  (var @45:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call ScrollView
+                                  (trailing
+                                    (closure
+                                      (call
+                                        (.
+                                          (call VStack
+                                            (alignment: .leading)
+                                            (spacing: 20)
+                                            (trailing
+                                              (closure cover
+                                                (call
+                                                  (.
+                                                    (call (. (call (. (call Text "TRAVEL") font) (call (. .caption weight) .bold)) tracking) 2)
+                                                    foregroundStyle)
+                                                  .orange)
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (. (call Text (. article title)) font)
+                                                      (call .system .largeTitle (design: .serif) (weight: .bold)))
+                                                    fixedSize)
+                                                  (horizontal: false)
+                                                  (vertical: true))
+                                                byline
+                                                (call Divider)
+                                                (call ForEach
+                                                  (. (. article paragraphs) indices)
+                                                  (id: \.self)
+                                                  (trailing
+                                                    (closure
+                                                      (params (index))
+                                                      (call
+                                                        (.
+                                                          (call
+                                                            (. (call Text (subscript (. article paragraphs) index)) font)
+                                                            (call .system (size: textSize) (design: .serif)))
+                                                          lineSpacing)
+                                                        lineSpacing))))
+                                                pullQuote
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call (. (call (. (call Text tip) padding)) frame) (maxWidth: .infinity) (alignment: .leading))
+                                                        background)
+                                                      (call (. .orange opacity) 0.1)
+                                                      (in: (call .rect (cornerRadius: 12))))
+                                                    tint)
+                                                  .orange))))
+                                          padding)
+                                        .horizontal
+                                        20))))
+                                contentMargins)
+                              .bottom
+                              24
+                              (for: .scrollContent))
+                            toolbar)
+                          (trailing
+                            (closure
+                              (call ToolbarItemGroup
+                                (placement: .primaryAction)
+                                (trailing
+                                  (closure
+                                    (call Button "Text size"
+                                      (systemImage: "textformat.size")
+                                      (trailing (closure (= showSettings true))))
+                                    (call Button "Bookmark"
+                                      (systemImage: (?: isBookmarked "bookmark.fill" "bookmark"))
+                                      (trailing (closure (call (. isBookmarked toggle)))))
+                                    (call ShareLink (item: (! (call URL (string: "https://example.org/night-train")))))))))))
+                        toolbarBackground)
+                      .visible
+                      (for: .navigationBar))
+                    navigationBarTitleDisplayMode)
+                  .inline)
+                popover)
+              (isPresented: $showSettings)
+              (trailing
+                (closure
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call Slider
+                            (value: $textSize)
+                            (in: (... 13 24))
+                            (step: 1)
+                            (trailing (closure (call Text "Text size")))
+                            (trailing minimumValueLabel: (closure (call (. (call Text "A") font) .caption)))
+                            (trailing maximumValueLabel: (closure (call (. (call Text "A") font) .title2))))
+                          padding))
+                      presentationCompactAdaptation)
+                    .popover)))))))))
+  (var @97:5 private cover : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call ZStack
+                (trailing
+                  (closure
+                    (call LinearGradient
+                      (stops:
+                        (array
+                          (call .init (color: .indigo) (location: 0))
+                          (call .init (color: .purple) (location: 0.55))
+                          (call .init (color: .orange) (location: 1))))
+                      (startPoint: .top)
+                      (endPoint: .bottom))
+                    (call ForEach
+                      (..< 0 24)
+                      (id: \.self)
+                      (trailing
+                        (closure
+                          (params (index))
+                          (call
+                            (.
+                              (call
+                                (. (call (. (call Circle) fill) (call (. .white opacity) 0.7)) frame)
+                                (width: (call CGFloat (+ (% index 3) 1))))
+                              position)
+                            (x: (call CGFloat (% (* index 73) 360)))
+                            (y: (call CGFloat (% (* index 37) 110)))))))
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call (. (call Image (systemName: "train.side.front.car")) font) (call .system (size: 64)))
+                            foregroundStyle)
+                          .white)
+                        offset)
+                      (y: 40)))))
+              frame)
+            (height: 200))
+          clipShape)
+        (call .rect (cornerRadius: 18)))))
+  (var @118:5 private byline : some View
+    (get
+      (call HStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call (. (call (. (call Circle) fill) (. .orange gradient)) frame) (width: 36) (height: 36))
+                overlay)
+              (trailing
+                (closure
+                  (call (. (call (. (call Text "IC") font) (call (. .caption bold))) foregroundStyle) .white))))
+            (call VStack
+              (alignment: .leading)
+              (trailing
+                (closure
+                  (call
+                    (. (call Text (str "By " (\ (. article author)))) font)
+                    (call (. .subheadline weight) .semibold))
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call Text
+                            (str
+                              (\
+                                (. article published)
+                                (format: (call (. (call (. (call (. .dateTime day)) month) .abbreviated) year))))
+                              " · 6 min read"))
+                          font)
+                        .caption)
+                      foregroundStyle)
+                    .secondary))))
+            (call Spacer)
+            (call
+              (.
+                (call
+                  (. (call (. (call Button "Follow" (trailing (closure))) buttonStyle) .bordered) controlSize)
+                  .small)
+                tint)
+              .orange))))))
+  (var @138:5 private pullQuote : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call HStack
+                (spacing: 16)
+                (trailing
+                  (closure
+                    (call (. (call (. (call RoundedRectangle (cornerRadius: 2)) fill) .orange) frame) (width: 4))
+                    (call Text (. article quote)))))
+              fixedSize)
+            (horizontal: false)
+            (vertical: true))
+          padding)
+        .vertical
+        4))))
+(#Preview (trailing (closure (call ArticleReaderView))))

@@ -13,10 +13,10 @@ use swiftpeek_text::{
 };
 
 use crate::build::{
-    BarOpts, BarSide, Builder, Env, NavCtx, Search, ToolbarEntry, member_name, quote,
-    text_of_value, type_key,
+    BarOpts, BarSide, Builder, Env, NavCtx, Search, ToolbarEntry, member_name, quote, type_key,
 };
 use crate::interact::{Action, Dest, Registered, Scope, ScreenSource, TransitionKind};
+use crate::rich::text_of_value;
 use crate::style::{FontBase, FontDesc};
 use crate::tree::{Draw, Fill, NodeId, ShapeKind, ViewNode};
 use swiftpeek_index::{Category, Severity};
@@ -1001,14 +1001,22 @@ impl Builder<'_> {
 
     /// Title, symbol, value and content of a `Tab`.
     fn tab_of(&mut self, t: &NativeValue) -> (String, Option<String>, Option<Value>, Value) {
-        let title = match t.arg("title") {
-            Some(v) => text_of_value(self.interp, &v.clone()),
-            None => String::new(),
+        // `Tab { … } label: { Label("Home", systemImage: "house") }`.
+        let label = t.arg("label").cloned().map(|l| {
+            let l = self.content_value(&l);
+            self.tab_label(&l)
+        });
+        let search = member_name(t.arg("role")).as_deref() == Some("search");
+        let title = match (t.arg("title"), &label) {
+            (Some(v), _) => text_of_value(self.interp, &v.clone()),
+            (_, Some((title, _))) => title.clone(),
+            _ if search => "Search".to_owned(),
+            _ => String::new(),
         };
-        let icon = match t.arg("systemImage") {
-            Some(Value::Str(s)) => Some(s.to_string()),
-            _ => (member_name(t.arg("role")).as_deref() == Some("search"))
-                .then(|| "magnifyingglass".to_owned()),
+        let icon = match (t.arg("systemImage"), label.and_then(|l| l.1)) {
+            (Some(Value::Str(s)), _) => Some(s.to_string()),
+            (_, Some(icon)) => Some(icon),
+            _ => search.then(|| "magnifyingglass".to_owned()),
         };
         (
             title,

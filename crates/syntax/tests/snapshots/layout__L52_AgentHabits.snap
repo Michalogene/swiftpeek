@@ -1,0 +1,12 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 2357  lines: 53
+nodes: 1044 (681 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import Charts
+     2  import SwiftUI
+     5  struct AgentHabits
+    53  #Preview
+diagnostics: none

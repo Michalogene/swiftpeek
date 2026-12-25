@@ -425,6 +425,7 @@ impl Plan {
                 underline: false,
                 strikethrough: false,
                 line_fills: [None, None],
+                runs: Vec::new(),
             };
             let l = fit_text(text, &t, None, None, scale);
             (l.width, l.height)

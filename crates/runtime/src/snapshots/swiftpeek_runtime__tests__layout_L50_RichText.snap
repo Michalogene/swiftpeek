@@ -1,0 +1,30 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+RichText @ 15.5 43.5 344×600
+  .padding(16) @ 15.5 43.5 344×600
+    VStack(spacing: 8) @ 31.5 59.5 312×568
+      Text("Hello bold and italic, code, old a link.", styled: "Hello ", "bold" bold, " and ", "italic" italic, ", ", "code" monospaced, ", ", "old" strikethrough, " ", "a link" #007affff, ".") @ 31.5 59.5 275×20.5
+      Text("You have 12,345 steps, 3.140000 km", styled: "You have ", "12,345" bold, " steps, 3.140000 km") @ 31.5 88 280.5×20.5
+      Text("Use **bold** and `code`") @ 31.5 116.5 183.5×20.5
+      Text("Use bold and code", styled: "Use ", "bold" bold, " and ", "code" monospaced) @ 31.5 145 145×20.5
+      Text("Use bold and code", styled: "Use ", "bold" bold, " and ", "code" monospaced) @ 31.5 173.5 145×20.5
+      Text("A key in a let", styled: "A ", "key" bold, " in a ", "let" monospaced) @ 31.5 202 97.5×20.5
+      Text("**raw**") @ 31.5 230.5 60.5×20.5
+      Text("54 bpm", styled: "54" 22 pt bold, " ", "bpm" 12 pt #3c3c4399) @ 31.5 259 57.5×26.5
+      Text("June 2025 x", styled: "June " bold, "2025" #ff3b30ff, " x" 34 pt) @ 31.5 293.5 109.5×41
+      Text("Read the terms of service", styled: "Read the ", "terms of service" weight 600 underline #ff9500ff) @ 31.5 342.5 201×20.5
+      Text("Parsed bold it link", styled: "Parsed ", "bold" bold, " ", "it" italic, " ", "link" #007affff) @ 31.5 371 136×20.5
+      Text("3 messages") @ 31.5 399.5 91.5×20.5
+      Text("A long paragraph with strong words in it that wraps on several lines and goes on BIG then ends normally here.", styled: "A long paragraph with ", "strong words in it" bold, " that wraps on ", "several lines" italic, " and goes on ", "BIG" 34 pt, " then ends normally here.") @ 31.5 428 312×85
+      Label("Bold label") @ 31.5 521 104.5×20.5
+        Image(systemName: "star") @ 31.5 521 22×20.5
+        Text("Bold label", styled: "Bold" bold, " label") @ 59.5 521 76.5×20.5
+      Button @ 31.5 549.5 112×20.5
+        Text("Tap me 12,345", styled: "Tap ", "me" bold, " 12,345") @ 31.5 549.5 112×20.5
+      Text("Under") @ 31.5 578 47×20.5
+      Text("Hi  x") @ 31.5 606.5 56×21
+        Text("Hi ") @ 31.5 607 20×20.5
+        Image(systemName: "star.fill") @ 51.5 606.5 22×20.5
+        Text(" x", styled: " ", "x" bold) @ 73.5 607 14×20.5

@@ -1,0 +1,117 @@
+---
+source: crates/runtime/src/tests.rs
+expression: r.layout_dump()
+---
+ControlStyles @ 0 80 375×527.5
+  .padding(16) @ 0 80 375×527.5
+    VStack(spacing: 6) @ 16 96 343×495.5
+      Toggle @ 158 96 59×20.5
+        Button @ 158 96 59×20.5
+          HStack @ 158 96 59×20.5
+            Image(systemName: "checkmark.circle.fill") @ 158 96.5 20×19.5
+            Text("Milk") @ 186 96 31×20.5
+      Toggle @ 16 122.5 343×31
+        Toggle(isOn: true) @ 16 122.5 343×31
+          HStack @ 16 122.5 343×31
+            Text("Red") @ 16 127.5 29.5×20.5
+            Spacer @ 45.5 138 262.5×0
+            Switch @ 308 122.5 51×31
+      HStack @ 35.5 159.5 304.5×58
+        ProgressView @ 35.5 160.5 56×56
+          .frame(width: 56, height: 56) @ 35.5 160.5 56×56
+            ZStack @ 35.5 160.5 56×56
+              Circle(stroke: #3c3c432e) @ 35.5 160.5 56×56
+              Circle(stroke: angular(#ff2d55ff #ff9500ff)) @ 35.5 160.5 56×56
+              Text("70%") @ 49.5 181 28×14.5
+        Label @ 99.5 164 34×48.5
+          VStack @ 99.5 164 34×48.5
+            Image(systemName: "house") @ 100.5 164 31.5×26
+            Text("Home") @ 99.5 198 34×14.5
+        .frame(height: 30) @ 141.5 173.5 0.5×30
+          Divider @ 141.5 173.5 0.5×30
+        Gauge(value: 0.4) @ 150 159.5 58×58
+          .overlay @ 150 159.5 58×58
+            ZStack @ 150 159.5 58×58
+              GaugeRing @ 150 159.5 58×58
+              Text("72") @ 170 179.5 18×18
+            HStack @ 166.5 204 25×13.5
+              Text("BPM") @ 166.5 204 25×13.5
+        Gauge(value: 0.5) @ 216 159.5 58×58
+          .overlay @ 216 159.5 58×58
+            ZStack @ 216 159.5 58×58
+              GaugeRing @ 216 159.5 58×58
+              Text("20") @ 235 179.5 19.5×18
+            HStack @ 230.5 204 28.5×13.5
+              Text("0") @ 230.5 204 7.5×13.5
+              Text("40") @ 244 204 15×13.5
+        Gauge(value: 0.4) @ 282 159.5 58×58
+          ZStack @ 282 159.5 58×58
+            GaugeRing @ 282 159.5 58×58
+            Text("72") @ 302 179.5 18×18
+      Gauge @ 16 223.5 343×61
+        VStack @ 16 223.5 343×61
+          Text("40%") @ 169 223.5 37×20.5
+          ProgressView(value: 0.4) @ 16 252 343×4
+            .frame @ 16 252 343×4
+              VStack @ 16 252 343×4
+                .frame @ 16 252 343×4
+                  ProgressBar @ 16 252 343×4
+          Text("Big") @ 175.5 264 24.5×20.5
+      GroupBox @ 148 290.5 79.5×75
+        .background @ 148 290.5 79.5×75
+          .padding(16) @ 148 290.5 79.5×75
+            VStack @ 164 306.5 47.5×43
+              Text("Notes") @ 164 306.5 47.5×20.5
+              Text("Hello") @ 164 329 38.5×20.5
+          Fill(cornerRadius: 16) @ 148 290.5 79.5×75
+      LabeledContent @ 171 371.5 33.5×37
+        VStack @ 171 371.5 33.5×37
+          Text("Name") @ 171 371.5 33.5×14.5
+          Text("Ada") @ 171 388 33×20.5
+      TextField @ 16 414.5 343×42
+        .background @ 16 414.5 343×42
+          .padding(10) @ 16 414.5 343×42
+            TextField(text: "Search") @ 26 424.5 323×22
+              .frame @ 26 424.5 323×22
+                Text("Search") @ 26 425 53.5×20.5
+          Fill @ 16 414.5 343×42
+      DisclosureGroup @ 16 462.5 343×49
+        VStack @ 16 462.5 343×49
+          Button @ 16 462.5 343×20.5
+            HStack @ 16 462.5 343×20.5
+              Text("More") @ 16 462.5 39.5×20.5
+              Spacer @ 63.5 472.5 252.5×0
+              Text("Hide") @ 324 462.5 35×20.5
+          Text("inside") @ 165.5 491 44.5×20.5
+      HStack @ 63 517.5 249×44
+        Button @ 63 523.5 32×32
+          .background @ 63 523.5 32×32
+            .padding @ 63 523.5 32×32
+              .frame @ 70 530.5 18×18
+                Image(systemName: "plus") @ 70 531 18×16.5
+            ButtonBackground @ 63 523.5 32×32
+        Button @ 103 522 35×35
+          .background @ 103 522 35×35
+            .padding @ 103 522 35×35
+              .frame @ 110 529 21×21
+                Image(systemName: "heart") @ 110 530.5 21×18
+            ButtonBackground @ 103 522 35×35
+        Button @ 146 522 46×34.5
+          .background @ 146 522 46×34.5
+            .padding @ 146 522 46×34.5
+              Text("Go") @ 158 529 22×20.5
+            ButtonBackground(cornerRadius: 2) @ 146 522 46×34.5
+        .frame(width: 44, height: 44) @ 200 517.5 44×44
+          Circle(stroke: angular(#ff3b30ff #007affff)) @ 200 517.5 44×44
+        .frame(width: 60, height: 44) @ 252 517.5 60×44
+          .clipShape(RoundedRectangle(12, continuous)) @ 252 517.5 60×44
+            MeshGradient @ 252 517.5 60×44
+      LazyVGrid(tracks: 4) @ 16 567.5 343×24
+        .frame(height: 24) @ 16 567.5 84.5×24
+          Rectangle(fill: radial(#ffffffff #5856d6ff)) @ 16 567.5 84.5×24
+        .frame(height: 24) @ 102.5 567.5 84×24
+          Rectangle(fill: radial(#ffffffff #5856d6ff)) @ 102.5 567.5 84×24
+        .frame(height: 24) @ 188.5 567.5 84.5×24
+          Rectangle(fill: radial(#ffffffff #5856d6ff)) @ 188.5 567.5 84.5×24
+        .frame(height: 24) @ 275 567.5 84×24
+          Rectangle(fill: radial(#ffffffff #5856d6ff)) @ 275 567.5 84×24

@@ -266,6 +266,18 @@ pub(crate) fn fill(v: &Value, cx: &StyleCtx<'_>, issues: &mut Vec<StyleIssue>) -
                 let o = n.args.first().and_then(|(_, a)| number(a)).unwrap_or(1.0);
                 return Some(base.with_opacity(o));
             }
+            // `.background.secondary`: the system's backgrounds, not a transparent one.
+            "secondary" | "tertiary" | "quaternary" | "quinary"
+                if cx.background.is_none()
+                    && matches!(recv, Value::Native(b) if &*b.ty == "BackgroundStyle") =>
+            {
+                let name = if member == "secondary" {
+                    "secondarySystemBackground"
+                } else {
+                    "tertiarySystemBackground"
+                };
+                return system_color(name, cx.scheme).map(Fill::Color);
+            }
             "secondary" | "tertiary" | "quaternary" | "quinary" => {
                 let base = fill(recv, cx, issues)?;
                 let o = match member {
@@ -418,7 +430,7 @@ pub(crate) fn fill(v: &Value, cx: &StyleCtx<'_>, issues: &mut Vec<StyleIssue>) -
                 opacity: 1.0,
             })
         }
-        ("LinearGradient", "init") => {
+        ("LinearGradient", _) => {
             let stops = gradient_stops(n, cx, issues);
             let start = n
                 .arg("startPoint")
@@ -430,7 +442,7 @@ pub(crate) fn fill(v: &Value, cx: &StyleCtx<'_>, issues: &mut Vec<StyleIssue>) -
                 .unwrap_or(UnitPoint::new(0.5, 1.0));
             Some(Fill::Linear { stops, start, end })
         }
-        ("RadialGradient", "init") => {
+        ("RadialGradient", _) => {
             let stops = gradient_stops(n, cx, issues);
             Some(Fill::Radial {
                 stops,
@@ -461,7 +473,7 @@ pub(crate) fn fill(v: &Value, cx: &StyleCtx<'_>, issues: &mut Vec<StyleIssue>) -
                 end,
             })
         }
-        ("EllipticalGradient", "init") => {
+        ("EllipticalGradient", _) => {
             issues.push(StyleIssue::Approximated(format!("`{ty}`")));
             let stops = gradient_stops(n, cx, issues);
             Some(Fill::Linear {

@@ -1,0 +1,385 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct BankTransaction @3:1
+  (: Identifiable)
+  (enum Category @4:5
+    (: String)
+    (case @5:9 (groceries) (transport) (salary) (dining) (subscription))
+    (var @7:9 symbol : String
+      (get
+        (switch @8:13 self
+          (case (.groceries) (do (return "cart.fill")))
+          (case (.transport) (do (return "tram.fill")))
+          (case (.salary) (do (return "banknote.fill")))
+          (case (.dining) (do (return "fork.knife")))
+          (case (.subscription) (do (return "play.rectangle.fill"))))))
+    (var @17:9 color : Color
+      (get
+        (switch @18:13 self
+          (case (.groceries) (do (return .green)))
+          (case (.transport) (do (return .blue)))
+          (case (.salary) (do (return .mint)))
+          (case (.dining) (do (return .orange)))
+          (case (.subscription) (do (return .red)))))))
+  (let @28:5 id = (call UUID))
+  (let @29:5 merchant : String)
+  (let @30:5 amount : Decimal)
+  (let @31:5 date : Date)
+  (let @32:5 category : Category)
+  (var @33:5 isPending = false))
+(class AccountStore @36:1 @MainActor final
+  (: ObservableObject)
+  (var @38:5 @Published transactions : [BankTransaction] = (array))
+  (var @39:5 @Published isBalanceHidden = false)
+  (var @41:5 balance : Decimal
+    (get (call (. (call (. transactions map) \.amount) reduce) 4_210.55 +)))
+  (var @43:5 sections : [(day: Date, items: [BankTransaction])]
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call Dictionary
+                (grouping: transactions)
+                (trailing (closure (call (. (. Calendar current) startOfDay) (for: (. $0 date))))))
+              sorted)
+            (trailing (closure (> (. $0 key) (. $1 key)))))
+          map)
+        (trailing
+          (closure
+            (tuple
+              (day: (. $0 key))
+              (items: (call (. (. $0 value) sorted) (trailing (closure (> (. $0 date) (. $1 date))))))))))))
+  (init @49:5
+    (params)
+    (body
+      (let @50:9 now = (. Date now))
+      (func ago @51:9
+        (params (_ days : Int) (_ hours : Int = 0))
+        ->
+        Date
+        (body
+          (??
+            (call
+              (. (. Calendar current) date)
+              (byAdding: (call DateComponents (day: (prefix- days)) (hour: (prefix- hours))))
+              (to: now))
+            now)))
+      (= transactions
+        (array
+          (call BankTransaction
+            (merchant: "Whole Foods Market")
+            (amount: (prefix- 64.32))
+            (date: (call ago 0 1))
+            (category: .groceries)
+            (isPending: true))
+          (call BankTransaction
+            (merchant: "Metro")
+            (amount: (prefix- 2.90))
+            (date: (call ago 0 3))
+            (category: .transport))
+          (call BankTransaction
+            (merchant: "Acme Inc.")
+            (amount: 3_250)
+            (date: (call ago 1))
+            (category: .salary))
+          (call BankTransaction
+            (merchant: "Netflix")
+            (amount: (prefix- 15.49))
+            (date: (call ago 1 2))
+            (category: .subscription))
+          (call BankTransaction
+            (merchant: "Trattoria Da Enzo")
+            (amount: (prefix- 48.00))
+            (date: (call ago 3))
+            (category: .dining)))))))
+(struct BankingHomeView @64:1
+  (: View)
+  (var @65:5 @StateObject private store = (call AccountStore))
+  (var @66:5 @State private showTransfer = false)
+  (var @68:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call List
+                                      (trailing
+                                        (closure
+                                          (call Section
+                                            (trailing
+                                              (closure
+                                                (call
+                                                  (.
+                                                    (call
+                                                      (.
+                                                        (call
+                                                          (.
+                                                            (call VStack
+                                                              (spacing: 20)
+                                                              (trailing
+                                                                (closure
+                                                                  (call
+                                                                    (. (call BankCard (balance: (. store balance)) (isHidden: (. store isBalanceHidden))) onTapGesture)
+                                                                    (trailing (closure (call (. (. store isBalanceHidden) toggle)))))
+                                                                  quickActions)))
+                                                            listRowInsets)
+                                                          (call EdgeInsets))
+                                                        listRowBackground)
+                                                      (. Color clear))
+                                                    listRowSeparator)
+                                                  .hidden))))
+                                          (call ForEach
+                                            (. store sections)
+                                            (id: \.day)
+                                            (trailing
+                                              (closure
+                                                (params (section))
+                                                (call Section
+                                                  (trailing
+                                                    (closure
+                                                      (call ForEach
+                                                        (. section items)
+                                                        (trailing
+                                                          (closure
+                                                            (params (transaction))
+                                                            (call
+                                                              (. (call TransactionRow (transaction: transaction)) swipeActions)
+                                                              (edge: .trailing)
+                                                              (trailing
+                                                                (closure
+                                                                  (call
+                                                                    (. (call Button "Dispute" (systemImage: "exclamationmark.bubble") (trailing (closure))) tint)
+                                                                    .orange)))))))))
+                                                  (trailing header: (closure (call Text (call title (for: (. section day)))))))))))))
+                                    listStyle)
+                                  .insetGrouped)
+                                listSectionSpacing)
+                              .compact)
+                            navigationTitle)
+                          "Accounts")
+                        refreshable)
+                      (trailing (closure (try? (await (call (. Task sleep) (for: (call .seconds 1))))))))
+                    toolbar)
+                  (trailing
+                    (closure
+                      (call ToolbarItemGroup
+                        (placement: .topBarTrailing)
+                        (trailing
+                          (closure
+                            (call Button
+                              (trailing (closure))
+                              (trailing label: (closure (call Image (systemName: "magnifyingglass")))))
+                            (call Button
+                              (trailing (closure))
+                              (trailing label:
+                                (closure
+                                  (call
+                                    (. (call Image (systemName: "bell")) overlay)
+                                    (alignment: .topTrailing)
+                                    (trailing
+                                      (closure
+                                        (call
+                                          (. (call (. (call (. (call Circle) fill) .red) frame) (width: 8) (height: 8)) offset)
+                                          (x: 2)
+                                          (y: (prefix- 2)))))))))))))))
+                sheet)
+              (isPresented: $showTransfer)
+              (trailing (closure (call (. (call Text "Transfer") presentationDetents) (array .medium))))))))))
+  (func title @117:5 private
+    (params (for day : Date))
+    ->
+    String
+    (body
+      (if @118:9 (cond (call (. (. Calendar current) isDateInToday) day)) (then (return "Today")))
+      (if @119:9 (cond (call (. (. Calendar current) isDateInYesterday) day)) (then (return "Yesterday")))
+      (return (call (. day formatted) (call (. (call (. (call (. .dateTime weekday) .wide) day)) month))))))
+  (var @123:5 private quickActions : some View
+    (get
+      (call HStack
+        (trailing
+          (closure
+            (call ForEach
+              (call
+                (.
+                  (dict ("Send" "arrow.up.right") ("Request" "arrow.down.left") ("Top up" "plus") ("More" "ellipsis"))
+                  sorted)
+                (by: (closure (< (. $0 key) (. $1 key)))))
+              (id: \.key)
+              (trailing
+                (closure
+                  (params (name) (symbol))
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call Button
+                            (trailing (closure (= showTransfer true)))
+                            (trailing label:
+                              (closure
+                                (call VStack
+                                  (spacing: 8)
+                                  (trailing
+                                    (closure
+                                      (call
+                                        (.
+                                          (call
+                                            (. (call (. (call Image (systemName: symbol)) font) .headline) frame)
+                                            (width: 52)
+                                            (height: 52))
+                                          background)
+                                        (call (. .tint opacity) 0.12)
+                                        (in: .circle))
+                                      (call (. (call (. (call Text name) font) .caption) foregroundStyle) .primary)))))))
+                          buttonStyle)
+                        .borderless)
+                      frame)
+                    (maxWidth: .infinity)))))))))))
+(struct BankCard @144:1
+  (: View)
+  (let @145:5 balance : Decimal)
+  (let @146:5 isHidden : Bool)
+  (var @148:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call VStack
+                                (alignment: .leading)
+                                (trailing
+                                  (closure
+                                    (call HStack
+                                      (trailing
+                                        (closure
+                                          (call (. (call (. (call Text "nova") font) (call (. .title2 weight) .heavy)) italic))
+                                          (call Spacer)
+                                          (call Image (systemName: "wave.3.right")))))
+                                    (call Spacer)
+                                    (call (. (call (. (call Text "Balance") font) .caption) opacity) 0.8)
+                                    (call
+                                      (.
+                                        (call
+                                          (. (call Text balance (format: (call .currency (code: "USD")))) font)
+                                          (call .system (size: 34) (weight: .bold) (design: .rounded)))
+                                        blur)
+                                      (radius: (?: isHidden 12 0)))
+                                    (call Spacer)
+                                    (call
+                                      (.
+                                        (call HStack
+                                          (trailing
+                                            (closure (call (. (call Text "•••• 4821") monospaced)) (call Spacer) (call Text "09/28"))))
+                                        font)
+                                      .footnote))))
+                              foregroundStyle)
+                            .white)
+                          padding)
+                        22)
+                      frame)
+                    (height: 200))
+                  background)
+                (trailing
+                  (closure
+                    (call ZStack
+                      (trailing
+                        (closure
+                          (call LinearGradient
+                            (colors: (array .indigo .purple .pink))
+                            (startPoint: .topLeading)
+                            (endPoint: .bottomTrailing))
+                          (call
+                            (.
+                              (call (. (call (. (call Circle) fill) (call (. .white opacity) 0.12)) frame) (width: 220))
+                              offset)
+                            (x: 140)
+                            (y: (prefix- 80)))
+                          (call
+                            (.
+                              (call (. (call (. (call Circle) fill) (call (. .white opacity) 0.08)) frame) (width: 260))
+                              offset)
+                            (x: (prefix- 120))
+                            (y: 110))))))))
+              clipShape)
+            (call RoundedRectangle (cornerRadius: 24) (style: .continuous)))
+          shadow)
+        (color: (call (. .purple opacity) 0.35))
+        (radius: 16)
+        (y: 8)))))
+(struct TransactionRow @183:1
+  (: View)
+  (let @184:5 transaction : BankTransaction)
+  (var @186:5 body : some View
+    (get
+      (call
+        (.
+          (call HStack
+            (spacing: 12)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call (. (call Image (systemName: (. (. transaction category) symbol))) foregroundStyle) .white)
+                        frame)
+                      (width: 38)
+                      (height: 38))
+                    background)
+                  (. (. (. transaction category) color) gradient)
+                  (in: (call .rect (cornerRadius: 10))))
+                (call VStack
+                  (alignment: .leading)
+                  (spacing: 2)
+                  (trailing
+                    (closure
+                      (call (. (call Text (. transaction merchant)) fontWeight) .medium)
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call HStack
+                                (spacing: 4)
+                                (trailing
+                                  (closure
+                                    (call Text (. transaction date) (style: .time))
+                                    (if @196:21 (cond (. transaction isPending)) (then (call (. (call Text "· Pending") italic)))))))
+                              font)
+                            .caption)
+                          foregroundStyle)
+                        .secondary))))
+                (call Spacer)
+                (call
+                  (.
+                    (call
+                      (.
+                        (call Text
+                          (. transaction amount)
+                          (format: (call (. (call .currency (code: "USD")) sign) (strategy: (call .always)))))
+                        foregroundStyle)
+                      (?: (> (. transaction amount) 0) .green .primary))
+                    monospacedDigit)))))
+          accessibilityElement)
+        (children: .combine)))))
+(#Preview (trailing (closure (call BankingHomeView))))

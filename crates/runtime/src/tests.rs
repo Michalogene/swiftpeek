@@ -163,6 +163,38 @@ fn held_out_screens_match_their_goldens() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// The screens of `fixtures/app-screens/` (Stage 24), each reviewed by eye.
+#[test]
+fn app_screens_match_their_goldens() {
+    let failures = on_stack(|| {
+        [
+            "ArticleReader",
+            "AssistantChat",
+            "BankingHome",
+            "CryptoPortfolio",
+            "FitnessSummary",
+            "FoodDelivery",
+            "LanguageLesson",
+            "MailInbox",
+            "MonthCalendar",
+            "PodcastPlayer",
+            "SleepReport",
+            "SmartHome",
+            "SocialProfile",
+            "TaskEditor",
+            "TripItinerary",
+        ]
+        .iter()
+        .filter_map(|name| {
+            let file = repo().join(format!("fixtures/app-screens/{name}/{name}.swift"));
+            let r = render_file(&file, 0, RenderOptions::default());
+            check_golden(&format!("app/{name}"), &r.frame).err()
+        })
+        .collect::<Vec<_>>()
+    });
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
 #[test]
 fn layout_fixtures_match_their_goldens_and_snapshots() {
     let dir = repo().join("fixtures/layout");

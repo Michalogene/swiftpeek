@@ -10,7 +10,7 @@ use swiftpeek_render::Color;
 
 use std::rc::Rc;
 
-use crate::build::{Builder, Env, children_of, member_name, quote, stack_alignment, text_content};
+use crate::build::{Builder, Env, children_of, member_name, quote, stack_alignment};
 use crate::interact::{Action, Dest};
 use crate::preferences::{Deferred, Wait};
 use crate::style::{self, number};
@@ -28,17 +28,21 @@ impl Builder<'_> {
         let ty: &str = &n.ty;
         let member: &str = &n.member;
         let p = format!("{path}:{ty}");
+        if member == "init" {
+            if let Some(plain) = crate::styles::from_configuration(n) {
+                return self.native_view(&plain, v, env, path);
+            }
+            if let Some(id) = self.custom_control(n, env, &p) {
+                return vec![id];
+            }
+        }
         match (ty, member) {
             ("TupleView" | "_ConditionalContent", _) | ("ForEach", "array") => {
                 let kids = children_of(n);
                 self.children(&kids, env, path)
             }
             ("Text", _) => {
-                if let Some(styled) = crate::build::attributed_text(n) {
-                    return self.build(&styled, env, path);
-                }
-                let text = text_content(self.interp, n);
-                vec![self.text_node(&text, env, path)]
+                vec![self.text_view(n, env, path)]
             }
             ("ForEach", "init") => {
                 let rows = self.rows(n, path);

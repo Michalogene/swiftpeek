@@ -1,0 +1,336 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import Charts @1:1)
+(import SwiftUI @2:1)
+(enum SleepStage @4:1
+  (: String CaseIterable Plottable)
+  (case @5:5 (awake = "Awake"))
+  (case @6:5 (rem = "REM"))
+  (case @7:5 (core = "Core"))
+  (case @8:5 (deep = "Deep"))
+  (var @10:5 color : Color
+    (get
+      (switch @11:9 self
+        (case (.awake) (do .orange))
+        (case (.rem) (do .cyan))
+        (case (.core) (do .blue))
+        (case (.deep) (do .indigo))))))
+(struct SleepSegment @20:1
+  (: Identifiable)
+  (let @21:5 id = (call UUID))
+  (let @22:5 stage : SleepStage)
+  (let @23:5 start : Date)
+  (let @24:5 end : Date)
+  (var @26:5 minutes : Double (get (/ (call (. end timeIntervalSince) start) 60))))
+(struct SleepReportView @29:1
+  (: View)
+  (let @30:5 private static bedtime =
+    (! (call (. (. Calendar current) date) (bySettingHour: 23) (minute: 10) (second: 0) (of: .now))))
+  (let @32:5 private segments : [SleepSegment] =
+    (call
+      (closure
+        (var @33:9 cursor = bedtime)
+        (let @34:9 plan : [(SleepStage, Int)] =
+          (array
+            (tuple .awake 8)
+            (tuple .core 42)
+            (tuple .deep 48)
+            (tuple .core 35)
+            (tuple .rem 22)
+            (tuple .core 50)
+            (tuple .deep 31)
+            (tuple .awake 5)
+            (tuple .core 62)
+            (tuple .rem 38)
+            (tuple .core 44)
+            (tuple .rem 41)
+            (tuple .awake 6)))
+        (return
+          (call
+            (. plan map)
+            (trailing
+              (closure
+                (params (stage) (minutes))
+                (defer @36:13 (= cursor (call (. cursor addingTimeInterval) (call TimeInterval (* minutes 60)))))
+                (return
+                  (call SleepSegment
+                    (stage: stage)
+                    (start: cursor)
+                    (end: (call (. cursor addingTimeInterval) (call TimeInterval (* minutes 60)))))))))))))
+  (func total @41:5 private
+    (params (_ stage : SleepStage))
+    ->
+    Double
+    (body
+      (call
+        (.
+          (call
+            (. (call (. (. segments lazy) filter) (trailing (closure (== (. $0 stage) stage)))) map)
+            \.minutes)
+          reduce)
+        0
+        +)))
+  (var @45:5 private asleep : Double
+    (get
+      (call
+        (.
+          (call (. (call (. (. SleepStage allCases) filter) (trailing (closure (!= $0 .awake)))) map) total)
+          reduce)
+        0
+        +)))
+  (func format @47:5 private
+    (params (_ minutes : Double))
+    ->
+    String
+    (body
+      (call
+        (. (call (. Duration seconds) (* minutes 60)) formatted)
+        (call .units (allowed: (array .hours .minutes)) (width: .narrow)))))
+  (var @51:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call ScrollView
+                      (trailing
+                        (closure
+                          (call
+                            (.
+                              (call VStack
+                                (spacing: 16)
+                                (trailing
+                                  (closure scoreCard stagesCard
+                                    (call Grid
+                                      (alignment: .leading)
+                                      (horizontalSpacing: 12)
+                                      (verticalSpacing: 12)
+                                      (trailing
+                                        (closure
+                                          (call GridRow
+                                            (trailing
+                                              (closure
+                                                (call metric "Heart rate" (value: "54") (unit: "BPM") (symbol: "heart.fill") (color: .red))
+                                                (call metric "Breathing" (value: "14.5") (unit: "br/min") (symbol: "lungs.fill") (color: .teal)))))
+                                          (call GridRow
+                                            (trailing
+                                              (closure
+                                                (call metric "Wrist temp."
+                                                  (value: "+0.2")
+                                                  (unit: "°C")
+                                                  (symbol: "thermometer.medium")
+                                                  (color: .orange))
+                                                (call metric "Blood oxygen" (value: "97") (unit: "%") (symbol: "drop.fill") (color: .blue))))))))
+                                    tip)))
+                              padding)))))
+                    background)
+                  (call Color (uiColor: .systemGroupedBackground)))
+                navigationTitle)
+              "Last Night"))))))
+  (var @76:5 private scoreCard : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call HStack
+                    (spacing: 20)
+                    (trailing
+                      (closure
+                        (call
+                          (.
+                            (call ZStack
+                              (trailing
+                                (closure
+                                  (call (. (call Circle) stroke) .quaternary (lineWidth: 12))
+                                  (call
+                                    (.
+                                      (call
+                                        (. (call (. (call Circle) trim) (from: 0) (to: 0.86)) stroke)
+                                        (. .indigo gradient)
+                                        (style: (call .init (lineWidth: 12) (lineCap: .round))))
+                                      rotationEffect)
+                                    (call .degrees (prefix- 90)))
+                                  (call VStack
+                                    (spacing: (prefix- 2))
+                                    (trailing
+                                      (closure
+                                        (call (. (call Text "86") font) (call .system (size: 34) (weight: .bold) (design: .rounded)))
+                                        (call (. (call (. (call Text "Score") font) .caption2) foregroundStyle) .secondary)))))))
+                            frame)
+                          (width: 104)
+                          (height: 104))
+                        (call VStack
+                          (alignment: .leading)
+                          (spacing: 4)
+                          (trailing
+                            (closure
+                              (call (. (call Text "Good night!") font) (call (. .title3 bold)))
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call Text
+                                        (str "You slept **" (\ (call format asleep)) "**, that's _38 minutes more_ than your average."))
+                                      font)
+                                    .subheadline)
+                                  foregroundStyle)
+                                .secondary)))))))
+                  frame)
+                (maxWidth: .infinity)
+                (alignment: .leading))
+              padding))
+          background)
+        (. .background secondary)
+        (in: (call .rect (cornerRadius: 20))))))
+  (var @102:5 private stagesCard : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call VStack
+                (alignment: .leading)
+                (spacing: 14)
+                (trailing
+                  (closure
+                    (call (. (call Text "Stages") font) .headline)
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call Chart segments
+                                          (trailing
+                                            (closure
+                                              (params (segment))
+                                              (call
+                                                (.
+                                                  (call
+                                                    (.
+                                                      (call RectangleMark
+                                                        (xStart: (call .value "Start" (. segment start)))
+                                                        (xEnd: (call .value "End" (. segment end)))
+                                                        (y: (call .value "Stage" (. (. segment stage) rawValue))))
+                                                      foregroundStyle)
+                                                    (by: (call .value "Stage" (. (. segment stage) rawValue))))
+                                                  clipShape)
+                                                (call RoundedRectangle (cornerRadius: 4))))))
+                                        chartForegroundStyleScale)
+                                      (domain: (call (. (. SleepStage allCases) map) \.rawValue))
+                                      (range: (call (. (. SleepStage allCases) map) \.color)))
+                                    chartYScale)
+                                  (domain: (call (. (. SleepStage allCases) map) \.rawValue)))
+                                chartXAxis)
+                              (trailing
+                                (closure
+                                  (call AxisMarks
+                                    (values: (call .stride (by: .hour) (count: 2)))
+                                    (trailing
+                                      (closure (params (_)) (call AxisGridLine) (call AxisValueLabel (format: (call (. .dateTime hour))))))))))
+                            chartLegend)
+                          .hidden)
+                        frame)
+                      (height: 170))
+                    (call ForEach
+                      (. SleepStage allCases)
+                      (id: \.self)
+                      (trailing
+                        (closure
+                          (params (stage))
+                          (call
+                            (.
+                              (call HStack
+                                (trailing
+                                  (closure
+                                    (call (. (call (. (call Circle) fill) (. stage color)) frame) (width: 9))
+                                    (call Text (. stage rawValue))
+                                    (call Spacer)
+                                    (call
+                                      (. (call (. (call Text (call format (call total stage))) monospacedDigit)) foregroundStyle)
+                                      .secondary)
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call Text
+                                              (/ (call total stage) (call (. (call (. segments map) \.minutes) reduce) 0 +))
+                                              (format: (call (. .percent rounded) (increment: 1))))
+                                            fontWeight)
+                                          .medium)
+                                        frame)
+                                      (width: 48)
+                                      (alignment: .trailing)))))
+                              font)
+                            .subheadline)))))))
+              padding))
+          background)
+        (. .background secondary)
+        (in: (call .rect (cornerRadius: 20))))))
+  (func metric @142:5 private
+    (params (_ title : String) (value : String) (unit : String) (symbol : String) (color : Color))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call VStack
+                    (alignment: .leading)
+                    (spacing: 10)
+                    (trailing
+                      (closure
+                        (call
+                          (.
+                            (call Label
+                              (trailing (closure (call (. (call Text title) foregroundStyle) .secondary)))
+                              (trailing icon: (closure (call (. (call Image (systemName: symbol)) foregroundStyle) color))))
+                            font)
+                          (call (. .caption weight) .semibold))
+                        (call Text
+                          (str
+                            (\ (call (. (call Text value) font) (call (. .title2 bold))))
+                            " "
+                            (\ (call (. (call (. (call Text unit) font) .caption) foregroundStyle) .secondary)))))))
+                  frame)
+                (maxWidth: .infinity)
+                (alignment: .leading))
+              padding))
+          background)
+        (. .background secondary)
+        (in: (call .rect (cornerRadius: 16))))))
+  (var @157:5 private tip : some View
+    (get
+      (call
+        (.
+          (call GroupBox
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call Text "Going to bed before **23:00** gives you, on average, 24 more minutes of deep sleep.")
+                        font)
+                      .subheadline)
+                    frame)
+                  (maxWidth: .infinity)
+                  (alignment: .leading))))
+            (trailing label: (closure (call Label "Tip" (systemImage: "lightbulb.max")))))
+          backgroundStyle)
+        (call (. .indigo opacity) 0.12)))))
+(#Preview (trailing (closure (call SleepReportView))))

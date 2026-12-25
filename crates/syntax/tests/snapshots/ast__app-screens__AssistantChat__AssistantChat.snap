@@ -1,0 +1,396 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct AssistantMessage @3:1
+  (: Identifiable Equatable)
+  (enum Role @4:5 (case @4:17 (user) (assistant)))
+  (enum Block @5:5
+    (: Hashable)
+    (case @6:9 (text (String)))
+    (case @7:9 (code (language: String String)))
+    (case @8:9 (bullets ([String]))))
+  (let @11:5 id = (call UUID))
+  (let @12:5 role : Role)
+  (let @13:5 blocks : [Block]))
+(extension AssistantMessage @16:1
+  (let @17:5 static samples : [AssistantMessage] =
+    (array
+      (call .init
+        (role: .user)
+        (blocks: (array (call .text "How do I debounce a search field in SwiftUI?"))))
+      (call .init
+        (role: .assistant)
+        (blocks:
+          (array
+            (call .text "Great question! The **simplest** approach is the `task(id:)` modifier: it *cancels* the previous task each time the value changes.")
+            (call .code
+              (language: "swift")
+              (str """ ".task(id: query) {\n    try? await Task.sleep(for: .milliseconds(300))\n    guard !Task.isCancelled else { return }\n    await search(query)\n}"))
+            (call .bullets
+              (array "**No Combine** needed" "Works with `@Observable` models" "See the [documentation](https://developer.apple.com/documentation/swiftui) for more")))))
+      (call .init
+        (role: .user)
+        (blocks: (array (call .text "Nice 🙌 And if I want to ~~cancel~~ pause it?")))))))
+(struct AssistantChatView @38:1
+  (: View)
+  (var @39:5 @State private messages = (. AssistantMessage samples))
+  (var @40:5 @State private draft = "")
+  (var @41:5 @State private isThinking = true)
+  (var @42:5 @FocusState private isComposerFocused : Bool)
+  (var @44:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call ScrollViewReader
+                              (trailing
+                                (closure
+                                  (params (proxy))
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call ScrollView
+                                                (trailing
+                                                  (closure
+                                                    (call
+                                                      (.
+                                                        (call LazyVStack
+                                                          (spacing: 18)
+                                                          (trailing
+                                                            (closure
+                                                              (call ForEach messages
+                                                                (trailing
+                                                                  (closure
+                                                                    (params (message))
+                                                                    (call
+                                                                      (. (call (. (call MessageView (message: message)) id) (. message id)) transition)
+                                                                      (call (. (call .move (edge: .bottom)) combined) (with: .opacity))))))
+                                                              (if @54:25
+                                                                (cond isThinking)
+                                                                (then (call (. (call ThinkingIndicator) frame) (maxWidth: .infinity) (alignment: .leading)))))))
+                                                        padding)))))
+                                              defaultScrollAnchor)
+                                            .bottom)
+                                          scrollDismissesKeyboard)
+                                        .interactively)
+                                      onChange)
+                                    (of: (. messages count))
+                                    (trailing
+                                      (closure
+                                        (call withAnimation
+                                          (trailing (closure (call (. proxy scrollTo) (. (? (. messages last)) id) (anchor: .bottom)))))))))))
+                            safeAreaInset)
+                          (edge: .bottom)
+                          (trailing (closure composer)))
+                        navigationTitle)
+                      "Assistant")
+                    navigationBarTitleDisplayMode)
+                  .inline)
+                toolbar)
+              (trailing
+                (closure
+                  (call ToolbarItem
+                    (placement: .principal)
+                    (trailing
+                      (closure
+                        (call
+                          (.
+                            (call Menu
+                              (trailing
+                                (closure (call Button "Fast" (trailing (closure))) (call Button "Thorough" (trailing (closure)))))
+                              (trailing label:
+                                (closure
+                                  (call HStack
+                                    (spacing: 4)
+                                    (trailing
+                                      (closure
+                                        (call (. (call Text "Assistant") fontWeight) .semibold)
+                                        (call (. (call Text "Pro") foregroundStyle) .secondary)
+                                        (call
+                                          (.
+                                            (call (. (call Image (systemName: "chevron.down")) font) (call (. .caption2 bold)))
+                                            foregroundStyle)
+                                          .tertiary)))))))
+                            tint)
+                          .primary))))
+                  (call ToolbarItem
+                    (placement: .topBarLeading)
+                    (trailing (closure (call Button "History" (systemImage: "sidebar.left") (trailing (closure))))))
+                  (call ToolbarItem
+                    (placement: .topBarTrailing)
+                    (trailing
+                      (closure
+                        (call Button "New chat"
+                          (systemImage: "square.and.pencil")
+                          (trailing (closure (call (. messages removeAll))))))))))))))))
+  (var @94:5 private composer : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call
+                        (.
+                          (call HStack
+                            (alignment: .bottom)
+                            (spacing: 10)
+                            (trailing
+                              (closure
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call
+                                          (.
+                                            (call (. (call Button "Attach" (systemImage: "plus") (trailing (closure))) labelStyle) .iconOnly)
+                                            frame)
+                                          (width: 36)
+                                          (height: 36))
+                                        background)
+                                      .quaternary
+                                      (in: .circle))
+                                    foregroundStyle)
+                                  .primary)
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call (. (call TextField "Ask anything" (text: $draft) (axis: .vertical)) lineLimit) (... 1 5))
+                                        focused)
+                                      $isComposerFocused)
+                                    padding)
+                                  .vertical
+                                  8)
+                                (call Button
+                                  (action: send)
+                                  (trailing
+                                    (closure
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call
+                                                    (.
+                                                      (call (. (call Image (systemName: (?: (. draft isEmpty) "waveform" "arrow.up"))) fontWeight) .bold)
+                                                      foregroundStyle)
+                                                    (call Color .systemBackground))
+                                                  frame)
+                                                (width: 36)
+                                                (height: 36))
+                                              background)
+                                            (. Color primary)
+                                            (in: (call Circle)))
+                                          contentTransition)
+                                        (call .symbolEffect .replace))))))))
+                          padding)
+                        8)
+                      background)
+                    .regularMaterial
+                    (in: (call RoundedRectangle (cornerRadius: 28))))
+                  overlay)
+                (call (. (call RoundedRectangle (cornerRadius: 28)) stroke) .separator (lineWidth: 0.5)))
+              padding)
+            .horizontal)
+          padding)
+        .bottom
+        8)))
+  (func send @123:5 private
+    (params)
+    (body
+      (let @124:9 text = (call (. draft trimmingCharacters) (in: .whitespacesAndNewlines)))
+      (guard @125:9 (cond (prefix! (. text isEmpty))) (else (return)))
+      (call (. messages append) (call .init (role: .user) (blocks: (array (call .text text)))))
+      (= draft ""))))
+(struct MessageView @131:1
+  (: View)
+  (let @132:5 message : AssistantMessage)
+  (var @134:5 body : some View
+    (get
+      (switch @135:9
+        (. message role)
+        (case
+          (.user)
+          (do
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call VStack
+                                  (alignment: .trailing)
+                                  (trailing
+                                    (closure
+                                      (call ForEach (. message blocks) (id: \.self) (trailing (closure (call BlockView (block: $0))))))))
+                                padding)
+                              .horizontal
+                              16)
+                            padding)
+                          .vertical
+                          10)
+                        background)
+                      (call Color .secondarySystemBackground)
+                      (in: (call .rect (cornerRadius: 20))))
+                    frame)
+                  (maxWidth: .infinity)
+                  (alignment: .trailing))
+                padding)
+              .leading
+              48)))
+        (case
+          (.assistant)
+          (do
+            (call
+              (.
+                (call VStack
+                  (alignment: .leading)
+                  (spacing: 12)
+                  (trailing
+                    (closure
+                      (call ForEach (. message blocks) (id: \.self) (trailing (closure (call BlockView (block: $0)))))
+                      (call
+                        (.
+                          (call
+                            (.
+                              (call HStack
+                                (spacing: 18)
+                                (trailing
+                                  (closure
+                                    (call ForEach
+                                      (array "doc.on.doc" "hand.thumbsup" "hand.thumbsdown" "arrow.clockwise")
+                                      (id: \.self)
+                                      (trailing (closure (call Image (systemName: $0))))))))
+                              font)
+                            .footnote)
+                          foregroundStyle)
+                        .secondary))))
+                frame)
+              (maxWidth: .infinity)
+              (alignment: .leading))))))))
+(struct BlockView @161:1
+  (: View)
+  (let @162:5 block : AssistantMessage.Block)
+  (var @164:5 body : some View
+    (get
+      (switch @165:9 block
+        (case (.text (let string)) (do (call (. (call Text (call .init string)) lineSpacing) 3)))
+        (case
+          (let (.code language source))
+          (do
+            (call
+              (.
+                (call
+                  (.
+                    (call VStack
+                      (alignment: .leading)
+                      (spacing: 0)
+                      (trailing
+                        (closure
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call HStack
+                                                (trailing
+                                                  (closure (call Text language) (call Spacer) (call Label "Copy" (systemImage: "doc.on.doc")))))
+                                              font)
+                                            .caption)
+                                          foregroundStyle)
+                                        .secondary)
+                                      padding)
+                                    .horizontal
+                                    12)
+                                  padding)
+                                .vertical
+                                8)
+                              background)
+                            (call Color .tertiarySystemFill))
+                          (call ScrollView .horizontal
+                            (showsIndicators: false)
+                            (trailing
+                              (closure
+                                (call
+                                  (. (call (. (call Text source) font) (call .system .footnote (design: .monospaced))) padding)
+                                  12)))))))
+                    background)
+                  (call Color .secondarySystemBackground))
+                clipShape)
+              (call .rect (cornerRadius: 12)))))
+        (case
+          (.bullets (let items))
+          (do
+            (call VStack
+              (alignment: .leading)
+              (spacing: 6)
+              (trailing
+                (closure
+                  (call ForEach items
+                    (id: \.self)
+                    (trailing
+                      (closure
+                        (params (item))
+                        (call HStack
+                          (alignment: .firstTextBaseline)
+                          (spacing: 8)
+                          (trailing
+                            (closure
+                              (call (. (call Text "•") foregroundStyle) .secondary)
+                              (call Text (call LocalizedStringKey item)))))))))))))))))
+(struct ThinkingIndicator @202:1
+  (: View)
+  (var @203:5 @State private phase = 0.0)
+  (var @205:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call HStack
+                (spacing: 5)
+                (trailing
+                  (closure
+                    (call ForEach
+                      (..< 0 3)
+                      (trailing
+                        (closure
+                          (params (index))
+                          (call
+                            (. (call (. (call Circle) frame) (width: 8) (height: 8)) opacity)
+                            (+ 0.3 (* 0.7 (call abs (call sin (+ phase (* (call Double index) 0.6)))))))))))))
+              foregroundStyle)
+            .secondary)
+          onAppear)
+        (trailing
+          (closure
+            (call withAnimation
+              (call (. (call .linear (duration: 1)) repeatForever) (autoreverses: false))
+              (trailing (closure (= phase .pi))))))))))
+(#Preview (trailing (closure (call AssistantChatView))))

@@ -1,0 +1,341 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import Charts @1:1)
+(import SwiftUI @2:1)
+(struct RingProgress @4:1
+  (: Identifiable)
+  (let @5:5 id : String)
+  (let @6:5 value : Double)
+  (let @7:5 goal : Double)
+  (let @8:5 unit : String)
+  (let @9:5 colors : [Color])
+  (var @11:5 fraction : Double (get (/ value goal))))
+(struct ActivityRing @14:1
+  (: View)
+  (var @15:5 progress : Double)
+  (var @16:5 colors : [Color])
+  (var @17:5 lineWidth : CGFloat = 22)
+  (var @19:5 body : some View
+    (get
+      (call
+        (.
+          (call ZStack
+            (trailing
+              (closure
+                (call (. (call Circle) stroke) (call (. (subscript colors 0) opacity) 0.2) (lineWidth: lineWidth))
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (. (call (. (call Circle) trim) (from: 0) (to: (call min progress 1))) stroke)
+                          (call AngularGradient
+                            (gradient: (call Gradient (colors: colors)))
+                            (center: .center)
+                            (startAngle: (call .degrees 0))
+                            (endAngle: (call .degrees (* 360 (call min progress 1)))))
+                          (style: (call StrokeStyle (lineWidth: lineWidth) (lineCap: .round))))
+                        rotationEffect)
+                      (call .degrees (prefix- 90)))
+                    shadow)
+                  (color: (call (. .black opacity) 0.25))
+                  (radius: 3)))))
+          padding)
+        (/ lineWidth 2)))))
+(struct StepEntry @41:1
+  (: Identifiable)
+  (var @42:5 id : Int (get hour))
+  (let @43:5 hour : Int)
+  (let @44:5 steps : Int))
+(struct Workout @47:1
+  (: Identifiable)
+  (let @48:5 id = (call UUID))
+  (let @49:5 name : String)
+  (let @50:5 symbol : String)
+  (let @51:5 duration : Duration)
+  (let @52:5 calories : Int)
+  (let @53:5 color : Color))
+(struct FitnessSummaryView @56:1
+  (: View)
+  (var @57:5 (@Environment \.colorScheme) private colorScheme)
+  (var @58:5 @State private ringProgress = 1.0)
+  (let @60:5 private rings =
+    (array
+      (call RingProgress
+        (id: "Move")
+        (value: 486)
+        (goal: 600)
+        (unit: "KCAL")
+        (colors: (array .red .pink)))
+      (call RingProgress
+        (id: "Exercise")
+        (value: 34)
+        (goal: 30)
+        (unit: "MIN")
+        (colors: (array .green .mint)))
+      (call RingProgress (id: "Stand") (value: 8) (goal: 12) (unit: "HRS") (colors: (array .cyan .blue)))))
+  (let @66:5 private steps : [StepEntry] =
+    (call
+      (.
+        (call zip (... 6 21) (array 120 840 1530 400 260 310 980 1240 350 280 190 620 1810 940 300 90))
+        map)
+      (trailing (closure (call StepEntry (hour: $0) (steps: $1))))))
+  (let @69:5 private workouts =
+    (array
+      (call Workout
+        (name: "Outdoor Run")
+        (symbol: "figure.run")
+        (duration: (call .seconds 1930))
+        (calories: 312)
+        (color: .green))
+      (call Workout
+        (name: "Strength")
+        (symbol: "figure.strengthtraining.traditional")
+        (duration: (call .seconds 2705))
+        (calories: 198)
+        (color: .orange))
+      (call Workout
+        (name: "Yoga")
+        (symbol: "figure.yoga")
+        (duration: (call .seconds 1200))
+        (calories: 64)
+        (color: .purple))))
+  (var @75:5 body : some View
+    (get
+      (call
+        (.
+          (call NavigationStack
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call ScrollView
+                              (trailing
+                                (closure
+                                  (call (. (call VStack (spacing: 20) (trailing (closure ringsCard stepsCard workoutsCard))) padding)))))
+                            background)
+                          (call Color .systemGroupedBackground))
+                        navigationTitle)
+                      "Summary")
+                    toolbar)
+                  (trailing
+                    (closure
+                      (call ToolbarItem
+                        (placement: .primaryAction)
+                        (trailing
+                          (closure
+                            (call
+                              (. (call (. (call Image (systemName: "person.crop.circle.fill")) font) .title2) foregroundStyle)
+                              .tint))))))))))
+          tint)
+        .green)))
+  (var @98:5 private ringsCard : some View
+    (get
+      (call
+        (.
+          (call HStack
+            (spacing: 24)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call ZStack
+                      (trailing
+                        (closure
+                          (call ForEach
+                            (call Array (call (. rings enumerated)))
+                            (id: \.element.id)
+                            (trailing
+                              (closure
+                                (params (index) (ring))
+                                (call
+                                  (.
+                                    (call ActivityRing
+                                      (progress: (* (. ring fraction) ringProgress))
+                                      (colors: (. ring colors))
+                                      (lineWidth: 16))
+                                    padding)
+                                  (* (call CGFloat index) 19))))))))
+                    frame)
+                  (width: 150)
+                  (height: 150))
+                (call VStack
+                  (alignment: .leading)
+                  (spacing: 10)
+                  (trailing
+                    (closure
+                      (call ForEach rings
+                        (trailing
+                          (closure
+                            (params (ring))
+                            (call VStack
+                              (alignment: .leading)
+                              (spacing: 0)
+                              (trailing
+                                (closure
+                                  (call (. (call Text (. ring id)) font) .subheadline)
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (+
+                                            (+
+                                              (call Text (. ring value) (format: .number))
+                                              (call Text (str "/" (\ (. ring goal) (specifier: "%.0f")))))
+                                            (call (. (call Text (. ring unit)) font) .caption))
+                                          font)
+                                        (call .system .title3 (design: .rounded) (weight: .semibold)))
+                                      foregroundStyle)
+                                    (subscript (. ring colors) 0)))))))))))
+                (call Spacer (minLength: 0)))))
+          cardStyle))))
+  (var @124:5 private stepsCard : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (alignment: .leading)
+            (spacing: 12)
+            (trailing
+              (closure
+                (call HStack
+                  (alignment: .firstTextBaseline)
+                  (trailing
+                    (closure
+                      (call
+                        (. (call (. (call Label "Steps" (systemImage: "shoeprints.fill")) font) .headline) foregroundStyle)
+                        .orange)
+                      (call Spacer)
+                      (call
+                        (.
+                          (call Text (call (. steps reduce) 0 (trailing (closure (+ $0 (. $1 steps))))) (format: .number))
+                          font)
+                        (call (. (call (. .title2 bold)) monospacedDigit))))))
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call Chart steps
+                              (trailing
+                                (closure
+                                  (params (entry))
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call BarMark
+                                            (x: (call .value "Hour" (. entry hour)))
+                                            (y: (call .value "Steps" (. entry steps)))
+                                            (width: (call .fixed 10)))
+                                          foregroundStyle)
+                                        (. .orange gradient))
+                                      cornerRadius)
+                                    4)
+                                  (call
+                                    (.
+                                      (call
+                                        (. (call RuleMark (y: (call .value "Average" 640))) lineStyle)
+                                        (call StrokeStyle (lineWidth: 1) (dash: (array 4 4))))
+                                      foregroundStyle)
+                                    .secondary))))
+                            chartXScale)
+                          (domain: (... 5 22)))
+                        chartXAxis)
+                      (trailing
+                        (closure
+                          (call AxisMarks
+                            (values: (array 6 12 18))
+                            (trailing
+                              (closure
+                                (params (value))
+                                (call AxisGridLine)
+                                (call AxisValueLabel
+                                  (trailing
+                                    (closure
+                                      (if @152:25
+                                        (cond (let? hour = (call (. value as) (. Int self))))
+                                        (then (call Text (str (\ hour) ":00")))))))))))))
+                    frame)
+                  (height: 140)))))
+          cardStyle))))
+  (var @163:5 private workoutsCard : some View
+    (get
+      (call
+        (.
+          (call VStack
+            (alignment: .leading)
+            (spacing: 14)
+            (trailing
+              (closure
+                (call (. (call Text "Workouts") font) .headline)
+                (call ForEach workouts
+                  (trailing
+                    (closure
+                      (params (workout))
+                      (call HStack
+                        (spacing: 14)
+                        (trailing
+                          (closure
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call
+                                      (. (call (. (call Image (systemName: (. workout symbol))) font) .title3) foregroundStyle)
+                                      (. workout color))
+                                    frame)
+                                  (width: 44)
+                                  (height: 44))
+                                background)
+                              (call (. (. workout color) opacity) 0.15)
+                              (in: (call Circle)))
+                            (call VStack
+                              (alignment: .leading)
+                              (trailing
+                                (closure
+                                  (call Text (. workout name))
+                                  (call
+                                    (.
+                                      (call
+                                        (. (call Text (. workout duration) (format: (call .time (pattern: .minuteSecond)))) font)
+                                        .caption)
+                                      foregroundStyle)
+                                    .secondary))))
+                            (call Spacer)
+                            (call
+                              (.
+                                (call
+                                  (. (call Text (str (\ (. workout calories)) " kcal")) font)
+                                  (call (. .callout monospacedDigit)))
+                                foregroundStyle)
+                              (. workout color)))))
+                      (if @184:17
+                        (cond (!= (. workout id) (. (? (. workouts last)) id)))
+                        (then (call (. (call Divider) padding) .leading 58)))))))))
+          cardStyle)))))
+(struct CardStyle @193:1 private
+  (: ViewModifier)
+  (func body @194:5
+    (params (content : Content))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call
+            (.
+              (call (. (call (. content padding) 16) frame) (maxWidth: .infinity) (alignment: .leading))
+              background)
+            (call Color .secondarySystemGroupedBackground))
+          clipShape)
+        (call .rect (cornerRadius: 20) (style: .continuous))))))
+(extension View @203:1 private
+  (func cardStyle @204:5 (params) -> some View (body (call modifier (call CardStyle)))))
+(#Preview "Summary" (trailing (closure (call FitnessSummaryView))))

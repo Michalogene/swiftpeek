@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use swiftpeek_index::{Category, Diagnostic, Severity};
 use swiftpeek_interp::locale::Locale;
+use swiftpeek_interp::markdown::unmarked;
 use swiftpeek_interp::value::{BindingValue, NativeValue, values_equal};
 use swiftpeek_interp::{Interp, StateCells, Value};
 use swiftpeek_layout::{Alignment, Axis, Edges, FlexFrame, HAlign, Insets, Kind, Size, VAlign};
@@ -17,12 +18,13 @@ use swiftpeek_text::{Design, DynamicTypeSize, TextAlign};
 use crate::assets::Assets;
 use crate::interact::{Action, Field, Registered, Scope, UiState};
 use crate::present::Presentation;
+use crate::rich::{text_content, text_of_value};
 use crate::scrolling::Identity;
 use crate::style::{
     self, FontDesc, Scheme, StyleCtx, StyleIssue, native, number, system_color_for,
 };
 use crate::theme::{IOS18, Theme};
-use crate::tree::{Draw, Fill, NodeId, ShapeKind, SourceLoc, TextDraw, ViewNode, ViewTree, num};
+use crate::tree::{Draw, Fill, NodeId, ShapeKind, SourceLoc, ViewNode, ViewTree, num};
 
 /// The environment value of `imageScale(.large)`: measured symbols use the recorded large
 /// factor (`crates/symbols`, ADR-0019); unmeasured ones multiply their square by it (fitted
@@ -155,6 +157,16 @@ impl BarSide {
     }
 }
 
+/// `buttonBorderShape`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum ButtonBorder {
+    Automatic,
+    Capsule,
+    Circle,
+    /// `.roundedRectangle`, with its radius when it has one.
+    Rounded(Option<f32>),
+}
+
 /// `toggleStyle`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum ToggleStyle {
@@ -243,7 +255,7 @@ pub(crate) struct Env {
     /// The colors of the two lines above, when not the text's.
     pub(crate) line_fills: [Option<Fill>; 2],
     pub(crate) button_style: ButtonStyle,
-    pub(crate) capsule_buttons: bool,
+    pub(crate) button_border: ButtonBorder,
     pub(crate) image_scale: f32,
     pub(crate) in_list: bool,
     /// The place of the section a list is building through other views.
@@ -254,6 +266,8 @@ pub(crate) struct Env {
     pub(crate) rounded_fields: bool,
     pub(crate) progress_style: ProgressStyle,
     pub(crate) gauge_circular: bool,
+    /// The ring of a circular gauge is open at the bottom, with a dot at the value.
+    pub(crate) gauge_open: bool,
     pub(crate) label_style: LabelStyle,
     /// `controlSize`: 0 mini, 1 small, 2 regular, 3 large, 4 extra large.
     pub(crate) control_size: usize,
@@ -267,6 +281,8 @@ pub(crate) struct Env {
     pub(crate) hide_list_background: bool,
     /// A custom `ButtonStyle` value (`makeBody(configuration:)`).
     pub(crate) custom_button: Option<Value>,
+    /// Styles of the project for the other controls, by the type of the control.
+    pub(crate) custom_styles: Vec<(&'static str, Value)>,
     /// Inside a navigation bar or toolbar (buttons are tinted text or icons).
     pub(crate) in_bar: bool,
     /// `.labelsHidden()`: controls show no label.
@@ -335,7 +351,7 @@ impl Env {
             bar_side: BarSide::Middle,
             on_material: false,
             button_style: ButtonStyle::Automatic,
-            capsule_buttons: false,
+            button_border: ButtonBorder::Automatic,
             image_scale: 1.0,
             in_list: false,
             section: None,
@@ -345,6 +361,7 @@ impl Env {
             rounded_fields: false,
             progress_style: ProgressStyle::Automatic,
             gauge_circular: false,
+            gauge_open: false,
             label_style: LabelStyle::Automatic,
             control_size: 2,
             page_tabs: false,
@@ -353,6 +370,7 @@ impl Env {
             page_dots_hidden: false,
             hide_list_background: false,
             custom_button: None,
+            custom_styles: Vec::new(),
             in_bar: false,
             labels_hidden: false,
             secondary_style: None,
@@ -1101,7 +1119,10 @@ impl<'a> Builder<'a> {
         let f = n
             .args
             .iter()
-            .find(|(k, a)| matches!(&**k, "content" | "rowContent") && matches!(a, Value::Func(_)))
+            .find(|(k, a)| {
+                matches!(&**k, "content" | "rowContent")
+                    && matches!(a, Value::Func(_) | Value::Type(_))
+            })
             .map(|(_, a)| a.clone());
         let Some(f) = f else {
             return Vec::new();
@@ -1344,70 +1365,6 @@ impl<'a> Builder<'a> {
         self.push(n)
     }
 
-    /// A text with images in it: its parts in a row, on one baseline (the images do not flow
-    /// from line to line with the words).
-    fn text_with_images(&mut self, text: &str, env: &Env, path: &str) -> NodeId {
-        let mut kids = Vec::new();
-        let mut run = String::new();
-        let mut plain = String::new();
-        for (i, c) in text.char_indices() {
-            let Some(image) = self.interp.image_in_text(c).cloned() else {
-                run.push(c);
-                plain.push(c);
-                continue;
-            };
-            if !run.is_empty() {
-                let part = std::mem::take(&mut run);
-                kids.push(self.text_node(&part, env, &format!("{path}/{i}")));
-            }
-            kids.extend(self.build(&image, env, &format!("{path}/{i}/image")));
-        }
-        if !run.is_empty() {
-            kids.push(self.text_node(&run, env, &format!("{path}/end")));
-        }
-        let id = self.hstack(
-            &format!("{path}:Text"),
-            kids,
-            Some(0.0),
-            VAlign::FirstBaseline,
-        );
-        if let Some(n) = self.tree.nodes.get_mut(id) {
-            n.name = "Text".to_owned();
-            n.props = vec![(String::new(), quote(plain.trim()))];
-        }
-        id
-    }
-
-    /// A text leaf.
-    pub(crate) fn text_node(&mut self, text: &str, env: &Env, path: &str) -> NodeId {
-        let text = match env.uppercase {
-            Some(true) => text.to_uppercase(),
-            Some(false) => text.to_lowercase(),
-            None => text.to_owned(),
-        };
-        if text.chars().any(|c| self.interp.image_in_text(c).is_some()) {
-            return self.text_with_images(&text, env, path);
-        }
-        let mut n = ViewNode::new(
-            format!("{path}:Text"),
-            "Text",
-            Kind::Leaf,
-            Draw::Text(TextDraw {
-                text: text.clone(),
-                font: env.font_spec(),
-                fill: env.foreground_fill(),
-                align: env.resolved_text_align(),
-                line_limit: env.line_limit,
-                min_scale: env.min_scale,
-                underline: env.underline,
-                strikethrough: env.strikethrough,
-                line_fills: env.line_fills.clone(),
-            }),
-        );
-        n.props.push((String::new(), quote(&text)));
-        self.push(n)
-    }
-
     /// Builds `base` in environment `e` changed from `outer`. When a value the program reads
     /// changes (layout direction, locale, Dynamic Type size), the interpreter reads the new
     /// one while the subtree is built; a direction change marks the subtree's first nodes.
@@ -1481,7 +1438,23 @@ impl<'a> Builder<'a> {
         );
         n.props.push(("systemName".to_owned(), quote(name)));
         n.intrinsic = Some(Size::new(width, height));
-        self.push(n)
+        let symbol = self.push(n);
+        // The seconds inside the arrow of `gobackward.15`.
+        let seconds = ["gobackward.", "goforward."]
+            .iter()
+            .find_map(|p| name.strip_prefix(p))
+            .filter(|s| s.len() <= 2 && s.bytes().all(|b| b.is_ascii_digit()));
+        let Some(seconds) = seconds else {
+            return symbol;
+        };
+        let mut e = env.clone();
+        e.font = FontDesc {
+            base: Some(style::FontBase::Size(spec.size * 0.38)),
+            weight: Some(700.0),
+            ..FontDesc::default()
+        };
+        let digits = self.text_node(seconds, &e, &format!("{path}/seconds"));
+        self.overlaid(symbol, digits, Alignment::CENTER)
     }
 
     /// A shape view filled with the current foreground.
@@ -1530,33 +1503,22 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn modifier(&mut self, n: &NativeValue, base: &Value, env: &Env, path: &str) -> Vec<NodeId> {
+    /// The environment modifiers: what `n` changes in `e` (a copy of `env`). `false`: it is
+    /// another kind of modifier.
+    #[allow(clippy::too_many_lines)]
+    pub(crate) fn environment_change(
+        &mut self,
+        n: &NativeValue,
+        env: &Env,
+        e: &mut Env,
+        path: &str,
+    ) -> bool {
         let member: &str = &n.member;
         let first = n.args.first().map(|(_, a)| a.clone());
-        if let Some(kids) = self.gesture_modifier(n, member, base, env, path) {
-            return kids;
+        if self.set_custom_style(member, first.as_ref(), e) {
+            return true;
         }
-        if let Some(kids) = self.drag_modifier(n, member, base, env, path) {
-            return kids;
-        }
-        if let Some(kids) = self.scroll_modifier(n, member, base, env, path) {
-            return kids;
-        }
-        if let Some(kids) = self.animation_modifier(n, member, base, env, path) {
-            return kids;
-        }
-        if let Some(kids) = self.preference_modifier(n, member, base, env, path) {
-            return kids;
-        }
-        if let Some(kids) = self.chart_modifier(n, member, base, env, path) {
-            return kids;
-        }
-        if let Some(kids) = self.interactive_modifier(n, member, base, env, path) {
-            return kids;
-        }
-        // Environment modifiers.
-        let mut e = env.clone();
-        let env_change = match member {
+        match member {
             "font" => {
                 let mut issues = Vec::new();
                 let fonts = self.assets.fonts();
@@ -1681,7 +1643,7 @@ impl<'a> Builder<'a> {
             "disabled" => {
                 if !matches!(first, Some(Value::Bool(false))) && !e.disabled {
                     e.disabled = true;
-                    self.set_value(&mut e, "isEnabled", Value::Bool(false));
+                    self.set_value(e, "isEnabled", Value::Bool(false));
                 }
                 true
             }
@@ -1789,7 +1751,7 @@ impl<'a> Builder<'a> {
                     Some("button") => ToggleStyle::Button,
                     _ => ToggleStyle::Switch,
                 };
-                self.style_tint(first.as_ref(), &mut e);
+                self.style_tint(first.as_ref(), e);
                 true
             }
             "textFieldStyle" => {
@@ -1802,12 +1764,14 @@ impl<'a> Builder<'a> {
                     Some("circular") => ProgressStyle::Circular,
                     _ => ProgressStyle::Automatic,
                 };
-                self.style_tint(first.as_ref(), &mut e);
+                self.style_tint(first.as_ref(), e);
                 true
             }
             "gaugeStyle" => {
-                e.gauge_circular =
-                    member_name(first.as_ref()).is_some_and(|m| m.starts_with("accessoryCircular"));
+                let name = member_name(first.as_ref());
+                let name = name.as_deref();
+                e.gauge_circular = name.is_some_and(|m| m.starts_with("accessoryCircular"));
+                e.gauge_open = name == Some("accessoryCircular");
                 true
             }
             "labelStyle" => {
@@ -1949,10 +1913,16 @@ impl<'a> Builder<'a> {
                 true
             }
             "buttonBorderShape" => {
-                e.capsule_buttons = first
-                    .as_ref()
-                    .and_then(native)
-                    .is_some_and(|n| &*n.member == "capsule");
+                let shape = first.as_ref().and_then(native);
+                e.button_border = match shape.map(|n| &*n.member) {
+                    Some("capsule") => ButtonBorder::Capsule,
+                    Some("circle") => ButtonBorder::Circle,
+                    Some("roundedRectangle") => {
+                        let radius = shape.and_then(|n| n.arg("radius")).and_then(number);
+                        ButtonBorder::Rounded(radius)
+                    }
+                    _ => ButtonBorder::Automatic,
+                };
                 true
             }
             "imageScale" => {
@@ -1998,7 +1968,7 @@ impl<'a> Builder<'a> {
             }
             "modelContext" | "modelContainer" => {
                 if let Some(context) = self.model_context(n, member, path) {
-                    self.set_value(&mut e, "modelContext", context);
+                    self.set_value(e, "modelContext", context);
                 }
                 true
             }
@@ -2032,7 +2002,8 @@ impl<'a> Builder<'a> {
                         args,
                         site: None,
                     };
-                    return self.modifier(&alias, base, &e, path);
+                    let outer = e.clone();
+                    return self.environment_change(&alias, &outer, e, path);
                 }
                 if let (Some(Value::KeyPath(_)), Some(v)) = (key, n.args.get(1).map(|a| &a.1))
                     && let Some(s) = native(v)
@@ -2086,8 +2057,35 @@ impl<'a> Builder<'a> {
                 true
             }
             _ => false,
-        };
-        if env_change {
+        }
+    }
+
+    fn modifier(&mut self, n: &NativeValue, base: &Value, env: &Env, path: &str) -> Vec<NodeId> {
+        let member: &str = &n.member;
+        let first = n.args.first().map(|(_, a)| a.clone());
+        if let Some(kids) = self.gesture_modifier(n, member, base, env, path) {
+            return kids;
+        }
+        if let Some(kids) = self.drag_modifier(n, member, base, env, path) {
+            return kids;
+        }
+        if let Some(kids) = self.scroll_modifier(n, member, base, env, path) {
+            return kids;
+        }
+        if let Some(kids) = self.animation_modifier(n, member, base, env, path) {
+            return kids;
+        }
+        if let Some(kids) = self.preference_modifier(n, member, base, env, path) {
+            return kids;
+        }
+        if let Some(kids) = self.chart_modifier(n, member, base, env, path) {
+            return kids;
+        }
+        if let Some(kids) = self.interactive_modifier(n, member, base, env, path) {
+            return kids;
+        }
+        let mut e = env.clone();
+        if self.environment_change(n, env, &mut e, path) {
             return self.build_in_environment(base, env, &e, path);
         }
         if is_semantic_modifier(member) {
@@ -2250,10 +2248,15 @@ impl<'a> Builder<'a> {
                         if let Some(node) = self.tree.nodes.get_mut(k)
                             && let Draw::Shape {
                                 shape: ShapeKind::Arc { turns, .. },
+                                fill,
+                                stroke,
                                 ..
                             } = &mut node.draw
                         {
                             *turns = (*turns + q) % 4;
+                            // Its gradient turns with it.
+                            let paints = fill.iter_mut().chain(stroke.iter_mut().map(|s| &mut s.0));
+                            paints.for_each(|f| f.turn(q));
                         }
                     }
                 }
@@ -2263,6 +2266,19 @@ impl<'a> Builder<'a> {
             // identity.
             "rotationEffect" if first.as_ref().and_then(style::quarter_turns) == Some(0) => {
                 return kids;
+            }
+            // A mesh is a picture: it is clipped to the shape.
+            "fill"
+                if (n.arg("content").and_then(native))
+                    .is_some_and(|m| &*m.ty == "MeshGradient") =>
+            {
+                let clip = Value::native(
+                    "View",
+                    "clipShape",
+                    n.arg("content").cloned(),
+                    vec![(Rc::from("shape"), base.clone())],
+                );
+                return self.build(&clip, env, path);
             }
             "fill" | "stroke" | "strokeBorder" => {
                 let style = n
@@ -3434,6 +3450,7 @@ fn is_semantic_modifier(m: &str) -> bool {
                 | "indexViewStyle"
                 | "symbolEffect"
                 | "contentTransition"
+                | "toolbarTitleMenu"
                 | "sensoryFeedback"
                 | "privacySensitive"
                 | "redacted"
@@ -3555,70 +3572,7 @@ fn mirrored_symbol(name: &str) -> String {
 
 /// `"text"` with quotes and escapes, for props.
 pub(crate) fn quote(s: &str) -> String {
-    format!("{s:?}")
-}
-
-/// The string a `Text` shows for a value.
-pub(crate) fn text_of_value(interp: &mut Interp, v: &Value) -> String {
-    match v {
-        Value::Str(s) => s.to_string(),
-        Value::Native(n) if &*n.ty == "Text" => text_content(interp, n),
-        other => interp.display_string(other),
-    }
-}
-
-/// The string of a `Text` native (all initializers, concatenations, modified texts).
-pub(crate) fn text_content(interp: &mut Interp, n: &NativeValue) -> String {
-    if let Some(recv) = n.recv.as_ref() {
-        if &*n.member == "+" {
-            let lhs = text_of_value(interp, recv);
-            let rhs = n
-                .arg("rhs")
-                .map(|r| text_of_value(interp, r))
-                .unwrap_or_default();
-            return lhs + &rhs;
-        }
-        return text_of_value(interp, recv);
-    }
-    for key in ["content", "key", "verbatim", "attributed"] {
-        if let Some(v) = n.arg(key) {
-            return match v {
-                Value::Str(s) => s.to_string(),
-                Value::Struct(_) if let Some(Value::Str(s)) = struct_field(v, "_string") => {
-                    s.to_string()
-                }
-                other => match interp.inline_image(other) {
-                    Some(c) => c.to_string(),
-                    None => interp.display_string(other),
-                },
-            };
-        }
-    }
-    if let (Some(input), Some(format)) = (n.arg("input"), n.arg("format")) {
-        return interp.format_value(input, format);
-    }
-    if let (Some(date), Some(style)) = (n.arg("date"), n.arg("style")) {
-        // `Text(date, style:)`: `.time` "9:41 AM", `.date` "June 9, 2025".
-        let formatted = match member_name(Some(style)).as_deref() {
-            Some("time") => interp.format_date(date, None, Some("shortened")),
-            Some("date") => interp.format_date(date, Some("long"), None),
-            _ => None,
-        };
-        return formatted.unwrap_or_else(|| interp.format_value(date, style));
-    }
-    if let Some(interval) = n.arg("timerInterval") {
-        let down = !matches!(n.arg("countsDown"), Some(Value::Bool(false)));
-        if let Some(text) = interp.timer_text(interval, down) {
-            return text;
-        }
-    }
-    if let Some(v) = n.args.first().map(|a| &a.1) {
-        return match interp.inline_image(v) {
-            Some(c) => c.to_string(),
-            None => interp.display_string(v),
-        };
-    }
-    String::new()
+    format!("{:?}", unmarked(s))
 }
 
 /// `true` for `Value::Func` closures (used to recognise builder arguments).
@@ -3707,39 +3661,4 @@ pub(crate) fn struct_field<'a>(v: &'a Value, name: &str) -> Option<&'a Value> {
         Value::Struct(s) => s.fields.get(s.ty.field_index(name)?),
         _ => None,
     }
-}
-
-/// `Text(attributed)` whose whole string has a color or a font (prelude `AttributedString`):
-/// the plain text with those modifiers.
-pub(crate) fn attributed_text(n: &NativeValue) -> Option<Value> {
-    let a = n.arg("attributed")?;
-    let Some(Value::Str(text)) = struct_field(a, "_string") else {
-        return None;
-    };
-    if matches!(struct_field(a, "_partial"), Some(Value::Bool(true))) {
-        return None;
-    }
-    let attributes = struct_field(a, "_attributes")?;
-    let mut out = Value::native(
-        "Text",
-        "init",
-        None,
-        vec![(Rc::from("verbatim"), Value::Str(Rc::clone(text)))],
-    );
-    let mut changed = false;
-    for (field, modifier) in [("foregroundColor", "foregroundColor"), ("font", "font")] {
-        match struct_field(attributes, field) {
-            None | Some(Value::Nil) => {}
-            Some(v) => {
-                out = Value::native(
-                    "View",
-                    modifier,
-                    Some(out),
-                    vec![(Rc::from("_"), v.clone())],
-                );
-                changed = true;
-            }
-        }
-    }
-    changed.then_some(out)
 }

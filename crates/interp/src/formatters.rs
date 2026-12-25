@@ -709,21 +709,30 @@ impl Interp {
                 .as_ref()
                 .map_or_else(String::new, |n| duration_units(secs.abs(), n)),
             Some("time") => {
-                let pattern = native.as_ref().and_then(|n| n.args.first()).map_or_else(
-                    String::new,
-                    |(_, v)| match v {
-                        Value::Native(p) => p.member.to_string(),
-                        _ => String::new(),
-                    },
-                );
-                match pattern.as_str() {
-                    "minuteSecond" => format!("{}:{s:02}", h * 60 + m),
+                let pattern = match native.as_ref().and_then(|n| n.args.first()) {
+                    Some((_, Value::Native(p))) => Some(Rc::clone(p)),
+                    _ => None,
+                };
+                // `padMinuteToLength: 2`: "02:05".
+                let pad = pattern
+                    .as_ref()
+                    .and_then(|p| {
+                        p.arg("padMinuteToLength")
+                            .or_else(|| p.arg("padHourToLength"))
+                    })
+                    .and_then(as_f64)
+                    .unwrap_or(1.0)
+                    .clamp(1.0, 9.0);
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let pad = pad as usize;
+                match pattern.as_ref().map_or("", |p| &*p.member) {
+                    "minuteSecond" => format!("{:0pad$}:{s:02}", h * 60 + m),
                     "hourMinute" => {
                         // Rounded to the minute.
                         let minutes = (total_i + 30) / 60;
-                        format!("{}:{:02}", minutes / 60, minutes % 60)
+                        format!("{:0pad$}:{:02}", minutes / 60, minutes % 60)
                     }
-                    _ => format!("{h}:{m:02}:{s:02}"),
+                    _ => format!("{h:0pad$}:{m:02}:{s:02}"),
                 }
             }
             _ => format!("{h}:{m:02}:{s:02}"),

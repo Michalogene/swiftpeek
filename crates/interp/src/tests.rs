@@ -5,6 +5,7 @@
 //! mode and compares its `print` output (trailing newlines trimmed). A case expecting output
 //! must produce no diagnostic; fault cases use [`expect_codes`].
 
+mod agent_habits;
 mod collections;
 mod corpus;
 mod data;

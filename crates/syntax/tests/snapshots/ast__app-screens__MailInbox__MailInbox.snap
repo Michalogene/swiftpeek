@@ -1,0 +1,320 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct Mail @3:1
+  (: Identifiable Hashable)
+  (let @4:5 id = (call UUID))
+  (var @5:5 sender : String)
+  (var @6:5 subject : String)
+  (var @7:5 preview : String)
+  (var @8:5 received : Date)
+  (var @9:5 isUnread = false)
+  (var @10:5 isFlagged = false)
+  (var @11:5 attachments = 0)
+  (var @12:5 labels : Set<MailLabel> = (array)))
+(enum MailLabel @15:1
+  (: String CaseIterable Codable)
+  (case @16:5 (work) (travel) (finance))
+  (var @18:5 color : Color
+    (get
+      (switch @19:9 self
+        (case (.work) (do .blue))
+        (case (.travel) (do .teal))
+        (case (.finance) (do .green))))))
+(enum MailFilter @27:1
+  (: String CaseIterable Identifiable)
+  (case @28:5 (all = "All"))
+  (case @29:5 (unread = "Unread"))
+  (case @30:5 (flagged = "Flagged"))
+  (var @31:5 id : String (get rawValue)))
+(struct MailInboxView @34:1
+  (: View)
+  (var @35:5 @State private mails : [Mail] = .samples)
+  (var @36:5 @State private filter : MailFilter = .all)
+  (var @37:5 @State private searchText = "")
+  (var @38:5 @State private selection = (call (type Set<Mail.ID>)))
+  (var @40:5 private filtered : [Mail]
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (. mails filter)
+                (trailing
+                  (closure
+                    (params (mail))
+                    (switch @43:17 filter
+                      (case (.all) (do true))
+                      (case (.unread) (do (. mail isUnread)))
+                      (case (.flagged) (do (. mail isFlagged)))))))
+              filter)
+            (trailing
+              (closure
+                (|| (. searchText isEmpty) (call (. (. $0 subject) localizedCaseInsensitiveContains) searchText)))))
+          sorted)
+        (using: (call KeyPathComparator \.received (order: .reverse))))))
+  (var @53:5 body : some View
+    (get
+      (call NavigationStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call List
+                                          (selection: $selection)
+                                          (trailing
+                                            (closure
+                                              (call
+                                                (.
+                                                  (call
+                                                    (.
+                                                      (call Picker "Filter"
+                                                        (selection: $filter)
+                                                        (trailing
+                                                          (closure
+                                                            (call ForEach
+                                                              (. MailFilter allCases)
+                                                              (trailing (closure (call (. (call Text (. $0 rawValue)) tag) $0)))))))
+                                                      pickerStyle)
+                                                    .segmented)
+                                                  listRowSeparator)
+                                                .hidden)
+                                              (call ForEach filtered
+                                                (trailing
+                                                  (closure
+                                                    (params (mail))
+                                                    (call
+                                                      (.
+                                                        (call
+                                                          (.
+                                                            (call NavigationLink (value: mail) (trailing (closure (call MailRow (mail: mail)))))
+                                                            swipeActions)
+                                                          (edge: .leading)
+                                                          (allowsFullSwipe: true)
+                                                          (trailing
+                                                            (closure
+                                                              (call
+                                                                (.
+                                                                  (call Button
+                                                                    (trailing (closure (call toggle \.isUnread (of: mail))))
+                                                                    (trailing label:
+                                                                      (closure (call Label (?: (. mail isUnread) "Read" "Unread") (systemImage: "envelope.badge")))))
+                                                                  tint)
+                                                                .blue))))
+                                                        swipeActions)
+                                                      (trailing
+                                                        (closure
+                                                          (call Button "Delete"
+                                                            (systemImage: "trash")
+                                                            (role: .destructive)
+                                                            (trailing (closure (call (. mails removeAll) (trailing (closure (== (. $0 id) (. mail id))))))))
+                                                          (call
+                                                            (.
+                                                              (call Button "Flag" (systemImage: "flag") (trailing (closure (call toggle \.isFlagged (of: mail)))))
+                                                              tint)
+                                                            .orange))))))))))
+                                        listStyle)
+                                      .plain)
+                                    animation)
+                                  .default
+                                  (value: filter))
+                                navigationTitle)
+                              "Inbox")
+                            navigationSubtitle)
+                          (str (\ (. (call (. mails filter) \.isUnread) count)) " unread"))
+                        navigationDestination)
+                      (for: (. Mail self))
+                      (trailing
+                        (closure
+                          (params (mail))
+                          (call
+                            (.
+                              (call ScrollView (trailing (closure (call (. (call Text (. mail preview)) padding)))))
+                              navigationTitle)
+                            (. mail subject)))))
+                    searchable)
+                  (text: $searchText)
+                  (prompt: "Search mail"))
+                toolbar)
+              (trailing
+                (closure
+                  (call ToolbarItem (placement: .topBarTrailing) (trailing (closure (call EditButton))))
+                  (call ToolbarItemGroup
+                    (placement: .bottomBar)
+                    (trailing
+                      (closure
+                        (call Button "Filter" (systemImage: "line.3.horizontal.decrease.circle") (trailing (closure)))
+                        (call Spacer)
+                        (call VStack
+                          (spacing: 0)
+                          (trailing
+                            (closure
+                              (call (. (call Text "Updated just now") font) .caption)
+                              (call
+                                (.
+                                  (call
+                                    (.
+                                      (call Text
+                                        (str "^[" (\ (. (call (. mails filter) \.isUnread) count)) " unread message](inflect: true)"))
+                                      font)
+                                    .caption2)
+                                  foregroundStyle)
+                                .secondary))))
+                        (call Spacer)
+                        (call Button "Compose" (systemImage: "square.and.pencil") (trailing (closure))))))))))))))
+  (func toggle @108:5 private
+    (params (_ keyPath : WritableKeyPath<Mail, Bool>) (of mail : Mail))
+    (body
+      (guard @109:9
+        (cond (let? index = (call (. mails firstIndex) (where: (closure (== (. $0 id) (. mail id)))))))
+        (else (return)))
+      (call (. (subscript (subscript mails index) (keyPath: keyPath)) toggle)))))
+(struct MailRow @114:1
+  (: View)
+  (let @115:5 mail : Mail)
+  (var @117:5 body : some View
+    (get
+      (call
+        (.
+          (call HStack
+            (alignment: .top)
+            (spacing: 10)
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (. (call (. (call Circle) fill) (?: (. mail isUnread) (. Color accentColor) .clear)) frame)
+                      (width: 10)
+                      (height: 10))
+                    padding)
+                  .top
+                  6)
+                (call VStack
+                  (alignment: .leading)
+                  (spacing: 3)
+                  (trailing
+                    (closure
+                      (call HStack
+                        (trailing
+                          (closure
+                            (call (. (call (. (call Text (. mail sender)) font) .headline) lineLimit) 1)
+                            (call Spacer)
+                            (if @127:21
+                              (cond (. mail isFlagged))
+                              (then
+                                (call (. (call (. (call Image (systemName: "flag.fill")) foregroundStyle) .orange) font) .caption)))
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call Text
+                                      (. mail received)
+                                      (format: (call .relative (presentation: .named) (unitsStyle: .abbreviated))))
+                                    font)
+                                  .subheadline)
+                                foregroundStyle)
+                              .secondary))))
+                      (call HStack
+                        (spacing: 4)
+                        (trailing
+                          (closure
+                            (call (. (call Text (. mail subject)) font) .subheadline)
+                            (if @136:21
+                              (cond (> (. mail attachments) 0))
+                              (then
+                                (call
+                                  (. (call (. (call Image (systemName: "paperclip")) font) .caption) foregroundStyle)
+                                  .secondary))))))
+                      (call
+                        (.
+                          (call (. (call (. (call Text (. mail preview)) font) .subheadline) foregroundStyle) .secondary)
+                          lineLimit)
+                        2)
+                      (if @144:17
+                        (cond (prefix! (. (. mail labels) isEmpty)))
+                        (then
+                          (call
+                            (.
+                              (call HStack
+                                (trailing
+                                  (closure
+                                    (call ForEach
+                                      (call (. (. mail labels) sorted) (trailing (closure (< (. $0 rawValue) (. $1 rawValue)))))
+                                      (id: \.self)
+                                      (trailing
+                                        (closure
+                                          (params (label))
+                                          (call
+                                            (.
+                                              (call
+                                                (.
+                                                  (call
+                                                    (.
+                                                      (call
+                                                        (.
+                                                          (call (. (call Text (. (. label rawValue) capitalized)) font) (call (. .caption2 weight) .semibold))
+                                                          padding)
+                                                        .horizontal
+                                                        8)
+                                                      padding)
+                                                    .vertical
+                                                    3)
+                                                  foregroundStyle)
+                                                (. label color))
+                                              background)
+                                            (call (. (. label color) opacity) 0.14)
+                                            (in: .capsule))))))))
+                              padding)
+                            .top
+                            2)))))))))
+          alignmentGuide)
+        .listRowSeparatorLeading
+        (trailing (closure (+ (subscript $0 .leading) 20)))))))
+(extension [Mail] @163:1
+  (var @164:5 static samples : [Mail]
+    (get
+      (array
+        (call Mail
+          (sender: "Priya Raman")
+          (subject: "Q3 roadmap review")
+          (preview: "Hi team, I've attached the latest version of the roadmap. Please leave comments before Thursday so that we can lock the scope.")
+          (received: (call (. .now addingTimeInterval) (prefix- 900)))
+          (isUnread: true)
+          (attachments: 2)
+          (labels: (array .work)))
+        (call Mail
+          (sender: "Airline Alerts")
+          (subject: "Your gate has changed")
+          (preview: "Flight AF 1234 to Lisbon now departs from gate K42. Boarding starts at 17:20.")
+          (received: (call (. .now addingTimeInterval) (prefix- 7_200)))
+          (isUnread: true)
+          (isFlagged: true)
+          (labels: (array .travel)))
+        (call Mail
+          (sender: "Jonas")
+          (subject: "Dinner on Saturday?")
+          (preview: "We found a new place by the river, are you two free?")
+          (received: (call (. .now addingTimeInterval) (prefix- 86_400))))
+        (call Mail
+          (sender: "City Bank")
+          (subject: "Your statement is ready")
+          (preview: "Your monthly statement for May is now available in the app.")
+          (received: (call (. .now addingTimeInterval) (prefix- (* 3 86_400))))
+          (attachments: 1)
+          (labels: (array .finance .work)))))))
+(#Preview (trailing (closure (call MailInboxView))))

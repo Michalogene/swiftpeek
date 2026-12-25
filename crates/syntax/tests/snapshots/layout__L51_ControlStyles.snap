@@ -1,0 +1,20 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 5049  lines: 61
+nodes: 2328 (1523 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     2  struct CheckStyle
+     9  struct RingStyle
+    18  struct VLabel
+    21  struct Card
+    24  struct BigGauge
+    25  struct UField
+    26  struct VContent
+    27  struct DG
+    28  struct Red
+    30  struct ControlStyles
+    61  #Preview
+diagnostics: none

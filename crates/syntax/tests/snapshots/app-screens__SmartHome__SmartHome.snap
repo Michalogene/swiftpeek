@@ -1,0 +1,15 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 7976  lines: 226
+nodes: 2922 (1926 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  enum DeviceKind
+    31  struct Device
+    53  class HomeModel
+    79  struct SmartHomeView
+   184  struct DeviceTile
+   224  #Preview
+diagnostics: none

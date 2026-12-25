@@ -1,0 +1,16 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 7384  lines: 203
+nodes: 2802 (1892 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  struct FlowLayout
+    49  struct ChunkyButtonStyle
+    73  extension ButtonStyle
+    78  struct LanguageLessonView
+   165  struct WordChip
+   184  struct ChunkyProgressStyle
+   201  #Preview
+diagnostics: none

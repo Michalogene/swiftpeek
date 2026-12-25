@@ -1,0 +1,358 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(enum DeviceKind @3:1
+  (: String CaseIterable Identifiable)
+  (case @4:5 (light) (thermostat) (speaker) (lock) (camera) (blinds))
+  (var @6:5 id : Self (get self))
+  (var @8:5 symbol : String
+    (get
+      (switch @9:9 self
+        (case (.light) (do "lightbulb.fill"))
+        (case (.thermostat) (do "thermometer.medium"))
+        (case (.speaker) (do "hifispeaker.fill"))
+        (case (.lock) (do "lock.fill"))
+        (case (.camera) (do "web.camera.fill"))
+        (case (.blinds) (do "blinds.horizontal.closed")))))
+  (var @19:5 tint : Color
+    (get
+      (switch @20:9 self
+        (case (.light) (do .yellow))
+        (case (.thermostat) (do .orange))
+        (case (.speaker) (do .purple))
+        (case (.lock) (do .green))
+        (case (.camera) (do .blue))
+        (case (.blinds) (do .teal))))))
+(struct Device @31:1
+  (: Identifiable Hashable)
+  (let @32:5 id = (call UUID))
+  (var @33:5 name : String)
+  (var @34:5 room : String)
+  (var @35:5 kind : DeviceKind)
+  (var @36:5 isOn : Bool)
+  (var @37:5 level : Double = 0.5)
+  (var @39:5 status : String
+    (get
+      (guard @40:9 (cond isOn) (else (return (?: (== kind .lock) "Unlocked" "Off"))))
+      (return
+        (switch @41:16 kind
+          (case (.light) (do (str (\ (call Int (* level 100))) "%")))
+          (case
+            (.thermostat)
+            (do
+              (call
+                (. (call Measurement (value: (+ 18 (* level 8))) (unit: (. UnitTemperature celsius))) formatted)
+                (call .measurement
+                  (width: .narrow)
+                  (numberFormatStyle: (call (. .number precision) (call .fractionLength 1)))))))
+          (case (.speaker) (do "Playing"))
+          (case (.lock) (do "Locked"))
+          (case (.camera) (do "Live"))
+          (case (.blinds) (do "Closed")))))))
+(class HomeModel @53:1 @Observable final
+  (var @55:5 devices : [Device] =
+    (array
+      (call Device (name: "Ceiling Lamp") (room: "Living Room") (kind: .light) (isOn: true) (level: 0.8))
+      (call Device (name: "Nest") (room: "Living Room") (kind: .thermostat) (isOn: true) (level: 0.42))
+      (call Device (name: "Front Door") (room: "Hallway") (kind: .lock) (isOn: true))
+      (call Device (name: "HomePod") (room: "Kitchen") (kind: .speaker) (isOn: false))
+      (call Device (name: "Garden Cam") (room: "Outside") (kind: .camera) (isOn: true))
+      (call Device (name: "Blinds") (room: "Bedroom") (kind: .blinds) (isOn: false))))
+  (var @63:5 selectedRoom : String?)
+  (var @65:5 rooms : [String]
+    (get
+      (call
+        (. (call (. devices map) \.room) reduce)
+        (into: (call (type [String])))
+        (trailing
+          (closure
+            (params (result) (room))
+            (if @67:13 (cond (prefix! (call (. result contains) room))) (then (call (. result append) room))))))))
+  (var @71:5 visibleDevices : [Device]
+    (get
+      (guard @72:9 (cond (let? selectedRoom)) (else (return devices)))
+      (return (call (. devices filter) (trailing (closure (== (. $0 room) selectedRoom)))))))
+  (var @76:5 activeCount : Int (get (call (. devices count) (where: \.isOn)))))
+(struct SmartHomeView @79:1
+  (: View)
+  (var @80:5 @State private model = (call HomeModel))
+  (var @81:5 @State private brightness = 0.8)
+  (let @83:5 private columns = (array (call GridItem (call .adaptive (minimum: 150)) (spacing: 14))))
+  (var @85:5 body : some View
+    (get
+      (call
+        (.
+          (call NavigationStack
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call ScrollView
+                                  (trailing
+                                    (closure
+                                      (call
+                                        (.
+                                          (call VStack
+                                            (alignment: .leading)
+                                            (spacing: 24)
+                                            (trailing
+                                              (closure climateCard roomPicker
+                                                (call LazyVGrid
+                                                  (columns: columns)
+                                                  (spacing: 14)
+                                                  (trailing
+                                                    (closure
+                                                      (call ForEach
+                                                        (. $model devices)
+                                                        (trailing
+                                                          (closure
+                                                            (params ($device))
+                                                            (if @93:29
+                                                              (cond (|| (== (. model selectedRoom) nil) (== (. device room) (. model selectedRoom))))
+                                                              (then (call DeviceTile (device: $device)))))))))))))
+                                          padding)
+                                        .horizontal))))
+                                background)
+                              (trailing
+                                (closure
+                                  (call
+                                    (.
+                                      (call LinearGradient
+                                        (colors:
+                                          (array
+                                            (call Color (red: 0.09) (green: 0.11) (blue: 0.22))
+                                            (call Color (red: 0.23) (green: 0.17) (blue: 0.36))))
+                                        (startPoint: .top)
+                                        (endPoint: .bottom))
+                                      ignoresSafeArea)))))
+                            navigationTitle)
+                          "My Home")
+                        toolbarColorScheme)
+                      .dark
+                      (for: .navigationBar))
+                    toolbar)
+                  (trailing
+                    (closure
+                      (call ToolbarItem
+                        (placement: .topBarTrailing)
+                        (trailing
+                          (closure
+                            (call
+                              (.
+                                (call (. (call Button "Add" (systemImage: "plus") (trailing (closure))) buttonStyle) .bordered)
+                                buttonBorderShape)
+                              .circle))))))))))
+          preferredColorScheme)
+        .dark)))
+  (var @122:5 private climateCard : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call HStack
+                    (alignment: .top)
+                    (trailing
+                      (closure
+                        (call VStack
+                          (alignment: .leading)
+                          (spacing: 6)
+                          (trailing
+                            (closure
+                              (call
+                                (.
+                                  (call
+                                    (. (call Label "Living Room" (systemImage: "sofa.fill")) font)
+                                    (call (. .subheadline weight) .medium))
+                                  foregroundStyle)
+                                .secondary)
+                              (call
+                                (.
+                                  (call (. (call Text "21.4°") font) (call .system (size: 56) (weight: .thin) (design: .rounded)))
+                                  contentTransition)
+                                (call .numericText))
+                              (call
+                                (.
+                                  (call (. (call Text (str "**" (\ (. model activeCount)) "** devices are on")) font) .footnote)
+                                  foregroundStyle)
+                                .secondary))))
+                        (call Spacer)
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call
+                                      (.
+                                        (call Gauge
+                                          (value: brightness)
+                                          (trailing (closure (call Image (systemName: "sun.max.fill"))))
+                                          (trailing currentValueLabel:
+                                            (closure (call Text brightness (format: (call (. .percent precision) (call .fractionLength 0)))))))
+                                        gaugeStyle)
+                                      .accessoryCircular)
+                                    tint)
+                                  (call Gradient (colors: (array .orange .yellow))))
+                                scaleEffect)
+                              1.2)
+                            padding)
+                          8))))
+                  padding)
+                20)
+              background)
+            .ultraThinMaterial
+            (in: (call .rect (cornerRadius: 28))))
+          overlay)
+        (trailing
+          (closure
+            (call
+              (. (call RoundedRectangle (cornerRadius: 28)) strokeBorder)
+              (call (. .white opacity) 0.15)
+              (lineWidth: 1)))))))
+  (var @154:5 private roomPicker : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call ScrollView .horizontal
+                (trailing
+                  (closure
+                    (call HStack
+                      (spacing: 8)
+                      (trailing
+                        (closure
+                          (call chip "All"
+                            (isSelected: (== (. model selectedRoom) nil))
+                            (trailing (closure (= (. model selectedRoom) nil))))
+                          (call ForEach
+                            (. model rooms)
+                            (id: \.self)
+                            (trailing
+                              (closure
+                                (params (room))
+                                (call chip room
+                                  (isSelected: (== (. model selectedRoom) room))
+                                  (trailing (closure (= (. model selectedRoom) room)))))))))))))
+              scrollIndicators)
+            .hidden)
+          scrollClipDisabled))))
+  (func chip @167:5 private
+    (params (_ title : LocalizedStringKey) (isSelected : Bool) (action @escaping : () -> Void))
+    ->
+    some View
+    (body
+      (call
+        (.
+          (call Button
+            (action: (closure (call withAnimation .snappy (trailing (closure (call action))))))
+            (trailing
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (. (call (. (call Text title) font) (call (. .subheadline weight) .semibold)) padding)
+                              .horizontal
+                              16)
+                            padding)
+                          .vertical
+                          9)
+                        foregroundStyle)
+                      (?: isSelected (call AnyShapeStyle .black) (call AnyShapeStyle .primary)))
+                    background)
+                  (?: isSelected (call AnyShapeStyle .white) (call AnyShapeStyle .thinMaterial))
+                  (in: .capsule)))))
+          buttonStyle)
+        .plain)))
+  (func chip @179:5 private
+    (params (_ title : String) (isSelected : Bool) (action @escaping : () -> Void))
+    ->
+    some View
+    (body (call chip (call LocalizedStringKey title) (isSelected: isSelected) (action: action)))))
+(struct DeviceTile @184:1
+  (: View)
+  (var @185:5 @Binding device : Device)
+  (var @187:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call VStack
+                        (alignment: .leading)
+                        (spacing: 12)
+                        (trailing
+                          (closure
+                            (call HStack
+                              (trailing
+                                (closure
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call
+                                            (.
+                                              (call (. (call Image (systemName: (. (. device kind) symbol))) font) .title2)
+                                              symbolRenderingMode)
+                                            .hierarchical)
+                                          foregroundStyle)
+                                        (?: (. device isOn) (. (. device kind) tint) .secondary))
+                                      symbolEffect)
+                                    .bounce
+                                    (value: (. device isOn)))
+                                  (call Spacer)
+                                  (call
+                                    (.
+                                      (call
+                                        (.
+                                          (call (. (call Toggle "Power" (isOn: (call (. (. $device isOn) animation) .spring))) labelsHidden))
+                                          tint)
+                                        (. (. device kind) tint))
+                                      scaleEffect)
+                                    0.8
+                                    (anchor: .trailing)))))
+                            (call Spacer (minLength: 0))
+                            (call VStack
+                              (alignment: .leading)
+                              (spacing: 2)
+                              (trailing
+                                (closure
+                                  (call (. (call (. (call Text (. device name)) font) .headline) lineLimit) 1)
+                                  (call (. (call (. (call Text (. device status)) font) .caption) foregroundStyle) .secondary)))))))
+                      padding)
+                    16)
+                  frame)
+                (height: 130))
+              background)
+            (trailing
+              (closure
+                (call
+                  (. (call RoundedRectangle (cornerRadius: 22) (style: .continuous)) fill)
+                  (?:
+                    (. device isOn)
+                    (. (call (. (. (. device kind) tint) opacity) 0.18) gradient)
+                    (. (call (. (. Color white) opacity) 0.06) gradient))))))
+          contextMenu)
+        (trailing
+          (closure
+            (call Button "Rename" (systemImage: "pencil") (trailing (closure)))
+            (call Button "Remove" (systemImage: "trash") (role: .destructive) (trailing (closure)))))))))
+(#Preview (trailing (closure (call SmartHomeView))))
