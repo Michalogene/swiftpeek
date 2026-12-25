@@ -2,8 +2,8 @@
 
 ## Summary
 Fifteen new app screens were committed before any render; all fifteen had a visible defect in 0.4.1. The causes were
-fixed in the engine, with the frequent ones of the survey that are pure SwiftUI. **0.4.2 is ready locally: nothing was pushed,
-tagged or published.**
+fixed in the engine, with the frequent ones of the survey that are pure SwiftUI. The checks before the release passed on
+2026-12-25 (below). **This commit is the one tagged `v0.4.2`**; publishing the draft release and Scoop are separate steps.
 
 ## Delivered
 - **Texts with several styles** (ADR-0037): Markdown in localized strings, `Text` in `Text`, `Text + Text`,
@@ -40,11 +40,19 @@ Details in `docs/real-code.md`. The survey was run on commit `8879287`; only the
 ## Acceptance
 | Check | Result |
 |---|---|
-| fmt, clippy, tests | clean, 1 271 passed |
+| fmt, clippy, tests | clean, 1 272 passed |
 | JS tests with the release executable | 22 of 22 |
 | `docs`, `icon`, `symbols` `--check` | up to date |
-| Fuzz, 120 s, 2 workers, every target | 7 033 inputs, no failure |
+| Fuzz, 600 s, 2 workers, every target | 28 922 inputs, no failure (on `290c6ca`) |
+| CI and iOS conformance on `e56eb5f` | green; iOS 18.6, 3 devices, 85 previews, 822 views each: 0 drift, 0 missing, accepted list unchanged |
 | Earlier 24 agent screens | 22 identical, 2 better (HabitDashboard, SolarDashboard) |
+| `xtask dist`, `xtask vsix`, `winget validate` | pass |
+| Trial by hand of the packaged 0.4.2 (SmartHome, ContentView) | works, by the maintainer |
+| Live session with an agent, both scenarios of `fixtures/acceptance/` | every gesture reacted, no error, report as expected |
+
+In the live session, the agent saw 3 tasks, "2 likes" and "Completed", then the expected reset when the task was opened again;
+"Favorited 1 times" and "Copied" in the café. The café reported the expected diagnostics (`storefront`, `Map`, partial UIKit
+and MapKit) and `hig.touch-target` for the "Copied" button (54×20 pt).
 
 ## Metrics (maintainer's machine)
 | | 0.4.1 | 0.4.2 | Budget |
@@ -55,9 +63,10 @@ Details in `docs/real-code.md`. The survey was run on commit `8879287`; only the
 | Idle CPU, 10 s | 0 to 16 ms | 0 ms | 20 ms |
 
 ## Not verified
-- No comparison with a Simulator: the screens were judged by eye against their source.
-- The 600 s fuzz, `xtask dist`, `xtask vsix`, `winget validate`, the manual checklist and the live session with an agent
-  (`docs/release.md` §1) are left for the release. `cargo deny` is not installed here; no dependency was added.
+- The fifteen screens were not compared with a Simulator: they were judged by eye against their source. `L50` to `L52` are
+  built with Xcode by the conformance run, but have no `accessibilityIdentifier`, so none of their frames are compared.
+- The trial by hand followed a short list of steps, not the whole of `docs/manual-checklist.md`.
+- `cargo deny` is not installed here (the CI runs it); no dependency was added.
 
 ## Known issues / debt
 - `code` in Markdown and `.monospaced` are drawn in Inter: no monospaced font is bundled. One needs an OFL font, so a
@@ -65,10 +74,12 @@ Details in `docs/real-code.md`. The survey was run on commit `8879287`; only the
 - Links in a text are drawn, not tapped. `navigationSubtitle` is not shown. `alignmentGuide` is ignored in some places.
 - An `AttributedString` made from an unknown value draws nothing, where a `Text` draws "…".
 - `lungs.fill` is drawn as wind; `zzz` and the numbers 10 to 15 in circles have no icon.
+- The placeholder of an empty `TextField` moves about 2 pt to the right when the field has the focus: the caret takes room
+  in the line. Seen in the live session with `fixtures/acceptance/`; not blocking, to fix later.
 
 ## Pointers
-- To release: date of `[0.4.2]` in `CHANGELOG.md`, `docs/release.md` §1 to §3. The README on `main` names the archive of
-  0.4.2: keep the push and the release close. Push, tag, publication and Scoop each need their own OK.
+- To finish the release: `docs/release.md` §3, with the manifests of the tag's run. The README on `main` names the archive of
+  0.4.2: publish soon after the tag. Publication and Scoop each need their own OK; then update the status in `docs/ROADMAP.md`.
 - `cargo xtask real-code` gives the causes left; the first ones in reach of pure SwiftUI are `withCheckedContinuation`
   (28 files) and string catalog symbols (`Text(.app(.tags))`).
 - Pictures before and after: `out/0.4.2/index.html` on the maintainer's machine, not in git.

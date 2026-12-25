@@ -4,7 +4,7 @@ All notable changes to SwiftPeek are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [0.4.2] — unreleased
+## [0.4.2] — 2026-12-25
 
 Texts with several styles, custom control styles, and the forms of modern SwiftUI that agents write most. Fifteen new app
 screens were written before the work (`fixtures/app-screens/`) and are now drawn without a warning
