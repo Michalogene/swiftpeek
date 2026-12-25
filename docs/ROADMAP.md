@@ -38,7 +38,7 @@ and the prompt of the next part.
 | 20b | Release v0.4 | v0.4 | ✅ done (published on GitHub) |
 | 21 | 0.4.1: the look of the window | v0.4 | ✅ done (not published: awaiting OK) |
 | 22 | 0.4.1: a device frame of real metal | v0.4 | ✅ done, approved (not published: awaiting OK) |
-| 23 | 0.4.1: emoji and CJK text, release preparation | v0.4 | 🚧 in progress |
+| 23 | 0.4.1: emoji and CJK text, release preparation | v0.4 | ✅ done (not published: awaiting OK) |
 
 ## v0.1 acceptance criteria (the target of stages 1–9)
 
