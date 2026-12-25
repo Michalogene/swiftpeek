@@ -305,6 +305,7 @@ First version: preview SwiftUI screens on Windows and let AI agents drive them.
 - The executable is not code-signed yet (SmartScreen may warn).
 - See `docs/handoff/STAGE-09.md` for the known issues.
 
+[0.4.2]: https://github.com/Michalogene/swiftpeek/releases/tag/v0.4.2
 [0.4.1]: https://github.com/Michalogene/swiftpeek/releases/tag/v0.4.1
 [0.4.0]: https://github.com/Michalogene/swiftpeek/releases/tag/v0.4.0
 [0.3.0]: https://github.com/Michalogene/swiftpeek/releases/tag/v0.3.0

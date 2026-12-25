@@ -74,4 +74,5 @@ on it or on the view it wraps alone, and `subview[Key.self]` reads them, or `Key
 - A canvas or effect never moves another view, so the conformance harness checks their frames only; how
   they look is checked by goldens reviewed by eye (fixtures `L40`–`L45`).
 - Not drawn: perspective of 3D rotations, Metal shaders (`colorEffect`, `layerEffect`, `distortionEffect`
-  are unknown modifiers: the view is drawn unchanged, with a warning), parts of an `AttributedString` with their own attributes.
+  are unknown modifiers: the view is drawn unchanged, with a warning).
+  Parts of an `AttributedString` with their own attributes are drawn since ADR-0037.

@@ -39,7 +39,7 @@ and the prompt of the next part.
 | 21 | 0.4.1: the look of the window | v0.4 | ✅ done (published on GitHub and Scoop) |
 | 22 | 0.4.1: a device frame of real metal | v0.4 | ✅ done (published on GitHub and Scoop) |
 | 23 | 0.4.1: emoji and CJK text, release preparation | v0.4 | ✅ done (published on GitHub and Scoop) |
-| 24 | 0.4.2: fewer errors and grey areas on modern screens | v0.4 | 🚧 in progress |
+| 24 | 0.4.2: fewer errors and grey areas on modern screens | v0.4 | ✅ done (ready locally, not published) |
 
 ## v0.1 acceptance criteria (the target of stages 1–9)
 
@@ -528,3 +528,6 @@ Pure SwiftUI only, as agents (Claude, Cursor, Codex) write it: no UIKit, `Map`, 
 - Tests pass; no surveyed file is in a worse class without an explanation; every new screen is read by eye before and after.
 - Budgets met in release: 20 MiB, 300 ms, 50 MiB, 0 % idle.
 - Nothing is pushed, tagged or published.
+
+**Outcome (2026-12-25)**: the fifteen screens have no warning any more (14 before) and no known defect. The survey moves
+little (modern: 41.7 → 42.4 % clean, 11.5 % grey; one file in a worse class, explained), what is left being mostly outside pure SwiftUI.

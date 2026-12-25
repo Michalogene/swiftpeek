@@ -1154,20 +1154,25 @@ impl Painter<'_> {
             return l.truncated;
         }
         let thickness = (t.font.size / 17.0).max(1.0 / self.scale);
-        for (i, on, dy) in [
-            (0, t.underline, 2.0),
-            (1, t.strikethrough, -t.font.size * 0.3),
+        for (on, fill, pattern, dy) in [
+            (t.underline, &t.line_fills[0], t.line_patterns[0], 2.0),
+            (
+                t.strikethrough,
+                &t.line_fills[1],
+                t.line_patterns[1],
+                -t.font.size * 0.3,
+            ),
         ] {
             if !on {
                 continue;
             }
-            let paint = t.line_fills[i]
+            let paint = fill
                 .as_ref()
                 .map_or_else(|| paint.clone(), |c| paint_of(c, f));
             let mut y = f.y + l.first_baseline + dy;
             for (x, width) in &l.extents {
                 let line = Rect::new(f.x + dx + x, y, *width, thickness);
-                self.text_line(line, t.line_patterns[i], &paint);
+                self.text_line(line, pattern, &paint);
                 y += l.line_pitch;
             }
         }
@@ -1214,17 +1219,22 @@ impl Painter<'_> {
                 continue;
             };
             let thickness = (r.font.size / 17.0).max(1.0 / self.scale);
-            for (i, on, dy) in [
-                (0, r.underline, 2.0),
-                (1, r.strikethrough, -r.font.size * 0.3),
+            for (on, fill, pattern, dy) in [
+                (r.underline, &r.line_fills[0], r.line_patterns[0], 2.0),
+                (
+                    r.strikethrough,
+                    &r.line_fills[1],
+                    r.line_patterns[1],
+                    -r.font.size * 0.3,
+                ),
             ] {
                 if on {
                     let y = origin.y + s.baseline + dy;
-                    let paint = r.line_fills[i]
+                    let paint = fill
                         .as_ref()
                         .map_or_else(|| paint.clone(), |c| paint_of(c, f));
                     let line = Rect::new(origin.x + s.x, y, s.width, thickness);
-                    self.text_line(line, r.line_patterns[i], &paint);
+                    self.text_line(line, pattern, &paint);
                 }
             }
         }

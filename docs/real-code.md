@@ -50,6 +50,7 @@ Measured with `cargo xtask real-code` on the same files.
 | Stage 19a (drawing, UIKit values) | 4 | 93 | 38 | 181 | 101 |
 | Stage 19b (interaction, UIKit services, Core Data) | 4 | 77 | 40 | 186 | 110 |
 | Stage 20a (code never seen, below) | 4 | 48 | 40 | 151 | 174 |
+| Stage 24 (0.4.2, below) | 4 | 48 | 39 | 149 | 177 |
 
 0.4.0 gives the same figures as Stage 20a: the one fix made since (pickers, below) changes what eight of these
 files show, not their class. The targets of 0.4 on these 417 files were at most 15 % grey and at least 35 % clean: **11.5 % and 41.7 %**. In
@@ -136,6 +137,50 @@ planner) and checked it with the MCP tools. It had no grey area and no error, an
 `Picker` fed by a `ForEach` without `.tag` showed no value and could not be changed. The defect dated from Stage 5.
 Eight files of the survey had it, five of them counted as clean, and none of the 24 agent screens, which all write `.tag`.
 It is fixed. This is what the figures above cannot say: a clean file may be wrong.
+
+## Fifteen app screens for 0.4.2 (Stage 24, 2026-12-25)
+`fixtures/app-screens/`, written by Claude as varied screens of real apps, pure SwiftUI for iOS 18, and committed
+before any render (`59c8d85`). Unlike those of `held-out/`, they were written by a session that knows this project,
+to find defects and not to measure a success rate. Judged by eye against their source; no Simulator reference.
+
+| Screen | 0.4.1 | 0.4.2 |
+|---|---|---|
+| ArticleReader | Markdown marks shown, styled quote plain | right |
+| AssistantChat | Markdown marks shown in the answers | right |
+| BankingHome | operations replaced by "…" | right |
+| CryptoPortfolio | area of the chart plain blue, long amounts on the axis, one icon missing | right |
+| FitnessSummary | units as large as the values, gradients of the rings turned, two icons missing | right |
+| FoodDelivery | Search tab missing, separator horizontal, Markdown marks | right, network image as its placeholder |
+| LanguageLesson | progress style of the project ignored, dotted underline refused | right |
+| MailInbox | no mail | right, one `alignmentGuide` ignored |
+| MonthCalendar | title without its sizes and weights | right |
+| PodcastPlayer | `0:12:34`, no seconds in the skip buttons | right |
+| SleepReport | chart empty, source of a `Text` shown as text | right |
+| SmartHome | gauge closed, border shape ignored, uneven grid | right |
+| SocialProfile | photo grid in one column | right |
+| TaskEditor | description a grey block, picker without its value | right |
+| TripItinerary | header black, two icons as grey blocks | right |
+
+| Total | 0.4.1 | 0.4.2 |
+|---|---|---|
+| Warnings | 14, in 10 screens | 0 |
+| Screens with a visible defect | 15 | 0 known |
+
+Five of the fifteen had no warning in 0.4.1 and were wrong too. As before, the figures after say that these causes are gone,
+not how the next fifteen screens will do. Of the 24 earlier agent screens, two change, both for the better (a
+gradient that turns with its ring, a legend drawn by the style of the project).
+
+On the survey the gain is small, because what is left there is mostly outside pure SwiftUI (generated symbols, UIKit,
+Keychain, databases, packages):
+
+| 0.4.1 → 0.4.2 | Grey | Partly grey | With warnings | Clean |
+|---|---|---|---|---|
+| Recent projects, 417 files | 48 → 48 | 40 → 39 | 151 → 149 | 174 → 177 |
+| Older code, 111 files | 23 → 23 | 10 → 6 | 46 → 50 | 32 → 32 |
+| The three projects above, 180 files | 8 → 6 | 13 → 11 | 93 → 93 | 64 → 68 |
+
+Fourteen files are in a better class than in 0.4.1 and one in a worse one: Backyard Birds' BirdFoodShop (with warnings →
+partly grey) now lays out its shelves, which are made of StoreKit views, where it showed thin empty strips.
 
 ## Causes in the recent projects
 As found in 0.3.0.
