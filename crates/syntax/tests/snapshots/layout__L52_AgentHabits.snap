@@ -1,8 +1,8 @@
 ---
 source: crates/syntax/tests/fixtures.rs
 ---
-bytes: 2357  lines: 53
-nodes: 1044 (681 named)
+bytes: 2365  lines: 53
+nodes: 1048 (685 named)
 errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
 top-level:
      1  import Charts

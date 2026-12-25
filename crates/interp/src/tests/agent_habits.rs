@@ -80,6 +80,13 @@ let x = Double.random(in: 0...(2 * .pi), using: &g)
 print(x >= 0 && x < 6.3, g.next() != g.next())
 "# => "true true";
 
+    the_url_macro_of_packages_gives_a_url_not_an_optional: r#"
+let site: URL = #URL("https://example.com/menu")
+func path(of url: URL) -> String { url.path }
+print(site.absoluteString, site.host ?? "none", path(of: #URL("https://example.com/a/b")))
+print(site == URL(string: "https://example.com/menu")!)
+"# => "https://example.com/menu example.com /a/b\ntrue";
+
     a_computed_property_gives_its_type_to_what_is_assigned: r#"
 struct Tint { var name: String; init(name: String) { self.name = name } }
 struct Theme {

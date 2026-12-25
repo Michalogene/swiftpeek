@@ -21,7 +21,8 @@ screens were written before the work (`fixtures/app-screens/`) and are now drawn
 - `MeshGradient` fills a shape; `.linearGradient(…)`, `.radialGradient(…)` and `.angularGradient(…)` with colors, stops or a
   `Gradient`.
 - `buttonBorderShape(.circle)` and `.roundedRectangle(radius:)`; `Tab` with a role or a `label:`; `TextField` with a prompt
-  and an axis; `DatePicker` and `DisclosureGroup` with a `label:`; the `#URL` macro.
+  and an axis; `DatePicker` and `DisclosureGroup` with a `label:`; the `#URL("…")`
+  macro that several Swift packages declare.
 - `underline(pattern:)` and `strikethrough(pattern:)`: dots and dashes.
 - Swift Charts: `RectangleMark` over a range of one axis, `clipShape` on a mark, gradients on `AreaMark`.
 - About ninety more SF Symbol names, and the seconds inside `gobackward.15` and `goforward.30`.

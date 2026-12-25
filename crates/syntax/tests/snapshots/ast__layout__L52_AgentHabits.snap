@@ -31,7 +31,7 @@ source: crates/syntax/tests/fixtures.rs
                   (selection: $due)
                   (displayedComponents: .date)
                   (trailing (closure (call Label "Due" (systemImage: "calendar")))))
-                (call Link "Site" (destination: (#URL "https://example.com")))
+                (call Link "Site" (destination: (! (call URL (string: "https://example.com")))))
                 (call
                   (.
                     (call HStack

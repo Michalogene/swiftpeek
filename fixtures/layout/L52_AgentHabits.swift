@@ -17,7 +17,7 @@ struct AgentHabits: View {
             DatePicker(selection: $due, displayedComponents: .date) {
                 Label("Due", systemImage: "calendar")
             }
-            Link("Site", destination: #URL("https://example.com"))
+            Link("Site", destination: URL(string: "https://example.com")!)
             HStack {
                 Text("one").padding(8).background(.background.secondary, in: .rect(cornerRadius: 8))
                 Divider().frame(height: 24)

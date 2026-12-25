@@ -822,7 +822,8 @@ impl Interp {
             }
             "Preview" => Ok(Value::Void),
             "warning" | "error" => Ok(Value::Void),
-            // Foundation's checked literal: the URL itself, not an optional.
+            // The checked literal of several macro packages (Foundation has none): the URL itself, not
+            // an optional.
             "URL" => {
                 let Some(arg) = m.args.first() else {
                     return Ok(Value::Nil);
