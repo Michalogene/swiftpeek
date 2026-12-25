@@ -210,6 +210,10 @@ enum After {
 }
 
 /// The memory DC and 32-bit DIB the layered window is updated from.
+///
+/// It lives for one update: Windows keeps its own copy of the window's pixels and the last frame
+/// is in `Ui::frame`, so a third copy, kept between updates, would only cost memory. The pages of
+/// a new DIB are given when they are written: an update of a small area costs that area.
 struct Dib {
     dc: HDC,
     bitmap: HBITMAP,
@@ -311,7 +315,6 @@ struct Ui {
     topmost: bool,
     hidden: bool,
     frame: Option<WindowFrame>,
-    dib: Option<Dib>,
     hover: bool,
     hot: Option<Tool>,
     tracking: bool,
@@ -683,7 +686,6 @@ fn create_window(app: &Arc<App>, win: &Arc<WinShared>, hidden: bool, placement: 
         topmost: true,
         hidden,
         frame: None,
-        dib: None,
         hover: false,
         hot: None,
         tracking: false,
@@ -951,24 +953,20 @@ impl Ui {
             return;
         };
         let (w, h) = (f.width, f.height + self.strip_px(f.scale));
-        if self
-            .dib
-            .as_ref()
-            .is_none_or(|d| d.width != w || d.height != h)
-        {
-            self.dib = Dib::new(w, h);
-        }
         self.repaint(Area::new(0, 0, w, h));
     }
 
-    /// Composes and pushes the pixels of `area` only (the size has not changed).
+    /// Composes and pushes the pixels of `area` only, or all of them if the size has changed.
     fn repaint(&mut self, area: Area) {
         let Some(f) = &self.frame else {
             return;
         };
         let strip = self.strip_px(f.scale);
         let (w, h) = (f.width, f.height + strip);
-        let Some(area) = area.intersection(Area::new(0, 0, w, h)) else {
+        let whole = Area::new(0, 0, w, h);
+        // Windows has the other pixels only if the last update had this size.
+        let area = if self.size == (w, h) { area } else { whole };
+        let Some(area) = area.intersection(whole) else {
             return;
         };
         let bar = Area::new(0, 0, w, strip);
@@ -977,12 +975,9 @@ impl Ui {
         let label = self.label();
         let touch = self.touch_area();
         let screen = self.screen_area();
-        let (Some(f), Some(dib)) = (&self.frame, self.dib.as_mut()) else {
+        let (Some(f), Some(mut dib)) = (&self.frame, Dib::new(w, h)) else {
             return;
         };
-        if (dib.width, dib.height) != (w, h) {
-            return;
-        }
         let mut canvas = Canvas {
             pixels: dib.pixels(),
             width: w,
@@ -1020,6 +1015,7 @@ impl Ui {
             right: area.x1,
             bottom: area.y1,
         };
+        // Outside `area` the DIB is empty: Windows reads `prcDirty` only.
         // SAFETY: borrows the screen DC for the call; `dib.dc` holds a 32-bit DIB of `size`, and
         // every pointer of `info` is to a local that outlives the call.
         unsafe {

@@ -124,7 +124,9 @@ into the engine's frames. Labels are drawn with our own text and shapes rather t
 tooltip control: same look as the toolbar, no common-controls dependency, no hover timer (they
 show at once). The text system is not kept, only the glyphs of the few strings shown. While the
 touch disc moves, only the pixels it leaves and enters are composed (`UpdateLayeredWindowIndirect`
-with a dirty rectangle). A message is taken away by a one-shot timer: idle is still 0 % CPU.
+with a dirty rectangle). The DIB lives for one update: Windows keeps its own copy of the pixels and the window
+keeps the engine's last frame, so a third copy between updates would only cost memory. A message is taken away by a one-shot timer: idle
+is still 0 % CPU.
 
 A window fits its monitor: after a drag ends, or a move without one, and only if the work area
 changed, the zoom becomes `min(zoom the person chose, zoom that fits)`. During the drag nothing is

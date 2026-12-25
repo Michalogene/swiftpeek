@@ -29,6 +29,7 @@ Emoji, Chinese, Japanese and Korean, and a new look of the window. A screen with
   Still drawn from the public dimensions, without any Apple artwork. `screenshot {frame: true}` has it too, and
   its size changes a little (495 × 967 points for the iPhone 16 Pro).
 - The frame is drawn once and reused: 2 ms of each picture of the window instead of 31.
+- The window keeps one copy of its picture less in memory: about 3 MiB at 125 %, more on a denser monitor.
 
 ### Fixed
 - Backspace, Delete and the arrows treat an emoji made of several characters as one; a secure field shows one dot for it.
