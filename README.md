@@ -9,8 +9,13 @@ No Mac, no WSL, no cloud, no Swift toolchain: one portable `swiftpeek.exe` (19 M
   and lets you tap, scroll and type.
 - A built-in **MCP server**: Claude Code, Cursor or Codex can take screenshots (light and dark),
   read the UI tree, tap, type, navigate and read diagnostics — on the same window you see.
-- It **never refuses to preview**: what it does not understand (UIKit views, `Map`, a missing
-  image…) renders as a clean placeholder with a structured diagnostic.
+- **Unsupported code does not stop the preview**: what SwiftPeek does not know (UIKit views, `Map`, a
+  missing image…) is a grey placeholder with a diagnostic, and the rest of the screen still works.
+
+**It is not the iOS Simulator.** SwiftPeek is an independent re-implementation of SwiftUI: close enough to build a
+screen and iterate on it, not to sign it off. Fonts, icons and emoji are not Apple's, and some screens come out
+partly grey. [What it gets right, measured](#how-well-it-does-on-code-it-was-not-written-for), and
+[its limits](#limits). Do the last check on an iPhone or in Xcode.
 
 How: an error-tolerant Swift parser feeds an interpreter for the slice of Swift that UI code
 uses, a re-implementation of SwiftUI's runtime and layout, and a deterministic CPU rasterizer.
