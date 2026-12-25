@@ -143,6 +143,8 @@ impl Interp {
                 p.wrapper,
                 Some(Wrapper::Environment | Wrapper::EnvironmentObject)
             ) || matches!(f, Value::Func(_))
+                // `@ViewBuilder var content: Content`: the view is in the body.
+                || p.builder
             {
                 continue;
             }

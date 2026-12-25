@@ -520,6 +520,9 @@ struct AnyTransition {
     static func push(from edge: Edge) -> AnyTransition {}
     static func scale(scale: CGFloat, anchor: UnitPoint = .center) -> AnyTransition {}
     static func asymmetric(insertion: AnyTransition, removal: AnyTransition) -> AnyTransition {}
+    static func modifier(active: ViewModifier, identity: ViewModifier) -> AnyTransition {}
+    static func offset(x: CGFloat = 0, y: CGFloat = 0) -> AnyTransition {}
+    static func offset(_ offset: CGSize) -> AnyTransition {}
     func combined(with other: AnyTransition) -> AnyTransition {}
     func animation(_ animation: Animation?) -> AnyTransition {}
 }

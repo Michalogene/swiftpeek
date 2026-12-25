@@ -771,6 +771,7 @@ fn computed_local(ctx: &Ctx, binding: &ast::VarBinding, builder: bool) -> Value 
             file: ctx.file,
             builder: builder && is_get,
             self_ty: ctx.ty.clone(),
+            result: None,
         })))
     };
     let new_value = ast::Param {

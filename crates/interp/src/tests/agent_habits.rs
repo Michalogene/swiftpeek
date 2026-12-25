@@ -54,4 +54,40 @@ var b = AttributedString("Hello ")
 b.append(AttributedString("you"))
 print(String(b.characters), a.range(of: "nothing") == nil)
 "# => "2 Read the terms\nHello you true";
+
+    closures_of_map_know_what_they_make: r#"
+struct Row { var id: Int; var tags: [String] }
+struct Box<T> { struct Item { var value: T } }
+let rows: [Row] = [3, 1, 2].map { .init(id: $0, tags: []) }.sorted { $0.id < $1.id }
+let items: [Box<String>.Item] = (0..<2).map { i in
+    let text = "n\(i)"
+    return .init(value: text)
+}
+print(rows.map(\.id), items.map(\.value))
+"# => "[1, 2, 3] [\"n0\", \"n1\"]";
+
+    tuples_appended_to_an_array_take_its_labels: r#"
+var parsed: [(id: String, n: Int)] = []
+parsed.reserveCapacity(3)
+parsed.append(("a", 1))
+parsed.append(("b", 2))
+print(parsed.map { $0.id }, parsed[1].n)
+"# => "[\"a\", \"b\"] 2";
+
+    the_system_generator_draws_in_a_range_of_doubles: r#"
+var g = SystemRandomNumberGenerator()
+let x = Double.random(in: 0...(2 * .pi), using: &g)
+print(x >= 0 && x < 6.3, g.next() != g.next())
+"# => "true true";
+
+    a_computed_property_gives_its_type_to_what_is_assigned: r#"
+struct Tint { var name: String; init(name: String) { self.name = name } }
+struct Theme {
+    var stored = "blue"
+    var tint: Tint { get { Tint(name: stored) } set { stored = newValue.name } }
+}
+var theme = Theme()
+theme.tint = .init(name: "red")
+print(theme.stored)
+"# => "red";
 }

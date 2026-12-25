@@ -404,7 +404,10 @@ impl Interp {
             return self.call_value(&f, args, span, ctx, exp);
         }
         let place = self.place_of(base, ctx)?;
-        let base_exp = if crate::eval::implicit_root(base) {
+        // `(0..<9).map { .init($0) }.sorted { … }` has the type of what it sorts.
+        let same_type = matches!(name, "sorted" | "filter" | "reversed" | "shuffled")
+            && matches!(base.kind, ExprKind::Call(_));
+        let base_exp = if same_type || crate::eval::implicit_root(base) {
             exp
         } else {
             None
@@ -445,6 +448,57 @@ impl Interp {
             place
         };
         self.call_on(place, recv, name, args, span, ctx, exp)
+    }
+
+    /// `true` for a function type or an alias of one (`typealias Row = () -> Text`).
+    fn is_function_type(&self, ty: &Ty, ctx: &Ctx) -> bool {
+        match ty.unwrap_optional() {
+            Ty::Func { .. } => true,
+            Ty::Named { name, .. } => (self.prog.alias_in(name, ctx.file))
+                .is_some_and(|t| matches!(t.unwrap_optional(), Ty::Func { .. })),
+            _ => false,
+        }
+    }
+
+    /// `let items: [Item] = rows.map { .init(name: $0) }`: the closure makes `Item`s.
+    fn closure_result(
+        &mut self,
+        name: &str,
+        args: &mut [CallArg<'_>],
+        ctx: &Ctx,
+        exp: Option<&Ty>,
+    ) {
+        let Some(Ty::Array(element)) = exp.map(Ty::unwrap_optional) else {
+            return;
+        };
+        let result = match name {
+            "map" | "compactMap" => (**element).clone(),
+            "flatMap" => Ty::Array(element.clone()),
+            _ => return,
+        };
+        let [only] = args else { return };
+        let c = match only.src {
+            ArgSrc::Closure(c) => c,
+            ArgSrc::Expr(Expr {
+                kind: ExprKind::Closure(c),
+                ..
+            }) => c,
+            _ => return,
+        };
+        let f = self.eval_closure(c, ctx, false);
+        if let Value::Func(f) = &f
+            && let Func::Closure(f) = &**f
+        {
+            let f = ClosureFn {
+                result: Some(Rc::new(result)),
+                code: Rc::clone(&f.code),
+                env: Rc::clone(&f.env),
+                file: f.file,
+                builder: f.builder,
+                self_ty: f.self_ty.clone(),
+            };
+            only.src = ArgSrc::Value(Value::Func(Rc::new(Func::Closure(f))));
+        }
     }
 
     /// Calls the member `name` of `recv`, mutating it at `place` when the method is mutating.
@@ -495,6 +549,7 @@ impl Interp {
             ));
         }
         let mut args = args;
+        self.closure_result(name, &mut args, ctx, exp);
         self.coding_key_args(&recv, &mut args, ctx)?;
         let mut callee = self.method_of(&recv, name, span, ctx)?;
         if let Some(system) = self.system_version(&callee, &args) {
@@ -1022,6 +1077,8 @@ impl Interp {
         element: Option<Ty>,
         ctx: &Ctx,
     ) -> R<Vec<(Option<Str>, Value)>> {
+        // `Double.random(in: 0...(2 * .pi))`.
+        let double_range = method == "Double.random";
         let method = method.rsplit('.').next().unwrap_or(method);
         let mut args = args;
         if matches!((recv, method), (Value::Void, "min" | "max")) {
@@ -1070,6 +1127,19 @@ impl Interp {
                 _ => None,
             };
             let text_hint = match (recv, a.label.as_deref()) {
+                (_, Some("in")) if double_range => {
+                    let ty = Ty::Named {
+                        name: "ClosedRange".into(),
+                        args: vec![Ty::named("Double")],
+                    };
+                    let v = match a.src {
+                        ArgSrc::Expr(e) => self.eval(e, ctx, Some(&ty))?,
+                        ArgSrc::Value(v) => v,
+                        ArgSrc::Closure(c) => self.eval_closure(c, ctx, false),
+                    };
+                    out.push((a.label, v));
+                    continue;
+                }
                 (Value::Str(_), Some("using" | "encoding")) => Some("String.Encoding"),
                 (Value::Str(_), Some("withAllowedCharacters")) => Some("CharacterSet"),
                 (Value::Str(_), Some("options")) => Some("String.CompareOptions"),
@@ -1283,7 +1353,9 @@ impl Interp {
         ctx: &Ctx,
     ) -> Option<Ty> {
         let empty = match recv {
-            Value::Array(l) | Value::Set(l) => l.is_empty(),
+            // A tuple does not know the labels of the type it is appended to.
+            Value::Array(l) => matches!(l.first(), None | Some(Value::Tuple(_))),
+            Value::Set(l) => l.is_empty(),
             _ => false,
         };
         if !empty {
@@ -1657,6 +1729,7 @@ impl Interp {
             file: ctx.file,
             builder: false,
             self_ty: ctx.ty.clone(),
+            result: None,
         }))))
     }
 
@@ -1829,7 +1902,7 @@ impl Interp {
             ty: c.self_ty.clone(),
             ret: match &code.result {
                 Some(t) => Some(Rc::new(Ty::from_ast(t))),
-                None => result.cloned().map(Rc::new),
+                None => c.result.clone().or_else(|| result.cloned().map(Rc::new)),
             },
         };
         let r = if c.builder {
@@ -2083,7 +2156,19 @@ impl Interp {
             return self.run_init(def, &init, bound, None, span);
         }
         let params = synthesized.unwrap_or_default();
-        let bound = self.bind_args(&params, &slots, args, ctx, false)?;
+        let mut bound = self.bind_args(&params, &slots, args, ctx, false)?;
+        if def.kind == TypeDeclKind::Struct {
+            // `@ViewBuilder var content: Content`: the property holds what the closure builds.
+            for (p, v) in params.iter().zip(&mut bound.values) {
+                if p.builder
+                    && let Some(f @ Value::Func(_)) = v
+                    && self.is_lazy_builder(f)
+                    && !self.is_function_type(&p.ty, ctx)
+                {
+                    *v = Some(self.call_func(f, Vec::new(), span, ctx)?);
+                }
+            }
+        }
         if def.kind == TypeDeclKind::Enum {
             return self.enum_from_raw(def, bound.values.into_iter().next().flatten(), span);
         }

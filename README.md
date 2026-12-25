@@ -22,7 +22,7 @@ uses, a re-implementation of SwiftUI's runtime and layout, and a deterministic C
 Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Quickstart (60 seconds)
-1. **Install** — download `swiftpeek-0.4.1-x86_64-pc-windows-msvc.zip` from the Releases page,
+1. **Install** — download `swiftpeek-0.4.2-x86_64-pc-windows-msvc.zip` from the Releases page,
    extract it to a folder of your choice (for example `C:\Tools\SwiftPeek`) and add that folder
    to your `PATH`. Or with Scoop:
    `scoop bucket add swiftpeek https://github.com/Michalogene/scoop-swiftpeek`, then `scoop install swiftpeek`.

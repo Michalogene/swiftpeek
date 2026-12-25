@@ -829,3 +829,5 @@ text.word.spacing                   ph arrows-horizontal
 swirl.circle.righthalf.filled       ph circle-half
 terminal                            ph code
 terminal.fill                       ph code fill
+lungs                               ph wind
+lungs.fill                          ph wind fill

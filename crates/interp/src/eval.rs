@@ -782,6 +782,7 @@ impl Interp {
             file: ctx.file,
             builder,
             self_ty: ctx.ty.clone(),
+            result: None,
         })))
     }
 

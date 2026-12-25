@@ -96,4 +96,4 @@ Measurements and sources: [device profiles](devices.md).
 | `iphone-air` | iPhone Air | 420 × 912 | @3x | dynamic-island | `ios26` |
 
 ## SF Symbols
-1568 names are drawn with open-source glyphs: [SF Symbols coverage](symbols.md).
+1570 names are drawn with open-source glyphs: [SF Symbols coverage](symbols.md).

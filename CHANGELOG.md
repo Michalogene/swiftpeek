@@ -25,13 +25,16 @@ screens were written before the work (`fixtures/app-screens/`) and are now drawn
 - Swift Charts: `RectangleMark` over a range of one axis, `clipShape` on a mark, gradients on `AreaMark`.
 - About ninety more SF Symbol names, and the seconds inside `gobackward.15` and `goforward.30`.
 - Language and Foundation: static members in `extension [Model]`, labels of tuples from their type, compact currencies
-  (`$1.2M`), `Duration` patterns with padding, `.rounded(increment:)`.
+  (`$1.2M`), `Duration` patterns with padding, `.rounded(increment:)`, `.init(…)` in the closure of `map`,
+  `SystemRandomNumberGenerator`, `reserveCapacity`.
 
 ### Changed
 - In a localized text, an interpolated `Int` is grouped (`12,345`) and an interpolated `Double` has six decimals, as
   on iOS: `Text("\(3.5) km")` shows `3.500000 km`.
 
 ### Fixed
+- `@ViewBuilder var content: Content` without a written `init`: `content.padding()` was a placeholder, and with several
+  views the modifier now applies to each of them.
 - `Divider().frame(height: 20)` in an `HStack` was horizontal.
 - A gradient on a trimmed circle did not turn with `rotationEffect(.degrees(-90))`.
 - `ForEach(names, id: \.self, content: Text.init)` had no rows.

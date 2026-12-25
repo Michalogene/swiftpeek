@@ -223,3 +223,27 @@ TabView {
         }
     });
 }
+
+#[test]
+fn a_view_builder_property_holds_the_built_view() {
+    let decls = r"
+struct Card<Content: View>: View {
+    var tint: Color
+    @ViewBuilder var content: Content
+    var body: some View { VStack { content.padding(10) }.background(tint) }
+}
+typealias Row = () -> Text
+struct Lazy: View {
+    @ViewBuilder let row: Row
+    var body: some View { row().bold() }
+}
+";
+    let body = r#"Card(tint: .red) { Text("one"); Text("two") }; Lazy { Text("three") }"#;
+    with(decls, body, |s| {
+        let r = s.render();
+        clean(&r);
+        for t in ["one", "two", "three"] {
+            assert!(r.shows_text(t), "{t:?}:\n{}", r.layout_dump());
+        }
+    });
+}

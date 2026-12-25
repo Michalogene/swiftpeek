@@ -460,6 +460,9 @@ pub struct ClosureFn {
     pub builder: bool,
     /// Enclosing type (for static members and nested types).
     pub self_ty: Option<Rc<TypeDef>>,
+    /// The type of its result, when the call it is given to tells it (`map` where a `[Item]` is
+    /// expected): `{ .init(name: $0) }`.
+    pub result: Option<Rc<swiftpeek_api::Ty>>,
 }
 
 /// A type used as a value.

@@ -294,6 +294,14 @@ const RANGE_METHODS: &[&str] = &[
 
 /// The builtin method id for `recv.name`, if any.
 pub(crate) fn method_name(recv: &Value, name: &str) -> Option<String> {
+    if name == "reserveCapacity"
+        && matches!(
+            recv,
+            Value::Array(_) | Value::Set(_) | Value::Dict(_) | Value::Str(_)
+        )
+    {
+        return Some("noop.reserveCapacity".to_owned());
+    }
     let kind = match recv {
         Value::Int(_) if INT_METHODS.contains(&name) => "Int",
         Value::Double(_) if DOUBLE_METHODS.contains(&name) => "Double",
@@ -2218,6 +2226,7 @@ fn reduce_into(
         file: c.file,
         builder: c.builder,
         self_ty: c.self_ty.clone(),
+        result: c.result.clone(),
     };
     // The closure redefines its parameters in a child scope; pass the accumulator through
     // the holder by giving the parameter a fresh name binding that shadows only reads.

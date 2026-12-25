@@ -20,8 +20,7 @@ MailInbox:
   view.unsupported-modifier: Modifier `.alignmentGuide` does not affect rendering yet; it is ignored.
 MonthCalendar: clean
 PodcastPlayer: clean
-SleepReport: 
-  symbol.unmapped: SF Symbol `lungs.fill` has no open-source equivalent in SwiftPeek's mapping; a neutral glyph is drawn.
+SleepReport: clean
 SmartHome: clean
 SocialProfile: 
   font.missing-glyph: No available font has `📷` (U+1F4F7); a "no glyph" box is drawn.

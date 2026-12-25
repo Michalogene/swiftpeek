@@ -1161,6 +1161,12 @@ impl Interp {
                         .iter()
                         .find(|p| &*p.name == name)
                         .and_then(|p| p.ty.clone())
+                        .or_else(|| {
+                            self.find_instance(&d, name)?.iter().find_map(|m| match m {
+                                Member::Computed(def) => def.ty.clone(),
+                                _ => None,
+                            })
+                        })
                 })
             }
             (None, Root::Static { ty, name }) => match self.find_static_member(ty, name) {

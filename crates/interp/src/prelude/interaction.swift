@@ -274,3 +274,10 @@ struct DisclosureGroupStyleConfiguration {
     var content: View?
     @Binding var isExpanded: Bool
 }
+
+struct SystemRandomNumberGenerator {
+    mutating func next() -> UInt64 {
+        let half = 0..<0x1_0000_0000
+        return UInt64(Int.random(in: half)) << 32 | UInt64(Int.random(in: half))
+    }
+}
