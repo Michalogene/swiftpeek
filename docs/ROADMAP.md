@@ -39,7 +39,7 @@ and the prompt of the next part.
 | 21 | 0.4.1: the look of the window | v0.4 | ✅ done (published on GitHub and Scoop) |
 | 22 | 0.4.1: a device frame of real metal | v0.4 | ✅ done (published on GitHub and Scoop) |
 | 23 | 0.4.1: emoji and CJK text, release preparation | v0.4 | ✅ done (published on GitHub and Scoop) |
-| 24 | 0.4.2: fewer errors and grey areas on modern screens | v0.4 | ✅ done (ready locally, not published) |
+| 24 | 0.4.2: fewer errors and grey areas on modern screens | v0.4 | ✅ done (published on GitHub and Scoop) |
 
 ## v0.1 acceptance criteria (the target of stages 1–9)
 
