@@ -1,0 +1,20 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 8813  lines: 251
+nodes: 3455 (2340 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     3  extension Color
+    10  struct Atmosphere
+    43  struct Scent
+    66  struct Flower
+    81  struct ClockFace
+    98  struct Header
+   121  struct Caption
+   140  struct BloomRuler
+   185  struct WakeButton
+   212  struct FieldNotes
+   225  struct Note
+diagnostics: none

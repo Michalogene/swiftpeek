@@ -1,0 +1,14 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+bytes: 2081  lines: 75
+nodes: 747 (512 named)
+errors: 0  missing: 0  error bytes: 0 (100.0 % clean)
+top-level:
+     1  import SwiftUI
+     4  struct BloomView
+    61  #Preview Midnight
+    65  #Preview Dusk
+    69  #Preview Opening
+    73  #Preview Before dawn
+diagnostics: none

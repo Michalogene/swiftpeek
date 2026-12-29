@@ -1,0 +1,84 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct BloomView @4:1
+  (: View)
+  (let @5:5 sky = (. NightSky cobalt))
+  (var @7:5 @State night = (call Night (minute: 280)))
+  (var @8:5 @State private dragStart : Double?)
+  (var @9:5 @State private alarm : String?)
+  (var @10:5 @State private showsNotes = false)
+  (var @12:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call ZStack
+                        (trailing
+                          (closure
+                            (call Atmosphere (sky: sky) (night: night))
+                            (call
+                              (. (call (. (call ClockFace (time: (. night clock))) opacity) (?: showsNotes 0 1)) offset)
+                              (y: (prefix- 258)))
+                            (call
+                              (. (call (. (call Flower (night: night)) scaleEffect) (?: showsNotes 0.9 1)) offset)
+                              (y: (?: showsNotes (prefix- 70) (prefix- 52))))
+                            (if @24:13 (cond showsNotes) (then (call FieldNotes)))
+                            (call
+                              (.
+                                (call VStack
+                                  (alignment: .leading)
+                                  (spacing: 0)
+                                  (trailing
+                                    (closure
+                                      (call Header (showsNotes: $showsNotes))
+                                      (call Spacer)
+                                      (call Caption (night: night) (showsNotes: showsNotes))
+                                      (call (. (call BloomRuler (night: night)) padding) .top 20)
+                                      (call
+                                        (.
+                                          (call WakeButton
+                                            (time: (. night clock))
+                                            (alarm: $alarm)
+                                            (ink: (call (. sky ink) (at: (. night minute)))))
+                                          padding)
+                                        .top
+                                        18))))
+                                padding)
+                              .horizontal
+                              24))))
+                      foregroundStyle)
+                    .white)
+                  contentShape)
+                (call Rectangle))
+              gesture)
+            scrub)
+          preferredColorScheme)
+        .dark)))
+  (var @46:5 private scrub : some Gesture
+    (get
+      (call
+        (.
+          (call
+            (. (call DragGesture (minimumDistance: 2)) onChanged)
+            (trailing
+              (closure
+                (params (drag))
+                (let @49:17 start = (?? dragStart (. night minute)))
+                (= dragStart start)
+                (= (. night minute) (+ start (/ (* (. (. drag translation) width) 60) 34))))))
+          onEnded)
+        (trailing (closure (params (_)) (= dragStart nil))))))
+  (init @56:5
+    (params (night : Night = (call Night (minute: 280))))
+    (body (= _night (call State (initialValue: night))))))
+(#Preview "Midnight" (trailing (closure (call BloomView))))
+(#Preview "Dusk" (trailing (closure (call BloomView (night: (call Night (minute: 40)))))))
+(#Preview "Opening" (trailing (closure (call BloomView (night: (call Night (minute: 160)))))))
+(#Preview "Before dawn" (trailing (closure (call BloomView (night: (call Night (minute: 550)))))))

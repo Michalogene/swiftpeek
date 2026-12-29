@@ -1,0 +1,113 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(struct Night @4:1
+  (let @5:5 static length = 600.0)
+  (var @7:5 minute : Double (didSet (= minute (call min (call max minute 0) (. Night length)))))
+  (var @12:5 progress : Double (get (/ minute (. Night length))))
+  (var @15:5 clock : String
+    (get
+      (let @16:9 total = (+ (* 19 60) (* (call Int (call (. (/ minute 5) rounded))) 5)))
+      (return (call String (format: "%02d:%02d") (% (/ total 60) 24) (% total 60)))))
+  (func openness @21:5 static
+    (params (at minute : Double))
+    ->
+    Double
+    (body (* (call ease 24 330 minute) (- 1 (* 0.72 (call ease 440 600 minute))))))
+  (var @25:5 openness : Double (get (call (. Night openness) (at: minute))))
+  (var @28:5 frame : Int (get (call Int (call (. (/ minute 5) rounded)))))
+  (var @30:5 stage : Stage
+    (get
+      (switch @31:9 minute
+        (case (~= (..< _ 70)) (do .closed))
+        (case (~= (..< _ 225)) (do .opening))
+        (case (~= (..< _ 455)) (do .open))
+        (case (~= (..< _ 570)) (do .closing))
+        (default (do .over)))))
+  (func ease @40:5 private static
+    (params (_ from : Double) (_ to : Double) (_ x : Double))
+    ->
+    Double
+    (body
+      (let @41:9 t = (call min (call max (/ (- x from) (- to from)) 0) 1))
+      (return (* (* t t) (- 3 (* 2 t)))))))
+(enum Stage @46:1
+  (case @47:5 (closed) (opening) (open) (closing) (over))
+  (var @49:5 title : String
+    (get
+      (switch @50:9 self
+        (case (.closed) (do "Still closed"))
+        (case (.opening) (do "Opening now"))
+        (case (.open) (do "Wide open"))
+        (case (.closing) (do "Closing"))
+        (case (.over) (do "Gone by sunrise")))))
+  (var @59:5 line : String
+    (get
+      (switch @60:9 self
+        (case (.closed) (do "The bud lifts its head at dusk. Give it an hour."))
+        (case (.opening) (do "The petals are moving. Stay, and you will see it."))
+        (case (.open) (do "Each flower lasts a single night. This is the night."))
+        (case (.closing) (do "The scent is fading. A few minutes left to look."))
+        (case (.over) (do "Another bud is on its way. We will tell you when."))))))
+(struct NightSky @72:1
+  (let @73:5 late : RGB)
+  (let @74:5 midnight : RGB)
+  (let @75:5 deep : RGB)
+  (let @77:5 static cobalt = (call NightSky (late: 0x5A1FB0) (midnight: 0x1531CE) (deep: 0x0C1F94)))
+  (let @78:5 static garnet = (call NightSky (late: 0x9B1348) (midnight: 0x8E0B2C) (deep: 0x5C0620)))
+  (let @79:5 static fern = (call NightSky (late: 0x14606B) (midnight: 0x00614A) (deep: 0x003F33)))
+  (init @81:5
+    (params (late : Int) (midnight : Int) (deep : Int))
+    (body
+      (= (. self late) (call RGB late))
+      (= (. self midnight) (call RGB midnight))
+      (= (. self deep) (call RGB deep))))
+  (func ink @88:5
+    (params (at minute : Double))
+    ->
+    RGB
+    (body (call (. (call color (at: minute)) mixed) (with: (call RGB 0x000000)) (by: 0.22))))
+  (func color @92:5
+    (params (at minute : Double))
+    ->
+    RGB
+    (body
+      (let @93:9 stops : [(Double, RGB)] =
+        (array
+          (tuple 0 (call RGB 0xE85A12))
+          (tuple 90 (call RGB 0xC4204F))
+          (tuple 185 late)
+          (tuple 265 midnight)
+          (tuple 430 deep)
+          (tuple 530 (call RGB 0x4B4FB4))
+          (tuple 600 (call RGB 0xC9627C))))
+      (for @97:9 i
+        (in (..< 1 (. stops count)))
+        (where (<= minute (. (subscript stops i) 0)))
+        (do
+          (let @98:13 (tuple from a) = (subscript stops (- i 1)))
+          (let @99:13 (tuple to b) = (subscript stops i))
+          (return (call (. a mixed) (with: b) (by: (/ (- minute from) (- to from)))))))
+      (return (call RGB 0xC9627C)))))
+(struct RGB @106:1
+  (var @107:5 red , green , blue : Double)
+  (init @109:5
+    (params (red : Double) (green : Double) (blue : Double))
+    (body (= (. self red) red) (= (. self green) green) (= (. self blue) blue)))
+  (init @115:5
+    (params (_ hex : Int))
+    (body
+      (= red (/ (call Double (& (>> hex 16) 0xFF)) 255))
+      (= green (/ (call Double (& (>> hex 8) 0xFF)) 255))
+      (= blue (/ (call Double (& hex 0xFF)) 255))))
+  (func mixed @121:5
+    (params (with other : RGB) (by t : Double))
+    ->
+    RGB
+    (body
+      (call RGB
+        (red: (+ red (* (- (. other red) red) t)))
+        (green: (+ green (* (- (. other green) green) t)))
+        (blue: (+ blue (* (- (. other blue) blue) t))))))
+  (var @129:5 color : Color (get (call Color (red: red) (green: green) (blue: blue)))))

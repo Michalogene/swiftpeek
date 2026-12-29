@@ -1,0 +1,399 @@
+---
+source: crates/syntax/tests/fixtures.rs
+---
+(import SwiftUI @1:1)
+(extension Color @3:1
+  (let @4:5 static coral = (call Color (red: 1) (green: 0.40) (blue: 0.27)))
+  (let @5:5 static ember = (call Color (red: 0.90) (green: 0.26) (blue: 0.15)))
+  (let @6:5 static cream = (call Color (red: 1) (green: 0.96) (blue: 0.90))))
+(struct Atmosphere @10:1
+  (: View)
+  (let @11:5 sky : NightSky)
+  (let @12:5 night : Night)
+  (var @14:5 body : some View
+    (get
+      (let @15:9 base = (call (. sky color) (at: (. night minute))))
+      (let @16:9 open = (. night openness))
+      (call
+        (.
+          (call ZStack
+            (trailing
+              (closure
+                (. base color)
+                (call LinearGradient
+                  (stops:
+                    (array
+                      (call .init (color: (call (. .black opacity) 0.34)) (location: 0))
+                      (call .init (color: .clear) (location: 0.42))
+                      (call .init (color: .clear) (location: 0.60))
+                      (call .init (color: (call (. .black opacity) 0.42)) (location: 1))))
+                  (startPoint: .top)
+                  (endPoint: .bottom))
+                (call
+                  (.
+                    (call RadialGradient
+                      (colors:
+                        (array
+                          (. (call (. base mixed) (with: (call RGB 0xFFF1DC)) (by: (+ 0.20 (* 0.34 open)))) color)
+                          (call (. (. base color) opacity) 0)))
+                      (center: (call UnitPoint (x: 0.5) (y: 0.45)))
+                      (startRadius: 10)
+                      (endRadius: 330))
+                    opacity)
+                  0.9)
+                (call Scent (night: night)))))
+          ignoresSafeArea)))))
+(struct Scent @43:1
+  (: View)
+  (let @44:5 night : Night)
+  (var @46:5 body : some View
+    (get
+      (call Canvas
+        (trailing
+          (closure
+            (params (context) (size))
+            (for @48:13 i
+              (in (..< 0 34))
+              (do
+                (let @49:17 seed = (call Double i))
+                (let @50:17 lane = (call (. (* seed 0.618) truncatingRemainder) (dividingBy: 1)))
+                (let @51:17 rise =
+                  (call
+                    (. (+ (* seed 0.377) (* (. night progress) (+ 1.4 lane))) truncatingRemainder)
+                    (dividingBy: 1)))
+                (let @52:17 sway = (* (call sin (+ (* rise 7) seed)) 16))
+                (let @53:17 x = (+ (* (. size width) (+ 0.04 (* 0.92 lane))) sway))
+                (let @54:17 y = (* (. size height) (- 0.74 (* 0.66 rise))))
+                (let @55:17 r = (+ 0.9 (* 1.7 (call (. (* seed 0.271) truncatingRemainder) (dividingBy: 1)))))
+                (let @56:17 glow = (* (* (call sin (* rise .pi)) (. night openness)) 0.85))
+                (call
+                  (. context fill)
+                  (call Path (ellipseIn: (call CGRect (x: (- x r)) (y: (- y r)) (width: (* r 2)) (height: (* r 2)))))
+                  (with: (call .color (call (. (. Color cream) opacity) glow))))))))))))
+(struct Flower @66:1
+  (: View)
+  (let @67:5 night : Night)
+  (var @69:5 body : some View
+    (get
+      (let @70:9 number = (call String (format: "%03d") (. night frame)))
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (. (call (. (call Image (str "bloom-" (\ number)) (bundle: .module)) resizable)) mask)
+                    (trailing (closure (call (. (call Image (str "shape-" (\ number)) (bundle: .module)) resizable)))))
+                  frame)
+                (width: 530)
+                (height: 530))
+              frame)
+            (width: 402))
+          accessibilityLabel)
+        (str "Queen of the Night, " (\ (call Int (* (. night openness) 100))) " percent open")))))
+(struct ClockFace @81:1
+  (: View)
+  (let @82:5 time : String)
+  (var @84:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call
+                    (.
+                      (call HStack
+                        (spacing: 0)
+                        (trailing
+                          (closure
+                            (call ForEach
+                              (call Array (call (. time enumerated)))
+                              (id: \.offset)
+                              (trailing
+                                (closure
+                                  (params (_) (digit))
+                                  (call (. (call Text (call String digit)) frame) (width: (?: (== digit ":") 36 85.5)))))))))
+                      font)
+                    (call .system (size: 140) (weight: .semibold)))
+                  fixedSize))
+              accessibilityElement)
+            (children: .ignore))
+          accessibilityLabel)
+        time))))
+(struct Header @98:1
+  (: View)
+  (var @99:5 @Binding showsNotes : Bool)
+  (var @101:5 body : some View
+    (get
+      (call
+        (.
+          (call HStack
+            (trailing
+              (closure
+                (call
+                  (. (call (. (call Text "Evenfall") font) (call .system (size: 19) (weight: .semibold))) tracking)
+                  (prefix- 0.4))
+                (call Spacer)
+                (call
+                  (.
+                    (call Button
+                      (trailing (closure (call (. showsNotes toggle))))
+                      (trailing label:
+                        (closure
+                          (call
+                            (.
+                              (call
+                                (.
+                                  (call
+                                    (. (call Image (systemName: (?: showsNotes "xmark" "leaf"))) font)
+                                    (call .system (size: 17) (weight: .medium)))
+                                  frame)
+                                (width: 44)
+                                (height: 44))
+                              background)
+                            (call (. .white opacity) 0.16)
+                            (in: (call Circle))))))
+                    accessibilityLabel)
+                  (?: showsNotes "Close the notes" "Field notes")))))
+          padding)
+        .top
+        2))))
+(struct Caption @121:1
+  (: View)
+  (let @122:5 night : Night)
+  (let @123:5 showsNotes : Bool)
+  (var @125:5 body : some View
+    (get
+      (call VStack
+        (alignment: .leading)
+        (spacing: 6)
+        (trailing
+          (closure
+            (call
+              (.
+                (call
+                  (. (call Text (?: showsNotes "Queen of the Night" (. (. night stage) title))) font)
+                  (call .system (size: 34) (weight: .semibold)))
+                tracking)
+              (prefix- 1.2))
+            (call
+              (.
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call Text
+                              (?: showsNotes "A tree-dwelling cactus that flowers for moths." (. (. night stage) line)))
+                            font)
+                          (call .system (size: 16)))
+                        lineSpacing)
+                      2)
+                    foregroundStyle)
+                  (call (. .white opacity) 0.9))
+                fixedSize)
+              (horizontal: false)
+              (vertical: true))))))))
+(struct BloomRuler @140:1
+  (: View)
+  (let @141:5 night : Night)
+  (var @143:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call
+                (.
+                  (call VStack
+                    (spacing: 6)
+                    (trailing
+                      (closure
+                        (call
+                          (.
+                            (call Canvas
+                              (trailing
+                                (closure
+                                  (params (context) (size))
+                                  (let @146:17 middle = (/ (. size height) 2))
+                                  (for @147:17 i
+                                    (in (... 0 60))
+                                    (do
+                                      (let @148:21 minute = (* (call Double i) 10))
+                                      (let @149:21 x = (+ 1 (/ (* (- (. size width) 2) minute) (. Night length))))
+                                      (let @150:21 half = (+ 2 (* (- middle 5) (call (. Night openness) (at: minute)))))
+                                      (var @151:21 line = (call Path))
+                                      (call (. line move) (to: (call CGPoint (x: x) (y: (- middle half)))))
+                                      (call (. line addLine) (to: (call CGPoint (x: x) (y: (+ middle half)))))
+                                      (let @154:21 past = (<= minute (. night minute)))
+                                      (call
+                                        (. context stroke)
+                                        line
+                                        (with: (call .color (call (. .white opacity) (?: past 0.95 0.34))))
+                                        (style: (call StrokeStyle (lineWidth: 2) (lineCap: .round))))))
+                                  (let @161:17 x = (+ 1 (* (- (. size width) 2) (. night progress))))
+                                  (let @162:17 needle = (call CGRect (x: (- x 4)) (y: 0) (width: 8) (height: (. size height))))
+                                  (call
+                                    (. context fill)
+                                    (call Path (roundedRect: needle) (cornerRadius: 4))
+                                    (with: (call .color .white)))
+                                  (call
+                                    (. context fill)
+                                    (call Path (roundedRect: (call (. needle insetBy) (dx: 2) (dy: 2))) (cornerRadius: 2))
+                                    (with: (call .color .coral))))))
+                            frame)
+                          (height: 46))
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call
+                                  (.
+                                    (call HStack
+                                      (trailing
+                                        (closure (call Text "19:00") (call Spacer) (call Text "Midnight") (call Spacer) (call Text "05:00"))))
+                                    font)
+                                  (call .system (size: 12) (weight: .medium)))
+                                monospacedDigit))
+                            foregroundStyle)
+                          (call (. .white opacity) 0.82)))))
+                  accessibilityElement)
+                (children: .ignore))
+              accessibilityLabel)
+            "Time of the night")
+          accessibilityValue)
+        (. night clock)))))
+(struct WakeButton @185:1
+  (: View)
+  (let @186:5 time : String)
+  (var @187:5 @Binding alarm : String?)
+  (let @188:5 ink : RGB)
+  (var @190:5 body : some View
+    (get
+      (let @191:9 isSet = (== alarm time))
+      (call
+        (.
+          (call Button
+            (trailing (closure (= alarm (?: isSet nil time))))
+            (trailing label:
+              (closure
+                (call
+                  (.
+                    (call
+                      (.
+                        (call
+                          (.
+                            (call
+                              (.
+                                (call HStack
+                                  (spacing: 10)
+                                  (trailing
+                                    (closure
+                                      (call
+                                        (. (call Image (systemName: (?: isSet "checkmark" "bell.fill"))) font)
+                                        (call .system (size: 16) (weight: .semibold)))
+                                      (call
+                                        (.
+                                          (call
+                                            (. (call Text (?: isSet (str "We will wake you at " (\ time)) (str "Wake me at " (\ time)))) font)
+                                            (call .system (size: 17) (weight: .semibold)))
+                                          monospacedDigit)))))
+                                frame)
+                              (maxWidth: .infinity))
+                            frame)
+                          (height: 56))
+                        foregroundStyle)
+                      (?: isSet (. Color white) (. ink color)))
+                    background)
+                  (?: isSet (. Color ember) (. Color cream))
+                  (in: (call Capsule))))))
+          buttonStyle)
+        .plain))))
+(struct FieldNotes @212:1
+  (: View)
+  (var @213:5 body : some View
+    (get
+      (call
+        (.
+          (call
+            (.
+              (call ZStack
+                (trailing
+                  (closure
+                    (call Note (title: "13 rays") (detail: "stigma") (x: 78) (y: 134) (dx: 126) (dy: 148))
+                    (call Note
+                      (title: "170 stamens")
+                      (detail: "heavy with pollen")
+                      (x: 318)
+                      (y: 134)
+                      (dx: (prefix- 74))
+                      (dy: 146))
+                    (call Note
+                      (title: "37 petals")
+                      (detail: "in four rings")
+                      (x: 74)
+                      (y: 570)
+                      (dx: 82)
+                      (dy: (prefix- 116)))
+                    (call Note
+                      (title: "25 sepals")
+                      (detail: "folded back")
+                      (x: 330)
+                      (y: 570)
+                      (dx: (prefix- 14))
+                      (dy: (prefix- 94))))))
+              frame)
+            (width: 402)
+            (height: 874))
+          ignoresSafeArea)))))
+(struct Note @225:1
+  (: View)
+  (let @226:5 title : String)
+  (let @227:5 detail : String)
+  (let @228:5 x , y , dx , dy : Double)
+  (var @230:5 body : some View
+    (get
+      (let @231:9 up = (< dy 0))
+      (call ZStack
+        (trailing
+          (closure
+            (call
+              (.
+                (call Path
+                  (trailing
+                    (closure
+                      (params (path))
+                      (call (. path move) (to: (call CGPoint (x: x) (y: (+ y (?: up (prefix- 22) 22))))))
+                      (call (. path addLine) (to: (call CGPoint (x: (+ x dx)) (y: (+ y dy))))))))
+                stroke)
+              .white
+              (lineWidth: 1))
+            (call
+              (.
+                (call
+                  (. (call (. (call (. (call Circle) fill) (. Color coral)) stroke) .white (lineWidth: 1.5)) frame)
+                  (width: 9)
+                  (height: 9))
+                position)
+              (x: (+ x dx))
+              (y: (+ y dy)))
+            (call
+              (.
+                (call
+                  (.
+                    (call VStack
+                      (spacing: 1)
+                      (trailing
+                        (closure
+                          (call (. (call Text title) font) (call .system (size: 16) (weight: .semibold)))
+                          (call
+                            (. (call (. (call Text detail) font) (call .system (size: 13))) foregroundStyle)
+                            (call (. .white opacity) 0.8)))))
+                    fixedSize))
+                position)
+              (x: x)
+              (y: y))))))))

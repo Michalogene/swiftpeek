@@ -1,45 +1,133 @@
 # SwiftPeek
 
-**Preview SwiftUI screens on Windows — and let your AI agent see and drive them.**
-No Mac, no WSL, no cloud, no Swift toolchain: one portable `swiftpeek.exe` (19 MB).
+**Interactive SwiftUI previews on Windows. Save the file, and a small view updates in 86 ms (median).**
 
-![SwiftPeek: an agent opens a two-screen SwiftUI app, types, taps and navigates](docs/assets/swiftpeek-demo.gif)
+One portable 19 MB `swiftpeek.exe`. Hot reload runs on your PC, and AI agents can use the same preview over MCP.
+You need no Mac, VM or cloud to preview.
 
-- A floating, always-on-top **iPhone window** that reloads when you save, keeps your `@State`,
-  and lets you tap, scroll and type.
-- A built-in **MCP server**: Claude Code, Cursor or Codex can take screenshots (light and dark),
-  read the UI tree, tap, type, navigate and read diagnostics — on the same window you see.
-- **Unsupported code does not stop the preview**: what SwiftPeek does not know (UIKit views, `Map`, a
-  missing image…) is a grey placeholder with a diagnostic, and the rest of the screen still works.
+**[Download SwiftPeek 0.4.2 for Windows](https://github.com/Michalogene/swiftpeek/releases/download/v0.4.2/swiftpeek-0.4.2-x86_64-pc-windows-msvc.zip)** (7 MB zip) · [Quickstart](#quickstart-60-seconds) · [All releases](https://github.com/Michalogene/swiftpeek/releases) · [Limits](#limits)
 
-**It is not the iOS Simulator.** SwiftPeek is an independent re-implementation of SwiftUI: close enough to build a
-screen and iterate on it, not to sign it off. Fonts, icons and emoji are not Apple's, and some screens come out
-partly grey. [What it gets right, measured](#how-well-it-does-on-code-it-was-not-written-for), and
-[its limits](#limits). Do the last check on an iPhone or in Xcode.
+![A word changes in the Swift code, the iPhone preview changes color on save, then an AI agent drags and taps in the same window](docs/assets/swiftpeek-evenfall.gif)
 
-How: an error-tolerant Swift parser feeds an interpreter for the slice of Swift that UI code
-uses, a re-implementation of SwiftUI's runtime and layout, and a deterministic CPU rasterizer.
-Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+*SwiftPeek 0.4.2 and VS Code, recorded on Windows. The save and the reload are uncut; the time the agent spends thinking is
+trimmed. The flower is a set of pre-rendered pictures, and the rest of the app is drawn from its SwiftUI code:
+[source of the demo](fixtures/showcase/README.md).*
+
+- **Use the screen, not only look at it.** Tap, scroll, drag and type in a floating iPhone window.
+- **Keep your place.** Edit in any editor and save: the window reloads and keeps your `@State`.
+- **Let your agent check its own work.** Claude Code, Cursor and Codex can take screenshots, read the UI tree, tap, type and
+  read diagnostics, in the window you see.
+- **Unsupported code does not stop the preview.** What SwiftPeek does not know becomes a grey placeholder with a diagnostic. The rest
+  of the screen still works.
+
+> **SwiftPeek is not the iOS Simulator.** It is an independent re-implementation of SwiftUI, made to build a screen and
+> iterate on it. It does not compile your app, and it can be wrong without a warning. Do the final test in Xcode or on an iPhone.
+
+## Measured
+| | SwiftPeek 0.4.2 |
+|---|---|
+| Hot reload, small view | **86 ms** median, 98 ms p95 |
+| Hot reload, project of 480 Swift files | **124 ms** median, 134 ms p95 |
+| Executable | 19 MB, with nothing else to install |
+| Memory of the window, small app | 43 and 46 MB, two readings |
+| CPU time while idle | 0 ms over 10 s |
+
+Hot reload is timed end to end, from saving the file to the new color on screen: 20 color edits per case, on Windows 11 with a
+Ryzen 7 7435HS. The small view is a six-row list and the large project is generated, so neither is the app in the recording.
+[Method, samples and script](docs/performance.md)
 
 ## Quickstart (60 seconds)
-1. **Install** — download `swiftpeek-0.4.2-x86_64-pc-windows-msvc.zip` from the Releases page,
-   extract it to a folder of your choice (for example `C:\Tools\SwiftPeek`) and add that folder
-   to your `PATH`. Or with Scoop:
-   `scoop bucket add swiftpeek https://github.com/Michalogene/scoop-swiftpeek`, then `scoop install swiftpeek`.
-2. **Preview** — open a SwiftUI file that has a `#Preview` (or a `PreviewProvider`):
+1. **Install.** [Download the zip](https://github.com/Michalogene/swiftpeek/releases/download/v0.4.2/swiftpeek-0.4.2-x86_64-pc-windows-msvc.zip), extract `swiftpeek-0.4.2-x86_64-pc-windows-msvc.zip` to a folder such as `C:\Tools\SwiftPeek`, and add
+   that folder to your `PATH`. Or use Scoop:
+   ```text
+   scoop bucket add swiftpeek https://github.com/Michalogene/scoop-swiftpeek
+   scoop install swiftpeek
+   ```
+   The executable is not code-signed yet, so SmartScreen may warn on the first run. The release has a
+   [SHA-256 file](https://github.com/Michalogene/swiftpeek/releases/download/v0.4.2/swiftpeek-0.4.2-x86_64-pc-windows-msvc.zip.sha256) to check the zip.
+2. **Preview** a SwiftUI file that has a `#Preview` or a `PreviewProvider`:
    ```text
    swiftpeek ContentView.swift
    ```
-   Edit and save in any editor: the window updates. Drop another `.swift` file on it to switch.
-3. **Connect your agent** — run once, then restart the agent:
+   Edit and save: the window updates. Drop another `.swift` file on it to switch. No SwiftUI file at hand? Clone this
+   repository and open the app of the recording, `fixtures/showcase/Evenfall/Sources/Evenfall/BloomView.swift`.
+3. **Connect your agent** (optional), then restart it:
    ```text
    swiftpeek setup claude      # or: cursor, codex (prints the change it makes; --dry-run)
    swiftpeek doctor            # checks the engine, the window and the agent configuration
    ```
-   In VS Code, the [extension](editors/vscode/README.md) does it all from the editor. Claude Code
-   can also install the [plugin](docs/agents.md#the-claude-code-plugin), which adds a skill.
-   Then ask, for example: *"Open ContentView.swift in SwiftPeek, take light and dark
-   screenshots, add an item called Milk and check it appears in the list."*
+
+Prefer to stay in VS Code? The [extension](editors/vscode/README.md) opens previews from the editor and needs no agent setup.
+
+## For AI agents
+An agent that writes SwiftUI on Windows usually cannot see the result. SwiftPeek has an MCP server with 15 tools, so it can open the
+preview, look at it in light and dark, use it, and read what is wrong.
+
+![An agent types a task, opens it and switches it to done in the SwiftPeek preview](docs/assets/swiftpeek-demo.gif)
+
+Ask, for example: *"Open ContentView.swift in SwiftPeek, take light and dark screenshots, add an item called Milk and check
+it appears in the list."*
+
+`swiftpeek mcp --headless` serves the same tools without a window, for CI and remote agents. Claude Code can also install the
+[plugin](docs/agents.md#the-claude-code-plugin), which adds a skill. More: [using it with agents](docs/agents.md),
+[MCP server](docs/mcp.md), [tool reference](docs/tools.md).
+
+## What works
+- **SwiftUI**: stacks, grids, custom layouts, lists, forms, navigation, tabs, sheets and alerts, controls,
+  gestures, drag and drop, `Canvas`, `Path` and `Shape`s, masks, blurs and blend modes, preferences and
+  anchors, static Swift Charts, and 1 570 SF Symbol names mapped to open icon sets.
+- **State and data**: `@State`, `@Observable`, `@Binding`, `@AppStorage`, `@Entry`, Combine, SwiftData and Core
+  Data in memory, `Codable` and JSON, formatters, regular expressions. The clock and the random numbers are
+  fixed, and there is no network: a request fails like on a phone that is offline.
+- **Six iPhones**, portrait and landscape: 16 Pro, 16e and SE with the iOS 18 look; 17 Pro,
+  17 Pro Max and Air with the iOS 26 (Liquid Glass) look. Light and dark, the twelve Dynamic Type
+  sizes, thirteen locales, right to left.
+- **Your project**: the SwiftPM or Xcode target of the file, its asset catalogs (PNG, JPEG, SVG,
+  PDF), its resources and its fonts.
+- **Checks**: touch targets, contrast, safe areas, truncated text and overlaps, with the element and
+  frame concerned; an accessibility inspector.
+
+Every view and modifier: [compatibility](docs/compatibility.md). A listed name may still be approximated.
+
+### How well it does on code it was not written for
+The first preview of 417 recent files from 10 open-source projects:
+
+| | 0.3.0 | 0.4.2 |
+|---|---|---|
+| Mostly a grey placeholder | 36 % | **11.5 %** |
+| At most 5 % grey, and no warning | 10 % | **42 %** |
+
+So more than half of these files still show a grey area or a warning. And a clean preview is not proof that the screen is
+right: of twelve screens written by an agent that does not know SwiftPeek, 2 were right by eye at the first try, and 11
+after fixes made with these screens in view. Method, samples and causes: [real code](docs/real-code.md).
+
+## Limits
+It is an approximation of iOS, not a simulator: do the final test in Xcode or on an iPhone. Layout is [compared with real
+SwiftUI](fixtures/conformance/README.md) in the iOS Simulator for all six devices, and the known
+differences are listed there. Expect these:
+- **Grey placeholders** for `Map` and its markers, UIKit views (`UIViewRepresentable`), web content, media
+  players, and the views of remote packages, whose sources are not read.
+- **"…" instead of texts that Xcode generates** from string catalogs (`Text(.app(.tags))` with a
+  `.xcstrings` file), or that a build script generates.
+- **Links inside a text** (`Text("Read the [terms](https://…)")`) are drawn but cannot be tapped.
+- **Emoji, Chinese, Japanese and Korean use the fonts of your Windows**: emoji have Microsoft's drawing, not Apple's,
+  and are a little wider; country flags are shown as letters (`FR`). The picture can change with the version of
+  Windows. Other scripts such as Thai or Hindi are boxes, with a diagnostic.
+- **Fonts and icons**: no Apple font is shipped. Text is set in Inter, so widths differ by a percent or
+  two, and serif, rounded and monospaced designs are drawn with Inter too. SF Symbols are drawn with
+  open equivalents.
+- **Finish**: glass is flat translucent paint; many animations show only their final state; 3D rotations have
+  no perspective.
+- **The executable is not code-signed yet**: SmartScreen may warn on the first run.
+
+Unsupported APIs degrade instead of failing; please
+[report them](.github/ISSUE_TEMPLATE/swiftui_support.yml) with a small example. When something
+goes wrong, `swiftpeek doctor --json` is the first thing to attach to an issue.
+
+## How it works
+SwiftPeek does not compile your app. An error-tolerant Swift parser feeds an interpreter for the slice of Swift that UI code
+uses, then a re-implementation of SwiftUI's runtime and layout, and a rasterizer that runs on the CPU. One unknown API
+costs a placeholder, not the whole preview. Read [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Commands
 ```text
@@ -61,69 +149,7 @@ overlay, Ctrl+I accessibility inspector, Ctrl+L landscape, Ctrl+C copy the scree
 preview in a new window, Ctrl+W close the window. Each `swiftpeek <file>` of another file opens
 its own window (one session per window, addressed by agents with `session`).
 
-More: [using it with agents](docs/agents.md), [MCP server](docs/mcp.md) and
-[tool reference](docs/tools.md), [diagnostics](docs/diagnostics.md),
-[what is supported](docs/compatibility.md).
-
-## What to expect from v0.4
-- **SwiftUI**: stacks, grids, custom layouts, lists, forms, navigation, tabs, sheets and alerts, controls,
-  gestures, drag and drop, `Canvas`, `Path` and `Shape`s, masks, blurs and blend modes, preferences and
-  anchors, static Swift Charts, and 1 428 SF Symbol names mapped to open icon sets. Full list:
-  [compatibility](docs/compatibility.md).
-- **State and data**: `@State`, `@Observable`, `@Binding`, `@AppStorage`, `@Entry`, Combine, SwiftData and Core
-  Data in memory, `Codable` and JSON, formatters, regular expressions. The clock and the random numbers are
-  fixed, and there is no network: a request fails like on a phone that is offline.
-- **Six iPhones**, portrait and landscape: 16 Pro, 16e and SE with the iOS 18 look; 17 Pro,
-  17 Pro Max and Air with the iOS 26 (Liquid Glass) look. Light and dark, the twelve Dynamic Type
-  sizes, thirteen locales, right to left.
-- **Your project**: the SwiftPM or Xcode target of the file, its asset catalogs (PNG, JPEG, SVG,
-  PDF), its resources and its fonts.
-- **Checks**: touch targets, contrast, safe areas, truncated text and overlaps, with the element and
-  frame concerned; an accessibility inspector.
-
-### How well it does on code it was not written for
-Measured on the first preview of each file, with the method, the samples and the causes in
-[real code](docs/real-code.md):
-
-| | 0.3.0 | 0.4.0 |
-|---|---|---|
-| 417 recent files of 10 open-source projects: mostly a grey placeholder | 36 % | **11.5 %** |
-| The same files: no grey area and no warning (which does not prove that the screen is right) | 10 % | **41.7 %** |
-
-Before the last fixes, 0.4 was tried on code never seen until then:
-
-| | First try | After the fixes |
-|---|---|---|
-| Twelve screens written by an agent that does not know SwiftPeek: right by eye | 2 | **11** |
-| 180 files of three other projects: grey | 11 | **8** |
-| 180 files of three other projects: clean | 41 | **64** |
-
-The right column comes from code that was fixed with these screens in view, so it does not say how the next
-twelve will do. The fixes also made 47 of 528 files greyer than before them, most often because a placeholder now
-takes the room it has on iOS ([each file and its cause](docs/handoff/STAGE-20a.md#files-greyer-than-after-stage-19b)).
-
-### Limits
-It is an approximation of iOS, not a simulator. Layout is [compared with real
-SwiftUI](fixtures/conformance/README.md) in the iOS Simulator for all six devices, and the known
-differences are listed there. Expect these:
-- **Grey placeholders** for `Map` and its markers, UIKit views (`UIViewRepresentable`), web content, media
-  players, and the views of remote packages, whose sources are not read.
-- **"…" instead of texts that Xcode generates** from string catalogs (`Text(.app(.tags))` with a
-  `.xcstrings` file), or that a build script generates.
-- **Links inside a text** (`Text("Read the [terms](https://…)")`) are drawn but cannot be tapped.
-- **Emoji, Chinese, Japanese and Korean use the fonts of your Windows**: emoji have Microsoft's drawing, not Apple's,
-  and are a little wider; country flags are shown as letters (`FR`). The picture can change with the version of
-  Windows. Other scripts such as Thai or Hindi are boxes, with a diagnostic.
-- **Fonts and icons**: no Apple font is shipped. Text is set in Inter, so widths differ by a percent or
-  two, and serif, rounded and monospaced designs are drawn with Inter too. SF Symbols are drawn with
-  open equivalents.
-- **Finish**: glass is flat translucent paint; many animations show only their final state; 3D rotations have
-  no perspective.
-- **The executable is not code-signed yet**: SmartScreen may warn on the first run.
-
-Unsupported APIs degrade instead of failing; please
-[report them](.github/ISSUE_TEMPLATE/swiftui_support.yml) with a small example. When something
-goes wrong, `swiftpeek doctor --json` is the first thing to attach to an issue.
+More: [diagnostics](docs/diagnostics.md) and [devices](docs/devices.md).
 
 ## Building from source
 Requires Rust (the version is pinned in `rust-toolchain.toml`) and, on Windows, the MSVC build
